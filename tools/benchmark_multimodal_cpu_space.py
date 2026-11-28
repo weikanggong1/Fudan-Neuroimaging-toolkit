@@ -96,6 +96,13 @@ def _matlab_setup(resources):
     return ["maxNumCompThreads(str2double(getenv('OMP_NUM_THREADS')));",
             "setenv('FREESURFER_HOME'," + _matlab_string(resources["freesurfer_home"]) + ");",
             "addpath(" + _matlab_string(Path(resources["freesurfer_home"]) / "matlab") + ");",
+            "cbig_root=getenv('CBIG_CODE_DIR');",
+            "if ~isempty(cbig_root),",
+            "rf_bin=fullfile(cbig_root,'stable_projects','registration','Wu2017_RegistrationFusion','bin');",
+            "addpath(fullfile(rf_bin,'scripts_final_proj'),fullfile(rf_bin,'standalone_scripts_for_MNI_fsaverage_projection'));",
+            "addpath(genpath(fullfile(cbig_root,'utilities','matlab')));",
+            "addpath(genpath(fullfile(cbig_root,'external_packages','SD','SDv1.5.1-svn593')));",
+            "end;",
             "addpath(" + _matlab_string(resources["cbig_source_dir"]) + ");"]
 
 
@@ -110,20 +117,27 @@ def reference_command(case: dict, output_dir: Path, resources: dict):
         mat = output_dir / "cbig.forward.private.mat"
         script = output_dir / "cbig_forward_private.m"
         lines = _matlab_setup(resources)
+        project_density = case["target_density"] if case["target_space"] == "fsaverage" else "164k"
+        forward_args = list(map(_matlab_string, [
+            case["source"], "nearest" if label else "linear",
+            root / "rf_ants/lh.avgMapping_allSub_RF_ANTs_MNI152_orig_to_fsaverage.mat",
+            root / "rf_ants/rh.avgMapping_allSub_RF_ANTs_MNI152_orig_to_fsaverage.mat"]))
+        forward_function = "CBIG_RF_projectMNI2fsaverage"
+        if project_density != "164k":
+            forward_function = "CBIG_RF_projectVol2fsaverage_single"
+            forward_args[0] = "MRIread(" + forward_args[0] + ")"
+            forward_args.append(_matlab_string(FSAVERAGE[project_density]))
         lines += ["reference_start=tic;",
-                  "[left,right]=CBIG_RF_projectMNI2fsaverage(" + ",".join(map(_matlab_string, [
-                      case["source"], "nearest" if label else "linear",
-                      root / "rf_ants/lh.avgMapping_allSub_RF_ANTs_MNI152_orig_to_fsaverage.mat",
-                      root / "rf_ants/rh.avgMapping_allSub_RF_ANTs_MNI152_orig_to_fsaverage.mat"])) + ");",
+                  "[left,right]=" + forward_function + "(" + ",".join(forward_args) + ");",
                   "save(" + _matlab_string(mat) + ",'left','right','-v7');",
                   "reference_seconds=toc(reference_start);disp(['FNIT_CBIG_API_SECONDS=' num2str(reference_seconds,17)]);"]
         script.write_text("\n".join(lines) + "\n")
         commands.append(_matlab_command(resources, script))
-        source_pair = _surface_paths(output_dir, "fsaverage", "164k", label)
+        source_pair = _surface_paths(output_dir, "fsaverage", project_density, label)
         commands.append([*bridge, "--kind", "forward", "--mat", str(mat),
                          "--left", str(source_pair[0]), "--right", str(source_pair[1]),
                          *(["--label"] if label else [])])
-        source_space, source_density = "fsaverage", "164k"
+        source_space, source_density = "fsaverage", project_density
     else:
         source_pair = [Path(path) for path in case["source"]]
     if case["target_space"] != "MNI152":
@@ -134,7 +148,7 @@ def reference_command(case: dict, output_dir: Path, resources: dict):
 
     # The published CBIG reverse function recomputes nearest vertices from
     # .prop.mat coordinates.  The production .vertex.mat shortcut is not used.
-    if source_space != "fsaverage" or source_density != "164k":
+    if source_space != "fsaverage" or source_density == "3k":
         target_pair = _surface_paths(output_dir, "fsaverage", "164k", label)
         commands += _resample_pair(case, resources, source_pair, source_space, source_density,
                                    target_pair, "fsaverage", "164k")

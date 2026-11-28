@@ -22,7 +22,25 @@ if TYPE_CHECKING:
 _FSAVG = {"3k": ("fsaverage4", 2562), "10k": ("fsaverage5", 10242),
           "41k": ("fsaverage6", 40962), "164k": ("fsaverage", 163842)}
 _FSLR = {"32k": 32492, "59k": 59292, "164k": 163842}
+_FSAVG_ALIASES = {"fsaverage4": "3k", "fsaverage5": "10k", "fsaverage6": "41k",
+                  "fsaverage7": "164k"}
 _RF = "rf_ants"
+
+
+def _resolve_space(space: str, density: str | None) -> tuple[str, str | None]:
+    name = space.lower()
+    if name in _FSAVG_ALIASES:
+        expected = _FSAVG_ALIASES[name]
+        if density is not None and density != expected:
+            raise ValueError(f"{name} requires density {expected}, got {density}")
+        return "fsaverage", expected
+    if name == "fsaverage":
+        return "fsaverage", density if density is not None else "164k"
+    if name == "fslr":
+        return "fsLR", density
+    if name in ("mni", "mni152"):
+        return "MNI152", density
+    raise ValueError(f"Unknown space {space!r}. Use MNI152, fsaverage, fsaverage4–7 or fsLR.")
 
 
 def _device(name: str) -> torch.device:
@@ -48,6 +66,8 @@ def _gifti_values(path: str | Path, count: int) -> tuple[np.ndarray, bool]:
     image = nib.load(str(path))
     if not isinstance(image, nib.gifti.GiftiImage) or not image.darrays:
         raise ValueError(f"Expected a GIFTI metric or label: {path}")
+    if any(frame.data.ndim != 1 for frame in image.darrays):
+        raise ValueError(f"{path}: each GIFTI frame must contain one value per vertex")
     data = np.stack([np.asarray(frame.data) for frame in image.darrays], axis=1)
     if data.shape[0] != count:
         raise ValueError(f"{path}: expected {count} vertices, got {data.shape[0]}")
@@ -63,6 +83,13 @@ def _save_gifti(values: np.ndarray, path: Path, label: bool) -> Path:
         nib.gifti.GiftiDataArray(np.asarray(values[:, frame], dtype=dtype), intent=intent)
         for frame in range(values.shape[1])
     ])
+    if label:
+        # A NIfTI label volume supplies integer keys but no GIFTI label table.
+        # Keep the keys usable in Workbench without inventing anatomical names.
+        for key in np.union1d(0, np.unique(values)):
+            entry = nib.gifti.GiftiLabel(int(key), 0.5, 0.5, 0.5, float(key != 0))
+            entry.label = str(int(key)) if key else "Background"
+            image.labeltable.labels.append(entry)
     nib.save(image, str(path))
     return path
 
@@ -113,26 +140,42 @@ def _surface_resample(source: Path, destination: Path, root: Path,
 
 
 def _sample_volume(image: nib.spatialimages.SpatialImage, ras: np.ndarray,
-                   device: torch.device, nearest: bool) -> np.ndarray:
+                   device: torch.device, nearest: bool, *, validate_labels: bool = False) -> np.ndarray:
     import torch
     import torch.nn.functional as F
 
-    values = np.asarray(image.dataobj, dtype=np.float32)
-    if values.ndim == 3:
-        values = values[..., None]
-    if values.ndim != 4:
+    if len(image.shape) not in (3, 4):
         raise ValueError("MNI input must be a 3D or 4D NIfTI image")
-    volume = torch.from_numpy(np.ascontiguousarray(values.transpose(3, 2, 1, 0)))[None].to(device)
-    voxels = nib.affines.apply_affine(np.linalg.inv(image.affine), ras).astype(np.float32)
-    output = np.empty((len(ras), values.shape[3]), np.float32)
-    for start in range(0, len(ras), 65536):
-        chunk = voxels[start:start + 65536]
-        grid = torch.from_numpy(chunk).to(device)
-        dims = np.asarray(image.shape[:3], np.float32)
-        grid = (2 * grid / torch.as_tensor(dims - 1, device=device) - 1).reshape(1, -1, 1, 1, 3)
-        sampled = F.grid_sample(volume, grid, mode="nearest" if nearest else "bilinear",
-                                padding_mode="zeros", align_corners=True)
-        output[start:start + len(chunk)] = sampled[0, :, :, 0, 0].T.cpu().numpy()
+    nframes = image.shape[3] if len(image.shape) == 4 else 1
+    dims = np.asarray(image.shape[:3])
+    # CBIG transforms RAS coordinates in double precision before MATLAB interpn.
+    affine = image.affine
+    voxels = (np.asarray(ras, dtype=np.float64) - affine[:3, 3]) @ np.linalg.inv(affine[:3, :3]).T
+    valid = np.all((voxels >= 0) & (voxels <= dims - 1), axis=1)
+    output = np.full((len(voxels), nframes), 0 if nearest else np.nan, dtype=np.float32)
+    coordinates = torch.from_numpy(voxels[valid]).to(device)
+    if nearest:
+        indices = torch.floor(coordinates + 0.5).long().unbind(1)
+    else:
+        size = torch.as_tensor(np.maximum(dims - 1, 1), device=device)
+        grid = (2 * coordinates / size - 1).reshape(1, -1, 1, 1, 3)
+    # Only one frame is resident on the device, including for 4D input.
+    for frame in range(nframes):
+        data = image.dataobj if len(image.shape) == 3 else image.dataobj[..., frame]
+        frame_values = np.array(data, dtype=np.float64, order="C")
+        if validate_labels and (not np.isfinite(frame_values).all()
+                                or np.any(np.abs(frame_values) > 2**24)
+                                or not np.equal(frame_values, np.trunc(frame_values)).all()):
+            raise ValueError("MNI label values must be finite integers with absolute value <= 2**24")
+        if not valid.any():
+            continue
+        volume = torch.from_numpy(frame_values).to(device)
+        if nearest:
+            values = volume[indices]
+        else:
+            values = F.grid_sample(volume.permute(2, 1, 0)[None, None], grid,
+                                   mode="bilinear", padding_mode="border", align_corners=True).reshape(-1)
+        output[valid, frame] = values.cpu().numpy()
     return output
 
 
@@ -148,7 +191,7 @@ def _volume_to_fsaverage(source: Path, output: Path, root: Path,
         if not path.is_file():
             raise FileNotFoundError(path)
         ras = np.asarray(loadmat(path)["ras"].T[:count])
-        values = _sample_volume(image, ras, device, label)
+        values = _sample_volume(image, ras, device, label, validate_labels=label)
         result.append(_save_gifti(values, output / f"{hemi}.fsaverage.{density}.{'label' if label else 'func'}.gii", label))
     return tuple(result)
 
@@ -157,7 +200,6 @@ def _surface_to_volume(sources: tuple[Path, Path], output: Path, root: Path,
                        reference: Path, device: torch.device, label: bool) -> Path:
     from scipy.io import loadmat
     import torch
-    import torch.nn.functional as F
 
     ref = nib.load(str(reference))
     if len(ref.shape) < 3 or len(ref.shape) > 4:
@@ -183,28 +225,28 @@ def _surface_to_volume(sources: tuple[Path, Path], output: Path, root: Path,
         nframes = data.shape[1]
         values.append(torch.from_numpy(np.ascontiguousarray(data.astype(np.float32))).to(device))
         # CBIG/MRIread stores the first two axes in MATLAB row-column order.
-        vertices = np.ascontiguousarray(maps[f"{hemi}_vertex"].transpose(2, 0, 1), dtype=np.float32)
-        vertex_maps.append(torch.from_numpy(vertices)[None, None].to(device))
-    mask = np.asarray(reference_mask.dataobj, dtype=np.float32)
+        vertices = np.ascontiguousarray(maps[f"{hemi}_vertex"], dtype=np.int32)
+        vertex_maps.append(torch.from_numpy(vertices).to(device))
+    mask = np.asarray(reference_mask.dataobj)
     if mask.ndim == 4:
         mask = mask[..., 0]
-    mask_tensor = torch.from_numpy(np.ascontiguousarray(mask.transpose(2, 1, 0)))[None, None].to(device)
+    mask_tensor = torch.from_numpy(np.ascontiguousarray(mask > 0.5)).to(device)
     shape = ref.shape[:3]
     result = np.zeros((*shape, nframes), np.float32)
     transform = np.linalg.inv(reference_mask.affine) @ ref.affine
-    mode = "nearest"  # CBIG's published vertex map is nearest-vertex RF-ANTs.
+    x, y = np.meshgrid(np.arange(shape[0]), np.arange(shape[1]), indexing="ij")
+    ijk = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size)))
     for z in range(shape[2]):
-        x, y = np.meshgrid(np.arange(shape[0]), np.arange(shape[1]), indexing="ij")
-        ijk = np.column_stack((x.ravel(), y.ravel(), np.full(x.size, z)))
-        mapped = nib.affines.apply_affine(transform, ijk).astype(np.float32)
-        grid = torch.from_numpy(2 * mapped / 255 - 1).to(device).reshape(1, shape[0], shape[1], 1, 3)
-        # grid_sample uses output dimensions D,H,W; flattening preserves x,y order.
-        valid = F.grid_sample(mask_tensor, grid, mode=mode, align_corners=True)[0, 0].reshape(-1) > 0.5
+        ijk[:, 2] = z
+        indices = torch.from_numpy(_reference_indices(transform, ijk)).to(device)
+        valid = ((indices >= 0) & (indices < 256)).all(dim=1)
+        xi, yi, zi = indices.clamp(0, 255).long().unbind(dim=1)
+        valid &= mask_tensor[xi, yi, zi]
         layer = torch.zeros((x.size, nframes), device=device, dtype=torch.float32)
         for vertex_map, data in zip(vertex_maps, values):
-            indices = F.grid_sample(vertex_map, grid, mode=mode, align_corners=True)[0, 0].reshape(-1).long()
-            valid_hemi = valid & (indices > 0)
-            layer[valid_hemi] += data[indices[valid_hemi] - 1]
+            vertices = vertex_map[yi, xi, zi]
+            active = valid & (vertices > 0)
+            layer[active] += data[vertices[active].long() - 1]
         result[:, :, z, :] = layer.cpu().numpy().reshape(shape[0], shape[1], nframes)
     if label:
         result = np.rint(result).astype(np.int32)
@@ -221,6 +263,12 @@ def _save_volume(result: np.ndarray, reference: nib.spatialimages.SpatialImage,
     header = reference.header.copy()
     header.set_data_dtype(np.int32 if label else np.float32)
     nib.save(nib.Nifti1Image(result, reference.affine, header), str(output))
+
+
+def _reference_indices(transform: np.ndarray, ijk: np.ndarray) -> np.ndarray:
+    # Workbench ENCLOSING_VOXEL chooses the higher voxel at half-voxel ties.
+    voxels = nib.affines.apply_affine(transform, ijk)
+    return np.floor(voxels + 0.5).astype(np.int64)
 
 
 def _surface_to_volume_cpu(sources: tuple[Path, Path], output: Path,
@@ -255,9 +303,8 @@ def _surface_to_volume_cpu(sources: tuple[Path, Path], output: Path,
     with _cpu_thread_budget():
         for z in range(shape[2]):
             ijk[:, 2] = z
-            mapped = nib.affines.apply_affine(transform, ijk).astype(np.float32)
-            grid = np.ascontiguousarray(2 * mapped / 255 - 1, dtype=np.float32)
-            layer = project_surface_layer(grid, mask, vertices[0], vertices[1],
+            indices = _reference_indices(transform, ijk)
+            layer = project_surface_layer(indices, mask, vertices[0], vertices[1],
                                           values[0], values[1])
             result[:, :, z, :] = layer.reshape(shape[0], shape[1], nframes)
     if label:
@@ -305,9 +352,8 @@ def convert_space(
     Surface output is an (L, R) pair; MNI output is a cortical NIfTI on
     ``reference``'s grid. ``assets_dir`` holds CBIG RF-ANTs and HCP 2017 assets.
     """
-    spaces = {"MNI152", "fsaverage", "fsLR"}
-    if source_space not in spaces or target_space not in spaces:
-        raise ValueError(f"Spaces must be in {spaces}")
+    source_space, source_density = _resolve_space(source_space, source_density)
+    target_space, target_density = _resolve_space(target_space, target_density)
     if source_space != "MNI152":
         _density(source_space, source_density)
     if target_space != "MNI152":
@@ -330,18 +376,33 @@ def convert_space(
                 raise ValueError("MNI152 source must be a NIfTI file")
             if target_space == "MNI152":
                 raise ValueError("MNI152-to-MNI152 grid resampling is outside this function")
-            source_pair = _volume_to_fsaverage(Path(source), scratch, root, "164k", work_device, label)
-            source_space, source_density = "fsaverage", "164k"
+            density = target_density if target_space == "fsaverage" else "164k"
+            source_pair = _volume_to_fsaverage(Path(source), scratch, root, density, work_device, label)
+            source_space, source_density = "fsaverage", density
         else:
             if not isinstance(source, (tuple, list)) or len(source) != 2:
                 raise ValueError("Surface source must be a (left, right) GIFTI pair")
             source_pair = (Path(source[0]), Path(source[1]))
-            frame_counts = [_gifti_values(path, _density(source_space, source_density))[0].shape[1]
-                            for path in source_pair]
+            frame_counts = []
+            for path in source_pair:
+                data, _ = _gifti_values(path, _density(source_space, source_density))
+                if label and (not np.isfinite(data).all() or data.min() < -(2 ** 24)
+                              or data.max() > 2 ** 24 or not np.equal(data, np.trunc(data)).all()):
+                    raise ValueError(f"{path}: expected finite integer label keys in [-2^24, 2^24]")
+                frame_counts.append(data.shape[1])
             if frame_counts[0] != frame_counts[1]:
                 raise ValueError("Left and right GIFTI files have different frame counts")
         if target_space == "MNI152":
-            if source_space != "fsaverage" or source_density != "164k":
+            if source_space == "fsaverage" and source_density in ("10k", "41k"):
+                from ._space_conversion_mesh import cbig_fsaverage_vertices
+
+                upsampled = []
+                for hemi, path in zip(("L", "R"), source_pair):
+                    data, _ = _gifti_values(path, _density(source_space, source_density))
+                    nearest = cbig_fsaverage_vertices(root, source_density, hemi)
+                    upsampled.append(_save_gifti(data[nearest], scratch / f"{hemi}.fsaverage.164k.gii", label))
+                source_pair = tuple(upsampled)
+            elif source_space != "fsaverage" or source_density != "164k":
                 source_pair = tuple(_surface_resample(
                     path, scratch / f"{hemi}.fsaverage.164k.gii", root,
                     source_space, source_density, "fsaverage", "164k", hemi, label, wb_command)
@@ -376,8 +437,9 @@ def convert_space(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-space", required=True, choices=("MNI152", "fsaverage", "fsLR"))
-    parser.add_argument("--target-space", required=True, choices=("MNI152", "fsaverage", "fsLR"))
+    space_help = "MNI152 (MNI), fsaverage, fsaverage4/5/6/7 or fsLR"
+    parser.add_argument("--source-space", required=True, help=space_help)
+    parser.add_argument("--target-space", required=True, help=space_help)
     parser.add_argument("--volume", type=Path, help="MNI152 NIfTI input")
     parser.add_argument("--left", type=Path, help="Left GIFTI input")
     parser.add_argument("--right", type=Path, help="Right GIFTI input")
@@ -389,11 +451,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--label", action="store_true")
     args = parser.parse_args(argv)
-    source = args.volume if args.source_space == "MNI152" else (args.left, args.right)
-    result = convert_space(source=source, source_space=args.source_space,
-                           target_space=args.target_space, output_dir=args.output_dir,
-                           assets_dir=args.assets_dir, source_density=args.source_density,
-                           target_density=args.target_density, reference=args.reference,
+    try:
+        source_space, source_density = _resolve_space(args.source_space, args.source_density)
+        target_space, target_density = _resolve_space(args.target_space, args.target_density)
+    except ValueError as error:
+        parser.error(str(error))
+    if source_space == "MNI152":
+        if args.volume is None or args.left is not None or args.right is not None:
+            parser.error("MNI152 input requires --volume only")
+        source = args.volume
+    else:
+        if args.left is None or args.right is None or args.volume is not None:
+            parser.error("Surface input requires --left and --right")
+        source = (args.left, args.right)
+    result = convert_space(source=source, source_space=source_space,
+                           target_space=target_space, output_dir=args.output_dir,
+                           assets_dir=args.assets_dir, source_density=source_density,
+                           target_density=target_density, reference=args.reference,
                            device=args.device, label=args.label)
     for path in result if isinstance(result, tuple) else (result,):
         print(path)

@@ -4,18 +4,17 @@ import nibabel as nib
 import numpy as np
 import pytest
 import torch
-import torch.nn.functional as F
 from argparse import Namespace
 import importlib.util
 from pathlib import Path
 from scipy.io import savemat
 
 from fnit._space_conversion_cpu import project_surface_layer
-from fnit.space_conversion import _cpu_thread_budget, _save_volume
+from fnit.space_conversion import _cpu_thread_budget, _reference_indices, _save_volume
 
 
 @pytest.mark.parametrize("frames", [1, 3])
-def test_fused_nearest_lookup_matches_torch_at_boundaries(frames):
+def test_fused_nearest_lookup_matches_enclosing_voxel_at_boundaries(frames):
     shape = (7, 6, 5)
     rng = np.random.default_rng(5201)
     mask = rng.uniform(size=shape).astype(np.float32)
@@ -27,18 +26,19 @@ def test_fused_nearest_lookup_matches_torch_at_boundaries(frames):
     edges = np.array([[0.5, 2.5, 1.5], [1.5, 0.5, 2.5], [-0.5, 1, 1],
                       [6.5, 1, 1], [6.49999, 1, 1]], np.float32)
     voxels = np.concatenate((voxels, edges))
-    grid = np.ascontiguousarray(2 * voxels / (np.array(shape, np.float32) - 1) - 1)
-    tensor_grid = torch.from_numpy(grid).reshape(1, -1, 1, 1, 3)
-    mask_tensor = torch.from_numpy(np.ascontiguousarray(mask.transpose(2, 1, 0)))[None, None]
-    valid = F.grid_sample(mask_tensor, tensor_grid, mode="nearest", align_corners=True)[0, 0].ravel() > 0.5
-    expected = torch.zeros((len(grid), frames), dtype=torch.float32)
-    for vertex_map, values in zip(maps, data):
-        volume = torch.from_numpy(np.ascontiguousarray(vertex_map.transpose(2, 0, 1)))[None, None]
-        indices = F.grid_sample(volume, tensor_grid, mode="nearest", align_corners=True)[0, 0].ravel().long()
-        selected = valid & (indices > 0)
-        expected[selected] += torch.from_numpy(values)[indices[selected] - 1]
-    actual = project_surface_layer(grid, mask, maps[0], maps[1], data[0], data[1])
-    np.testing.assert_array_equal(actual, expected.numpy())
+    expected = np.zeros((len(voxels), frames), np.float32)
+    for row, voxel in enumerate(voxels):
+        x, y, z = np.floor(voxel.astype(np.float64) + 0.5).astype(int)
+        if not (0 <= x < shape[0] and 0 <= y < shape[1] and 0 <= z < shape[2]):
+            continue
+        if mask[x, y, z] > 0.5:
+            for vertices, values in zip(maps, data):
+                index = int(vertices[y, x, z])
+                if index > 0:
+                    expected[row] += values[index - 1]
+    indices = _reference_indices(np.eye(4), voxels)
+    actual = project_surface_layer(indices, mask, maps[0], maps[1], data[0], data[1])
+    np.testing.assert_array_equal(actual, expected)
 
 
 @pytest.mark.parametrize("label,dtype", [(False, np.float32), (True, np.int32)])

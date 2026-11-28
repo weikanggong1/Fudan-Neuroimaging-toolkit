@@ -1,0 +1,3515 @@
+{
+  "date": "2026-11-28",
+  "base_git_commit": "f927a99cece5ee2a7e21075458fc57d44325491f",
+  "candidate_source_sha256": {
+    "space_conversion.py": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+    "_space_conversion_cpu.py": "b1ed860c47401d29925537d6fdfb0d56ba3e8ee21ec36e5688122f2e3fa122d0",
+    "_space_cbig_neighbors.npz": "2dc4162ba6453674c3a738869e59239fb08f451ee1c91d6ccaec1902bd65d84c",
+    "_hemisphere_parallel.py": "2bca5a145a335dbcfd81f5af13f2cb1db7c5f639f250caf456a143023c64a6d7",
+    "space_assets.py": "4bf20ce2c16a120c1f2c828a9ffe8efc13b45d8ad2498ca381579815b405a149",
+    "_space_conversion_mesh.py": "d7a8010d4642b0989d88d2a44cb8a93e79e74cbb16988bb9271e5e328270c1a4"
+  },
+  "environment": {
+    "cpu": "Intel Xeon Gold 6254 3.10 GHz",
+    "system": "WSL2 Ubuntu 22.04",
+    "matlab": "R2023b Update 5",
+    "freesurfer_reference": "7.4.1",
+    "cbig_checkout": "b69b822a15e2a94f1e439606552fc44b6858cf3c",
+    "cbig_tag_compared": "v0.18.1-Update_stable_project_unit_test",
+    "cbig": "All three upstream projection .m files matched the pinned tag.",
+    "workbench": "1.5.0",
+    "python": "3.11.16",
+    "torch": "2.5.1",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "nibabel": "5.4.2",
+    "numba": "0.67.0"
+  },
+  "asset_checks": {
+    "release": "assets-v1",
+    "size_and_sha256_matched": 38,
+    "hcp": 34,
+    "cbig": 4
+  },
+  "reference_sha256": {
+    "CBIG_RF_projectfsaverage2Vol_single.m": "4f8d7e67f608c5144f4c89a0f527559b10e94d57c7958f1c3e1862037543d54d",
+    "CBIG_RF_projectVol2fsaverage_single.m": "0704def25a5a56c455a7351766cbd76a7ef7fc5a43941d01c5a7ec627c8c3d99",
+    "CBIG_RF_projectMNI2fsaverage.m": "d8c1ebf3e636683189d01761eead67ccda08f88a73597db17e9c31ef9c9d7709",
+    "allSub_fsaverage_to_FSL_MNI152_FS4.5.0_RF_ANTs_avgMapping.prop.mat": "a1df5fffedbc74a651ba3e2f6d3290d329918c8033918013118c0ccef4ba6992"
+  },
+  "inputs": {
+    "mni_metric": "FSL MNI152_T1_2mm.nii.gz",
+    "mni_multiframe": "FSL MNI152_T1_2mm and its brain-extracted template stacked in order.",
+    "mni_labels": "FSL HarvardOxford-cort-maxprob-thr25-2mm.nii.gz, integer atlas, 0 background.",
+    "surface_metrics": "Official HCP mean midthickness vertex areas at each source density.",
+    "halfmm_reference": "32×32×32 cortical patch sampled at 0.5 mm using the real CBIG cortical-mask affine."
+  },
+  "timing_protocol": [
+    "One measured call per case and implementation. Durations are descriptive, not controlled speedups.",
+    "OMP_NUM_THREADS=4, MKL_NUM_THREADS=4, OPENBLAS_NUM_THREADS=1. CPU and CUDA candidate matrices run separately.",
+    "Times include image IO. FNIT timings exclude Python interpreter startup. Reference times include MATLAB and Workbench subprocess startup, file format bridging and IO.",
+    "Some MATLAB reference processes ran concurrently with other reference cases or candidate processing. CPU affinity and filesystem cache were not controlled.",
+    "FNIT stage elapsed times are nested in end-to-end time. Parallel Workbench hemisphere stage times can overlap.",
+    "For CUDA cases, synchronization brackets timed stages; peak memory is PyTorch max_memory_allocated for this case. Surface-only work executes in Workbench on CPU."
+  ],
+  "accuracy_protocol": [
+    "All arrays (both hemispheres, all frames, all voxels) must have the same shape. Exact counts use stored float32 or int32 values. Nonfinite values reject the comparison.",
+    "MAE, maximum absolute error and relative L2 compare to original data in float64. NIfTI affines and data dtypes are checked separately.",
+    "Native low-density forward calls CBIG_RF_projectVol2fsaverage_single for the specified mesh. Native 10k/41k reverse passes the source data directly to CBIG_RF_projectfsaverage2Vol_single.",
+    "The 3k-to-MNI extension first resamples to 164k with Workbench. All fsLR/MNI paths pass through fsaverage164k. For custom grids the reference uses Workbench ENCLOSING_VOXEL.",
+    "The reference label GIFTI supplies an explicit key table before Workbench resampling. Counts cover both foreground and background; scalar vertex IDs and output table keys are recorded."
+  ],
+  "cases": [
+    {
+      "case": "fsaverage10k_mni2mm",
+      "input_sha256": [
+        "d3c03ce6efe36e0bc85d85a6f24bdfcc51da7427b19e28b79783ae8062e88e02",
+        "c039f3035e0730feb49774f8956c80ecd85288ad0a9fbc2706c538dc73ddde8a"
+      ],
+      "reference": {
+        "end_to_end_s": 34.878701749956235,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 33.62399243796244,
+            "function_and_save_s": 21.850328
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.4647708759875968
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 6.222367072943598,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.6038297570776194
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.5632446190575138
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.9810430019861087
+          }
+        ],
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 122731,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.02508636778530205,
+            "max_abs": 2.236837387084961,
+            "relative_l2": 0.02514400573031934
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 3.737046984024346,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.0281438529491425
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 4.0712712950771675,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.9661830939585343
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fsaverage164k_mni",
+      "input_sha256": [
+        "fbbccfe4bbcec0619fa6549cfe3f3460c761b0becc7097092379d98a684a52e0",
+        "2cda969b6295e96f510aad9d1df329afc36859aba7ee95564b1217b43f30ee03"
+      ],
+      "reference": {
+        "end_to_end_s": 38.329537922050804,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 37.11238294898067,
+            "function_and_save_s": 20.848363
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 9.980759624042548,
+        "stages": [],
+        "comparison": [
+          {
+            "shape": [
+              256,
+              256,
+              256
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 16777216,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 5.224965346977115,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 4.980226088082418
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              256,
+              256,
+              256
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 16777216,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 5.1742496159859,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 4.834043078008108
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 158729216,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              256,
+              256,
+              256
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 16777216,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fsaverage164k_mni_halfmm",
+      "input_sha256": [
+        "fbbccfe4bbcec0619fa6549cfe3f3460c761b0becc7097092379d98a684a52e0",
+        "2cda969b6295e96f510aad9d1df329afc36859aba7ee95564b1217b43f30ee03"
+      ],
+      "reference": {
+        "end_to_end_s": 41.85985039710067,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 40.42090293299407,
+            "function_and_save_s": 20.495951
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.4130824349122122
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 2.8819648259086534,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.6392498179338872
+          }
+        ],
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              32,
+              32,
+              32
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 9539,
+            "total": 32768,
+            "affine_exact": true,
+            "mae": 0.029903243774242583,
+            "max_abs": 0.794475257396698,
+            "relative_l2": 0.29350492392468985
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 2.1990453070029616,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.9302007909864187
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              32,
+              32,
+              32
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32768,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 2.24311495909933,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.9556837100535631
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 152390656,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              32,
+              32,
+              32
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32768,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fsaverage3k_mni2mm",
+      "input_sha256": [
+        "7c8f29373e1ad8a30f4159b743cf724cc01e4e601b7af0dfd7ff22bb560a23be",
+        "fe6da9656d50de88b3177db6864b9b88478859471c4966fa7a58ae45b1ab9e52"
+      ],
+      "reference": {
+        "end_to_end_s": 39.81009182310663,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.4761611289577559
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.6661768989870325
+          },
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 35.03514889103826,
+            "function_and_save_s": 20.83631
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.5475402489537373
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 5.358699258998968,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.587711067055352
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.5871684979647398
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.078758738003671
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 5.520143340108916,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.7025669199647382
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.5108523899689317
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.241208472987637
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fsaverage41k_fslr32k",
+      "input_sha256": [
+        "0b757ddcb61fa9570220a655977a3c3eaab53eee323331c832bec979ad35add4",
+        "56495d5114d9b31c0a58bddfd5a961ed51c974c96ca745afeb119406aca18384"
+      ],
+      "reference": {
+        "end_to_end_s": 1.6110857339808717,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 0.7755220260005444
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 0.832256925990805
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 1.173424859996885,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.9194592980202287
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.946775151998736
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 1.8841692089335993,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.924027178902179
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.8465765720466152
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 0,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fsaverage41k_mni2mm",
+      "input_sha256": [
+        "0b757ddcb61fa9570220a655977a3c3eaab53eee323331c832bec979ad35add4",
+        "56495d5114d9b31c0a58bddfd5a961ed51c974c96ca745afeb119406aca18384"
+      ],
+      "reference": {
+        "end_to_end_s": 71.80799115798436,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 70.23387004504912,
+            "function_and_save_s": 22.237122
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.5822920029750094
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 7.332058233907446,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9997013550018892
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8286423340905458
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 3.390268111950718
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 104648,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.004288053053144889,
+            "max_abs": 0.4090840816497803,
+            "relative_l2": 0.018095283918304242
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 5.220309998025186,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.5679674630519003
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 4.416401594062336,
+        "stages": [
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.0302922510309145
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fslr164k_mni2mm",
+      "input_sha256": [
+        "5334b611efd10601ccaa5a3469610723387f0caa9cc040f9ec4928870d2968f0",
+        "97006956e0a29913c3507fc89bb4cfcb4558b8f94be8c8f54b889d103290024b"
+      ],
+      "reference": {
+        "end_to_end_s": 49.74436339200474,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 3.90392117400188
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 2.9586839079856873
+          },
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 41.229860285064206,
+            "function_and_save_s": 21.776831
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.5409716519061476
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 8.642549966927618,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.8919294090010226
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 3.0330578240100294
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.44636757299304
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 7.918069546925835,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.7434854420134798
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.8521863570204005
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 2.0268479509977624
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fslr32k_fsaverage41k",
+      "input_sha256": [
+        "e06c0f3e6069f9244e4dd74a4265323be3324a96c0f2bf9edd5ad9734d170f6d",
+        "cb4b7680b8637c81398a99d4a034ee1680510ad6528d6948b4aa9c67b3e81867"
+      ],
+      "reference": {
+        "end_to_end_s": 1.4332174060400575,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 0.7800847709877416
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 0.6497421489330009
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 0.9412784809246659,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.8170986719196662
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.8503950040321797
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 1.9504025570349768,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.0136481579393148
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.7698999890126288
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 0,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fslr32k_mni2mm",
+      "input_sha256": [
+        "e06c0f3e6069f9244e4dd74a4265323be3324a96c0f2bf9edd5ad9734d170f6d",
+        "cb4b7680b8637c81398a99d4a034ee1680510ad6528d6948b4aa9c67b3e81867"
+      ],
+      "reference": {
+        "end_to_end_s": 38.32586021802854,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.7793248390080407
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.5662778910482302
+          },
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 33.307646118919365,
+            "function_and_save_s": 21.372324
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.6450311960652471
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 5.566161026945338,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.6713140469510108
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8059148190077394
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.997343837050721
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 5.717753936070949,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8462029410293326
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.7939019789919257
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.963581395917572
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "fslr59k_mni2mm",
+      "input_sha256": [
+        "72f2c95a137d57010da03414d70208b327ac8a573a315d6ceab38ce2e950312e",
+        "1b7395b8fd83f5b6e14f4209ed1aaf72a7351b360845ac73cee4e31a0dfd3ebc"
+      ],
+      "reference": {
+        "end_to_end_s": 38.28247578605078,
+        "stages": [
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.9354016761062667
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 2.1138144460273907
+          },
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 32.65263929706998,
+            "function_and_save_s": 20.77275
+          },
+          {
+            "stage": "-volume-resample",
+            "process_s": 0.5676201159367338
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 6.109881162992679,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.975718920934014
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.037747571012005
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.9667075340403244
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 6.026618844945915,
+        "stages": [
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.005174953956157
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.0037854199763387
+          },
+          {
+            "stage": "_surface_to_volume",
+            "elapsed_s": 1.873591797077097
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 153121280,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              91,
+              109,
+              91
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 902629,
+            "affine_exact": true,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fsaverage10k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 11.935921057011,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 11.889225423918106,
+            "function_and_save_s": 1.696136
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 3.992697780020535,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.494465927942656
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.6861222160514444
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.7852092660032213
+          }
+        ],
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 10242,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 43.338584978863075,
+            "max_abs": 663.826171875,
+            "relative_l2": 0.01034674196239634
+          },
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 10242,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 43.57115538347003,
+            "max_abs": 560.41796875,
+            "relative_l2": 0.010272973413360451
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 0.5994559039827436,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.4698021470103413
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.048916060011833906
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.03735327394679189
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 0.5389734150376171,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.41437878098804504
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.031148668960668147
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.035077018896117806
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 7796736,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 10242,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fsaverage164k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 16.13683612202294,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 15.92387089598924,
+            "function_and_save_s": 1.647884
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 2.171382548986003,
+        "stages": [],
+        "comparison": [
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 138483,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0012119115472146945,
+            "max_abs": 0.01708984375,
+            "relative_l2": 2.847569723662861e-07
+          },
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 134052,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0009866251313193504,
+            "max_abs": 0.01611328125,
+            "relative_l2": 2.2756726930161444e-07
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 2.2303545570466667,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.6427321949740872
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.06527477409690619
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.07910567708313465
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 0.7351216679671779,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.5778849510243163
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.049954671994782984
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.058097766013816
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 16398336,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fsaverage3k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 12.347924346919172,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 12.308653007028624,
+            "function_and_save_s": 1.573665
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 4.094250675057992,
+        "stages": [],
+        "comparison": [
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 2562,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 602.9757510802413,
+            "max_abs": 3441.7041015625,
+            "relative_l2": 0.12892707640338993
+          },
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 2562,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 614.6819253604361,
+            "max_abs": 3101.933349609375,
+            "relative_l2": 0.12918994472141912
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 0.5715510030277073,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.4158022749470547
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.05668899300508201
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.06351796607486904
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 0.5414578419877216,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.42185072507709265
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.04185536899603903
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.0380158550105989
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 7366656,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              2562
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 2562,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fsaverage41k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 13.0843613978941,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 13.012147962930612,
+            "function_and_save_s": 1.447839
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 6.330033473088406,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.7651295240502805
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.2800139549653977
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8423467639368027
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 40962,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 13.160667126267562,
+            "max_abs": 305.80224609375,
+            "relative_l2": 0.0033542608162697076
+          },
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 40960,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 13.230784156418983,
+            "max_abs": 490.1396484375,
+            "relative_l2": 0.003362084577339673
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 0.5951585510047153,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.506939489976503
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.03459559800103307
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.03101209702435881
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 0.6689706790493801,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.5402060289634392
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.040411985013633966
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.04875420208554715
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 9517056,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              40962
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 40962,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fslr164k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 18.565825778990984,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 12.08613290800713,
+            "function_and_save_s": 1.589021
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 2.740434898994863
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 3.535785636981018
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 6.60912401007954,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.667827381985262
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.9376371819525957
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.968660256941803
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 6.07347544899676,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.5184794958913699
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.7349467650055885
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.77623372990638
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 16398336,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              163842
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 163842,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fslr32k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 16.62396883801557,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 12.69957561197225,
+            "function_and_save_s": 1.544613
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.7548022520495579
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 1.9951979529578239
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 4.220509826904163,
+        "stages": [],
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 19478,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0003961762462683122,
+            "max_abs": 0.00537109375,
+            "relative_l2": 9.683350772919468e-08
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 17535,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.00032605682264095776,
+            "max_abs": 0.00439453125,
+            "relative_l2": 8.167000197883585e-08
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 4.395180794992484,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.5096859119366854
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9898227959638461
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8705442770151421
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 4.398772184969857,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.6005023390753195
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9091751560335979
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8348713630111888
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 16398336,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_fslr59k",
+      "input_sha256": [
+        "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92"
+      ],
+      "reference": {
+        "end_to_end_s": 16.655478116008453,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 12.059177219984122,
+            "function_and_save_s": 1.837483
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 2.114296698011458
+          },
+          {
+            "stage": "-metric-resample",
+            "process_s": 2.26778152002953
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 4.821186181972735,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.6372586960205808
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.2028249240247533
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9463396649807692
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              59292
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 59292,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              59292
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 59292,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 4.42149017599877,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.48942613299004734
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.867635802947916
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.0179920240771025
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 16398336,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              59292
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 59292,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              1,
+              59292
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 59292,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_labels_fslr32k",
+      "input_sha256": [
+        "7397ffdbae7559e0f0aa6237f998dc0f6aca3f9db9009f6ffa637c0c62b686ca"
+      ],
+      "reference": {
+        "end_to_end_s": 23.670724358060397,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 20.039084599004127,
+            "function_and_save_s": 1.547036
+          },
+          {
+            "stage": "-label-resample",
+            "process_s": 1.8666301249759272
+          },
+          {
+            "stage": "-label-resample",
+            "process_s": 1.6883600460132584
+          }
+        ]
+      },
+      "baseline": {
+        "end_to_end_s": 5.767451559077017,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.23336222197394818
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 2.083113584900275
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.8073652480961755
+          }
+        ],
+        "space_conversion_source_sha256": "35fad4a31a7702595624102f068f100ce1118c99c69728bc35cebe3740293649",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27849,
+            "reference_nonbackground": 27849
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27966,
+            "reference_nonbackground": 27966
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 3.9473965279757977,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.4036399309989065
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.7273559840396047
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.778509649913758
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27849,
+            "reference_nonbackground": 27849,
+            "candidate_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ]
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27966,
+            "reference_nonbackground": 27966,
+            "candidate_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ]
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 4.231645680963993,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.30607980699278414
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9678012509830296
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 1.9005092409206554
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 16397824,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27849,
+            "reference_nonbackground": 27849,
+            "candidate_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ]
+          },
+          {
+            "shape": [
+              1,
+              32492
+            ],
+            "dtype": "int32",
+            "reference_dtype": "int32",
+            "different": 0,
+            "total": 32492,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0,
+            "unique_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_labels": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "nonbackground": 27966,
+            "reference_nonbackground": 27966,
+            "candidate_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "reference_table_keys": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "mni_two_frames_fsaverage10k",
+      "input_sha256": [
+        "68817c746dca515b8750711d0fcba86789a5cdca02890192c3e5ca485c66eeb4"
+      ],
+      "reference": {
+        "end_to_end_s": 13.493887686054222,
+        "stages": [
+          {
+            "stage": "CBIG including MAT save",
+            "process_s": 13.45578584203031,
+            "function_and_save_s": 1.681469
+          }
+        ]
+      },
+      "candidate": {
+        "end_to_end_s": 1.2391062600072473,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 1.0493718129582703
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.06810147000942379
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.059557692031376064
+          }
+        ],
+        "device": "cpu",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              2,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 20484,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              2,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 20484,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      },
+      "candidate_cuda": {
+        "end_to_end_s": 0.7837414969690144,
+        "stages": [
+          {
+            "stage": "_volume_to_fsaverage",
+            "elapsed_s": 0.664882731041871
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.0327270730631426
+          },
+          {
+            "stage": "_surface_resample",
+            "elapsed_s": 0.03658023499883711
+          }
+        ],
+        "device": "cuda:0",
+        "cuda_peak_memory_allocated_bytes": 15017984,
+        "cuda_device": "NVIDIA GeForce RTX 3060",
+        "space_conversion_source_sha256": "e904d18476f023dd9ce5af002bae8060c1be667bf04587994c31b0e884691aef",
+        "comparison": [
+          {
+            "shape": [
+              2,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 20484,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          },
+          {
+            "shape": [
+              2,
+              10242
+            ],
+            "dtype": "float32",
+            "reference_dtype": "float32",
+            "different": 0,
+            "total": 20484,
+            "affine_exact": null,
+            "mae": 0.0,
+            "max_abs": 0.0,
+            "relative_l2": 0.0
+          }
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "baseline": {
+      "cases": 10,
+      "all_outputs_exact_cases": 2,
+      "arrays": 16,
+      "exact_arrays": 3,
+      "values": 19180426,
+      "different_values": 653996,
+      "max_abs": 3441.7041015625
+    },
+    "candidate": {
+      "cases": 19,
+      "all_outputs_exact_cases": 19,
+      "arrays": 30,
+      "exact_arrays": 30,
+      "values": 23425086,
+      "different_values": 0,
+      "max_abs": 0.0
+    },
+    "candidate_cuda": {
+      "cases": 19,
+      "all_outputs_exact_cases": 19,
+      "arrays": 30,
+      "exact_arrays": 30,
+      "values": 23425086,
+      "different_values": 0,
+      "max_abs": 0.0
+    }
+  }
+}

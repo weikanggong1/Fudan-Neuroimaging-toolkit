@@ -1,10 +1,53 @@
 # 空间转换真实数据验证
 
-## 最新记录（2026-10-04）
+## 2026-11-28 原软件对照
+
+[功能文档](../../docs/space_conversion/README.md)列出六个方向及代表性耗时。[19 项主测](space_conversion_20261128.public.json)和[三个补充标签方向](space_conversion_labels_20261128.public.json)记录输入哈希、计算设备、原函数、分步骤耗时和每个输出的差异数。[表面密度矩阵](surface_pairs_final_20261128.public.json)还检查双半球标签名称和颜色。所有结果均来自公开模板、顶点面积或皮层图谱。源影像和 MATLAB 中间文件保存在本机的输出目录。
+
+### 准备原版输入
+
+- `FNIT_SPACE_ASSETS` 指向 `fnit-setup-space-assets --output-dir` 安装的目录；其下含 `rf_ants/` 和 `hcp_2017/`。实测的 4 个 CBIG 和 34 个 HCP 文件均通过固定大小和 SHA-256 检查。
+- `MNI_T1`、`MNI_BRAIN` 分别指向 FSL 的 `MNI152_T1_2mm.nii.gz`、`MNI152_T1_2mm_brain.nii.gz`。`HARVARD_OXFORD` 指向整数图谱 `HarvardOxford-cort-maxprob-thr25-2mm.nii.gz`。[FSL 标准模板](https://git.fmrib.ox.ac.uk/fsl/data_standard) · [FSL 图谱说明](https://fsl.fmrib.ox.ac.uk/fsl/docs/other/datasets.html)
+- `CBIG_CODE_DIR` 指向包含 `stable_projects/` 和 `utilities/` 的 CBIG 仓库。`FREESURFER_HOME` 指向参考安装，须含 MATLAB 函数及 fsaverage 标准表面。原版反向还需要 CBIG 的 `.prop.mat`（SHA-256 `a1df5fffedbc74a651ba3e2f6d3290d329918c8033918013118c0ccef4ba6992`）。Python 环境使用 FNIT 安装依赖；原软件对照另需 MATLAB 及 `wb_command` 在 PATH 上。[固定 CBIG 版本](https://github.com/ThomasYeoLab/CBIG/tree/v0.18.1-Update_stable_project_unit_test/stable_projects/registration/Wu2017_RegistrationFusion)
+- 全部表面组合另需 FreeSurfer 各标准表面的双侧 `aparc.annot` 与 Schaefer 100 区、7 网络、fsLR32k 的 CIFTI 标签图。以下 `SCHAEFER_DLABEL` 指向后者。[Schaefer 公开文件](https://github.com/ThomasYeoLab/CBIG/tree/v0.18.1-Update_stable_project_unit_test/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/HCP/fslr32k/cifti)
+
+### 重跑与判定
+
+从仓库根目录以 Bash 运行。先生成原版参考，随后在同一目录运行 FNIT。每条候选命令比较所有输出值、数据类型和体积仿射，任一项不同即返回非零状态。输出目录填写本地可写路径。
+
+```bash
+validation_directory=validation/space_conversion
+output_directory="$PWD/space-comparison"
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+arguments=(--assets "$FNIT_SPACE_ASSETS" --t1 "$MNI_T1" --brain "$MNI_BRAIN"
+           --labels "$HARVARD_OXFORD" --cbig "$CBIG_CODE_DIR"
+           --freesurfer "$FREESURFER_HOME" --output "$output_directory")
+python "$validation_directory/compare_spaces.py" --mode reference "${arguments[@]}"
+python "$validation_directory/compare_spaces.py" --mode candidate --device cpu --require-exact "${arguments[@]}"
+python "$validation_directory/compare_spaces.py" --mode candidate --device cuda:0 --require-exact "${arguments[@]}"
+
+# 在单独目录检查附加的三个标签方向。fsLR 输入取自上面真正的原版输出。
+official_fslr="$output_directory/mni_labels_fslr32k/reference"
+label_arguments=("${arguments[@]}" --label-directions --output "$output_directory-labels"
+                 --fslr-labels "$official_fslr/L.label.gii" "$official_fslr/R.label.gii")
+python "$validation_directory/compare_spaces.py" --mode reference "${label_arguments[@]}"
+python "$validation_directory/compare_spaces.py" --mode candidate --device cpu --require-exact "${label_arguments[@]}"
+python "$validation_directory/compare_spaces.py" --mode candidate --device cuda:0 --require-exact "${label_arguments[@]}"
+
+# 连续图和分区标签分别核对 24 种表面密度方向。左右半球均使用同一 Workbench 版本。
+OMP_NUM_THREADS=1 python "$validation_directory/benchmark_surface_pairs.py" \
+    --assets "$FNIT_SPACE_ASSETS" --freesurfer-subjects "$FREESURFER_HOME/subjects" \
+    --schaefer-dlabel "$SCHAEFER_DLABEL" --scratch "$output_directory" \
+    --json "$output_directory/surface_pairs.json" --numbered-fsaverage
+```
+
+fsaverage5/6 回体积的几何表可独立重建。在上游 CBIG 与 FreeSurfer 的 MATLAB 环境中运行 `export_mesh_indices(output_directory)`，再执行 `python validation/space_conversion/build_mesh_neighbors.py "$FNIT_SPACE_ASSETS" "$output_directory" rebuilt.npz`。脚本逐顶点核对四个原始球面最近邻结果，并要求左右半球的压缩选择表一致。[几何选择实现](../../src/fnit/_space_conversion_mesh.py) · [许可](../../THIRD_PARTY_NOTICES.md)
+
+## 历史记录（2026-10-04）
 
 同一 CPU 预算的完整进程配对、20 个功能变体、当前表面 CLI 优化和公开模板脑图见[功能说明](../../docs/space_conversion/README.md)，源码与输入 SHA-256、完整计时序列及逐图精度见[机器可读报告](cpu_benchmark_20261004.public.json)。默认/2 mm 反向、标签与纯表面输出逐值一致；0.5 mm 自定义网格有明确的半体素取整差异，报告单独记录。
 
-当前组合源 v28 的 `space_conversion.py` 与 `_space_conversion_cpu.py` 和已测 v17 的逐文件 SHA-256 相同，见[当前源码清单](../multimodal_cpu_20261004/source_v28_20261004.public.json)。沿用这份相同源码的 H100 完整读写 API 检查：两方向各做两组 AB/BA，进程内一次完整 warmup 后测量三次。对照优化前 FNIT，完整输出数组逐位一致；正向双半球 GIFTI intent/dtype/metadata 相同，反向 NIfTI header/affine 相同，峰值 allocation 未增加。
+当时的组合源 v28 的 `space_conversion.py` 与 `_space_conversion_cpu.py` 和已测 v17 的逐文件 SHA-256 相同，见[当前源码清单](../multimodal_cpu_20261004/source_v28_20261004.public.json)。沿用这份相同源码的 H100 完整读写 API 检查：两方向各做两组 AB/BA，进程内一次完整 warmup 后测量三次。对照优化前 FNIT，完整输出数组逐位一致；正向双半球 GIFTI intent/dtype/metadata 相同，反向 NIfTI header/affine 相同，峰值 allocation 未增加。
 
 | H100 完整 API，含读写 | 优化前 FNIT，两组中位数 | 当前同源码，两组中位数 | 两版相同的峰值 allocation |
 |---|---:|---:|---:|
