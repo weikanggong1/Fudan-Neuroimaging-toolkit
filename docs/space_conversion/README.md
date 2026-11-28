@@ -1,126 +1,308 @@
-# FNIT_convert_space
+# MNI152、fsaverage 与 fsLR 之间的空间转换
 
-> 统一 Python 入口：[`FNIT_convert_space`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
+使用 `from fnit import FNIT_convert_space` 导入函数。先按**手中数据的空间**选行，再按**想得到的空间**选列。点击方向可直接复制完整的 Python 调用。
 
-| 项目 | 内容 |
-|---|---|
-| 输入 | 已在标准空间的NIfTI或双侧GIFTI及CBIG/HCP映射 |
-| 输出 | 指定网格的皮层NIfTI或指定密度的双侧GIFTI |
-| 对应原软件 | CBIG RegistrationFusion、Connectome Workbench |
-| Python / CLI | convert_space / fnit-space-convert |
-| CPU / GPU | 体积投影用 PyTorch 或 Numba；HCP 面积重采样用 Workbench CPU，CBIG 低密度最近顶点由 SciPy/NumPy 查表 |
-
-## 1. 功能简介
-
-`convert_space` 转换标准空间中的皮层标量图或整数标签图。MNI152 使用 NIfTI，fsaverage 和 fsLR 使用左右半球各一份 GIFTI。支持双半球单帧图和多帧图。
-
-MNI152 到 fsaverage 使用 CBIG RF-ANTs 的每个目标顶点坐标采样。fsaverage 与 fsLR 之间按 HCP 2017 的球面对应关系和两侧平均顶点面积运行 Workbench `ADAP_BARY_AREA`。fsLR 与 MNI152 之间以全密度 fsaverage 为中间网格。表面回到 MNI152 时只填充 CBIG 皮层掩膜。体积到表面会丢失皮层深度信息，来回转换不能恢复原图。
-
-从 MNI152 投到 fsaverage 时，FNIT 直接采样该密度的 RF-ANTs 顶点。以 fsaverage5、fsaverage6 为体积投影的起点时，先按 CBIG 的最近顶点规则升至全密度。原版反向 MATLAB 函数仅接收这两档和全密度。fsaverage4 回体积采用可复现的组合步骤，先用 Workbench 按面积升至全密度，再调用同一 CBIG 反向投影。
-
-## 2. Python 调用
-
-```python
-from fnit import FNIT_convert_space
-
-mni_image_path = "/data/MNI152_T1_1mm.nii.gz"  # 已配准到FSL MNI坐标的皮层图
-conversion_assets_directory = "/data/fnit_space_assets"  # 已校验CBIG/HCP映射
-surface_output_directory = "/data/out/fsLR32k"  # 左右GIFTI结果目录
-left_surface_path, right_surface_path = FNIT_convert_space(
-    source=mni_image_path, source_space="MNI152", target_space="fsLR",
-    target_density="32k", assets_dir=conversion_assets_directory,
-    output_dir=surface_output_directory, device="cuda:0", label=False,
-)
-```
-
-### 输入数据格式
-
-- **MNI152 输入**：一个已经配准到 FSL MNI152 坐标的 NIfTI，形状为 `(X,Y,Z)` 或 `(X,Y,Z,T)`；使用文件仿射将映射坐标转换到该输入网格。
-- **表面输入**：按 `(左, 右)` 排列的 GIFTI。每帧为一个一维数据数组，两侧帧数一致；连续值为 metric/shape，整数标签设 `label=True`。
-- **支持密度**：`fsaverage4/5/6/7` 分别对应 `3k/10k/41k/164k`，即每侧 2,562/10,242/40,962/163,842 个顶点；fsLR 的 `32k/59k/164k` 分别为 32,492/59,292/163,842 个顶点。
-- **表面输出**：返回两侧文件路径；每帧一个 GIFTI 数据数组，保留输入帧顺序。
-- **体积输出**：返回一个 NIfTI 路径，形状为 `(*reference.shape[:3],T)`；单帧去掉最后一维。连续图存为 float32，标签图存为 int32，掩膜外为零，仿射和网格与参考图一致。
-- **参考网格**：未指定时使用 CBIG 256³、1 mm 网格；指定时可接入下游所需的 2 mm、0.5 mm 等网格。更细的输出网格不会增加原映射的解剖细节；半体素边界的赋值规则见第 5 节。
-
-| 输入空间 / 输出空间 | MNI152 | fsaverage | fsLR |
+| 手中数据 ↓ / 目标 → | MNI152 体积 | fsaverage 表面 | fsLR 表面 |
 |---|---|---|---|
-| MNI152 | 此函数不提供体积间重采样 | 3k/10k/41k/164k | 32k/59k/164k |
-| fsaverage | 默认或指定参考网格 | 换密度；同密度直接复制 | 32k/59k/164k |
-| fsLR | 默认或指定参考网格 | 3k/10k/41k/164k | 换密度；同密度直接复制 |
+| MNI152 体积 | — | [MNI152 → fsaverage](#mni-to-fsaverage) | [MNI152 → fsLR](#mni-to-fslr) |
+| fsaverage 表面 | [fsaverage → MNI152](#fsaverage-to-mni) | 同空间可更换密度 | [fsaverage → fsLR](#fsaverage-to-fslr) |
+| fsLR 表面 | [fsLR → MNI152](#fslr-to-mni) | [fsLR → fsaverage](#fslr-to-fsaverage) | 同空间可更换密度 |
 
-### 输入参数
+## 1. 先确认输入空间与文件
 
-| 参数 | 必需 | 类型 | 默认值 | 含义 |
-|---|---|---|---|---|
-| `source` | 是 | 路径 / 左右路径元组 | 无 | 待投影的 MNI152 NIfTI 路径，或按左、右顺序排列的两份表面 GIFTI 路径。 |
-| `source_space` | 是 | str | 无 | MNI152（也可写 MNI）、fsaverage、fsaverage4/5/6/7 或 fsLR，忽略大小写。 |
-| `target_space` | 是 | str | 无 | 同上。两端都为 MNI152 时请使用体积重采样接口。 |
-| `output_dir` | 是 | 路径 | 无 | 本次调用的多文件输出目录。 |
-| `assets_dir` | 是 | 路径 | 无 | 已校验HCP/CBIG映射目录。 |
-| `source_density` | 否 | str / None | `None` | 源表面密度。编号 fsaverage 隐含密度；单写 fsaverage 默认 164k。fsLR 须给出密度。MNI 端留空。 |
-| `target_density` | 否 | str / None | `None` | 目标表面密度，规则同源端。显式密度须与编号相符。 |
-| `reference` | 否 | NIfTI 路径 / None | `None` | 目标为 MNI152 时指定参考 NIfTI，决定输出网格和仿射。 |
-| `device` | 否 | str / torch.device / None | `'cpu'` | 计算设备；显式 CUDA 不可用时报错。 |
-| `label` | 否 | bool | `False` | False 为连续值；True 为整数标签。体积采样用最近邻，球面重采样按各标签累计的面积权重选择。 |
-| `wb_command` | 否 | str / 路径 | `'wb_command'` | Connectome Workbench命令或可执行文件路径。 |
+`FNIT_convert_space` 转换已经位于标准空间的皮层连续数值图和整数分区图。体积与表面之间采用 CBIG RF-ANTs 的映射，fsaverage 与 fsLR 之间采用 HCP 2017 的球面和顶点面积。[FNIT 公共接口索引](../API_REFERENCE.md)
 
-### 输出
+| 空间 | 传给 `source` 的文件 | 空间和密度的写法 |
+|---|---|---|
+| MNI152 | 一份已配准到 **FSL MNI152** 坐标的 `.nii` 或 `.nii.gz`。单帧形状为 `(X, Y, Z)`，多帧为 `(X, Y, Z, T)`。 | 写 `"MNI152"`，MNI 端省略密度。体素大小和方向从 NIfTI 仿射读取。 |
+| fsaverage | 按 **(左半球路径, 右半球路径)** 传入两份 GIFTI 顶点数值图。连续图常用 `.func.gii` 或 `.shape.gii`，分区图用 `.label.gii`。 | 直接写 `"fsaverage4"`、`"fsaverage5"`、`"fsaverage6"` 或 `"fsaverage7"`。编号已指定密度。 |
+| fsLR | 同样传两份按左、右排列的 GIFTI。每侧文件均须覆盖该密度的完整网格。 | 空间写 `"fsLR"`。作为输入时另写 `source_density`，作为输出时另写 `target_density`。 |
 
-```text
-fsLR32k/
-├── L.fsLR.32k.func.gii
-└── R.fsLR.32k.func.gii
-# 目标MNI时：space-MNI152_cortex.nii.gz
-```
+| 模板名 | `fsaverage4` | `fsaverage5` | `fsaverage6` | `fsaverage7` |
+|---|---:|---:|---:|---:|
+| 对应密度 | `3k` | `10k` | `41k` | `164k` |
+| 每半球顶点数 | 2,562 | 10,242 | 40,962 | 163,842 |
 
-NIfTI返回一个Path；GIFTI返回(L,R)路径元组。连续值float32、体积label=int32，单帧体积(X,Y,Z)，多帧(X,Y,Z,T)，网格/affine沿reference。表面每帧一个顶点数组，左右帧数和顶点密度匹配；MNI默认CBIG256³/1mm皮层掩膜，掩膜外0。表面空间由对应球面定义，不使用volume affine。标签须是绝对值不超过 2²⁴ 的有限整数。表面标签输入沿用原 GIFTI 的名称和颜色；NIfTI 只提供编号，转出时以编号建立 GIFTI 标签表，0 为背景。
+fsLR 的 `"32k"`、`"59k"`、`"164k"` 分别有 **32,492、59,292、163,842** 个顶点/半球。fsaverage 和 fsLR 的 164k 网格顶点数相同，球面对应关系不同，请按数据来源指定空间。表面输入的每帧是一个一维 GIFTI 数据数组，两侧帧数相同。手中若是 CIFTI，请先按左右皮层分别导出到完整网格；`.surf.gii` 几何文件用于描述网格，待转换的数据应是各顶点的数值或标签。
 
-### 准备资源
+### 准备转换资源
+
+在已安装 FNIT 的环境执行一次下列命令。后面每段示例的 `assets_dir` 都指向这个目录。经过 fsLR 的示例需要环境中能运行 `wb_command`，fsaverage4 回投体积也需要它。
 
 ```bash
 fnit-setup-space-assets --output-dir /data/fnit_space_assets
 ```
 
-目录含rf_ants/和hcp_2017/resample_fsaverage/。安装器按固定SHA优先选择已发布Release资源，保留固定CBIG/HCP来源回退，并用发布目录中的真实大小检查下载及缓存；资源范围见第7节。fsaverage5/6 回体积另用随软件安装的 7,625 字节几何选择表，记录原版公开球面对最近顶点的选择，SHA-256 为 `2dc4162ba6453674c3a738869e59239fb08f451ee1c91d6ccaec1902bd65d84c`。两侧球面分别重建并核对。[重建脚本](../../validation/space_conversion/build_mesh_neighbors.py) · [第三方许可说明](../../THIRD_PARTY_NOTICES.md)
+安装器优先下载 FNIT 固定 Release 的资源，并校验大小和 SHA-256。CBIG 的映射在 `rf_ants/` 下，HCP 球面和顶点面积在 `hcp_2017/` 下。fsaverage5/6 回体积另用随软件安装的 7,625 字节几何选择表，记录原版公开球面对最近顶点的选择，SHA-256 为 `2dc4162ba6453674c3a738869e59239fb08f451ee1c91d6ccaec1902bd65d84c`。两侧球面分别重建并核对。[重建脚本](../../validation/space_conversion/build_mesh_neighbors.py) · [第三方许可说明](../../THIRD_PARTY_NOTICES.md)
 
-体积输入须已在同一个FSL MNI模板坐标，函数不估计个体配准。
+<a id="2-python-调用"></a>
+
+## 2. 六个方向的 Python 调用
+
+下面每段代码都能独立使用。示例中的 `L.func.gii` 和 `R.func.gii` 代表你已有的左右半球图，可直接填写它们原有的文件名。将 `/data/...` 替换为自己的路径。例中统一使用单帧连续图、`device="cpu"`；每个方向写入单独的输出目录，函数会创建目录。**目标为表面时解包成左、右两个路径，目标为体积时接收一个路径。**
+
+<a id="mni-to-fsaverage"></a>
+
+### 2.1 MNI152 → fsaverage6
+
+把标准空间体素值取到 fsaverage6 的皮层顶点。例如，下面把一张 2 mm 的 FSL MNI152 T1 模板投到表面；换成同一空间的统计图可得到相应的顶点统计量。
+
+```python
+from fnit import FNIT_convert_space
+
+mni_volume_path = "/data/MNI152_T1_2mm.nii.gz"  # 已配准的输入体积
+
+output_left_fsaverage6_path, output_right_fsaverage6_path = FNIT_convert_space(
+    source=mni_volume_path,
+    source_space="MNI152",
+    target_space="fsaverage6",
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/mni-to-fsaverage",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　左右半球各一份 GIFTI，每侧 40,962 个顶点。输出文件为 `L.fsaverage.41k.func.gii` 和 `R.fsaverage.41k.func.gii`。要得到 fsaverage5，把 `target_space` 改为 `"fsaverage5"`，每侧输出 10,242 个顶点。[对应命令行](#cli-mni-to-fsaverage)
+
+<a id="fsaverage-to-mni"></a>
+
+### 2.2 fsaverage6 → MNI152
+
+把左右两张 fsaverage6 表面图投回 MNI152 皮层体素。两份 GIFTI 是待投影的数值；这里的 T1 模板只提供输出网格。fsaverage5/6 先按 CBIG 的最近顶点规则升至全密度，再由 FNIT 按 RF-ANTs 顶点表回投。fsaverage7 可直接回投。fsaverage4 先经 Workbench 按面积升至全密度，再走相同的回投步骤。
+
+```python
+from fnit import FNIT_convert_space
+
+left_fsaverage6_path = "/data/fsaverage6/L.func.gii"  # 左半球顶点值
+right_fsaverage6_path = "/data/fsaverage6/R.func.gii"  # 右半球顶点值
+mni_reference_path = "/data/MNI152_T1_2mm.nii.gz"  # 决定输出的网格与仿射
+
+output_mni_path = FNIT_convert_space(
+    source=(left_fsaverage6_path, right_fsaverage6_path),
+    source_space="fsaverage6",
+    target_space="MNI152",
+    reference=mni_reference_path,
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/fsaverage-to-mni",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　一个皮层 NIfTI。输出文件为 `space-MNI152_cortex.nii.gz`。使用例中 FSL 2 mm 模板时，单帧形状为 `(91, 109, 91)`，掩膜外为零。换用 fsaverage4、5 或 7 输入时，同时更换左右文件和 `source_space`。[对应命令行](#cli-fsaverage-to-mni)
+
+<a id="mni-to-fslr"></a>
+
+### 2.3 MNI152 → fsLR32k
+
+从一张 MNI152 NIfTI 生成 fsLR32k 双侧图。函数先采样到全密度 fsaverage，再按 HCP 球面映射到 fsLR，一次调用即可完成。
+
+```python
+from fnit import FNIT_convert_space
+
+mni_volume_path = "/data/MNI152_T1_2mm.nii.gz"  # 已配准的输入体积
+
+output_left_fslr32k_path, output_right_fslr32k_path = FNIT_convert_space(
+    source=mni_volume_path,
+    source_space="MNI152",
+    target_space="fsLR",
+    target_density="32k",
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/mni-to-fslr",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　左右半球各一份 GIFTI，每侧 32,492 个顶点。输出文件为 `L.fsLR.32k.func.gii` 和 `R.fsLR.32k.func.gii`。要输出 fsLR59k 或 fsLR164k，只需将 `target_density` 改成 `"59k"` 或 `"164k"` 并选用相应的输出目录。[对应命令行](#cli-mni-to-fslr)
+
+<a id="fslr-to-mni"></a>
+
+### 2.4 fsLR32k → MNI152
+
+把 fsLR32k 的左右半球数值投到 2 mm MNI152 皮层网格。用 `source_density` 指明现有 GIFTI 的密度，用 `reference` 选择输出体素网格。FNIT 先把 fsLR 数据重采样到全密度 fsaverage，再按 CBIG 映射回投。
+
+```python
+from fnit import FNIT_convert_space
+
+left_fslr32k_path = "/data/fsLR32k/L.func.gii"  # 左半球顶点值
+right_fslr32k_path = "/data/fsLR32k/R.func.gii"  # 右半球顶点值
+mni_reference_path = "/data/MNI152_T1_2mm.nii.gz"  # 决定输出的网格与仿射
+
+output_mni_path = FNIT_convert_space(
+    source=(left_fslr32k_path, right_fslr32k_path),
+    source_space="fsLR",
+    source_density="32k",
+    target_space="MNI152",
+    reference=mni_reference_path,
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/fslr-to-mni",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　一个与参考模板形状、仿射相同的 NIfTI。输出文件为 `space-MNI152_cortex.nii.gz`。若省略 `reference`，输出改为 CBIG 默认的 `256 × 256 × 256`、1 mm 皮层网格。[对应命令行](#cli-fslr-to-mni)
+
+<a id="fsaverage-to-fslr"></a>
+
+### 2.5 fsaverage6 → fsLR32k
+
+将 fsaverage6 上的左右半球数值重采样到 fsLR32k。源密度由 `fsaverage6` 指定，目标密度由 `target_density` 指定。整个转换在球面上完成。
+
+```python
+from fnit import FNIT_convert_space
+
+left_fsaverage6_path = "/data/fsaverage6/L.func.gii"  # 左半球顶点值
+right_fsaverage6_path = "/data/fsaverage6/R.func.gii"  # 右半球顶点值
+
+output_left_fslr32k_path, output_right_fslr32k_path = FNIT_convert_space(
+    source=(left_fsaverage6_path, right_fsaverage6_path),
+    source_space="fsaverage6",
+    target_space="fsLR",
+    target_density="32k",
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/fsaverage-to-fslr",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　左右半球分别从 40,962 个顶点变为 32,492 个顶点。输出文件为 `L.fsLR.32k.func.gii` 和 `R.fsLR.32k.func.gii`。例如，fsaverage5 → fsLR59k 使用两份 fsaverage5 输入、`source_space="fsaverage5"` 和 `target_density="59k"`。[对应命令行](#cli-fsaverage-to-fslr)
+
+<a id="fslr-to-fsaverage"></a>
+
+### 2.6 fsLR32k → fsaverage6
+
+将两张 fsLR32k 表面图重采样到 fsaverage6。源端显式写 `source_density="32k"`，目标端直接写 FreeSurfer 模板名。
+
+```python
+from fnit import FNIT_convert_space
+
+left_fslr32k_path = "/data/fsLR32k/L.func.gii"  # 左半球顶点值
+right_fslr32k_path = "/data/fsLR32k/R.func.gii"  # 右半球顶点值
+
+output_left_fsaverage6_path, output_right_fsaverage6_path = FNIT_convert_space(
+    source=(left_fslr32k_path, right_fslr32k_path),
+    source_space="fsLR",
+    source_density="32k",
+    target_space="fsaverage6",
+    assets_dir="/data/fnit_space_assets",
+    output_dir="/data/out/fslr-to-fsaverage",
+    device="cpu",
+    label=False,
+)
+```
+
+**返回结果**　左右半球分别从 32,492 个顶点变为 40,962 个顶点。输出文件为 `L.fsaverage.41k.func.gii` 和 `R.fsaverage.41k.func.gii`。若目标是全密度 fsaverage，把 `target_space` 改为 `"fsaverage7"`，两侧各输出 163,842 个顶点。[对应命令行](#cli-fslr-to-fsaverage)
+
+### 怎样改成自己的输入
+
+- **分区或整数标签图**：在相应方向的调用中替换 `source` 为图谱，并把 `label=False` 改为 `label=True`。例如，Harvard–Oxford NIfTI → fsLR32k 直接使用第 2.3 节。输出为 `L.fsLR.32k.label.gii` 和 `R.fsLR.32k.label.gii`。体积采样按最近邻取值，球面重采样按每个标签的累计面积权重选取。编号须是绝对值不超过 2²⁴ 的有限整数。表面到表面的标签转换保留原 GIFTI 的标签名称和颜色；NIfTI 标签转出时按数值编号建表。
+- **换一档表面密度**：`source_space="fsaverage6"` 等价于 `source_space="fsaverage", source_density="41k"`，目标端同理。单写 `"fsaverage"` 并省略密度时采用全密度 164k。改变源密度时也要换成该网格的输入文件。同一表面空间内换密度时，分别指定原网格和新网格，例如 `source_space="fsLR", source_density="32k", target_space="fsLR", target_density="59k"`。
+- **多帧图**：调用方式相同。4D NIfTI 的第 4 维按顺序写为每半球的 GIFTI 帧。多帧表面回投体积得到 `(X, Y, Z, T)`；单帧体积为 `(X, Y, Z)`。连续图写成 float32，标签图写成 int32。
+- **选择输出体素大小**：在第 2.2 或 2.4 节更换 `reference` 路径，输出沿用该文件的前三维和仿射。输入表面回投时只填充 CBIG 皮层掩膜。体积投到表面会合并皮层深度信息，来回转换不能恢复原体积。
+
+### 函数参数
+
+| 参数 | 何时填写 | 值与含义 |
+|---|---|---|
+| `source` | 必填 | MNI152 输入为一个 NIfTI 文件路径；表面输入为 `(left_path, right_path)` 两个 GIFTI 文件路径。接受字符串或 `Path`。 |
+| `source_space`、`target_space` | 均必填 | 分别是输入和输出空间，取值见第 1 节。空间名忽略大小写，`"MNI"` 是 `"MNI152"` 的别名。体积间重采样请使用相应的体积重采样接口。 |
+| `source_density`、`target_density` | 各自对应 fsLR 时必填 | fsLR 填 `"32k"`、`"59k"` 或 `"164k"`。编号 fsaverage 可省略；另给密度时必须与编号相符。MNI152 端省略。 |
+| `output_dir` | 必填 | 存放本次转换结果的目录。文件名由目标空间决定；用不同目录区分输入图、方法或参考网格。 |
+| `assets_dir` | 必填 | 第 1 节准备的映射资源根目录。 |
+| `reference` | 输出 MNI152 时可选 | 已在 FSL MNI152 坐标系下的参考 NIfTI 路径，仅读取其网格及仿射。省略时采用 CBIG 默认 1 mm 网格。 |
+| `label` | 可选，默认 `False` | 连续图用 `False`；整数标签用 `True`。 |
+| `device` | 可选，默认 `"cpu"` | 例如 `"cpu"` 或 `"cuda:0"`。CUDA 用于支持的体积步骤；HCP 球面重采样由 CPU Workbench 执行。 |
+| `wb_command` | 可选，默认 `"wb_command"` | Python 可传 Workbench 可执行文件的完整路径。命令行从 `PATH` 查找它。 |
 
 ## 3. 命令行调用
 
-```bash
-fnit-space-convert \
-  --volume /data/MNI152_T1_1mm.nii.gz \
-  --source-space MNI152 --target-space fsaverage --target-density 41k \
-  --assets-dir /data/fnit_space_assets --output-dir /data/out/fsaverage41k \
-  --device cpu
+六条命令与第 2 节逐一对应，输入、计算和文件名相同。每条命令独立运行，终端会打印输出路径。标签图在相应命令末尾加 `--label`。
 
-fnit-space-convert \
-  --left /data/L.fsaverage.41k.func.gii --right /data/R.fsaverage.41k.func.gii \
-  --source-space fsaverage6 --target-space MNI152 \
-  --reference /data/MNI152_ref_2mm.nii.gz \
-  --assets-dir /data/fnit_space_assets --output-dir /data/out/mni2mm \
-  --device cpu
-```
+<a id="cli-mni-to-fsaverage"></a>
 
-纯 CPU 表面转换可显式设置总线程预算：
+### 3.1 MNI152 → fsaverage6
 
 ```bash
-OMP_NUM_THREADS=8 fnit-space-convert \
-  --left /data/L.fsaverage.41k.func.gii --right /data/R.fsaverage.41k.func.gii \
-  --source-space fsaverage --source-density 41k --target-space fsLR --target-density 32k \
-  --assets-dir /data/fnit_space_assets --output-dir /data/out/fsLR32k --device cpu
+fnit-space-convert \
+  --volume /data/MNI152_T1_2mm.nii.gz \
+  --source-space MNI152 \
+  --target-space fsaverage6 \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/mni-to-fsaverage --device cpu
 ```
 
-总预算为 1 时依次处理左、右半球；预算大于 1 时分给左右两个 Workbench 子进程，8 线程为 4+4。若调用进程已加载 PyTorch，同时遵循其较小的线程上限。未设置 `OMP_NUM_THREADS` 时沿用顺序调用及原环境。该并行分支仅用于两端都是表面的 `device="cpu"` 调用。
+<a id="cli-fsaverage-to-mni"></a>
 
-| CLI 参数 | Python 参数 | 含义 |
-|---|---|---|
-| `--volume / --left / --right` | `source` | NIfTI或(L,R)GIFTI |
-| `--source-space / --target-space` | `source_space / target_space` | 空间名称 |
-| `--source-density / --target-density` | `source_density / target_density` | 表面顶点密度 |
-| `--reference` | `reference` | MNI目标网格 |
-| `--assets-dir / --output-dir` | `assets_dir / output_dir` | 资源和输出目录 |
-| `--device / --label` | `device / label` | 设备和整数标签 |
+### 3.2 fsaverage6 → MNI152
+
+```bash
+fnit-space-convert \
+  --left /data/fsaverage6/L.func.gii --right /data/fsaverage6/R.func.gii \
+  --source-space fsaverage6 \
+  --target-space MNI152 \
+  --reference /data/MNI152_T1_2mm.nii.gz \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/fsaverage-to-mni --device cpu
+```
+
+<a id="cli-mni-to-fslr"></a>
+
+### 3.3 MNI152 → fsLR32k
+
+```bash
+fnit-space-convert \
+  --volume /data/MNI152_T1_2mm.nii.gz \
+  --source-space MNI152 \
+  --target-space fsLR --target-density 32k \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/mni-to-fslr --device cpu
+```
+
+<a id="cli-fslr-to-mni"></a>
+
+### 3.4 fsLR32k → MNI152
+
+```bash
+fnit-space-convert \
+  --left /data/fsLR32k/L.func.gii --right /data/fsLR32k/R.func.gii \
+  --source-space fsLR --source-density 32k \
+  --target-space MNI152 \
+  --reference /data/MNI152_T1_2mm.nii.gz \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/fslr-to-mni --device cpu
+```
+
+<a id="cli-fsaverage-to-fslr"></a>
+
+### 3.5 fsaverage6 → fsLR32k
+
+```bash
+fnit-space-convert \
+  --left /data/fsaverage6/L.func.gii --right /data/fsaverage6/R.func.gii \
+  --source-space fsaverage6 \
+  --target-space fsLR --target-density 32k \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/fsaverage-to-fslr --device cpu
+```
+
+<a id="cli-fslr-to-fsaverage"></a>
+
+### 3.6 fsLR32k → fsaverage6
+
+```bash
+fnit-space-convert \
+  --left /data/fsLR32k/L.func.gii --right /data/fsLR32k/R.func.gii \
+  --source-space fsLR --source-density 32k \
+  --target-space fsaverage6 \
+  --assets-dir /data/fnit_space_assets \
+  --output-dir /data/out/fslr-to-fsaverage --device cpu
+```
+
+纯表面 CPU 转换时，可用 `OMP_NUM_THREADS=8 fnit-space-convert ...` 限定总线程数。8 线程可按左右半球分为 4+4，1 线程时两侧依次执行。
 
 ## 4. 原软件调用
 
@@ -206,6 +388,7 @@ CPU 为 Xeon Gold 6254，GPU 为 RTX 3060。19 项主测限制 CPU 预算为 4 �
 
 | 日期 | 变更 | 验证 |
 |---|---|---|
+| 2026-11-28，调用示例 | 为六个转换方向分别给出独立的 Python 和命令行示例 | 直接运行本文 6 段 Python 与 6 条 CLI。每种入口生成 10 个文件，共 2,099,074 个数值，与相同输入的 CBIG / Workbench 参考输出逐值相等；另核对了左右顺序、数据类型、形状及体积仿射。 |
 | 2026-11-28 | 公共 Python / CLI 接受 fsaverage4–7；修复低密度正反向、连续值插值、半体素舍入与标签表 | 本页第 5 节列出原版、修复前后、CPU 和 CUDA 的真实数据结果。 |
 | 2026-10-04，CLI 更新 | 纯 CPU 表面路径延迟加载 Torch/SciPy；在显式总预算下复用双半球并行 | 1/8 线程实际 CLI 预热+三次配对；双半球每次逐值一致；21 项真实输入输出门槛全部通过，Numba 设置恢复。1 线程 CLI 速度目标仍未达。 |
 | 2026-10-04，CPU 融合版 | 回体积合并掩膜、顶点查表和赋值；修复整数参考图量化连续输出；添加原版 CBIG/Workbench 适配器 | 10 个主例预算组合和 20 个功能变体；默认与 2 mm 反向、标签、纯表面逐值相同；0.5 mm 扩展取整差异已完整定位。 |
