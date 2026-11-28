@@ -248,7 +248,7 @@ class TorchMCFLIRT:
 
     def run(self, input_bold, reference=None, *, stages=3, stage_iterations=(1, 1, 1),
             resample=False, interpolation="linear", output=None, mats=False, plots=False,
-            overwrite=False, rmsrel=False, rmsabs=False):
+            overwrite=False, rmsrel=False, rmsabs=False, meanvol=False):
         image = _load_image(input_bold)
         if image.ndim != 4:
             raise ValueError("input_bold must be 4D")
@@ -260,6 +260,8 @@ class TorchMCFLIRT:
             prefix = str(Path(output).expanduser())
             prefix = prefix[:-7] if prefix.endswith(".nii.gz") else (prefix[:-4] if prefix.endswith(".nii") else prefix)
             output_paths["corrected"] = prefix + ".nii.gz"
+            if meanvol:
+                output_paths["mean_reg"] = prefix + "_mean_reg.nii.gz"
             if mats:
                 output_paths["matrices"] = prefix + ".mat"
             if plots:
@@ -290,6 +292,90 @@ class TorchMCFLIRT:
             raise ValueError("BOLD and reference must have the same voxel grid")
         if min(target.shape) < 3 or target.shape[2] * target.header.get_zooms()[2] < 20:
             raise NotImplementedError("MCFLIRT 2D correction is not implemented")
+        matrices, cost_evaluations = self._estimate_motion(
+            image, data, target, reference_index, stages, stage_iterations)
+        output_reference = target
+        if meanvol:
+            target = self._mean_reference(image, data, matrices)
+            matrices, second_evaluations = self._estimate_motion(
+                image, data, target, -1, stages, stage_iterations)
+            cost_evaluations += second_evaluations
+            # With -reffile FSL retains its header and centre of gravity for the
+            # final output and .par, even though pass two registers to the mean.
+            if not external_reference:
+                output_reference = target
+        reference_sizes = tuple(float(v) for v in output_reference.header.get_zooms()[:3])
+        cog_data = _flip_to_radiological(np.asarray(output_reference.dataobj, dtype=np.float32),
+                                        output_reference.affine)
+        centre = _centre_of_gravity(torch.as_tensor(cog_data), np.diag([*reference_sizes, 1.0]))
+        parameters = np.stack([fsl_parameters_from_affine(matrix, centre)[:6] for matrix in matrices])
+        corrected = None
+        if resample or output is not None:
+            from ..fmri.spatial import apply_motion_warp
+            corrected = apply_motion_warp(image, output_reference, matrices, device=self.device,
+                                           interpolation=interpolation, mcflirt=True)
+        if corrected is not None:
+            output_data = np.asarray(corrected.dataobj, dtype=np.float32)
+            # NEWIMAGE casts float32 interpolation values toward zero for
+            # integer output; uint16 is promoted to int32 by its type table.
+            output_data = (np.trunc(output_data).astype(output_dtype)
+                           if output_dtype.kind in "iu" else output_data.astype(output_dtype))
+            header = corrected.header.copy()
+            header.set_data_dtype(output_dtype)
+            corrected = nib.Nifti1Image(output_data, corrected.affine, header)
+        if output is not None:
+            Path(output_paths["corrected"]).parent.mkdir(parents=True, exist_ok=True)
+            if meanvol:
+                nib.save(target, output_paths["mean_reg"])
+            nib.save(corrected, output_paths["corrected"])
+            if mats:
+                matrix_dir = Path(output_paths["matrices"])
+                matrix_dir.mkdir(parents=True, exist_ok=True)
+                for frame, matrix in enumerate(matrices):
+                    np.savetxt(matrix_dir / f"MAT_{frame:04d}", matrix, fmt="%.12g")
+            if plots:
+                np.savetxt(output_paths["parameters"], parameters, fmt="%.9g")
+            sphere_centre = (np.asarray(output_reference.shape, dtype=np.float64) - 1) * np.asarray(reference_sizes) / 2
+            def rms_deviation(first, second):
+                difference = first @ np.linalg.inv(second) - np.eye(4)
+                linear = difference[:3, :3]
+                translation = difference[:3, 3] + linear @ sphere_centre
+                return np.float32(np.sqrt(translation @ translation + 80.0**2 / 5 * np.trace(linear.T @ linear)))
+            for enabled, name in ((rmsrel, "relative"), (rmsabs, "absolute")):
+                if not enabled:
+                    continue
+                values = ([rms_deviation(matrices[t - 1], matrices[t])
+                           for t in range(1, frame_count)] if name == "relative" else
+                          [rms_deviation(np.eye(4), matrix) for matrix in matrices])
+                values = np.asarray(values, dtype=np.float32)
+                if len(values):
+                    mean = np.float32(np.add.accumulate(values, dtype=np.float32)[-1] / len(values))
+                else:
+                    mean = np.float32(np.nan if meanvol else 0)  # relative RMS has no pair for T=1
+                np.savetxt(output_paths["rms_" + name], values, fmt="%.9g")
+                np.savetxt(output_paths["rms_" + name + "_mean"], [mean], fmt="%.9g")
+        return MCFLIRTResult(matrices, parameters, target, cost_evaluations, corrected, output_paths)
+
+    def _mean_reference(self, image, data, matrices):
+        """逐帧三线性重采样，按采集顺序以 float32 累加第一遍均值。"""
+        from .sampling import sample_motion_frame
+
+        total = torch.zeros(image.shape[:3], device=self.device, dtype=torch.float32)
+        for frame, transform in enumerate(matrices):
+            # FSL samples into the input grid and averages before any integer
+            # output cast, even if the final image will use spline sampling.
+            sampled = sample_motion_frame(data[..., frame], image, image, transform,
+                                          device=self.device, interpolation="linear")
+            total.add_(sampled)
+        mean = total.cpu().numpy()
+        np.divide(mean, np.float32(data.shape[-1]), out=mean)
+        header = image.header.copy()
+        header.set_data_dtype(np.float32)
+        return nib.Nifti1Image(mean, image.affine, header)
+
+    def _estimate_motion(self, image, data, target, reference_index, stages, stage_iterations):
+        """从单位矩阵开始，对同一三维参考执行所选的刚体估计阶段。"""
+        frame_count = data.shape[-1]
         if self.device.type == "cuda":
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
@@ -355,49 +441,6 @@ class TorchMCFLIRT:
                 if stage == 0 and 0 <= next_frame < frame_count - 1:
                     initial[next_frame] = previous[frame]
             matrices = previous
-        cog_data = _flip_to_radiological(np.asarray(target.dataobj, dtype=np.float32), target.affine)
-        centre = _centre_of_gravity(torch.as_tensor(cog_data), np.diag([*reference_sizes, 1.0]))
-        parameters = np.stack([fsl_parameters_from_affine(matrix, centre)[:6] for matrix in matrices])
-        corrected = None
-        if resample or output is not None:
-            from ..fmri.spatial import apply_motion_warp
-            corrected = apply_motion_warp(image, target, matrices, device=self.device,
-                                           interpolation=interpolation, mcflirt=True)
-        if corrected is not None:
-            output_data = np.asarray(corrected.dataobj, dtype=np.float32)
-            # NEWIMAGE casts float32 interpolation values toward zero for
-            # integer output; uint16 is promoted to int32 by its type table.
-            output_data = (np.trunc(output_data).astype(output_dtype)
-                           if output_dtype.kind in "iu" else output_data.astype(output_dtype))
-            header = corrected.header.copy()
-            header.set_data_dtype(output_dtype)
-            corrected = nib.Nifti1Image(output_data, corrected.affine, header)
-        if output is not None:
-            Path(output_paths["corrected"]).parent.mkdir(parents=True, exist_ok=True)
-            nib.save(corrected, output_paths["corrected"])
-            if mats:
-                matrix_dir = Path(output_paths["matrices"])
-                matrix_dir.mkdir(parents=True, exist_ok=True)
-                for frame, matrix in enumerate(matrices):
-                    np.savetxt(matrix_dir / f"MAT_{frame:04d}", matrix, fmt="%.12g")
-            if plots:
-                np.savetxt(output_paths["parameters"], parameters, fmt="%.9g")
-            sphere_centre = (np.asarray(target.shape, dtype=np.float64) - 1) * np.asarray(reference_sizes) / 2
-            def rms_deviation(first, second):
-                difference = first @ np.linalg.inv(second) - np.eye(4)
-                linear = difference[:3, :3]
-                translation = difference[:3, 3] + linear @ sphere_centre
-                return np.float32(np.sqrt(translation @ translation + 80.0**2 / 5 * np.trace(linear.T @ linear)))
-            for enabled, name in ((rmsrel, "relative"), (rmsabs, "absolute")):
-                if not enabled:
-                    continue
-                values = ([rms_deviation(matrices[t - 1], matrices[t])
-                           for t in range(1, frame_count)] if name == "relative" else
-                          [rms_deviation(np.eye(4), matrix) for matrix in matrices])
-                values = np.asarray(values, dtype=np.float32)
-                mean = np.float32(np.add.accumulate(values, dtype=np.float32)[-1] / len(values)) if len(values) else np.float32(0)
-                np.savetxt(output_paths["rms_" + name], values, fmt="%.9g")
-                np.savetxt(output_paths["rms_" + name + "_mean"], [mean], fmt="%.9g")
-        return MCFLIRTResult(matrices, parameters, target, cost_evaluations, corrected, output_paths)
+        return matrices, cost_evaluations
 
     __call__ = run

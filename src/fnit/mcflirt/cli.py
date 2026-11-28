@@ -6,6 +6,7 @@ def add_arguments(parser):
     parser.add_argument("-in", "--in", dest="input", required=True, help="原始四维 BOLD NIfTI")
     parser.add_argument("-out", "--out", dest="output", required=True, help="校正图输出路径或前缀")
     parser.add_argument("-reffile", dest="reference", help="同网格的三维参考图；默认中间帧")
+    parser.add_argument("-meanvol", action="store_true", help="计算第一遍校正后的均值图，用它重新配准原始各帧")
     parser.add_argument("-mats", action="store_true", help="输出每帧 input→reference 的 MAT_####")
     parser.add_argument("-plots", action="store_true", help="输出六列弧度/mm 的 .par")
     parser.add_argument("-rmsrel", action="store_true", help="输出相邻帧80mm球体RMS位移")
@@ -24,7 +25,7 @@ def run_from_args(args):
     return TorchMCFLIRT(device=args.device).run(
         args.input, args.reference, output=args.output, mats=args.mats, plots=args.plots,
         stages=args.stages, interpolation="spline" if args.spline_final else "linear",
-        overwrite=args.overwrite, rmsrel=args.rmsrel, rmsabs=args.rmsabs)
+        overwrite=args.overwrite, rmsrel=args.rmsrel, rmsabs=args.rmsabs, meanvol=args.meanvol)
 
 
 def main(argv=None):

@@ -1,6 +1,12 @@
 # MCFLIRT 真实数据验证
 
-## 最新验证：精确缓存和 CUDA graph 配对控制
+## 双遍均值参考的实测对照（2026-11-28）
+
+在真实 180 帧和 490 帧扫描上，以 FSL 单核 `mcflirt -meanvol -mats` 为参考，比较 FNIT 的完整命令耗时、首遍均值 EPI、每帧刚体变换和最终四维影像。单核与 GPU 的计时、误差定义和公开数据脑图见[功能说明](../../docs/mcflirt/README.md)和[机器可读报告](meanvol_20261128.public.json)。
+
+<a id="最新验证精确缓存和-cuda-graph-配对控制"></a>
+
+## 精确缓存和 CUDA graph 配对控制
 
 本轮候选运行时源码为 `8a3f2276c3e990bb60971ab38b1a93c6d7cb0ba8`，基线为 `de23971119b38b83c6a513380fd699e88ecf3fb8`。同一真实 BOLD 88×88×64×490、FEAT 保存参考、物理 GPU 1、8 线程、TF32/完整 float32，按基线/候选/候选/基线顺序启动四个独立进程。两个版本均为 8/4/4 mm 三阶段、每阶段一次坐标轮回和最终样条采样。完整报告为 [paired_exact_latest.public.json](paired_exact_latest.public.json)。
 
