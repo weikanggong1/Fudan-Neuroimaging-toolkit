@@ -8,6 +8,22 @@ from ..flirt._batched_cuda import _add_f32, _sub_f32, _mul_f32
 
 
 @triton.jit
+def _smooth_kernel(data, output, coefficients, size, length, stride,
+                   TAPS: tl.constexpr, BLOCK: tl.constexpr):
+    """Separable WM smoothing, preserving per-tap rounding and zero padding."""
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    position = (index // stride) % length
+    value = tl.full((BLOCK,), 0., tl.float32)
+    for tap in tl.static_range(TAPS):
+        offset = tap - TAPS // 2
+        valid = (index < size) & (position + offset >= 0) & (position + offset < length)
+        sample = tl.load(data + index + offset * stride, valid, 0.)
+        product = sample.to(tl.float64) * tl.load(coefficients + tap)
+        value = (value.to(tl.float64) + product).to(tl.float32)
+    tl.store(output + index, value, index < size)
+
+
+@triton.jit
 def _corner(image, ix, iy, iz, present, SX: tl.constexpr, SY: tl.constexpr, SZ: tl.constexpr):
     valid = present & (ix >= 0) & (ix < SX) & (iy >= 0) & (iy < SY) & (iz >= 0) & (iz < SZ)
     return tl.load(image + ix * SY * SZ + iy * SZ + iz, valid, 0.)
@@ -36,7 +52,7 @@ def _interpolate(image, x, y, z, present, SX: tl.constexpr, SY: tl.constexpr, SZ
 
 
 @triton.jit
-def _cost_kernel(image, points, transforms, output, N: tl.constexpr,
+def _cost_kernel(image, points, transforms, output, N,
                  SX: tl.constexpr, SY: tl.constexpr, SZ: tl.constexpr, BLOCK: tl.constexpr):
     row = tl.program_id(1)
     index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)

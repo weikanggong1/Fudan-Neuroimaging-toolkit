@@ -29,6 +29,7 @@ registration_result = FNIT_flirt(
     input=moving_image_path, reference=reference_image_path,
     output=registered_image_path, omat=forward_matrix_path,
     dof=12, cost="corratio", device="cuda:0",  # 仿射配准
+    execution="cuda_fast",  # 在 CUDA 上批量评估候选变换
 )
 ```
 
@@ -52,7 +53,7 @@ registration_result = FNIT_flirt(
 | `applyxfm` | 否 | bool | `False` | 直接应用init或qform/sform，不估计矩阵。 |
 | `usesqform` | 否 | bool | `False` | applyxfm时按世界坐标对齐；不能同时传init。 |
 | `device` | 否 | str / torch.device / None | `None` | 计算设备；显式 CUDA 不可用时报错。 |
-| `execution` | 否 | str | `'auto'` | 执行策略；本页说明实际支持值。 |
+| `execution` | 否 | str | `'auto'` | `auto` 在 CPU 上使用 `reference`，在 CUDA 上优先使用 `batched`。`cuda_fast` 显式开启 CUDA 快速路径，要求 Triton。 |
 | `candidate_batch_size` | 否 | int | `128` | 每批仿射候选上限，正整数。 |
 | `memory_budget_gb` | 否 | float | `20.0` | 批量临时张量预算，单位GiB；20 GiB约21.47GB，不等同20GB。 |
 | `overwrite` | 否 | bool | `False` | 是否覆盖已有结果，默认保护原文件。 |
@@ -106,7 +107,7 @@ fnit-flirt \
   -omat subject_GM_to_template.mat \
   -dof 12 \
   -cost corratio \
-  --device cuda:0
+  --device cuda:0 --execution cuda_fast
 ```
 
 统一入口将 `fnit-flirt` 换成 `fnit flirt`，配准参数相同；统一入口还可用 `--threads` 设置 PyTorch CPU 线程数，默认 `1`。`--device cuda:0` 选择第一块可见 GPU，CPU 写为 `--device cpu`。
@@ -117,7 +118,7 @@ fnit-flirt \
 | `-init / -inweight / -refweight` | `init / inweight / refweight` | 初值与权重 |
 | `-dof / -cost` | `dof / cost` | 自由度与代价配对 |
 | `-applyxfm / -usesqform` | `applyxfm / usesqform` | 应用已知矩阵或world对齐 |
-| `--execution` | `execution` | auto/reference/batched |
+| `--execution` | `execution` | auto/reference/batched/cuda_fast |
 | `--candidate-batch-size / --memory-budget-gb` | `candidate_batch_size / memory_budget_gb` | 候选分块与GiB预算 |
 | `--device / --overwrite` | `device / overwrite` | 设备和覆盖 |
 | `fnit flirt --threads` | `torch.set_num_threads` | 统一入口默认1；独立fnit-flirt没有此选项 |
@@ -136,9 +137,47 @@ flirt \
 
 两套命令的 `-in`、`-ref`、`-out`、`-omat`、`-init`、`-inweight`、`-refweight`、`-dof` 和 `-cost` 含义一致。FNIT 另外提供 `--device`、`--execution`、`--candidate-batch-size`、`--memory-budget-gb` 和 `--overwrite`。当前接口不接受 FSL 的其他 cost、DOF、schedule、搜索范围和插值选项。
 
-去脑 b0 到去脑 T1 的刚性配准改用 6 自由度与归一化互信息：
+平均 b0 到同被试 T1 的刚性配准使用 6 自由度与归一化互信息。把 `mean_b0.nii` 换成 `mean_epi.nii` 可用于 EPI 初配准。
+
+```python
+from fnit import FNIT_flirt
+
+registration_result = FNIT_flirt(
+    input="mean_b0.nii", reference="T1_brain.nii",   # 三维均值图与目标 T1
+    output="b0_in_T1.nii", omat="b0_to_T1.mat",      # 参考网格影像和正向矩阵
+    dof=6, cost="normmi", device="cuda:0", execution="cuda_fast",
+)
+```
+
+```bash
+fnit-flirt -in mean_b0.nii -ref T1_brain.nii -dof 6 -cost normmi --device cuda:0 --execution cuda_fast -out b0_in_T1.nii -omat b0_to_T1.mat
+FSLOUTPUTTYPE=NIFTI flirt -in mean_b0.nii -ref T1_brain.nii -dof 6 -cost normmi -out fsl_b0_in_T1.nii -omat fsl_b0_to_T1.mat
+```
 
 ## 5. 最新精度和运行时间
+
+### 2026-12-12 单卡 H200
+
+OpenNeuro ds000114 真实数据，每组各一例。FSL 为完整命令，FNIT 为预热后的 CUDA API，两端均包含读取、配准、重采样和未压缩文件写入。主表每项各取三次中位数。RMS₈₀ 为半径 80 mm 球内的变换均方根位移，运动序列取逐帧平均。
+
+| 任务 | 组 | FSL 秒 | FNIT 秒 | 加速比 | RMS₈₀ mm | Pearson r | 相对 RMSE |
+|---|:---:|---:|---:|---:|---:|---:|---:|
+| T1 仿射 | A | 46.897 | 0.846 | 55.44× | 0.0167 | 0.9999948 | 0.305% |
+| T1 仿射 | B | 49.342 | 0.846 | 58.33× | 0.0418 | 0.9999427 | 1.008% |
+| 平均 b0 → T1 | A | 20.857 | 0.834 | 25.01× | 0.1145 | 0.9997257 | 2.079% |
+| 平均 b0 → T1 | B | 21.240 | 0.855 | 24.83× | 0.3470 | 0.9980262 | 5.627% |
+| 平均 EPI → T1 | A | 8.416 | 0.622 | 13.53× | 0.5559 | 0.9991960 | 3.731% |
+| 平均 EPI → T1 | B | 9.376 | 0.676 | 13.87× | 0.1864 | 0.9998047 | 1.870% |
+
+`cuda_fast` 保留完整的角度搜索和逐级优化。高分辨率的 CorRatio 改为分块求和，浮点运算顺序随之改变。两例 T1 的 RMS₈₀ 为 0.0167 和 0.0418 mm。平均 EPI 初配准的差异较大，接上 [BBR](../fmri/bbr.md) 后降至 0.0524 和 0.0221 mm。
+
+[原生与 FNIT 的分步用时、输入来源和复测方法](../../validation/linear_registration/README.md) · [逐次记录与文件哈希](../../validation/linear_registration/h200.json)。A 组另测每次启动 Python 的完整进程，六个任务均低于 10×。建议在同一进程连续处理多例。
+
+![A 组六项匹配轴位切片，依次为 FSL、FNIT 与绝对差值](../../validation/linear_registration/comparison.png)
+
+<!-- end-h200-linear -->
+
+### 2026-10-04 CPU 对照（历史版）
 
 输入为仓库公开的 CC0 T1w：sub-02 的完整 `156×256×256` 图像配准到 sub-01 的 `256×156×256` 网格。FSL 6.0.7.4 和各冻结 FNIT 源码使用相同输入、有效参数、物理核亲和性和 1/8 线程上限。默认搜索、初始矩阵、无角度搜索、三种连续权重、已知矩阵、qform/sform 以及显式 `batched` 均按完整体积执行。
 
@@ -164,7 +203,7 @@ flirt \
 | 2 mm 局部优化 | 5.819 s | 2.377 s | 2.660 s | 2.253 s |
 | 1 mm 局部优化 | 40.478 s | 20.103 s | 58.674 s | 29.027 s |
 
-### 2026-10-04 GPU 完整回归（v25，与当前 FLIRT 源码相同）
+### 2026-10-04 GPU 完整回归（历史版 v25）
 
 在 H100 PCIe 上，用同一公开 T1w→T1w 完整体积分别执行 12/corratio 和 6/normmi，CUDA `auto` 使用原有批量路径。比较基线为 FNIT 提交 `1d31e7baaebbb644ab199471f7fe6282721455fd`。每例执行两组 AB/BA 进程配对，每个进程完整预热一次后计时三次，共 16 次完整保存调用。API 时间包含读图、全部配准搜索、重采样和写盘，进程启动与 Torch 导入在计时外；本表保留每组的三个调用中位数。
 
@@ -173,7 +212,7 @@ flirt \
 | 12/corratio | 5.405／5.543 s | 5.291／5.309 s | 2,033,769,472 B（1.894 GiB） |
 | 6/normmi | 10.012／10.056 s | 10.021／10.287 s | 5,441,890,816 B（5.068 GiB） |
 
-CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；当前文档基线main `140c3739`，最新源码来源核验见审计文件。CPU Intel Xeon Gold6418H、1/8线程预算；GPU H100 PCIe、TF32，图像FP32/NMI直方图FP64；GPU上限20GB。CPU未记录GPU峰值。CPU新版本连续权重/batched的补测详见[后续报告](cpu_followup_20261004.public.json)，不重标v16时间。
+CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；该次文档基线 main `140c3739`，最新源码来源核验见审计文件。CPU Intel Xeon Gold6418H、1/8线程预算；GPU H100 PCIe、TF32，图像FP32/NMI直方图FP64；GPU上限20GB。CPU未记录GPU峰值。CPU新版本连续权重/batched的补测详见[后续报告](cpu_followup_20261004.public.json)，不重标v16时间。
 
 图中使用仓库内 OpenNeuro ds000114 v1.0.2 的 CC0 去面部派生数据，sub-02 T1w 为 input，sub-01 T1w 为 reference。FNIT 是本轮 v16 冻结版的完整 12/corratio 输出，参考为 FSL FLIRT 6.0.7.4；两边使用相同强度范围，绝对差单独缩放。该公开数据的许可记录见 [dataset description](https://raw.githubusercontent.com/OpenNeuroDatasets/ds000114/master/dataset_description.json)。
 
@@ -188,7 +227,8 @@ CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；当前文档基线mai
 
 | 日期 | 更新与验证范围 |
 |---|---|
-| 2026-10-04，v25/v28 同源 GPU 回归 | H100 的 12/corratio 和 6/normmi 各完成两组 AB/BA、每组完整预热及三次 API 测量；每例 16 次完整保存的全部体素、矩阵、header、扩展和 affine 与优化前一致，allocation 峰值相同。当前四份 FLIRT 生产源文件与该冻结版相同，CPU 各表仍保留 v16/v21/v24 的实际计时来源。 |
+| 2026-12-12，H200 | 新增 `cuda_fast`。融合采样、NormMI 直方图与高分辨率 CorRatio 统计，限制 CUDA Graph 缓存。两组真实 T1、平均 b0、平均 EPI 和 BBR 联合对照见第 5 节。 |
+| 2026-10-04，v25/v28 同源 GPU 回归 | H100 的 12/corratio 和 6/normmi 各完成两组 AB/BA、每组完整预热及三次 API 测量；每例 16 次完整保存的全部体素、矩阵、header、扩展和 affine 与优化前一致，allocation 峰值相同。CPU 各表保留 v16/v21/v24 的实际计时来源。 |
 | 2026-10-04，v24 | 显式 CPU batched 复用保序箱统计，保留原 pack、compact_sum、float32 cost/熵与搜索。506 项局部回归通过；完整 12/corratio 与 6/normmi 的 15,384 个候选统计量、中间求和、cost 及最终输出逐位一致。补齐 1/8 线程四项最新官方完整对照；单线程 corratio 仍未达到官方速度。 |
 | 2026-10-04，v22 | 显式 CPU batched 复用融合采样，保留原批量归约与搜索；435 项局部回归通过，两种完整轨迹共 15,384 个候选逐位一致，补齐 1/8 线程四项官方完整对照。 |
 | 2026-10-04，v21 | CPU 单线程连续权重使用八体素采样；修复 4,096/4,097 轴 float32 上边界舍入导致的邻居索引越界。407 项局部回归通过，三种权重的完整搜索统计量和输出逐位一致；补齐 1/8 线程六项官方完整对照。单线程仍慢于官方，八线程本例更快。 |

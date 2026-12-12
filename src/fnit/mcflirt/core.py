@@ -248,7 +248,14 @@ class TorchMCFLIRT:
 
     def run(self, input_bold, reference=None, *, stages=3, stage_iterations=(1, 1, 1),
             resample=False, interpolation="linear", output=None, mats=False, plots=False,
-            overwrite=False, rmsrel=False, rmsabs=False, meanvol=False):
+            overwrite=False, rmsrel=False, rmsabs=False, meanvol=False, fast_cuda=False):
+        """Use fast_cuda=True for the fused CUDA optimizer and linear resampling.
+
+        The default preserves the original per-probe solver and gzip output.
+        With fast_cuda, an explicit .nii path requests uncompressed NIfTI.
+        """
+        if fast_cuda and self.device.type != "cuda":
+            raise ValueError("fast_cuda=True requires a CUDA device")
         image = _load_image(input_bold)
         if image.ndim != 4:
             raise ValueError("input_bold must be 4D")
@@ -258,10 +265,11 @@ class TorchMCFLIRT:
         output_paths = {}
         if output is not None:
             prefix = str(Path(output).expanduser())
+            extension = ".nii" if fast_cuda and prefix.endswith(".nii") else ".nii.gz"
             prefix = prefix[:-7] if prefix.endswith(".nii.gz") else (prefix[:-4] if prefix.endswith(".nii") else prefix)
-            output_paths["corrected"] = prefix + ".nii.gz"
+            output_paths["corrected"] = prefix + extension
             if meanvol:
-                output_paths["mean_reg"] = prefix + "_mean_reg.nii.gz"
+                output_paths["mean_reg"] = prefix + "_mean_reg" + extension
             if mats:
                 output_paths["matrices"] = prefix + ".mat"
             if plots:
@@ -292,13 +300,22 @@ class TorchMCFLIRT:
             raise ValueError("BOLD and reference must have the same voxel grid")
         if min(target.shape) < 3 or target.shape[2] * target.header.get_zooms()[2] < 20:
             raise NotImplementedError("MCFLIRT 2D correction is not implemented")
-        matrices, cost_evaluations = self._estimate_motion(
-            image, data, target, reference_index, stages, stage_iterations)
+        series = None
+        if fast_cuda:
+            from ._fast_cuda import CudaSeries
+            series = CudaSeries(image, data, self.device)
+
+        def estimate(reference_image, index):
+            if series is not None:
+                return series.estimate(reference_image, index, stages, stage_iterations)
+            return self._estimate_motion(image, data, reference_image, index, stages, stage_iterations)
+
+        matrices, cost_evaluations = estimate(target, reference_index)
         output_reference = target
         if meanvol:
-            target = self._mean_reference(image, data, matrices)
-            matrices, second_evaluations = self._estimate_motion(
-                image, data, target, -1, stages, stage_iterations)
+            target = (series.linear(image, matrices, mean=True) if series is not None else
+                      self._mean_reference(image, data, matrices))
+            matrices, second_evaluations = estimate(target, -1)
             cost_evaluations += second_evaluations
             # With -reffile FSL retains its header and centre of gravity for the
             # final output and .par, even though pass two registers to the mean.
@@ -311,9 +328,12 @@ class TorchMCFLIRT:
         parameters = np.stack([fsl_parameters_from_affine(matrix, centre)[:6] for matrix in matrices])
         corrected = None
         if resample or output is not None:
-            from ..fmri.spatial import apply_motion_warp
-            corrected = apply_motion_warp(image, output_reference, matrices, device=self.device,
-                                           interpolation=interpolation, mcflirt=True)
+            if series is not None and interpolation == "linear":
+                corrected = series.linear(output_reference, matrices)
+            else:
+                from ..fmri.spatial import apply_motion_warp
+                corrected = apply_motion_warp(image, output_reference, matrices, device=self.device,
+                                               interpolation=interpolation, mcflirt=True)
         if corrected is not None:
             output_data = np.asarray(corrected.dataobj, dtype=np.float32)
             # NEWIMAGE casts float32 interpolation values toward zero for

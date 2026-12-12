@@ -201,9 +201,14 @@ def _fsl_round(value):
 
 def _robust_limits(data):
     """Port of NEWIMAGE ``find_thresholds`` used by FLIRT clamping."""
-    values = np.asarray(data, dtype=np.float32).reshape(-1)
-    minimum = np.float32(values.min())
-    maximum = np.float32(values.max())
+    cuda = isinstance(data, torch.Tensor) and data.is_cuda
+    if cuda:
+        values = data.reshape(-1)
+        minimum, maximum = torch.stack(torch.aminmax(values)).cpu().numpy()
+    else:
+        values = np.asarray(data, dtype=np.float32).reshape(-1)
+        minimum = np.float32(values.min())
+        maximum = np.float32(values.max())
     original_minimum, original_maximum = minimum, maximum
     bins = 1000
     top_bin = bottom_bin = 0
@@ -230,10 +235,18 @@ def _robust_limits(data):
 
         factor_a = bins / float(maximum - minimum)
         factor_b = bins * -float(minimum) / float(maximum - minimum)
-        indices = np.trunc(values.astype(np.float64) * factor_a + factor_b)
-        indices = np.clip(indices.astype(np.int64), 0, bins - 1)
-        histogram = np.bincount(indices, minlength=bins)
-        valid_size = int(values.size)
+        if cuda:
+            # Use the same double bin edges, counting integers on device.
+            # Only 1,000 counts cross the bus per threshold refinement.
+            indices = values.double().mul_(factor_a).add_(factor_b).long()
+            histogram = torch.bincount(indices.clamp_(0, bins - 1), minlength=bins)
+            histogram = histogram.cpu().numpy()
+            valid_size = values.numel()
+        else:
+            indices = np.trunc(values.astype(np.float64) * factor_a + factor_b)
+            indices = np.clip(indices.astype(np.int64), 0, bins - 1)
+            histogram = np.bincount(indices, minlength=bins)
+            valid_size = int(values.size)
         if pass_index == 10:
             valid_size -= int(histogram[lowest_bin] + histogram[highest_bin])
             lowest_bin += 1
@@ -1100,6 +1113,8 @@ def _isotropic_resample(data, voxel_sizes, scale):
 
 
 class _DefaultFLIRTEngine:
+    fast_cuda = False
+
     def __init__(
         self,
         moving,
@@ -1119,7 +1134,8 @@ class _DefaultFLIRTEngine:
         memory_budget_gb=20.0,
     ):
         self.device = torch.device(device)
-        self.execution = execution
+        self.fast_cuda = execution == "cuda_fast"
+        self.execution = "batched" if self.fast_cuda else execution
         self.candidate_batch_size = candidate_batch_size
         self.memory_budget_gb = memory_budget_gb
         self.host_result_transfers = 0
@@ -1129,19 +1145,21 @@ class _DefaultFLIRTEngine:
         self._active_phase = "preparation"
         self._batch_source = None
         self._batch_evaluator = None
-        moving = _flip_to_radiological(
-            _clamp_like_fsl(moving), moving_vox2world
-        )
-        reference = _flip_to_radiological(
-            _clamp_like_fsl(reference), reference_vox2world
-        )
-        self.moving_original = torch.as_tensor(
-            np.array(moving, dtype=np.float32, order="F") if self.device.type == "cpu"
-            else moving.copy(), dtype=torch.float32, device=self.device
-        )
-        self.reference_original = torch.as_tensor(
-            reference.copy(), dtype=torch.float32, device=self.device
-        )
+        def prepare(array, world, *, fortran=False):
+            if self.fast_cuda:
+                data = torch.as_tensor(array, dtype=torch.float32, device=self.device)
+                data = data.contiguous()
+                data = data.clamp(*_robust_limits(data))
+                return data.flip(0) if np.linalg.det(world[:3, :3]) > 0 else data
+            data = _flip_to_radiological(_clamp_like_fsl(array), world)
+            if fortran and self.device.type == "cpu":
+                data = np.array(data, dtype=np.float32, order="F")
+            else:
+                data = data.copy()
+            return torch.as_tensor(data, dtype=torch.float32, device=self.device)
+
+        self.moving_original = prepare(moving, moving_vox2world, fortran=True)
+        self.reference_original = prepare(reference, reference_vox2world)
         self.weighted = moving_weight is not None or reference_weight is not None
         if self.weighted:
             if moving_weight is None:
@@ -1306,14 +1324,22 @@ class _DefaultFLIRTEngine:
             source = (id(self.level.cost), id(self.level.cost.moving),
                       self.level.cost.smooth_size)
             if source != self._batch_source:
-                self._batch_evaluator = BatchedAffineCost(
+                if self.fast_cuda:
+                    from ._fast_cost import CudaSearchCost
+                    evaluator = CudaSearchCost
+                else:
+                    evaluator = BatchedAffineCost
+                self._batch_evaluator = evaluator(
                     self.level.cost,
                     max_batch_size=self.candidate_batch_size,
                     memory_budget_gb=self.memory_budget_gb,
                 )
                 self._batch_source = source
             matrices = np.stack(list(missing.values())) @ self.initial_matrix
-            values = self._batch_evaluator(matrices).detach().cpu().numpy()
+            if self.fast_cuda:
+                values = self._batch_evaluator.host_costs(matrices)
+            else:
+                values = self._batch_evaluator(matrices).detach().cpu().numpy()
             self.host_result_transfers += 1
             self.batch_evaluations += 1
             self.cost_evaluations += len(missing)
@@ -1340,6 +1366,8 @@ class _DefaultFLIRTEngine:
         return self._cache[key]
 
     def _parameters_to_matrix(self, parameters, dof):
+        if self.fast_cuda:
+            return self._parameter_matrices([parameters], dof)[0]
         return fsl_affine_from_parameters(
             torch.as_tensor(parameters, dtype=torch.float64),
             torch.as_tensor(self.level.centre, dtype=torch.float64),
@@ -1349,6 +1377,9 @@ class _DefaultFLIRTEngine:
     def _parameter_matrices(self, parameters, dof):
         if not len(parameters):
             return np.empty((0, 4, 4), dtype=np.float64)
+        if self.fast_cuda:
+            from ._fast_affine import compose
+            return compose(parameters, self.level.centre, dof)
         if self.execution == "batched":
             from .affine_batch import fsl_affine_from_parameters_batch
 
@@ -1745,11 +1776,11 @@ def _resample_output(
     device,
     *,
     blur_boundary="zero",
+    fast_cuda=False,
 ):
     """Apply FLIRT's default trilinear output path on the reference grid."""
-    moving = torch.as_tensor(
-        np.asarray(moving, dtype=np.float32).copy(), device=device
-    )
+    moving = np.asarray(moving, dtype=np.float32)
+    moving = torch.as_tensor(moving if fast_cuda else moving.copy(), device=device)
     # FLIRT enables ``interpblur`` by default.  Before trilinear resampling it
     # low-pass filters the input to the smallest reference sampling distance.
     # This step is deliberately absent from FSL applywarp and is material when
@@ -1771,6 +1802,18 @@ def _resample_output(
     # sampling coefficients to float. These small matrices are already on CPU.
     pull = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
     pull = torch.as_tensor(pull, dtype=torch.float32, device=device)
+    if fast_cuda:
+        from ._batched_cuda import _sample_kernel
+        size = grid.shape[1]
+        values = moving.new_empty(size)
+        weights = torch.empty_like(values)
+        upper = moving.new_tensor([n - 1 for n in moving.shape])
+        with torch.cuda.device(moving.device):
+            _sample_kernel[((size + 255) // 256, 1)](
+                grid, pull, moving.contiguous(), upper, upper, values, weights,
+                size, *moving.shape, False, 256, num_warps=4, enable_fp_fusion=False,
+            )
+        return torch.where(weights > 0, values, _edge_background(moving)).view(fixed_shape)
     coordinates = _coordinates_from_fsl_coefficients(pull[:3, :], grid)
     upper = torch.tensor(moving.shape, device=device)[:, None] - 1
     valid = ((coordinates >= 0) & (coordinates <= upper)).all(0)
@@ -1875,8 +1918,13 @@ class TorchFLIRT:
         if self.device.type == "cuda":
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
-        if execution not in ("auto", "reference", "batched"):
-            raise ValueError("execution must be 'auto', 'reference', or 'batched'")
+        if execution == "cuda_fast":
+            if self.device.type != "cuda":
+                raise ValueError("cuda_fast requires a CUDA device")
+            if find_spec("triton") is None:
+                raise ImportError("cuda_fast requires Triton from FNIT's Conda environment")
+        if execution not in ("auto", "reference", "batched", "cuda_fast"):
+            raise ValueError("execution must be 'auto', 'reference', 'batched', or 'cuda_fast'")
         if not isinstance(candidate_batch_size, int) or candidate_batch_size < 1:
             raise ValueError("candidate_batch_size must be a positive integer")
         if not math.isfinite(memory_budget_gb) or memory_budget_gb <= 0:
@@ -1973,7 +2021,13 @@ class TorchFLIRT:
                 moving_sizes,
                 fixed_sizes,
                 self.device,
-            ).cpu().numpy()
+                fast_cuda=self.execution == "cuda_fast",
+            )
+            if self.execution == "cuda_fast":
+                # NIfTI uses x-fast order. Transpose on device before the DMA.
+                moved_data = moved_data.permute(2, 1, 0).contiguous().cpu().numpy().T
+            else:
+                moved_data = moved_data.cpu().numpy()
         pull_voxel = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
         moved = _output_image(moved_data, moving, fixed, pull_voxel)
         forward_world = flirt_to_world_affine(
@@ -2025,7 +2079,9 @@ class TorchFLIRT:
             "initial_matrix_used": init is not None,
             "input_weight_used": inweight is not None,
             "reference_weight_used": refweight is not None,
-            "reference_validation_report": "validation/flirt/gpu_batch.current.public.json",
+            "reference_validation_report": ("validation/linear_registration/h200.json"
+                                            if self.execution == "cuda_fast" else
+                                            "validation/flirt/gpu_batch.current.public.json"),
             "current_input_compared_with_fsl": False,
             "validated_fsl_equivalent": False,
             "validation_scope": (
@@ -2070,6 +2126,7 @@ class TorchFLIRT:
         moved_data = _resample_output(
             moving_data, fixed_data.shape, moving_fsl, fixed_fsl, matrix,
             moving_sizes, fixed_sizes, self.device, blur_boundary="replicate",
+            fast_cuda=self.execution == "cuda_fast",
         ).cpu().numpy()
         pull_voxel = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
         forward_world = flirt_to_world_affine(

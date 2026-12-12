@@ -16,6 +16,7 @@ def add_arguments(parser):
     interpolation.add_argument("-spline_final", action="store_true", help="最终使用三阶 B-spline")
     interpolation.add_argument("-trilinear_final", action="store_true", help="最终使用三线性（原 MCFLIRT 默认）")
     parser.add_argument("--device", default=None, help="cpu、cuda 或 cuda:1")
+    parser.add_argument("--fast-cuda", action="store_true", help="在 CUDA 上融合刚体搜索、NCC 和三线性重采样")
     parser.add_argument("--overwrite", action="store_true", help="覆盖已有输出")
     return parser
 
@@ -25,7 +26,8 @@ def run_from_args(args):
     return TorchMCFLIRT(device=args.device).run(
         args.input, args.reference, output=args.output, mats=args.mats, plots=args.plots,
         stages=args.stages, interpolation="spline" if args.spline_final else "linear",
-        overwrite=args.overwrite, rmsrel=args.rmsrel, rmsabs=args.rmsabs, meanvol=args.meanvol)
+        overwrite=args.overwrite, rmsrel=args.rmsrel, rmsabs=args.rmsabs, meanvol=args.meanvol,
+        fast_cuda=args.fast_cuda)
 
 
 def main(argv=None):

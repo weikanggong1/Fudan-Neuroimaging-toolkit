@@ -296,8 +296,12 @@ def fMRIVolume_pipeline(
         raise ValueError("bold_reference_strategy must be 'robust' or 'middle'")
     if registration_backend not in ("synthmorph", "fnirt"):
         raise ValueError("registration_backend must be 'synthmorph' or 'fnirt'")
-    if bbr_execution not in ("reference", "batched"):
-        raise ValueError("bbr_execution must be 'reference' or 'batched'")
+    if bbr_execution not in ("reference", "batched", "cuda_fast"):
+        raise ValueError("bbr_execution must be 'reference', 'batched' or 'cuda_fast'")
+    if bbr_execution == "cuda_fast":
+        bbr_device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        if torch.device(bbr_device).type != "cuda":
+            raise ValueError("bbr_execution='cuda_fast' requires a CUDA device")
     if fnirt_execution not in ("reference", "optimized"):
         raise ValueError("fnirt_execution must be 'reference' or 'optimized'")
     if registration_backend == "fnirt":

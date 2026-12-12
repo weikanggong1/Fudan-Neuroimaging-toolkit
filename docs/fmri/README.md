@@ -188,7 +188,7 @@ bids/
 | `random_state` | 否 | int | `0` | PICA/AROMA 随机种子。 |
 | `overwrite` | 否 | bool | `False` | 允许替换该 run 最终输出；False 拒绝已有最终文件。 |
 | `reuse_anatomical` | 否 | bool | `True` | 核验来源后复用该被试/会话的解剖缓存。 |
-| `bbr_execution` | 否 | str | `'batched'` | batched 或 reference；同算法的执行方式。 |
+| `bbr_execution` | 否 | str | `'batched'` | [BBR](bbr.md) 默认批量评估候选，`reference` 逐一评估。`cuda_fast` 仅将 EPI→T1w 的自动初值切换到快速 CUDA FLIRT，随后仍执行批量 BBR。 |
 | `fnirt_execution` | 否 | str | `'optimized'` | optimized 或 reference；仅 FNIRT 分支。 |
 
 `clean` 的回归、ICA 和滤波选项不会作用于 `preproc`。
@@ -293,7 +293,7 @@ fnit-fmri volume --bids-root /data/bids \
 | `--random-state` | `random_state` | PICA/AROMA 随机种子。 |
 | `--overwrite` | `overwrite` | 允许替换该 run 最终输出；False 拒绝已有最终文件。 |
 | `--no-anatomical-cache` | `reuse_anatomical` | 设为False。 |
-| `--bbr-execution` | `bbr_execution` | batched 或 reference；同算法的执行方式。 |
+| `--bbr-execution` | `bbr_execution` | `batched`、`reference` 或 `cuda_fast`。最后一项要求 CUDA，仅切换 EPI→T1w 的自动 FLIRT 初值。 |
 | `--fnirt-execution` | `fnirt_execution` | optimized 或 reference；仅 FNIRT 分支。 |
 
 Python `device=None` 自动选择设备；CLI 默认 `cuda:0`。

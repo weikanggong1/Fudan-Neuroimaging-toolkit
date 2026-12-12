@@ -261,6 +261,9 @@ class BatchedAffineCost:
         counts = segmented_sum(sorted_weights)
         sums = segmented_sum(sorted_weights * sorted_values)
         sums2 = segmented_sum((sorted_weights * sorted_values) * sorted_values)
+        return self._correlation_ratio_from_moments(counts, sums, sums2)
+
+    def _correlation_ratio_from_moments(self, counts, sums, sums2):
         keep = counts > 2
         n = torch.where(keep, counts, 0)
         y = torch.where(keep, sums, 0)
@@ -270,7 +273,7 @@ class BatchedAffineCost:
         # Match the reference's kept-bin order without nonzero()/boolean
         # indexing, which would synchronize to size a CUDA output tensor.
         positions = keep.long().cumsum(dim=1).sub_(1).clamp_min_(0)
-        packed = torch.zeros((values.shape[0], 4, self.cost.bins),
+        packed = torch.zeros((counts.shape[0], 4, self.cost.bins),
                              dtype=torch.float32, device=self.device)
         packed.scatter_add_(2, positions[:, None].expand(-1, 4, -1),
                             torch.stack((n, y, y2, within * n), dim=1))
@@ -400,15 +403,19 @@ class BatchedAffineCost:
                                    (minus, minus_weight), (plus, plus_weight)):
             joint.scatter_add_(1, self.bin_offsets[None] + bin_id,
                                (weights * bin_weight).double())
+        return self._from_joint_histogram(joint)
+
+    def _from_joint_histogram(self, joint):
+        stride = self.cost.bins + 1
         joint = joint.reshape(-1, stride, stride).float()
         first, second = joint.sum(dim=2), joint.sum(dim=1)
-        total_lengths = torch.full((values.shape[0],), stride,
+        total_lengths = torch.full((joint.shape[0],), stride,
                                    dtype=torch.long, device=self.device)
         total = self._compact_sum(second[:, None], total_lengths)[:, 0]
         safe_total = torch.where(total > 0, total, 1)
 
         def entropy(histogram):
-            probabilities = histogram.reshape(values.shape[0], -1) / safe_total[:, None]
+            probabilities = histogram.reshape(joint.shape[0], -1) / safe_total[:, None]
             terms = probabilities * probabilities.clamp_min(torch.finfo(torch.float32).tiny).log()
             positive = probabilities > 0
             positions = positive.long().cumsum(dim=1).sub_(1).clamp_min_(0)

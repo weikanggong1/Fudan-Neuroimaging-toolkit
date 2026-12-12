@@ -33,9 +33,20 @@ def _image(value, name):
     return image
 
 
-def _smooth_wm(data, spacing):
+def _smooth_wm(data, spacing, *, use_fused=True):
     """NEWIMAGE smooth(2mm): double kernels, float accumulator per tap."""
+    smooth_kernel = None
+    if (use_fused and data.is_cuda and data.dtype == torch.float32
+            and not data.requires_grad and data.numel() < 2**31):
+        try:
+            from ._bbr_cuda import _smooth_kernel
+            smooth_kernel = _smooth_kernel
+        except ImportError:
+            pass
     result = data
+    if smooth_kernel is not None:
+        # Keep the NIfTI x-fast layout throughout the three smoothing passes.
+        result = data.permute(2, 1, 0).contiguous().permute(2, 1, 0)
     for axis, size in enumerate(spacing):
         sigma = np.float32(2.0 / np.float32(size))
         radius = int(float(sigma) - 0.001) * 2 + 3
@@ -45,6 +56,16 @@ def _smooth_wm(data, spacing):
         for value in values:
             total = np.float32(total + value)
         coefficients = np.asarray(values, dtype=np.float64) / float(total)
+        if smooth_kernel is not None:
+            output = torch.empty_like(result, memory_format=torch.preserve_format)
+            kernel = torch.from_numpy(coefficients).to(data.device, non_blocking=True)
+            with torch.cuda.device(data.device):
+                smooth_kernel[((result.numel() + 255) // 256,)](
+                    result, output, kernel, result.numel(), result.shape[axis],
+                    result.stride(axis), len(coefficients), 256, enable_fp_fusion=False,
+                )
+            result = output
+            continue
         if (result.device.type == "cpu" and result.dtype == torch.float32
                 and not result.requires_grad and bool(torch.isfinite(result).all())):
             from ._bbr_cpu import smooth_axis
@@ -63,7 +84,8 @@ def _smooth_wm(data, spacing):
     return result
 
 
-def _boundary(wm, reference, *, device="cpu", reference_sampling=None):
+def _boundary(wm, reference, *, device="cpu", reference_sampling=None,
+              use_fused=True, return_tensors=False):
     segmentation = np.asarray(wm.dataobj, dtype=np.float32)
     if segmentation.shape != reference.shape or not np.allclose(
         wm.affine, reference.affine, atol=1e-4, rtol=0
@@ -73,32 +95,58 @@ def _boundary(wm, reference, *, device="cpu", reference_sampling=None):
     # bbrstep=200 must select the same boundary subset in both implementations.
     if not np.isfinite(segmentation).all():
         raise ValueError("wmseg must contain finite values")
-    segmentation = _flip_to_radiological(segmentation, reference.affine)
-    image = torch.as_tensor(segmentation, device=device)
-    padded = F.pad(image[None, None], (1,1,1,1,1,1))[0,0]
-    neighbours = torch.zeros_like(image)
-    for z, y, x in product(range(3), repeat=3):
-        neighbours += padded[x:x+image.shape[0], y:y+image.shape[1], z:z+image.shape[2]]
-    boundary = (image > 0.5) & (neighbours < 26.5)
-    points = torch.nonzero(boundary.permute(2, 1, 0), as_tuple=False).flip(1)
+    fast = use_fused and torch.device(device).type == "cuda" and min(segmentation.shape) >= 3
+    if fast:
+        # NIfTI reads are normally Fortran ordered. Flip after upload so that
+        # neurological images do not require a second full host-side copy.
+        zyx = torch.as_tensor(np.ascontiguousarray(segmentation.T), device=device)
+        if np.linalg.det(np.asarray(reference.affine)[:3, :3]) > 0:
+            zyx = zyx.flip(2)
+        # Traverse the same 27 samples in z/y/x order, accumulating float32.
+        neighbours = F.avg_pool3d(zyx[None, None], 3, stride=1, padding=1,
+                                  divisor_override=1)[0, 0]
+        boundary = (zyx > 0.5) & (neighbours < 26.5)
+        points = torch.nonzero(boundary, as_tuple=False).flip(1)
+        image = zyx.permute(2, 1, 0)
+    else:
+        segmentation = _flip_to_radiological(segmentation, reference.affine)
+        image = torch.as_tensor(segmentation, device=device)
+        padded = F.pad(image[None, None], (1,1,1,1,1,1))[0,0]
+        neighbours = torch.zeros_like(image)
+        for z, y, x in product(range(3), repeat=3):
+            neighbours += padded[x:x+image.shape[0], y:y+image.shape[1], z:z+image.shape[2]]
+        boundary = (image > 0.5) & (neighbours < 26.5)
+        points = torch.nonzero(boundary.permute(2, 1, 0), as_tuple=False).flip(1)
     if len(points) == 0:
         raise ValueError("wmseg has no white-matter boundary points")
     spacing = np.asarray(reference.header.get_zooms()[:3], dtype=np.float32)
-    smoothed = _smooth_wm(image, spacing)
+    smoothed = _smooth_wm(image, spacing, use_fused=use_fused)
     gradients = torch.zeros((len(points), 3), dtype=torch.float32, device=device)
-    shape = torch.tensor(image.shape, device=device)
+    if fast:
+        # One zero-padded array replaces per-tap bounds checks and three
+        # strided gathers. Coordinates and offsets are in x-fast order.
+        padded = F.pad(smoothed.permute(2, 1, 0), (1, 1, 1, 1, 1, 1)).contiguous()
+        plane, row, _ = padded.stride()
+        base = (points[:, 2] + 1) * plane + (points[:, 1] + 1) * row + points[:, 0] + 1
+        flat = padded.view(-1)
+    else:
+        shape = torch.tensor(image.shape, device=device)
     # NEWIMAGE's gradient uses these 27 taps, rather than central differences.
     for z, y, x in product((-1, 0, 1), repeat=3):
-        indices = points + points.new_tensor((x, y, z))
-        valid = ((indices >= 0) & (indices < shape)).all(1)
-        safe = indices.clamp_min(0)
-        safe = torch.minimum(safe, shape - 1)
-        values = smoothed[tuple(safe.T)] * valid
+        if fast:
+            values = flat.index_select(0, base + (z * plane + y * row + x))
+        else:
+            indices = points + points.new_tensor((x, y, z))
+            valid = ((indices >= 0) & (indices < shape)).all(1)
+            safe = indices.clamp_min(0)
+            safe = torch.minimum(safe, shape - 1)
+            values = smoothed[tuple(safe.T)] * valid
         weights = [np.float32(x * 3.0 ** (1 - abs(y) - abs(z))),
                    np.float32(y * 3.0 ** (1 - abs(x) - abs(z))),
                    np.float32(z * 3.0 ** (1 - abs(x) - abs(y)))]
         for axis, weight in enumerate(weights):
-            gradients[:, axis] += values * float(weight)
+            if not fast or weight:
+                gradients[:, axis] += values * float(weight)
     normal_spacing = spacing if reference_sampling is None else reference_sampling
     normal = (-gradients.to(torch.float64)
               / torch.as_tensor(normal_spacing, dtype=torch.float64, device=device)).to(torch.float32)
@@ -111,6 +159,8 @@ def _boundary(wm, reference, *, device="cpu", reference_sampling=None):
     surface = points.to(torch.float64) * torch.as_tensor(spacing, device=device)
     grey = (surface + (2.0 * normal).to(torch.float64)).to(torch.float32)
     white = (surface - (2.0 * normal).to(torch.float64)).to(torch.float32)
+    if return_tensors:
+        return grey, white, surface.mean(0)
     return grey.cpu().numpy(), white.cpu().numpy(), surface.mean(0).cpu().numpy()
 
 
@@ -151,8 +201,12 @@ class _BBRCost:
             [*(1.0 / np.asarray(epi.header.get_zooms()[:3], dtype=np.float64)), 1.0]
         )
         # NEWMAT transforms float coordinates using double affine coefficients.
-        self.points = torch.as_tensor(np.stack((grey_points, white_points)),
-                                      dtype=torch.float64, device=self.device)
+        if torch.is_tensor(grey_points) and torch.is_tensor(white_points):
+            self.points = torch.stack((grey_points, white_points)).to(
+                device=self.device, dtype=torch.float64)
+        else:
+            self.points = torch.as_tensor(np.stack((grey_points, white_points)),
+                                          dtype=torch.float64, device=self.device)
         self.max_batch_size = int(max_batch_size)
         if self.max_batch_size < 1:
             raise ValueError("candidate_batch_size must be positive")
@@ -160,6 +214,13 @@ class _BBRCost:
         self.host_result_transfers = 0
         self._point_cache = {}
         self.use_fused = bool(use_fused)
+        self._cuda_kernel = None
+        if self.use_fused and self.device.type == "cuda":
+            try:
+                from ._bbr_cuda import _cost_kernel
+                self._cuda_kernel = _cost_kernel
+            except ImportError:
+                pass
         self._cpu_updates = None
         if (self.device.type == "cpu" and self.use_fused
                 and self.image.dtype == torch.float32 and self.points.dtype == torch.float64
@@ -207,13 +268,7 @@ class _BBRCost:
             # copy on the same stream as the following cost kernels.
             transform = torch.from_numpy(transforms[start:start + batch_size]).to(
                 self.device, non_blocking=True)
-            kernel = None
-            if self.use_fused and self.device.type == "cuda":
-                try:
-                    from ._bbr_cuda import _cost_kernel
-                    kernel = _cost_kernel
-                except ImportError:
-                    pass
+            kernel = self._cuda_kernel
             if kernel is not None:
                 updates = torch.empty((len(transform), points.shape[1]),
                                       dtype=torch.float64, device=self.device)
@@ -236,6 +291,8 @@ class _BBRCost:
             difference = torch.where(total.abs() > 1e-6, 200.0 * (grey - white) / safe, 0.0)
             costs.append((1.0 + torch.tanh(-0.5 * difference)).mean(-1).to(torch.float32))
         self.evaluations += len(matrices)
+        if len(costs) == 1:
+            return costs[0]
         return torch.cat(costs) if costs else self.image.new_empty((0,))
 
     def __call__(self, matrix, step=2):
@@ -246,13 +303,14 @@ class _BBRCost:
 def _resample(epi, t1, matrix, device):
     moving_fsl = voxel_to_fsl_scaled_mm(epi.affine, epi.shape, epi.header.get_zooms()[:3])
     fixed_fsl = voxel_to_fsl_scaled_mm(t1.affine, t1.shape, t1.header.get_zooms()[:3])
+    epi_data = np.asarray(epi.dataobj, dtype=np.float32)
     data = _resample_output(
-        np.asarray(epi.dataobj, dtype=np.float32), t1.shape, moving_fsl, fixed_fsl,
+        epi_data, t1.shape, moving_fsl, fixed_fsl,
         matrix, epi.header.get_zooms()[:3], t1.header.get_zooms()[:3], device,
     ).cpu().numpy()
     pull_voxel = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
     # BBR's Python API retains its float32 image while sharing FLIRT's header rules.
-    floating = nib.Nifti1Image(np.asarray(epi.dataobj, dtype=np.float32), epi.affine, epi.header)
+    floating = nib.Nifti1Image(epi_data, epi.affine, epi.header)
     floating.header.set_data_dtype(np.float32)
     return _output_image(data, floating, t1, pull_voxel)
 
@@ -345,11 +403,42 @@ def _grid_perturbations(rotation, translation):
     rotation, translation = float(np.float32(rotation)), float(np.float32(translation))
     lower = np.array([-rotation] * 3 + [-translation] * 3)
     step = np.array([rotation] * 3 + [translation] * 3)
-    indices = np.array([[(index // 3**axis) % 3 for axis in range(6)]
-                        for index in range(1, 3**6 + 1)])
+    indices = (np.arange(1, 3**6 + 1)[:, None] // (3 ** np.arange(6))) % 3
     output = np.zeros((3**6, 12), dtype=np.float64)
     output[:, :6] = lower + indices * step
     return output
+
+
+def _rigid_matrix(parameters, centre):
+    """Specialize FLIRT's three Euler bases for a single 6-DOF line-search probe.
+
+    An axis vector divided by its float32 length is not exactly unit length.
+    Preserve its squared component as well as the original float32 sin/cos,
+    double centre subtraction and torch.mm composition order.
+    """
+    angles = parameters[:3]
+    theta = torch.from_numpy(np.abs(angles).astype(np.float32))
+    c, s = torch.cos(theta).tolist(), torch.sin(theta).tolist()
+    d = [1.] * 3
+    for i, magnitude in enumerate(theta.tolist()):
+        if magnitude < 1e-8:
+            c[i], s[i] = 1., 0.
+        else:
+            if angles[i] < 0:
+                s[i] = -s[i]
+            ratio = angles[i] / magnitude
+            d[i] = ratio * ratio
+    rotation = np.array([
+        [[d[0], 0, 0, 0], [0, c[0], s[0], 0], [0, -s[0], c[0], 0], [0, 0, 0, 1]],
+        [[c[1], 0, -s[1], 0], [0, d[1], 0, 0], [s[1], 0, c[1], 0], [0, 0, 0, 1]],
+        [[c[2], s[2], 0, 0], [-s[2], c[2], 0, 0], [0, 0, d[2], 0], [0, 0, 0, 1]],
+    ])
+    r = torch.from_numpy(rotation)
+    ctr = torch.from_numpy(centre)
+    r[:, :3, 3] = ctr - r[:, :3, :3].contiguous() @ ctr
+    matrix = (r[0] @ r[1] @ r[2]).numpy()
+    matrix[:3, 3] += parameters[3:6]
+    return matrix
 
 
 class _BBRSchedule:
@@ -365,11 +454,23 @@ class _BBRSchedule:
 
     def matrices(self, parameters, dof):
         if self.execution == "batched":
+            if dof == 6 and len(parameters) == 1:
+                return _rigid_matrix(parameters[0], self.centre)[None]
             return fsl_affine_from_parameters_batch(np.asarray(parameters), self.centre, dof).numpy()
         return np.stack([fsl_affine_from_parameters(torch.as_tensor(p),
                          torch.as_tensor(self.centre), dof).numpy() for p in parameters])
 
     def evaluate(self, matrices, step):
+        if self.execution == "batched" and len(matrices) == 1:
+            # Brent and Powell depend on the preceding scalar and cannot
+            # batch their probes. Avoid stacking, concatenation and a NumPy
+            # result buffer on each synchronous scalar return.
+            key = (matrices[0].tobytes(), step)
+            if key not in self.cache:
+                self.cache[key] = self.cost(matrices[0] @ self.initial, step=step)
+                self.phase_evaluations[self.active_phase] = self.phase_evaluations.get(
+                    self.active_phase, 0) + 1
+            return [self.cache[key]]
         missing = {}
         keys = [(np.asarray(matrix).tobytes(), step) for matrix in matrices]
         for key, matrix in zip(keys, matrices):
@@ -450,17 +551,21 @@ def register_bbr(epi, t1, wmseg, *, init=None, device=None, grid_search=True,
 
     ``init`` maps EPI to T1 in FLIRT scaled-mm coordinates. If absent, FNIT's
     6-DOF normmi FLIRT initializes the registration. ``execution="reference"``
-    retains serial candidate evaluation with the same boundaries and optimizer;
-    ``"batched"`` batches each independent 729-candidate search. ``grid_search``
+    retains serial candidate evaluation with the same boundaries and optimizer.
+    ``"batched"`` batches each independent 729-candidate search. On CUDA,
+    ``"cuda_fast"`` selects FLIRT's fast initializer when ``init`` is omitted
+    and uses the same batched BBR schedule in either case. ``grid_search``
     controls both coarse and fine candidate grids. White-matter segmentation
     must be on the T1 voxel grid. No fieldmap or distortion correction is used.
     """
     start = time.perf_counter()
-    if execution not in ("batched", "reference"):
-        raise ValueError("execution must be 'batched' or 'reference'")
+    if execution not in ("batched", "reference", "cuda_fast"):
+        raise ValueError("execution must be 'batched', 'reference' or 'cuda_fast'")
     epi_input, t1_input = epi, t1
     epi, t1, wmseg = _image(epi, "epi"), _image(t1, "t1"), _image(wmseg, "wmseg")
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    if execution == "cuda_fast" and device.type != "cuda":
+        raise ValueError("execution='cuda_fast' requires a CUDA device")
     timings = {}
     stage = time.perf_counter()
     if init is None:
@@ -477,8 +582,12 @@ def register_bbr(epi, t1, wmseg, *, init=None, device=None, grid_search=True,
     if not np.allclose(initial[3], (0.,0.,0.,1.)) or abs(np.linalg.det(initial[:3,:3])) < 1e-10:
         raise ValueError("init must be an invertible homogeneous FLIRT matrix")
     timings["initial_flirt"] = time.perf_counter() - stage
+    if execution == "cuda_fast":
+        execution = "batched"
     stage = time.perf_counter()
-    grey, white, _ = _boundary(wmseg, t1, device=device, reference_sampling=(1.,1.,1.))
+    grey, white, _ = _boundary(wmseg, t1, device=device, reference_sampling=(1.,1.,1.),
+                                use_fused=execution == "batched",
+                                return_tensors=device.type == "cuda" and execution == "batched")
     # The schedule's reference mode controls candidate ordering, independently
     # of the CPU scalar kernel. CUDA reference keeps its existing tensor path.
     cost = _BBRCost(epi, grey, white, device, max_batch_size=candidate_batch_size,

@@ -6,6 +6,8 @@ CUDA 采样复用 TorchFLIRT 的精确 float32 运算，将 MCFLIRT 的行范围
 
 六自由度搜索复用未改变角度的 CPU 旋转矩阵及固定 voxel size 的采样矩阵。CUDA 每次调用、每个参考分辨率保留一份工作区，用 graph 重放原 NCC 归约；motion-only 最终样条采样也重放原 PyTorch 运算。三线性最终采样沿用既有路径。全部缓存只在本次调用中使用；RMS 位移在请求输出时计算。
 
-项目 [Conda 环境](../../../environment.yml)已包含 Triton。CPU 优先使用已有的 Numba 实现，无法导入 Triton 的 CUDA 采样使用 PyTorch 张量路径。
+以上是默认路径。指定 `run(..., fast_cuda=True)` 或 CLI 的 `--fast-cuda` 时，使用 [GPU 融合搜索](./_fast_cuda.py)和[自有 CUDA 内核](./_motion_kernels.py)。8 mm 阶段保留帧间初始化，两个 4 mm 阶段按帧并行。最终三线性采样按批完成，最终样条仍走默认采样实现。快速路径显式指定 `.nii` 时，校正图和可选的 `_mean_reg` 参考图都以未压缩格式保存。
 
-详细参数、Python 与命令行示例、原实现和真实数据对照见 [功能说明](../../../docs/mcflirt/README.md)；[benchmark](../../../validation/mcflirt/README.md)。
+项目 [Conda 环境](../../../environment.yml)已包含 Triton 和 CUDA NVRTC。CPU 优先使用已有的 Numba 实现，默认 CUDA 采样在无法导入 Triton 时使用 PyTorch 张量路径。
+
+详细参数、Python 与命令行示例、原实现和真实数据对照见 [功能说明](../../../docs/mcflirt/README.md)；[H200 单遍与双遍实测](../../../validation/linear_registration/README.md) · [历史 benchmark](../../../validation/mcflirt/README.md)。

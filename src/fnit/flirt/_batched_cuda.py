@@ -29,7 +29,7 @@ def _div_f32(a, b):
 
 
 @triton.jit
-def _sample_kernel(grid, coefficients, moving, upper, smooth, values, weights,
+def _sample_voxels(grid, coefficients, moving, upper, smooth,
                    N: tl.constexpr, SIZE_X: tl.constexpr, SIZE_Y: tl.constexpr,
                    SIZE_Z: tl.constexpr, TAPER: tl.constexpr, BLOCK: tl.constexpr):
     candidate = tl.program_id(1)
@@ -94,8 +94,64 @@ def _sample_kernel(grid, coefficients, moving, upper, smooth, values, weights,
         weight = tl.where(weight <= 0, 0.0, weight)
     else:
         weight = tl.full((BLOCK,), 1.0, tl.float32)
-    tl.store(values + candidate * N + index, value, present)
-    tl.store(weights + candidate * N + index, _mul_f32(weight, valid.to(tl.float32)), present)
+    return value, _mul_f32(weight, valid.to(tl.float32))
+
+
+@triton.jit
+def _sample_kernel(grid, coefficients, moving, upper, smooth, values, weights,
+                   N: tl.constexpr, SIZE_X: tl.constexpr, SIZE_Y: tl.constexpr,
+                   SIZE_Z: tl.constexpr, TAPER: tl.constexpr, BLOCK: tl.constexpr):
+    value, weight = _sample_voxels(grid, coefficients, moving, upper, smooth, N,
+                                   SIZE_X, SIZE_Y, SIZE_Z, TAPER, BLOCK)
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    out = tl.program_id(1) * N + index
+    tl.store(values + out, value, index < N)
+    tl.store(weights + out, weight, index < N)
+
+
+@triton.jit
+def _joint_kernel(grid, coefficients, moving, upper, smooth, bins, factor, offset,
+                  histogram, N: tl.constexpr, SIZE_X: tl.constexpr,
+                  SIZE_Y: tl.constexpr, SIZE_Z: tl.constexpr, BINS: tl.constexpr,
+                  BLOCK: tl.constexpr):
+    # Deposit both nonzero fuzzy-bin contributions directly. Only the
+    # histogram is double, as in the batched torch.scatter_add_ reference.
+    value, weight = _sample_voxels(grid, coefficients, moving, upper, smooth, N,
+                                   SIZE_X, SIZE_Y, SIZE_Z, True, BLOCK)
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    raw = _add_f32(_mul_f32(value, tl.load(factor)), tl.load(offset))
+    centre = raw.to(tl.int32)
+    fraction = tl.abs(_sub_f32(raw, centre.to(tl.float32)))
+    left = fraction < 0.5
+    w = tl.where(left, _add_f32(0.5, fraction), _sub_f32(1.5, fraction))
+    stride = BINS + 1
+    row = tl.load(bins + index, index < N, 0) + tl.program_id(1) * stride * stride
+    valid = (index < N) & (weight > 0.0)
+    neighbour = centre + tl.where(left, -1, 1)
+    primary = tl.minimum(tl.maximum(centre, 0), BINS - 1)
+    secondary = tl.minimum(tl.maximum(neighbour, 0), BINS - 1)
+    tl.atomic_add(histogram + row + primary, _mul_f32(weight, w).to(tl.float64),
+                  valid, sem="relaxed")
+    tl.atomic_add(histogram + row + secondary,
+                  _mul_f32(weight, _sub_f32(1.0, w)).to(tl.float64),
+                  valid & (w < 1.0), sem="relaxed")
+
+
+@triton.jit
+def _moments_kernel(values, weights, order, starts, stops, partial,
+                    SIZE: tl.constexpr, TILES: tl.constexpr, BLOCK: tl.constexpr):
+    # Long background segments otherwise reduce on a single CUDA block.
+    tile, batch = tl.program_id(0), tl.program_id(1)
+    pos = tl.load(starts + tile) + tl.arange(0, BLOCK)
+    valid = pos < tl.load(stops + tile)
+    idx = tl.load(order + pos, valid, 0) + batch * SIZE
+    w = tl.load(weights + idx, valid, 0.0)
+    y = tl.load(values + idx, valid, 0.0)
+    wy = _mul_f32(w, y)
+    out = partial + batch * 3 * TILES + tile
+    tl.store(out, tl.sum(w, 0))
+    tl.store(out + TILES, tl.sum(wy, 0))
+    tl.store(out + 2 * TILES, tl.sum(_mul_f32(wy, y), 0))
 
 
 @triton.jit

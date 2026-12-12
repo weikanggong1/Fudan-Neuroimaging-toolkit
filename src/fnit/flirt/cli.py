@@ -70,7 +70,7 @@ def add_arguments(parser):
         help="PyTorch device, for example cpu, cuda, or cuda:1; default: CUDA when available",
     )
     parser.add_argument(
-        "--execution", choices=("auto", "reference", "batched"), default="auto",
+        "--execution", choices=("auto", "reference", "batched", "cuda_fast"), default="auto",
         help="candidate execution; auto batches CUDA and preserves scalar CPU execution",
     )
     parser.add_argument("--candidate-batch-size", type=int, default=128,

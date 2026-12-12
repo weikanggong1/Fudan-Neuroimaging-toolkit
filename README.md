@@ -74,7 +74,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | FNIT 函数 / 类 | 对应原软件包函数 / 命令 | 用途 |
 |---|---|---|
 | [FNIT_fslmaths](docs/fslmaths/README.md) | FSL `fslmaths` | 对 NIfTI 影像执行算术、滤波、形态学和时间统计。 |
-| [FNIT_flirt](docs/flirt/README.md) | FSL `flirt` | 估计或应用影像间的刚性与仿射变换。 |
+| [FNIT_flirt](docs/flirt/README.md) | FSL `flirt` | 估计或应用影像间的刚性与仿射变换。[H200 配准和 BBR 实测](validation/linear_registration/README.md) |
 | [FNIT_fnirt](docs/fnirt/README.md) | FSL `fnirt` | 估计形变场并输出配准影像和 Jacobian。 |
 | [FNIT_applywarp](docs/applywarp/README.md) | FSL `applywarp` | 将已保存变换应用于影像。 |
 | [FNIT_convertwarp](docs/convertwarp/README.md) | FSL `convertwarp` | 合并仿射与形变并转换场的表示。 |
@@ -105,7 +105,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 
 | FNIT 函数 / 类 | 对应原软件包函数 / 命令 | 用途 |
 |---|---|---|
-| [FNIT_mcflirt](docs/mcflirt/README.md) | FSL `mcflirt` | 估计 BOLD 逐帧运动并保存校正影像和运动参数。 |
+| [FNIT_mcflirt](docs/mcflirt/README.md) | FSL `mcflirt` | 估计 BOLD 逐帧运动并保存校正影像和运动参数。[H200 单遍与双遍实测](validation/linear_registration/README.md) |
 | [FNIT_fMRIVolume_pipeline](docs/fmri/README.md) | fMRIPrep volume；FSL `feat` / `melodic`、ICA-AROMA（组合流程） | 从原始 BIDS BOLD 与 T1w 生成原生和 MNI 空间的预处理与去噪时序。 |
 | [FNIT_fMRISurface_pipeline](docs/fmri/surface.md) | fMRIPrep surface；Workbench `wb_command`（组合流程） | 自动准备 volume 和重建，生成 fsLR32k 时序及 91k CIFTI。 |
 | [FNIT_newmsm](docs/msm/README.md) | newMSM `newmsm`（MSMSulc / MSMAll 配置） | 对皮层球面进行脑沟或多特征配准。 |
