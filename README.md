@@ -98,7 +98,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 独立CPU刚性／仿射配准，正常安装包API与单被试CLI；已测单例算术匹配，完整GEMS仍待验收。 |
 | [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成皮层表面、脑区标签和形态统计。 |
-| [实验性 GPU 皮层重建](docs/recon_all/MESH_GPU.md) | `recon-all` 部分输出 | 单张 H200 从 T1w 生成分割、双侧表面和 68 区统计。两例各约 21–22 秒，覆盖 61/138 项，外部模型限非商业学术研究。 |
+| [实验性 GPU 皮层重建](docs/recon_all/MESH_EXTENDED.md) | `recon-all` 输出清单 | 单张 H200，扩展模式两例用时 95.950 和 85.853 秒，均生成 138/138 项。68 区厚度 MAE 为 0.100 和 0.107 mm，细分区和拓扑缺陷仍有差异。[默认模式](docs/recon_all/MESH_GPU.md)保留 61 项。外部模型限非商业学术研究。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |
 
 ### 功能 MRI

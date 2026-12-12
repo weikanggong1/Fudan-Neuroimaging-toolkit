@@ -6,7 +6,7 @@ from .mesh_wm_labels_gpu import closest, voxel_tkr
 from .surface_thickness_gpu import _normals
 
 
-def finish_labels(root, image, presurf, ribbon, white, pial, faces, annotations):
+def finish_labels(root, image, presurf, ribbon, white, pial, faces, annotations, *, with_hypos=False):
     mri = root / "mri"
     cortex = (presurf == 3) | (presurf == 42)
     wm = (presurf == 2) | (presurf == 41)
@@ -21,6 +21,9 @@ def finish_labels(root, image, presurf, ribbon, white, pial, faces, annotations)
     _, hit = closest(voxel_tkr(pts), all_vertices)
     assign = pts[(hit >= 0) & (all_labels[hit] > 0)]
     tissue[tuple(assign.T)] = ribbon[tuple(assign.T)].int()
+    if with_hypos:
+        from .mesh_hypos_gpu import correct_hypos
+        tissue = correct_hypos(tissue, presurf, ribbon)
     combined = tissue.clone()
     report = {"nearest_marker_queries": len(pts), "marker_positive": len(assign)}
     for i, code in enumerate((3, 42)):

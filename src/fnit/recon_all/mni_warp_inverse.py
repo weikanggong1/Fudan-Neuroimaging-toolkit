@@ -1,4 +1,4 @@
-"""Complete GCAM inverse: native ordered splat, GPU Voronoi and soap bubble."""
+"""GCAM inverse with optional CUDA ordered splat, GPU Voronoi and soap bubble."""
 from __future__ import annotations
 import time
 from pathlib import Path
@@ -16,7 +16,7 @@ def fill_inverse_fields(averages, control, *, device="cuda:0"):
     """填充三通道源体素网格；保留0.1控制点、完整壳层及50轮/1体素停止规则。
 
     averages: FP32 (3,X,Y,Z)目标体素绝对坐标；control: bool (X,Y,Z)。
-    device必须为可用CUDA；返回CPU FP32同形坐标及各轴迭代统计。
+    device必须为可用CUDA。NumPy 输入返回 CPU FP32 坐标，CUDA 输入保留设备。
     不减少迭代、不以负位移近似；没有控制点或CUDA时明确报错。
     CUDA 分配、Triton launch 和下载均绑定所选设备的局部作用域；
     正常返回或异常均恢复调用者当前设备，不更改 TF32/allocator。
@@ -24,21 +24,30 @@ def fill_inverse_fields(averages, control, *, device="cuda:0"):
     selected = torch.device(device)
     if selected.type != "cuda" or not torch.cuda.is_available():
         raise RuntimeError("GCAM GPU fill requires an available explicit CUDA device")
+    if selected.index is None:
+        selected = torch.device("cuda", torch.cuda.current_device())
     from .mni_warp_kernels import _expand, _soap
     import triton
-    ctrl = np.asarray(control, dtype=bool)
-    values = np.asarray(averages, dtype=np.float32)
+    resident = torch.is_tensor(averages)
+    if resident:
+        if (not torch.is_tensor(control) or not control.is_cuda
+                or control.device != averages.device or averages.device != selected):
+            raise ValueError("control and averages must be on the selected CUDA device")
+        ctrl, values = control.bool().contiguous(), averages.float().contiguous()
+    else:
+        ctrl = np.asarray(control, dtype=bool)
+        values = np.asarray(averages, dtype=np.float32)
     if values.shape != (3, *ctrl.shape) or ctrl.ndim != 3 or not ctrl.any():
         raise ValueError("expected (3,X,Y,Z) coordinates and a nonempty control mask")
-    if not np.isfinite(values).all():
+    if not (torch.isfinite(values).all() if resident else np.isfinite(values).all()):
         raise ValueError("inverse seeds must be finite")
     # 当前 CUDA 设备也决定 Triton launch 的 stream；as_tensor(device=...)
     # 只选择存储设备。局部作用域覆盖全部 GPU 操作并在异常时恢复调用者。
     with torch.cuda.device(selected):
         w, h, d = ctrl.shape
-        n = ctrl.size
-        fields = torch.as_tensor(np.ascontiguousarray(values), device=selected).clone()
-        fixed = torch.as_tensor(np.ascontiguousarray(ctrl), device=selected)
+        n = w*h*d
+        fields = values.clone() if resident else torch.as_tensor(np.ascontiguousarray(values), device=selected).clone()
+        fixed = ctrl if resident else torch.as_tensor(np.ascontiguousarray(ctrl), device=selected)
         marked = fixed.clone()
         next_marked = torch.empty_like(marked)
         grid = (triton.cdiv(n, 128),)
@@ -50,7 +59,8 @@ def fill_inverse_fields(averages, control, *, device="cuda:0"):
                 raise RuntimeError("GCAM Voronoi frontier failed to reach the full grid")
             marked, next_marked = next_marked, marked
             expansions += 1
-        coords = np.nonzero(ctrl)
+        coords = ([torch.where(ctrl.any(dims))[0] for dims in ((1, 2), (0, 2), (0, 1))]
+                  if resident else np.nonzero(ctrl))
         initial = tuple(v for axis in coords for v in (int(axis.min()), int(axis.max())))
         change = torch.empty(ctrl.shape, dtype=torch.float64, device=selected)
         iterations = []
@@ -74,18 +84,19 @@ def fill_inverse_fields(averages, control, *, device="cuda:0"):
                     break
                 maximum = 0.0
             iterations.append(iteration + 1)
-        return fields.cpu().numpy(), {"voronoi_iterations": expansions,
-                                      "soap_iterations_xyz": iterations,
-                                      "splat": "ordered CPU Numba FP32 (no atomics)",
-                                      "fill": "CUDA Triton ordered FP32; FP64 stopping test"}
+        return (fields if resident else fields.cpu().numpy()), {
+            "voronoi_iterations": expansions, "soap_iterations_xyz": iterations,
+            "splat": "ordered CUDA FP32" if resident else "ordered CPU Numba FP32 (no atomics)",
+            "fill": "CUDA Triton ordered FP32; FP64 stopping test"}
 
 
-def invert_mni_warp(forward, output, *, device="cuda:0"):
+def invert_mni_warp(forward, output, *, device="cuda:0", cuda_splat=False):
     """从FS NIfTI前向位移生成完整逆向位移，返回含读写的分步秒数。
 
     forward/output为.nii.gz路径，需原生source/target扩展、无shear、256³源网格。
     输出(X,Y,Z,1,3) scanner RAS毫米，source/target互换；device指定CUDA。
-    保留原定义的CPU有序散射，GPU执行全域填充/平滑；任何失败不回退。
+    默认保留 CPU 有序散射。cuda_splat=True 在 GPU 上完成坐标转换和有序散射。
+    GPU 执行全域填充和平滑，任何失败不回退。
     """
     started = time.perf_counter()
     image = nib.load(str(forward))
@@ -93,22 +104,31 @@ def invert_mni_warp(forward, output, *, device="cuda:0"):
     if source_shape != (256, 256, 256):
         raise ValueError("fixed MNI inverse writer requires a 256-cubed source grid")
     displacement = np.asarray(image.dataobj, dtype=np.float32)[:, :, :, 0, :]
-    coordinates = warp_to_source_voxels(displacement, atlas, source)
-    if not np.isfinite(coordinates).all():
-        raise ValueError("forward coordinates contain nonfinite values")
-    counts = splat_inverse_counts(coordinates, source_shape)
-    sums = splat_inverse_coordinate_sums(coordinates, source_shape)
-    control = counts >= np.float32(0.1)
-    averages = np.zeros((3, *source_shape), dtype=np.float32)
-    for axis in range(3):
-        np.divide(sums[axis], counts, out=averages[axis], where=control)
+    if cuda_splat:
+        from .mesh_inverse_gpu import splat, displacements
+        averages, control = splat(displacement, atlas, source, source_shape, device)
+        torch.cuda.synchronize(device)
+    else:
+        coordinates = warp_to_source_voxels(displacement, atlas, source)
+        if not np.isfinite(coordinates).all():
+            raise ValueError("forward coordinates contain nonfinite values")
+        counts = splat_inverse_counts(coordinates, source_shape)
+        sums = splat_inverse_coordinate_sums(coordinates, source_shape)
+        control = counts >= np.float32(0.1)
+        averages = np.zeros((3, *source_shape), dtype=np.float32)
+        for axis in range(3):
+            np.divide(sums[axis], counts, out=averages[axis], where=control)
+        del coordinates, counts, sums
     timings = {"load_convert_ordered_splat": time.perf_counter() - started}
-    del displacement, coordinates, counts, sums
+    del displacement
     tick = time.perf_counter()
     fields, report = fill_inverse_fields(averages, control, device=device)
+    if cuda_splat:
+        torch.cuda.synchronize(device)
     timings["transfer_fill_soap_download"] = time.perf_counter() - tick
     tick = time.perf_counter()
-    result = inverse_coordinates_to_displacement_ras(fields.transpose(1,2,3,0), atlas, source)
+    result = (displacements(fields, atlas, source) if cuda_splat else
+              inverse_coordinates_to_displacement_ras(fields.transpose(1,2,3,0), atlas, source))
     timings["displacement_conversion"] = time.perf_counter() - tick
     tick = time.perf_counter()
     write_inverse_warp_nifti(Path(forward), result, Path(output))

@@ -55,6 +55,7 @@ fusion_report, combined_labels = finish_labels(
 | `directory` | 被试根目录。只读 `mri/orig.mgz` 的图像头，不向原图和输入分区图写入数据。 |
 | `return_tensor` | 仅限关键字，默认 `False`，独立模式额外写简化版 `aseg.mgz` 并只返回报告。v6 指定 `True`，返回 `(报告, 双侧掩膜)`，不在本函数写 `aseg.mgz`。 |
 | `annotations` | 仅 `finish_labels` 使用。按左、右排列的两组 CUDA 整数张量，每侧每个顶点一个分区索引，大于 0 表示有效皮层分区。 |
+| `with_hypos` | `finish_labels` 的可选参数，默认 False。[扩展模式](MESH_EXTENDED.md)传 True，先以白质面修订 presurf，再按皮层带[修订低信号标签](MESH_HYPOS_GPU.md)。 |
 
 输出位于 `directory/mri`。已有同名结果会被替换，应使用当前候选独立的被试目录。
 

@@ -104,6 +104,29 @@ def _numpy(tensor):
     return tensor[0].permute(1, 2, 3, 0).detach().cpu().numpy()
 
 
+def _pull_ras(pull, source, target):
+    """Convert the dense pull before downloading it, using FP32 even under TF32."""
+    if not pull.is_cuda:
+        return voxel_displacement_to_ras(_numpy(pull), source, target)
+    src, dst = image_geometry(source), image_geometry(target)
+    if tuple(pull.shape) != (1, 3, *dst.shape):
+        raise ValueError("expected a single three-channel pull on the target grid")
+    a, b = (torch.as_tensor(g.affine.copy(), device=pull.device, dtype=torch.float32)
+            for g in (src, dst))
+    x = pull[0].float()
+    # An explicit dot product avoids TF32 rounding of oblique affine columns.
+    out = x[0] * a[:, 0][:3, None, None, None]
+    for j in (1, 2):
+        out.add_(x[j] * a[:3, j, None, None, None])
+    for axis, n in enumerate(dst.shape):
+        coord = torch.arange(n, device=x.device, dtype=x.dtype)
+        view = [1, 1, 1, 1]
+        view[axis + 1] = n
+        out.add_(coord.view(view) * (a - b)[:3, axis, None, None, None])
+    out.add_(a[:3, 3, None, None, None]).sub_(b[:3, 3, None, None, None])
+    return _numpy(out[None])
+
+
 def _tensor_data(tensor):
     data = tensor[0].detach().cpu().numpy()
     if data.shape[0] == 1:
@@ -465,12 +488,12 @@ class SynthMorph:
                 )
         else:
             forward = DenseWarp(
-                voxel_displacement_to_ras(_numpy(forward_pull), mov, fix),
+                _pull_ras(forward_pull, mov, fix),
                 source=mov,
                 target=fix,
             )
             inverse = (DenseWarp(
-                voxel_displacement_to_ras(_numpy(inverse_pull), fix, mov),
+                _pull_ras(inverse_pull, fix, mov),
                 source=fix,
                 target=mov,
             ) if compute_inverse else None)

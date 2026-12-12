@@ -1,5 +1,7 @@
 # FNIT_SynthMorph
 
+2026-12-13 更新。稠密配准原先在 CUDA 推理后把体素位移下载到 CPU，再逐体素转换为 RAS 毫米。现由 GPU 在下载前用 FP32 计算三轴点积、网格差和原点差，避免 TF32 降低斜切仿射的精度。CPU 路径、调用参数、正逆方向和 `DenseWarp` 返回格式保持不变。两例真实 T1w 的 MNI 正逆场文件与修改前的 SHA-256 一致，见[端到端验证](../recon_all/MESH_EXTENDED.md)。
+
 > 统一 Python 入口：[`FNIT_SynthMorph`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 [返回首页](../../README.md) · [完整旧文档与更早证据](../../validation/synthmorph/readme_archive_20261005.md)

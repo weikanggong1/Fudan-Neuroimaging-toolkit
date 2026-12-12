@@ -19,7 +19,8 @@ def run_mni_nonlinear_chain(subject_dir: str | Path, weights_dir: str | Path,
                             assets_dir: str | Path, *, warp_convert: str | Path | None = None,
                             ca_register: str | Path | None = None, mri_convert: str | Path | None = None,
                             device: str = "cuda:0", threads: int = 4,
-                            postprocess_backend: str = "gpu", chunk_slices: int = 16) -> dict:
+                            postprocess_backend: str = "gpu", chunk_slices: int = 16,
+                            cuda_splat: bool = False) -> dict:
     """将个体裁剪 T1 配准到 MNI152，并写出前向、逆向 warp 和检查图。
 
     subject_dir 提供 conform orig、裁剪 T1 与初始 affine LTA；weights_dir
@@ -29,6 +30,7 @@ def run_mni_nonlinear_chain(subject_dir: str | Path, weights_dir: str | Path,
     其他阶段的 TF32 设置在返回时恢复。返回三个绝对输出路径、模型、设备、
     精度设置及各子步骤秒数；NIfTI 位移单位为 mm。
     postprocess_backend默认且只支持gpu，复用已有完整GPU后处理。
+    cuda_splat=True 额外在 GPU 完成逆场坐标转换和有序散射，默认 False。
     chunk_slices默认16，为GPU转换/检查图的X方向分块大小，不减少求逆范围。
     conda后端在任何输入读取或目录写入前报错；独立benchmark保留旧参考。
     缺少输入、后处理失败或输出网格不符时抛出异常，不静默回退。
@@ -93,7 +95,8 @@ def run_mni_nonlinear_chain(subject_dir: str | Path, weights_dir: str | Path,
         temporary / "reg.crop-to-full.lta", forward, device=device,
         chunk_slices=chunk_slices)
     timings["warp_convert"] = postprocess_report["conversion"]["total_seconds"]
-    postprocess_report["inverse"] = invert_mni_warp(forward, inverse, device=device)
+    postprocess_report["inverse"] = invert_mni_warp(
+        forward, inverse, device=device, **({"cuda_splat": True} if cuda_splat else {}))
     timings["warp_inverse"] = postprocess_report["inverse"]["total_seconds"]
     postprocess_report["check"] = resample_mni_check(
         original, forward, check, device=device, chunk_slices=chunk_slices)

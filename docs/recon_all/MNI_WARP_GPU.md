@@ -1,5 +1,7 @@
 # MNI warp 的 GPU 后处理
 
+2026-12-13 更新。`run_mni_nonlinear_chain` 和 `invert_mni_warp` 新增可选布尔参数 `cuda_splat`。默认 False，保留下文的 CPU 有序散射。在[扩展重建](MESH_EXTENDED.md)中设为 True，坐标转换与有序散射一并移到 GPU。详见[参数、实现及两例逐值比较](MESH_INVERSE_GPU.md)。
+
 ## 功能与流程
 
 从 FNIT 自产 SynthMorph `deform.mgz` 生成完整 MNI152 网格的前向位移、完整原图网格的逆向位移和最近邻检查图。SynthMorph 的反对称两次网络前向与已有 FP32 例外不变。本接口不调用脑影像软件命令，不读取官方结果。

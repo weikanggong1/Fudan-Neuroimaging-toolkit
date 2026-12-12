@@ -1,6 +1,8 @@
 # FNIT_recon_all
 
-**2026-12-12** 新增独立的[实验性 GPU 皮层重建](MESH_GPU.md)。两例公开 T1w 分别用时 21.290 和 22.054 秒，覆盖 61/138 项，68 区厚度平均绝对误差为 0.140 和 0.112 mm。缺少球面配准、多图谱及部分体积与统计，尚未达到完整重建五分钟目标。原有完整流程可单独启用 [Triton 去噪](ANTS_DENOISE_CUDA.md)，默认配置保持不变。另修复了 [Triton 3.6 编译器检查](TRITON_RUNTIME.md)。
+**2026-12-13** 实验入口增加 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md)，包含球面配准、MNI 正逆场、多图谱和体积统计。单张 H200 上两例公开 T1w 分别用时 95.950 和 85.853 秒，逐例读回 138/138 项。68 区厚度平均绝对误差为 0.100 和 0.107 mm。精细分区、控制点和拓扑缺陷的差异见配对结果。原有完整路线保持原配置。
+
+**2026-12-12** [默认网格模式](MESH_GPU.md)生成 61/138 项。原有完整流程可单独启用 [Triton 去噪](ANTS_DENOISE_CUDA.md)。另修复了 [Triton 3.6 编译器检查](TRITON_RUNTIME.md)。
 
 > 统一 Python 入口：[`FNIT_recon_all`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 

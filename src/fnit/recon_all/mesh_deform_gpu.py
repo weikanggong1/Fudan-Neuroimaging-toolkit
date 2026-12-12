@@ -191,6 +191,7 @@ def _column_features(volume, maps, points, axis, offsets, params, name):
 
 def deform(image, seg, directory, graph, params, solver):
     volume, origin, affine = _prepare(image, seg, directory)
+    solver.crop_origin = origin
     maps = _encode(volume, params)
     current = (graph.initial.double() @ affine[:3] + affine[3]).float() - origin
     for level in range(1, 8):

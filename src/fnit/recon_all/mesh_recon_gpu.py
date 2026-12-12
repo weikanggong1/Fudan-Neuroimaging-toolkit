@@ -1,4 +1,4 @@
-"""Experimental GPU reconstruction from T1w to DK morphometry (partial profile)."""
+"""Experimental GPU T1w reconstruction, with optional extended recon-all outputs."""
 from __future__ import annotations
 
 import argparse
@@ -63,11 +63,15 @@ def _write_hemi(root, hemi, graph, white, pial, labels, header):
 
 
 @torch.inference_mode()
-def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cuda:0"):
-    """Generate the experimental subset in an empty subject directory."""
+def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cuda:0", extended=False):
+    """Generate the 61-path or extended 138-path profile in an empty directory."""
     target = torch.device(device)
     if target.type != "cuda" or target.index is None or not torch.cuda.is_available():
         raise ValueError("A CUDA device with explicit ordinal is required")
+    begin = time.perf_counter()
+    root, assets = Path(subject_dir), Path(assets_dir)
+    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+        raise ValueError("Refusing to reuse a nonempty output directory")
     from safetensors.torch import load_file
     from .mesh_collisions_gpu import Solver
     from .mesh_synthseg_gpu import synthseg
@@ -77,15 +81,31 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
     from .mesh_cc_gpu import segment_cc
     from .mesh_wm_labels_gpu import label_wm
     from fnit.weights import WEIGHT_FILES, verify_file
-    begin = time.perf_counter()
-    root, assets = Path(subject_dir), Path(assets_dir)
-    if root.exists() and any(root.iterdir()):
-        raise ValueError("Refusing to reuse a nonempty output directory")
     report = dict(profile="experimental-mesh-gpu", complete_recon_all=False,
                   input_sha256=hashlib.sha256(Path(t1).read_bytes()).hexdigest(),
                   verified_assets=verify_assets(assets), torch=str(torch.__version__),
                   precision="FP32/TF32, FP64 centroid fit", seconds={}, metrics={})
     weights = Path(weights_dir) if weights_dir is not None else assets
+    if extended:
+        from .mesh_extended_gpu import extended_assets, run_auxiliary
+        from .mesh_anatomy_gpu import run_anatomy
+        from .mesh_wm_gpu import run_wm
+        from .mesh_placement_gpu import run_placement_images
+        from .mesh_refinement_gpu import refine_subject
+        from .mesh_hypos_gpu import relabel_hypos
+        from .mesh_sphere_gpu import register_spheres
+        from .mesh_atlas_gpu import run_atlases
+        from .mesh_stats_gpu import run_stats
+        from .mesh_more_metrics_gpu import run_more_metrics
+        report["profile"] = "experimental-mesh-extended"
+        report["limitations"] = [
+            "Tissue-based normalization, not GCA control points",
+            "Neural surface intersections, not volumetric topology defects",
+            "No surface hole counts in statistics",
+            "Approximate spherical fit and atlas probabilities",
+            "Intersection screen is per hemisphere only",
+        ]
+        report["verified_assets"].update(extended_assets(weights))
     for filename in ("synthseg_2.0.h5", "synthseg_segmentation_labels_2.0.npy",
                      "synthseg_segmentation_names_2.0.npy", "synthseg_topological_classes_2.0.npy"):
         _, size, sha = WEIGHT_FILES[filename]
@@ -93,6 +113,8 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             raise ValueError(f"Missing or incorrect FNIT SynthSeg asset: {filename}")
         report["verified_assets"][filename] = sha
     previous = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
+    ordered = torch.are_deterministic_algorithms_enabled()
+    warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
     with torch.cuda.device(target), torch.autocast("cuda", enabled=False):
         try:
             torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
@@ -118,8 +140,17 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             stage("synthseg")
             torch.cuda.empty_cache()
             presurf, report["callosum"] = segment_cc(tissue, t)
+            if extended:
+                for name, labels in (("aseg.auto_noCCseg", tissue), ("aseg.auto", presurf)):
+                    nib.save(nib.MGHImage(labels.cpu().numpy(), image.affine), root/f"mri/{name}.mgz")
             nib.save(nib.MGHImage(presurf.cpu().numpy(), image.affine), root / "mri/aseg.presurf.mgz")
             stage("callosum")
+            if extended:
+                report["anatomy"] = run_anatomy(root, weights, device)
+                stage("anatomy")
+                report["auxiliary"] = run_auxiliary(root, weights, target)
+                stage("auxiliary")
+                torch.cuda.empty_cache()
             segmentation = predict_volume(t, load_file(str(assets / "transunet3d.safetensors"),
                                                        device=str(target)))
             # Keep the volume network's raw IDs for template placement and DK votes.
@@ -129,39 +160,81 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             if not all(weight.dtype == torch.float32 for weight in state.values()):
                 raise ValueError("Expected FP32 mesh parameters")
             labels = ras(segmentation)
-            white, pial, qc = deform(ras(t), labels, assets, graph, state, Solver(graph))
+            solver = Solver(graph)
+            white, pial, qc = deform(ras(t), labels, assets, graph, state, solver)
             if not (torch.isfinite(white).all() and torch.isfinite(pial).all()):
                 raise ValueError("Nonfinite mesh coordinates")
-            report["intersection_screen"] = qc
-            report["screen_pass"] = all(not any(qc[h + ".between"]["final"]) for h in ("lh", "rh"))
             stage("deformation_and_intersections")
             offset = t.new_tensor([-127, -128, -127], dtype=torch.float32)
+            preaparc = white + offset
+            if extended:
+                report["preaparc_screen"] = qc
+                report["preliminary_ribbon"], _ = ribbon(
+                    preaparc, pial+offset, graph.faces, presurf, root, return_tensor=True)
+                report["white_matter"] = run_wm(root, target)
+                report["placement"], volume = run_placement_images(root, target, return_tensor=True)
+                stage("white_matter")
+                # Index accumulation in normals and sphere gradients can
+                # otherwise move atlas boundaries even for identical T1w.
+                torch.use_deterministic_algorithms(True)
+                report["ordered_surface_reductions"] = True
+                orig = solver.initial[0] + solver.crop_origin + offset
+                surfaces, report["refinement"], qc = refine_subject(
+                    root, image, solver, orig, preaparc, pial+offset, volume)
+                white, pial = (surface - offset for surface in surfaces)
+                del volume
+                stage("surface_refinement")
+            # Keep the exact screened surface RAS coordinates for all exports.
+            white_tkr, pial_tkr = surfaces if extended else (preaparc, pial + offset)
+            report["intersection_screen"] = qc
+            report["screen_pass"] = all(not any(qc[h + ".between"]["final"]) for h in ("lh", "rh"))
             report["folding"] = {}
             annotations = []
             for i, hemi in enumerate(("lh", "rh")):
                 annotation = _annotation(white[i], pial[i], labels, graph, hemi)
                 annotations.append(annotation)
-                w, p = white[i] + offset, pial[i] + offset
+                w, p = white_tkr[i], pial_tkr[i]
                 _write_hemi(root, hemi, graph, w, p, annotation, image.header)
                 stage(hemi + "_annotation_and_surfaces")
                 report["metrics"][hemi] = metrics(w, p, graph.faces, annotation, graph.names, root, hemi)
                 stage(hemi + "_morphometry")
-                report["folding"][hemi] = folding(w, graph.faces, root, hemi)
+                report["folding"][hemi] = folding(preaparc[i], graph.faces, root, hemi)
+                if extended:
+                    report["folding"][hemi]["smoothwm"] = "three passes on white.preaparc"
                 stage(hemi + "_folding")
-            report["ribbon"], tissue = ribbon(white + offset, pial + offset, graph.faces, presurf,
+            report["ribbon"], tissue = ribbon(white_tkr, pial_tkr, graph.faces, presurf,
                                                root, return_tensor=True)
+            if extended:
+                presurf = relabel_hypos(presurf, white_tkr, graph.faces)
+                nib.save(nib.MGHImage(presurf.cpu().numpy(), image.affine), root/"mri/aseg.presurf.hypos.mgz")
             report["fusion"], combined = finish_labels(
-                root, image, presurf, tissue, white + offset, pial + offset, graph.faces, annotations)
+                root, image, presurf, tissue, white_tkr, pial_tkr, graph.faces, annotations,
+                with_hypos=extended)
             stage("ribbon_aseg")
-            wmparc = label_wm(combined, white + offset, graph.faces, annotations)
+            wmparc = label_wm(combined, white_tkr, graph.faces, annotations)
             nib.save(nib.MGHImage(wmparc.cpu().numpy(), image.affine), root / "mri/wmparc.mgz")
             stage("wmparc")
+            if extended:
+                report["registration"] = register_spheres(root, assets, weights, target)
+                stage("registration")
+                report["atlases"] = run_atlases(root, weights, target)
+                stage("atlases")
+                torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
+                report["morphometry_extra"] = run_more_metrics(root, target)
+                stage("morphometry_extra")
+                report["stats"] = run_stats(root, target, weights_dir=weights)
+                stage("volume_statistics")
             report["peak_allocated_bytes"] = torch.cuda.max_memory_allocated(target)
             report["peak_reserved_bytes"] = torch.cuda.max_memory_reserved(target)
         finally:
+            if extended:
+                torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
             torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = previous
     report["generated"] = [s for s in paths() if (root / s).is_file()]
     report["missing"] = [s for s in paths() if s not in report["generated"]]
+    report["all_paths_present"] = not report["missing"]
+    if extended and report["missing"]:
+        raise RuntimeError(f"Missing extended outputs: {report['missing']}")
     report["total_seconds"] = time.perf_counter() - begin
     (root / "mesh_report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     return report
@@ -173,7 +246,8 @@ def main():
     parser.add_argument("subject_dir", type=Path)
     parser.add_argument("--assets-dir", type=Path, required=True)
     parser.add_argument("--device", default="cuda:0")
-    parser.add_argument("--weights-dir", type=Path, help="FNIT SynthSeg weights (defaults to assets directory)")
+    parser.add_argument("--extended", action="store_true", help="Add anatomy, registration, atlases and statistics")
+    parser.add_argument("--weights-dir", type=Path, help="FNIT weights and templates (defaults to assets directory)")
     result = run_mesh_recon(**vars(parser.parse_args()))
     print(json.dumps({k: result[k] for k in ("profile", "complete_recon_all", "screen_pass",
                                             "seconds", "total_seconds", "peak_allocated_bytes")}))
