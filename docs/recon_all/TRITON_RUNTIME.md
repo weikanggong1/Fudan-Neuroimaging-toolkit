@@ -1,5 +1,7 @@
 # recon-all 的 Triton 编译器选择
 
+**2026-12-12 兼容修复** 在 H200 的 Triton 3.6 上，原先直接访问的私有函数 `_path_to_binary` 已移除，导致首次编译前抛出 `AttributeError`。新版本优先保留 Triton 3.1 的路径缓存检查，在 3.6 上通过 `get_ptxas(arch)` 读取实际编译器，继续核对路径、文件哈希和版本。未初始化 CUDA 时按普通 NVIDIA 编译器检查。未识别接口或路径不匹配仍报错。已在 CUDA 13.0 的 H200 上用两个[真实 T1w](MESH_GPU.md)验证。若系统有多套 CUDA，在进入 Python 前将 `TRITON_PTXAS_PATH` 指向与 PyTorch CUDA 版本相符的可执行文件。
+
 [重建入口](README.md) · [Python 安装与预检](PYTHON_RUNTIME_INSTALL.md) · [GPU 距离阶段](TOPOLOGY_GPU_DISTANCE_FITNESS.md)
 
 ## 1. 功能与范围

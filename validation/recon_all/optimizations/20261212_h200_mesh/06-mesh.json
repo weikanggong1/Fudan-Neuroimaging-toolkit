@@ -1,0 +1,1028 @@
+{
+  "profile": "experimental-mesh-gpu",
+  "complete_recon_all": false,
+  "input_sha256": "7e33afb28f631fac31d81e2428a6144f61aba4102859c694eeb49ee584de04f7",
+  "verified_assets": {
+    "transunet3d.safetensors": "13d135a87c5d912034c9f33eb2cda051068074cffe2e14b022f8fd1ff95aed69",
+    "meshnet.safetensors": "8ac1cdaeadc326b1396fc56c6d2d11bc8585aa668f5d2036364d6755120df791",
+    "fsaverage_ico.npz": "66ab495bd74db96ea00a47fdbd832c3337d7d2d693d4a05361ee5c469d06240b",
+    "fsaverage_label_centroids.npz": "3849658fb00660b72a0a8b4a535d0909b258ed7bb6fc6a32e50d1243fe4a5158",
+    "synthseg_2.0.h5": "f190bfd742f450ef3ca2c9df9ed4d2e0232b3a74471da5e51b7770bacdf80c3e",
+    "synthseg_segmentation_labels_2.0.npy": "5ef25ec33fe917ac99f30b8f2185b2d77121136ee411b9c4970c0b59be615ed8",
+    "synthseg_segmentation_names_2.0.npy": "234eb6d514e10d6ebd748a8b30a1d12d9426fd874c607e37852406fae8f290fc",
+    "synthseg_topological_classes_2.0.npy": "650b4b96834485c1e6d7421de4af74da80d861e6b2a39ef1164389bde3a5e14a"
+  },
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "precision": "FP32/TF32, FP64 centroid fit",
+  "seconds": {
+    "preflight": 0.503741258289665,
+    "import_conform": 2.9447166239842772,
+    "synthseg": 3.3426725966855884,
+    "callosum": 1.3157015503384173,
+    "aparc_aseg": 0.9163593966513872,
+    "deformation_and_intersections": 3.448108332231641,
+    "lh_annotation_and_surfaces": 0.3154265331104398,
+    "lh_morphometry": 0.4402861036360264,
+    "lh_folding": 1.0813519549556077,
+    "rh_annotation_and_surfaces": 0.3074171864427626,
+    "rh_morphometry": 1.2896867017261684,
+    "rh_folding": 1.128432692028582,
+    "ribbon_aseg": 1.3161380961537361,
+    "wmparc": 0.3680669250898063
+  },
+  "metrics": {
+    "lh": {
+      "hemi": "lh",
+      "n_vertices": 163842,
+      "maps": [
+        "thickness",
+        "area",
+        "area.pial",
+        "area.mid",
+        "volume",
+        "curv",
+        "curv.pial"
+      ],
+      "thickness": "bidirectional, pial normals, 20 hops, 5 mm per direction",
+      "volume": "TH3 over DK cortex for morph; no-TH3 for regional table",
+      "thickness_with_adjacency_seconds": 0.22587929293513298,
+      "metrics_and_write_seconds": 0.42058500833809376,
+      "n_regions": 34,
+      "regions": {
+        "bankssts": {
+          "vertices": 1605,
+          "white_area_mm2": 778.1726198457181,
+          "thickness_mm": 2.377166768175048,
+          "thickness_std_mm": 0.475138719060008
+        },
+        "caudalanteriorcingulate": {
+          "vertices": 1546,
+          "white_area_mm2": 703.7845656443387,
+          "thickness_mm": 2.4297956913362655,
+          "thickness_std_mm": 0.7546867910875094
+        },
+        "caudalmiddlefrontal": {
+          "vertices": 2939,
+          "white_area_mm2": 1760.886006873101,
+          "thickness_mm": 2.59056220459427,
+          "thickness_std_mm": 0.49303112123281095
+        },
+        "cuneus": {
+          "vertices": 1395,
+          "white_area_mm2": 1618.176309812814,
+          "thickness_mm": 2.017346649571559,
+          "thickness_std_mm": 0.39520240176662796
+        },
+        "entorhinal": {
+          "vertices": 529,
+          "white_area_mm2": 338.345121961087,
+          "thickness_mm": 3.806701068166073,
+          "thickness_std_mm": 0.9987608621959275
+        },
+        "fusiform": {
+          "vertices": 5262,
+          "white_area_mm2": 3528.0092678666115,
+          "thickness_mm": 2.6088771025453035,
+          "thickness_std_mm": 0.6002433255473001
+        },
+        "inferiorparietal": {
+          "vertices": 8025,
+          "white_area_mm2": 4653.350373295136,
+          "thickness_mm": 2.4445259734329032,
+          "thickness_std_mm": 0.582104231728536
+        },
+        "inferiortemporal": {
+          "vertices": 5332,
+          "white_area_mm2": 4349.298270917498,
+          "thickness_mm": 2.830509860736485,
+          "thickness_std_mm": 0.7199359682915157
+        },
+        "isthmuscingulate": {
+          "vertices": 3079,
+          "white_area_mm2": 1331.668243621476,
+          "thickness_mm": 2.3807038726571244,
+          "thickness_std_mm": 0.8495152683607105
+        },
+        "lateraloccipital": {
+          "vertices": 5525,
+          "white_area_mm2": 5514.278529817238,
+          "thickness_mm": 2.2844239817701313,
+          "thickness_std_mm": 0.5557022997415165
+        },
+        "lateralorbitofrontal": {
+          "vertices": 4042,
+          "white_area_mm2": 2530.107848833315,
+          "thickness_mm": 2.536511081359812,
+          "thickness_std_mm": 0.623747792374143
+        },
+        "lingual": {
+          "vertices": 4392,
+          "white_area_mm2": 3166.305125212297,
+          "thickness_mm": 2.0694782048165257,
+          "thickness_std_mm": 0.5411968764817203
+        },
+        "medialorbitofrontal": {
+          "vertices": 2725,
+          "white_area_mm2": 2120.613657275215,
+          "thickness_mm": 2.298442736481308,
+          "thickness_std_mm": 0.6726343014644461
+        },
+        "middletemporal": {
+          "vertices": 5073,
+          "white_area_mm2": 3106.8341630678624,
+          "thickness_mm": 2.872471074697982,
+          "thickness_std_mm": 0.7154381198788603
+        },
+        "parahippocampal": {
+          "vertices": 1295,
+          "white_area_mm2": 700.8148721917532,
+          "thickness_mm": 2.5206178134012407,
+          "thickness_std_mm": 0.9001453381891694
+        },
+        "paracentral": {
+          "vertices": 2802,
+          "white_area_mm2": 1187.1963308751583,
+          "thickness_mm": 2.4222717291963347,
+          "thickness_std_mm": 0.6504646466078443
+        },
+        "parsopercularis": {
+          "vertices": 3183,
+          "white_area_mm2": 1766.1172653883696,
+          "thickness_mm": 2.5356709353398723,
+          "thickness_std_mm": 0.5167112820537885
+        },
+        "parsorbitalis": {
+          "vertices": 999,
+          "white_area_mm2": 682.3245220445096,
+          "thickness_mm": 2.3853279509701886,
+          "thickness_std_mm": 0.5606677763277849
+        },
+        "parstriangularis": {
+          "vertices": 2485,
+          "white_area_mm2": 1558.8063855096698,
+          "thickness_mm": 2.2527564245210567,
+          "thickness_std_mm": 0.5701490911462459
+        },
+        "pericalcarine": {
+          "vertices": 1714,
+          "white_area_mm2": 1861.8952442710288,
+          "thickness_mm": 1.644581353024535,
+          "thickness_std_mm": 0.35812985055833624
+        },
+        "postcentral": {
+          "vertices": 10105,
+          "white_area_mm2": 4003.045604054816,
+          "thickness_mm": 2.10854935682628,
+          "thickness_std_mm": 0.65016146878987
+        },
+        "posteriorcingulate": {
+          "vertices": 3192,
+          "white_area_mm2": 1167.753082028241,
+          "thickness_mm": 2.329610552834837,
+          "thickness_std_mm": 0.6921994335025254
+        },
+        "precentral": {
+          "vertices": 9701,
+          "white_area_mm2": 4226.246464670636,
+          "thickness_mm": 2.684492472336103,
+          "thickness_std_mm": 0.5930772442263889
+        },
+        "precuneus": {
+          "vertices": 6468,
+          "white_area_mm2": 3540.613332528621,
+          "thickness_mm": 2.4352073380994295,
+          "thickness_std_mm": 0.5485400775404139
+        },
+        "rostralanteriorcingulate": {
+          "vertices": 703,
+          "white_area_mm2": 551.0000191405416,
+          "thickness_mm": 2.6366229042898373,
+          "thickness_std_mm": 0.7448458181864253
+        },
+        "rostralmiddlefrontal": {
+          "vertices": 7536,
+          "white_area_mm2": 5667.605373430997,
+          "thickness_mm": 2.155972885224976,
+          "thickness_std_mm": 0.5449255575249691
+        },
+        "superiorfrontal": {
+          "vertices": 11555,
+          "white_area_mm2": 6786.529128648341,
+          "thickness_mm": 2.683829717695945,
+          "thickness_std_mm": 0.5867818056206154
+        },
+        "superiorparietal": {
+          "vertices": 9798,
+          "white_area_mm2": 5155.714081002399,
+          "thickness_mm": 2.1300795401668373,
+          "thickness_std_mm": 0.5070922696861445
+        },
+        "superiortemporal": {
+          "vertices": 7201,
+          "white_area_mm2": 3481.463032168336,
+          "thickness_mm": 2.6106540052249456,
+          "thickness_std_mm": 0.6517729534115853
+        },
+        "supramarginal": {
+          "vertices": 9489,
+          "white_area_mm2": 3822.0023730248213,
+          "thickness_mm": 2.592823025875994,
+          "thickness_std_mm": 0.5390904047669012
+        },
+        "frontalpole": {
+          "vertices": 321,
+          "white_area_mm2": 318.3965215831995,
+          "thickness_mm": 2.8848686626767073,
+          "thickness_std_mm": 0.5242732932180691
+        },
+        "temporalpole": {
+          "vertices": 1011,
+          "white_area_mm2": 506.16775814723223,
+          "thickness_mm": 3.5218412516496773,
+          "thickness_std_mm": 0.8277797851338076
+        },
+        "transversetemporal": {
+          "vertices": 825,
+          "white_area_mm2": 411.4661125726998,
+          "thickness_mm": 2.6759211522882635,
+          "thickness_std_mm": 0.3979102162350264
+        },
+        "insula": {
+          "vertices": 6024,
+          "white_area_mm2": 2479.8099541603588,
+          "thickness_mm": 3.0361335634551994,
+          "thickness_std_mm": 0.9200320316641746
+        }
+      }
+    },
+    "rh": {
+      "hemi": "rh",
+      "n_vertices": 163842,
+      "maps": [
+        "thickness",
+        "area",
+        "area.pial",
+        "area.mid",
+        "volume",
+        "curv",
+        "curv.pial"
+      ],
+      "thickness": "bidirectional, pial normals, 20 hops, 5 mm per direction",
+      "volume": "TH3 over DK cortex for morph; no-TH3 for regional table",
+      "thickness_with_adjacency_seconds": 0.3854027660563588,
+      "metrics_and_write_seconds": 1.2716069472953677,
+      "n_regions": 34,
+      "regions": {
+        "bankssts": {
+          "vertices": 1621,
+          "white_area_mm2": 745.4673180002719,
+          "thickness_mm": 2.7302525241311724,
+          "thickness_std_mm": 0.41267764202509843
+        },
+        "caudalanteriorcingulate": {
+          "vertices": 2102,
+          "white_area_mm2": 1011.6695538703352,
+          "thickness_mm": 2.1937657821530054,
+          "thickness_std_mm": 0.6091419911766375
+        },
+        "caudalmiddlefrontal": {
+          "vertices": 3304,
+          "white_area_mm2": 1909.3038211707026,
+          "thickness_mm": 2.6051984924381064,
+          "thickness_std_mm": 0.499473945378081
+        },
+        "cuneus": {
+          "vertices": 1708,
+          "white_area_mm2": 1782.3185614254326,
+          "thickness_mm": 1.9731532170914934,
+          "thickness_std_mm": 0.45530065457442354
+        },
+        "entorhinal": {
+          "vertices": 562,
+          "white_area_mm2": 368.0282910107635,
+          "thickness_mm": 3.2993160391829615,
+          "thickness_std_mm": 0.9440394302931825
+        },
+        "fusiform": {
+          "vertices": 4262,
+          "white_area_mm2": 3198.1670470368117,
+          "thickness_mm": 2.5970619975933165,
+          "thickness_std_mm": 0.6820640624650784
+        },
+        "inferiorparietal": {
+          "vertices": 10796,
+          "white_area_mm2": 5590.507132234052,
+          "thickness_mm": 2.4851819919122065,
+          "thickness_std_mm": 0.565356869758751
+        },
+        "inferiortemporal": {
+          "vertices": 4430,
+          "white_area_mm2": 3427.3439952936023,
+          "thickness_mm": 2.928688343303198,
+          "thickness_std_mm": 0.7408602110997753
+        },
+        "isthmuscingulate": {
+          "vertices": 3086,
+          "white_area_mm2": 1095.1607554685324,
+          "thickness_mm": 2.2397634978040966,
+          "thickness_std_mm": 0.8178596877081753
+        },
+        "lateraloccipital": {
+          "vertices": 5641,
+          "white_area_mm2": 5088.45373127237,
+          "thickness_mm": 2.281260690364067,
+          "thickness_std_mm": 0.5656406768138471
+        },
+        "lateralorbitofrontal": {
+          "vertices": 3759,
+          "white_area_mm2": 2685.3550357194617,
+          "thickness_mm": 2.6735056184904153,
+          "thickness_std_mm": 0.6502530555949163
+        },
+        "lingual": {
+          "vertices": 3981,
+          "white_area_mm2": 3411.8874789299443,
+          "thickness_mm": 2.0508564185090052,
+          "thickness_std_mm": 0.5637603299779831
+        },
+        "medialorbitofrontal": {
+          "vertices": 3082,
+          "white_area_mm2": 2497.33710680902,
+          "thickness_mm": 2.2836136128088627,
+          "thickness_std_mm": 0.708552212298484
+        },
+        "middletemporal": {
+          "vertices": 5888,
+          "white_area_mm2": 4202.933834249154,
+          "thickness_mm": 2.998420897020918,
+          "thickness_std_mm": 0.6993809787783465
+        },
+        "parahippocampal": {
+          "vertices": 1049,
+          "white_area_mm2": 630.052638774272,
+          "thickness_mm": 1.7575826937522743,
+          "thickness_std_mm": 0.6012615322207154
+        },
+        "paracentral": {
+          "vertices": 2898,
+          "white_area_mm2": 1313.9855815116316,
+          "thickness_mm": 2.5028892119149657,
+          "thickness_std_mm": 0.6112461527933875
+        },
+        "parsopercularis": {
+          "vertices": 2632,
+          "white_area_mm2": 1431.545864917338,
+          "thickness_mm": 2.7036070415133038,
+          "thickness_std_mm": 0.5200293513063184
+        },
+        "parsorbitalis": {
+          "vertices": 1298,
+          "white_area_mm2": 1128.239030573517,
+          "thickness_mm": 2.506280872414035,
+          "thickness_std_mm": 0.7583028485082398
+        },
+        "parstriangularis": {
+          "vertices": 2219,
+          "white_area_mm2": 1607.8646031431854,
+          "thickness_mm": 2.386602108948077,
+          "thickness_std_mm": 0.5875870767836292
+        },
+        "pericalcarine": {
+          "vertices": 1766,
+          "white_area_mm2": 1839.5622000470757,
+          "thickness_mm": 1.70523430719246,
+          "thickness_std_mm": 0.4115843514166019
+        },
+        "postcentral": {
+          "vertices": 9431,
+          "white_area_mm2": 4140.365757391788,
+          "thickness_mm": 2.036803023836138,
+          "thickness_std_mm": 0.6178915790426086
+        },
+        "posteriorcingulate": {
+          "vertices": 2596,
+          "white_area_mm2": 1064.489664202556,
+          "thickness_mm": 2.3235899205154555,
+          "thickness_std_mm": 0.7722765173336378
+        },
+        "precentral": {
+          "vertices": 8447,
+          "white_area_mm2": 4024.4039057362825,
+          "thickness_mm": 2.6088763764585647,
+          "thickness_std_mm": 0.5525152041153591
+        },
+        "precuneus": {
+          "vertices": 7331,
+          "white_area_mm2": 3658.354776644148,
+          "thickness_mm": 2.463166366591328,
+          "thickness_std_mm": 0.4955659067672908
+        },
+        "rostralanteriorcingulate": {
+          "vertices": 711,
+          "white_area_mm2": 612.42423953861,
+          "thickness_mm": 2.1632557808933712,
+          "thickness_std_mm": 0.6366269190309807
+        },
+        "rostralmiddlefrontal": {
+          "vertices": 7982,
+          "white_area_mm2": 5578.261124754325,
+          "thickness_mm": 2.1590656471398804,
+          "thickness_std_mm": 0.5468657538495761
+        },
+        "superiorfrontal": {
+          "vertices": 10224,
+          "white_area_mm2": 6244.076752847061,
+          "thickness_mm": 2.5847849943361747,
+          "thickness_std_mm": 0.5967058207181222
+        },
+        "superiorparietal": {
+          "vertices": 9215,
+          "white_area_mm2": 4335.565672751516,
+          "thickness_mm": 2.0592158064917254,
+          "thickness_std_mm": 0.5016838055623092
+        },
+        "superiortemporal": {
+          "vertices": 8496,
+          "white_area_mm2": 4091.573157845065,
+          "thickness_mm": 2.791655698998107,
+          "thickness_std_mm": 0.7210990970233729
+        },
+        "supramarginal": {
+          "vertices": 8742,
+          "white_area_mm2": 3746.1578436493874,
+          "thickness_mm": 2.648630709390132,
+          "thickness_std_mm": 0.5875888583906225
+        },
+        "frontalpole": {
+          "vertices": 413,
+          "white_area_mm2": 409.3777635563165,
+          "thickness_mm": 2.365389332932941,
+          "thickness_std_mm": 0.6512759455051788
+        },
+        "temporalpole": {
+          "vertices": 962,
+          "white_area_mm2": 480.43232381436974,
+          "thickness_mm": 3.051642170907802,
+          "thickness_std_mm": 1.2552344289597164
+        },
+        "transversetemporal": {
+          "vertices": 770,
+          "white_area_mm2": 325.65126655064523,
+          "thickness_mm": 2.591885482026385,
+          "thickness_std_mm": 0.32783426359240553
+        },
+        "insula": {
+          "vertices": 6800,
+          "white_area_mm2": 2444.050590560306,
+          "thickness_mm": 3.0441389642568195,
+          "thickness_std_mm": 0.9888950439910624
+        }
+      }
+    }
+  },
+  "gpu": "NVIDIA H200",
+  "synthseg": {
+    "device": "cuda:0",
+    "precision": {
+      "requested_cudnn_tf32": false,
+      "forwards": [
+        {
+          "pass": "original",
+          "device": "cuda:0",
+          "matmul_tf32": true,
+          "cudnn_tf32": false,
+          "input_dtype": "torch.float32",
+          "model_dtypes": [
+            "torch.float32"
+          ],
+          "autocast": {
+            "cpu": {
+              "enabled": false,
+              "dtype": "torch.bfloat16"
+            },
+            "cuda": {
+              "enabled": false,
+              "dtype": "torch.float16"
+            }
+          },
+          "output_dtype": "torch.float32"
+        },
+        {
+          "pass": "flipped",
+          "device": "cuda:0",
+          "matmul_tf32": true,
+          "cudnn_tf32": false,
+          "input_dtype": "torch.float32",
+          "model_dtypes": [
+            "torch.float32"
+          ],
+          "autocast": {
+            "cpu": {
+              "enabled": false,
+              "dtype": "torch.bfloat16"
+            },
+            "cuda": {
+              "enabled": false,
+              "dtype": "torch.float16"
+            }
+          },
+          "output_dtype": "torch.float32"
+        }
+      ],
+      "posterior_buffer": "cuda",
+      "cuda_precision_before": {
+        "matmul_tf32": true,
+        "cudnn_tf32": true
+      },
+      "cuda_precision_active": {
+        "matmul_tf32": true,
+        "cudnn_tf32": false
+      },
+      "cuda_precision_after": {
+        "matmul_tf32": true,
+        "cudnn_tf32": true
+      },
+      "cuda_precision_restored": true
+    },
+    "classes": 33,
+    "near_tie_voxels": 2,
+    "total_intracranial_mm3": 1629902.75,
+    "volumes_mm3": {
+      "2": 232688.83,
+      "3": 247853.52,
+      "4": 9561.832,
+      "5": 789.684,
+      "7": 20999.905,
+      "8": 53675.215,
+      "10": 7326.809,
+      "11": 4029.097,
+      "12": 5284.333,
+      "13": 1641.281,
+      "14": 1664.425,
+      "15": 2055.299,
+      "16": 23964.425,
+      "17": 5036.075,
+      "18": 1745.377,
+      "24": 416140.587,
+      "26": 620.593,
+      "28": 4209.047,
+      "41": 231717.459,
+      "42": 247116.031,
+      "43": 6963.282,
+      "44": 722.615,
+      "46": 20612.191,
+      "47": 53785.877,
+      "49": 7182.84,
+      "50": 3991.18,
+      "51": 5022.167,
+      "52": 1579.452,
+      "53": 5137.102,
+      "54": 1732.391,
+      "58": 612.598,
+      "60": 4441.232
+    },
+    "reduction": "CUDA FP64 soft posterior, 0.001 mm3 rounding",
+    "label_storage": "int32 MGZ without embedded color table",
+    "model_and_forward_seconds": 1.7505742218345404,
+    "gpu_postprocess_seconds": 1.2560700653120875,
+    "write_seconds": 0.26823336770758033
+  },
+  "callosum": {
+    "plane_score": 113749,
+    "angle_trials": 3249,
+    "plane_y_degrees": -2.992386681134732,
+    "plane_z_degrees": 3.5104029393724203,
+    "best_slice": 127,
+    "changed_voxels": 2553,
+    "label_voxels": {
+      "251": 718,
+      "252": 415,
+      "253": 390,
+      "254": 320,
+      "255": 710
+    },
+    "device": "cuda:0",
+    "status": "experimental",
+    "differences": [
+      "threshold applied to conformed T1 instead of norm",
+      "parallel PCA reduction, CUDA eigensolver and integer angular steps"
+    ],
+    "total_seconds": 1.0273657538928092
+  },
+  "intersection_screen": {
+    "lh.white": {
+      "initial_vertices": 210,
+      "residual_vertices": 0
+    },
+    "lh.pial": {
+      "initial_vertices": 1921,
+      "residual_vertices": 0
+    },
+    "lh.between": {
+      "initial": [
+        2055,
+        2037,
+        0,
+        0
+      ],
+      "final": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "passes": 8
+    },
+    "rh.white": {
+      "initial_vertices": 242,
+      "residual_vertices": 0
+    },
+    "rh.pial": {
+      "initial_vertices": 2522,
+      "residual_vertices": 0
+    },
+    "rh.between": {
+      "initial": [
+        2142,
+        2173,
+        0,
+        0
+      ],
+      "final": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "passes": 7
+    }
+  },
+  "screen_pass": true,
+  "folding": {
+    "lh": {
+      "hemi": "lh",
+      "device": "cuda:0",
+      "has_volume_info": true,
+      "outputs": [
+        "surf/lh.smoothwm",
+        "surf/lh.inflated",
+        "surf/lh.sulc",
+        "surf/lh.smoothwm.K.crv",
+        "surf/lh.smoothwm.H.crv",
+        "surf/lh.smoothwm.K1.crv",
+        "surf/lh.smoothwm.K2.crv",
+        "surf/lh.smoothwm.BE.crv",
+        "surf/lh.smoothwm.C.crv",
+        "surf/lh.smoothwm.FI.crv",
+        "surf/lh.smoothwm.S.crv",
+        "surf/lh.inflated.H",
+        "surf/lh.inflated.K"
+      ],
+      "quality": {
+        "white": {
+          "area_mm2": 90336.7324777653,
+          "minimum_face_mm2": 0.00328002474270761,
+          "signed_volume_mm3": 254006.3157003583
+        },
+        "smoothwm": {
+          "area_mm2": 81309.81694444455,
+          "minimum_face_mm2": 0.013969690538942814,
+          "signed_volume_mm3": 258172.90528031313
+        },
+        "inflated": {
+          "area_mm2": 81309.8212785814,
+          "minimum_face_mm2": 0.029005728662014008,
+          "signed_volume_mm3": 1363416.9874507142
+        },
+        "sulc_mm": {
+          "mean": -2.4556867297285844e-08,
+          "std": 5.098079204559326,
+          "min": -18.585529327392578,
+          "max": 14.564483642578125
+        },
+        "negative_H2_minus_K_vertices": 58,
+        "self_intersections": "not_assessed",
+        "euler": 2
+      },
+      "smoothwm": "three ordered one-ring passes on final predicted white instead of white.preaparc",
+      "inflation": {
+        "algorithm": "FNIT TorchInflationContext, full ordered two-ring; area rescaling",
+        "gradient_averages": [
+          16,
+          8,
+          4,
+          2,
+          1,
+          0
+        ],
+        "iterations_per_scale": 10,
+        "steps": 60,
+        "rms_target": 0.015,
+        "final_rms": 0.015174373671598566,
+        "stopped_by_rms": false,
+        "sulc": "mean-centered accumulated normal displacement"
+      },
+      "curvature": {
+        "smoothwm": "discrete angular defect and signed dihedral, GPU atan lookup",
+        "inflated": "continuous FNIT two-hop quadric SVD fit, sorted neighbor indices",
+        "reference_equivalence": "not_assessed"
+      },
+      "seconds": {
+        "topology_and_smoothing": 0.010579915251582861,
+        "inflation": 0.4910759390331805,
+        "curvature_and_qa": 0.4775536977685988,
+        "write": 0.10194348404183984,
+        "total": 1.081153036095202
+      }
+    },
+    "rh": {
+      "hemi": "rh",
+      "device": "cuda:0",
+      "has_volume_info": true,
+      "outputs": [
+        "surf/rh.smoothwm",
+        "surf/rh.inflated",
+        "surf/rh.sulc",
+        "surf/rh.smoothwm.K.crv",
+        "surf/rh.smoothwm.H.crv",
+        "surf/rh.smoothwm.K1.crv",
+        "surf/rh.smoothwm.K2.crv",
+        "surf/rh.smoothwm.BE.crv",
+        "surf/rh.smoothwm.C.crv",
+        "surf/rh.smoothwm.FI.crv",
+        "surf/rh.smoothwm.S.crv",
+        "surf/rh.inflated.H",
+        "surf/rh.inflated.K"
+      ],
+      "quality": {
+        "white": {
+          "area_mm2": 90581.19422559463,
+          "minimum_face_mm2": 0.0029294558335095644,
+          "signed_volume_mm3": 249668.73982145396
+        },
+        "smoothwm": {
+          "area_mm2": 81606.74562945962,
+          "minimum_face_mm2": 0.012994187884032726,
+          "signed_volume_mm3": 253813.48320341564
+        },
+        "inflated": {
+          "area_mm2": 81606.74503606558,
+          "minimum_face_mm2": 0.03507233038544655,
+          "signed_volume_mm3": 1389407.4088173471
+        },
+        "sulc_mm": {
+          "mean": 3.959834368361869e-08,
+          "std": 5.111361503601074,
+          "min": -14.57268238067627,
+          "max": 15.164139747619629
+        },
+        "negative_H2_minus_K_vertices": 76,
+        "self_intersections": "not_assessed",
+        "euler": 2
+      },
+      "smoothwm": "three ordered one-ring passes on final predicted white instead of white.preaparc",
+      "inflation": {
+        "algorithm": "FNIT TorchInflationContext, full ordered two-ring; area rescaling",
+        "gradient_averages": [
+          16,
+          8,
+          4,
+          2,
+          1,
+          0
+        ],
+        "iterations_per_scale": 10,
+        "steps": 60,
+        "rms_target": 0.015,
+        "final_rms": 0.01521193602254785,
+        "stopped_by_rms": false,
+        "sulc": "mean-centered accumulated normal displacement"
+      },
+      "curvature": {
+        "smoothwm": "discrete angular defect and signed dihedral, GPU atan lookup",
+        "inflated": "continuous FNIT two-hop quadric SVD fit, sorted neighbor indices",
+        "reference_equivalence": "not_assessed"
+      },
+      "seconds": {
+        "topology_and_smoothing": 0.044146445114165545,
+        "inflation": 0.5168543257750571,
+        "curvature_and_qa": 0.46973212203010917,
+        "write": 0.09748749108985066,
+        "total": 1.1282203840091825
+      }
+    }
+  },
+  "ribbon": {
+    "device": "cuda:0",
+    "method": "CUDA deterministic integer scanline parity",
+    "shape": [
+      256,
+      256,
+      256
+    ],
+    "voxel_offset_yz": 1e-05,
+    "surfaces": {
+      "lh.white": {
+        "projected_candidates": 128083,
+        "odd_rays": 0,
+        "intersections": 46708,
+        "max_crossings_per_ray": 18,
+        "inside_voxels": 254044
+      },
+      "lh.pial": {
+        "projected_candidates": 161543,
+        "odd_rays": 0,
+        "intersections": 58136,
+        "max_crossings_per_ray": 16,
+        "inside_voxels": 495180
+      },
+      "rh.white": {
+        "projected_candidates": 125873,
+        "odd_rays": 0,
+        "intersections": 46144,
+        "max_crossings_per_ray": 14,
+        "inside_voxels": 249678
+      },
+      "rh.pial": {
+        "projected_candidates": 159163,
+        "odd_rays": 0,
+        "intersections": 57156,
+        "max_crossings_per_ray": 16,
+        "inside_voxels": 490838
+      }
+    },
+    "outputs": {
+      "lh.ribbon": "mri/lh.ribbon.mgz",
+      "rh.ribbon": "mri/rh.ribbon.mgz",
+      "ribbon": "mri/ribbon.mgz"
+    },
+    "lh": {
+      "gray_voxels": 241136,
+      "white_outside_pial": 0
+    },
+    "rh": {
+      "gray_voxels": 241160,
+      "white_outside_pial": 0
+    },
+    "hemisphere_overlap_voxels": 99,
+    "before_write_seconds": 0.14000406488776207,
+    "total_seconds": 0.5526825259439647
+  },
+  "fusion": {
+    "nearest_marker_queries": 674,
+    "marker_positive": 292,
+    "1000": {
+      "cortex": 233549,
+      "unassigned": 0
+    },
+    "2000": {
+      "cortex": 233404,
+      "unassigned": 0
+    }
+  },
+  "peak_allocated_bytes": 15303482368,
+  "peak_reserved_bytes": 18150850560,
+  "generated": [
+    "mri/aparc+aseg.mgz",
+    "mri/aseg.mgz",
+    "mri/aseg.presurf.mgz",
+    "mri/lh.ribbon.mgz",
+    "mri/orig.mgz",
+    "mri/orig/001.mgz",
+    "mri/rawavg.mgz",
+    "mri/rh.ribbon.mgz",
+    "mri/ribbon.mgz",
+    "mri/synthseg.rca.mgz",
+    "mri/wmparc.mgz",
+    "surf/lh.smoothwm",
+    "surf/lh.inflated",
+    "surf/lh.white",
+    "surf/lh.pial",
+    "surf/rh.smoothwm",
+    "surf/rh.inflated",
+    "surf/rh.white",
+    "surf/rh.pial",
+    "surf/lh.thickness",
+    "surf/lh.area",
+    "surf/lh.area.pial",
+    "surf/lh.area.mid",
+    "surf/lh.volume",
+    "surf/lh.curv",
+    "surf/lh.curv.pial",
+    "surf/lh.sulc",
+    "surf/lh.inflated.H",
+    "surf/lh.inflated.K",
+    "surf/lh.smoothwm.BE.crv",
+    "surf/lh.smoothwm.C.crv",
+    "surf/lh.smoothwm.FI.crv",
+    "surf/lh.smoothwm.H.crv",
+    "surf/lh.smoothwm.K.crv",
+    "surf/lh.smoothwm.K1.crv",
+    "surf/lh.smoothwm.K2.crv",
+    "surf/lh.smoothwm.S.crv",
+    "surf/rh.thickness",
+    "surf/rh.area",
+    "surf/rh.area.pial",
+    "surf/rh.area.mid",
+    "surf/rh.volume",
+    "surf/rh.curv",
+    "surf/rh.curv.pial",
+    "surf/rh.sulc",
+    "surf/rh.inflated.H",
+    "surf/rh.inflated.K",
+    "surf/rh.smoothwm.BE.crv",
+    "surf/rh.smoothwm.C.crv",
+    "surf/rh.smoothwm.FI.crv",
+    "surf/rh.smoothwm.H.crv",
+    "surf/rh.smoothwm.K.crv",
+    "surf/rh.smoothwm.K1.crv",
+    "surf/rh.smoothwm.K2.crv",
+    "surf/rh.smoothwm.S.crv",
+    "label/lh.aparc.annot",
+    "label/rh.aparc.annot",
+    "stats/lh.aparc.stats",
+    "stats/rh.aparc.stats",
+    "stats/synthseg.tiv.dat",
+    "stats/synthseg.vol.csv"
+  ],
+  "missing": [
+    "mri/T1.mgz",
+    "mri/antsdn.brain.mgz",
+    "mri/aparc.DKTatlas+aseg.mgz",
+    "mri/aparc.a2009s+aseg.mgz",
+    "mri/aseg.auto.mgz",
+    "mri/aseg.presurf.hypos.mgz",
+    "mri/brain.finalsurfs.manedit.mgz",
+    "mri/brain.finalsurfs.mgz",
+    "mri/brain.mgz",
+    "mri/brainmask.mgz",
+    "mri/ctrl_pts.mgz",
+    "mri/entowm.mgz",
+    "mri/filled.auto.mgz",
+    "mri/filled.mgz",
+    "mri/mca-dura.mgz",
+    "mri/mrisps.white.mgz",
+    "mri/mrisps.wpa.mgz",
+    "mri/norm.mgz",
+    "mri/nu.mgz",
+    "mri/surface.defects.mgz",
+    "mri/synthstrip.mgz",
+    "mri/transforms/synthmorph.1.0mm.1.0mm/test.nii.gz",
+    "mri/transforms/synthmorph.1.0mm.1.0mm/warp.to.mni152.1.0mm.1.0mm.inv.nii.gz",
+    "mri/transforms/synthmorph.1.0mm.1.0mm/warp.to.mni152.1.0mm.1.0mm.nii.gz",
+    "mri/vsinus.mgz",
+    "mri/wm.asegedit.mgz",
+    "mri/wm.mgz",
+    "mri/wm.seg.mgz",
+    "surf/lh.w-g.pct.mgh",
+    "surf/rh.w-g.pct.mgh",
+    "surf/lh.orig",
+    "surf/lh.white.preaparc",
+    "surf/lh.pial.T1",
+    "surf/lh.sphere",
+    "surf/lh.sphere.reg",
+    "surf/rh.orig",
+    "surf/rh.white.preaparc",
+    "surf/rh.pial.T1",
+    "surf/rh.sphere",
+    "surf/rh.sphere.reg",
+    "surf/lh.avg_curv",
+    "surf/lh.jacobian_white",
+    "surf/lh.white.preaparc.H",
+    "surf/lh.white.preaparc.K",
+    "surf/rh.avg_curv",
+    "surf/rh.jacobian_white",
+    "surf/rh.white.preaparc.H",
+    "surf/rh.white.preaparc.K",
+    "label/lh.aparc.a2009s.annot",
+    "label/lh.aparc.DKTatlas.annot",
+    "label/lh.BA_exvivo.annot",
+    "label/lh.BA_exvivo.thresh.annot",
+    "label/lh.mpm.vpnl.annot",
+    "label/rh.aparc.a2009s.annot",
+    "label/rh.aparc.DKTatlas.annot",
+    "label/rh.BA_exvivo.annot",
+    "label/rh.BA_exvivo.thresh.annot",
+    "label/rh.mpm.vpnl.annot",
+    "stats/lh.aparc.a2009s.stats",
+    "stats/lh.aparc.DKTatlas.stats",
+    "stats/lh.aparc.pial.stats",
+    "stats/lh.BA_exvivo.stats",
+    "stats/lh.BA_exvivo.thresh.stats",
+    "stats/lh.curv.stats",
+    "stats/lh.w-g.pct.stats",
+    "stats/rh.aparc.a2009s.stats",
+    "stats/rh.aparc.DKTatlas.stats",
+    "stats/rh.aparc.pial.stats",
+    "stats/rh.BA_exvivo.stats",
+    "stats/rh.BA_exvivo.thresh.stats",
+    "stats/rh.curv.stats",
+    "stats/rh.w-g.pct.stats",
+    "stats/aseg.stats",
+    "stats/wmparc.stats",
+    "stats/brainvol.stats",
+    "stats/entowm.stats",
+    "stats/vsinus.stats"
+  ],
+  "total_seconds": 18.739950394257903
+}

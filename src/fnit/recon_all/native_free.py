@@ -2432,8 +2432,12 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
               talairach_lta=mri / "transforms/talairach.xfm.lta",
               precision_report=auxiliary_forwards)
     report["precision"]["EntoWM_actual_forwards"] = auxiliary_forwards
-    stage("ants_denoise", denoise_volume, mri / "brain.mgz",
-          mri / "antsdn.brain.mgz")
+    denoise_backend = os.environ.get("FNIT_RECON_DENOISE_BACKEND", "numba")
+    if denoise_backend not in {"numba", "triton"}:
+        raise ValueError("FNIT_RECON_DENOISE_BACKEND must be numba or triton")
+    report["denoising"] = stage(
+        "ants_denoise", denoise_volume, mri / "brain.mgz", mri / "antsdn.brain.mgz",
+        **({"backend": "triton", "device": device} if denoise_backend == "triton" else {}))
     if wm_backend != "native":
         report["white_matter_chain"]["segmentation_runtime"] = stage(
               "mri_segment", _run_torch_wm_segment, mri, device=device,

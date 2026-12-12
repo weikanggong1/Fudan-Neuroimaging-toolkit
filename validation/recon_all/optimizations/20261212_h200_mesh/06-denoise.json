@@ -1,0 +1,126 @@
+{
+  "input_sha256": "2d3ce78757512d2dfc072b7cabf500cbf61d54a3965ac709fe0f7888bcc9f075",
+  "source_sha256": {
+    "fnit.recon_all.ants_denoise_core": "337e72212156908ec82f4e1f43c30577e8481625dc2715b341f727e393863c55",
+    "fnit.recon_all.ants_denoise_python": "9f77b0b0a58b74d6fd67d1969b5179ac8e19aa4e5b2ea81c706934531313bbba",
+    "fnit.recon_all.ants_denoise_triton": "ce7c565f340b0a0dec4cd1f4660c4b461cdeb0381c059dcc817c294dba8927c4"
+  },
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "triton": "3.6.0",
+  "cuda": "13.0",
+  "device": "cuda:0",
+  "gpu": "NVIDIA H200",
+  "repeat": 2,
+  "clock": "API incl. read, GPU transfers, first JIT if needed, uint8 rounding, write, sync. Excludes imports, CUDA context init and comparison.",
+  "reference_sha256": null,
+  "timings": {
+    "numba": [
+      {
+        "voxels": 16777216,
+        "total_seconds": 18.935677289031446,
+        "backend": "numba",
+        "device": "cpu",
+        "wall_seconds": 18.935741236899048,
+        "sha256": "c8d03e290c233e52d115c2192b4f84ef93a78a3ff46c17c5cfc9d6c63e23e3e8"
+      },
+      {
+        "voxels": 16777216,
+        "total_seconds": 18.33902158588171,
+        "backend": "numba",
+        "device": "cpu",
+        "wall_seconds": 18.339098738040775,
+        "sha256": "c8d03e290c233e52d115c2192b4f84ef93a78a3ff46c17c5cfc9d6c63e23e3e8"
+      }
+    ],
+    "triton": [
+      {
+        "voxels": 16777216,
+        "total_seconds": 0.9860594007186592,
+        "backend": "triton",
+        "device": "cuda:0",
+        "wall_seconds": 0.9862454091198742,
+        "sha256": "c8d03e290c233e52d115c2192b4f84ef93a78a3ff46c17c5cfc9d6c63e23e3e8",
+        "peak_allocated_bytes": 3126937088,
+        "peak_reserved_bytes": 3149922304
+      },
+      {
+        "voxels": 16777216,
+        "total_seconds": 0.4303675093688071,
+        "backend": "triton",
+        "device": "cuda:0",
+        "wall_seconds": 0.43053341656923294,
+        "sha256": "c8d03e290c233e52d115c2192b4f84ef93a78a3ff46c17c5cfc9d6c63e23e3e8",
+        "peak_allocated_bytes": 3126937088,
+        "peak_reserved_bytes": 3149922304
+      }
+    ]
+  },
+  "comparisons": [
+    {
+      "cpu_vs_gpu": {
+        "shape": [
+          256,
+          256,
+          256
+        ],
+        "same_dtype": true,
+        "same_affine": true,
+        "same_uncompressed_mgh": true,
+        "voxels": 16777216,
+        "different_voxels": 0,
+        "fraction_equal": 1.0,
+        "mae": 0.0,
+        "max_abs": 0,
+        "first_differences_xyz_ref_new": []
+      }
+    },
+    {
+      "cpu_vs_gpu": {
+        "shape": [
+          256,
+          256,
+          256
+        ],
+        "same_dtype": true,
+        "same_affine": true,
+        "same_uncompressed_mgh": true,
+        "voxels": 16777216,
+        "different_voxels": 0,
+        "fraction_equal": 1.0,
+        "mae": 0.0,
+        "max_abs": 0,
+        "first_differences_xyz_ref_new": []
+      },
+      "gpu_vs_first": {
+        "shape": [
+          256,
+          256,
+          256
+        ],
+        "same_dtype": true,
+        "same_affine": true,
+        "same_uncompressed_mgh": true,
+        "voxels": 16777216,
+        "different_voxels": 0,
+        "fraction_equal": 1.0,
+        "mae": 0.0,
+        "max_abs": 0,
+        "first_differences_xyz_ref_new": []
+      }
+    }
+  ],
+  "status": "passed",
+  "numba_first_seconds": 18.935741236899048,
+  "numba_warm_median_seconds": 18.339098738040775,
+  "triton_first_seconds": 0.9862454091198742,
+  "triton_warm_median_seconds": 0.43053341656923294,
+  "scope": "FNIT Numba vs GPU denoising only, optional external comparison reported separately",
+  "posthoc_archived_reference": {
+    "antsdn.brain.mgz_sha256": "12b6bcc8a63ccdce845f64a6d9c191c9fc3e8dc17721db2e9c48a488be6e24bf",
+    "triton_rounds_different_voxels": [
+      0,
+      0
+    ],
+    "voxel_count": 16777216
+  }
+}

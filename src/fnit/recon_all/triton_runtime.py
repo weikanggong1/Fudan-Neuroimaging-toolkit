@@ -95,7 +95,24 @@ def configure_triton_compiler(*, device: str = 'cuda:0',
                  info['compiler_sha256'] != _last[1]['compiler_sha256'])):
             raise RuntimeError('本进程已核验的ptxas路径或文件内容改变；请使用新Python解释器，不复用既有JIT kernel')
         compiler = importlib.import_module('triton.backends.nvidia.compiler')
-        path_cache = compiler._path_to_binary.cache_info().currsize
+        # Triton 3.1 caches a (path, release) pair. In 3.6 the NVIDIA
+        # backend resolves the tool from environment-backed knobs per arch.
+        legacy = getattr(compiler, '_path_to_binary', None)
+        path_cache = legacy.cache_info().currsize if legacy is not None else 0
+        if legacy is None and not hasattr(compiler, 'get_ptxas'):
+            raise RuntimeError('不支持的 Triton 编译器接口，无法核验 ptxas')
+        def selected_tool():
+            if legacy is not None:
+                return legacy('ptxas')
+            import torch
+            # Do not initialise CUDA just to check a compiler. Before device
+            # initialisation check the default non-Blackwell tool only.
+            arch = 80
+            if torch.cuda.is_initialized():
+                major, minor = torch.cuda.get_device_capability(device)
+                arch = 10 * major + minor
+            tool = compiler.get_ptxas(arch)
+            return tool.path, tool.version
         version_cache = compiler.get_ptxas_version.cache_info().currsize
         if path_cache:
             cached_path, cached_release = compiler._path_to_binary('ptxas')
@@ -107,7 +124,7 @@ def configure_triton_compiler(*, device: str = 'cuda:0',
         previous_environment = os.environ.get('TRITON_PTXAS_PATH')
         try:
             os.environ['TRITON_PTXAS_PATH'] = str(candidate)
-            actual_path, actual_release = compiler._path_to_binary('ptxas')
+            actual_path, actual_release = selected_tool()
             if (Path(actual_path).resolve() != candidate or
                     actual_release != info['compiler_cuda_release'] or
                     compiler.get_ptxas_version().strip() != info['compiler_version_text']):
