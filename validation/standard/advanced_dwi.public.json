@@ -1,0 +1,316 @@
+{
+  "dataset": "ds003138",
+  "version": "1.0.1",
+  "selection": "case01 / ses-1",
+  "unique_subjects": 1,
+  "fnit": "0.17.0",
+  "python": "3.12.3",
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "source_sha256": "640ec7a73de70f551dbd1f336b74f7027aa894b1b4fe969a098ddd1354fc5954",
+  "adapter_sha256": "d1f887f89190875289e2fae286c94833981f1616f54fd448935ba7219d340574",
+  "metrics_sha256": "83ed085a6a6611f916c77bec231bde428cf8e6e5bc89fbd2aca2fbe1f2031280",
+  "inputs": {
+    "b0_pair.nii": "1beb625f7bd82603d100419301463d3e4a65a195f9708b9ce59bf645bf54ce2f",
+    "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+    "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d",
+    "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+    "mask.nii": "884a3cf05ae352b979921bbc655532e1f0acaeab60c6b64251de84e01a8a2b7a",
+    "bvec": "2916ef1af5cdfe73ef1b777440bb2f131ea813dad88792aaa9ebadc84df9f733",
+    "dwi.nii": "f90c3c7ed0a4f2dbcd1979778d30e7deb9b2dc2028f48d90e09b644d075bf321",
+    "corrected.nii": "a2d0b457c20a7e99e77a7dd86c32f9fd5cd24d20aeea8cd7b2a42f64075e9a57",
+    "corrected.bvec": "fb5a9021801382163b8b883dfe7e8e2a15f70caf04c3d662d365d7a82df3a938"
+  },
+  "cases": {
+    "FNIT_topup": {
+      "status": "paired",
+      "subject_count": 1,
+      "reference": "FSL topup 2203.5",
+      "measured_adapter_sha256": "25b7a0a0e4c4fd00eff02e2fac87c88233460a1f4cd4086c0964cd0cee9568e2",
+      "reference_executable_sha256": "0d8ce02a76b99a9d882723e0b6a619b9aa9ab27c786e24910f1c8421903a888a",
+      "reference_s": 63.55373446177691,
+      "fnit_s": 18.112990458961576,
+      "device": "NVIDIA H200",
+      "fnit_threads": 2,
+      "allocated_bytes": 488024576,
+      "reserved_bytes": 572522496,
+      "metrics": {
+        "field_hz": {
+          "shape": [
+            120,
+            120,
+            68
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 979200,
+          "unequal": 979199,
+          "mae": 1.3974549994998082,
+          "rmse": 2.339239981553606,
+          "p99_abs": 8.868142452239994,
+          "max_abs": 23.82428550720215,
+          "r": 0.9912242868307616,
+          "kind": "image",
+          "candidate_sha256": "8e98dd4ec6323127eb029849186b426b079997763a9f1b64172e1dce60ae1ad0",
+          "reference_sha256": "6f3d1444aebed82fdf623286e5f23711a4cf2aedcbb6fbc589e7e44f1526b19a"
+        },
+        "corrected_b0": {
+          "shape": [
+            120,
+            120,
+            68,
+            2
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 1958400,
+          "unequal": 1869120,
+          "mae": 1.291650164557523,
+          "rmse": 3.4180943034759403,
+          "p99_abs": 15.634355902671816,
+          "max_abs": 126.41395568847656,
+          "r": 0.9983692101816743,
+          "kind": "image",
+          "candidate_sha256": "88b138e14f31561a3b51a1384faa0d8797fc04998bf7bc22c347ebb167cedabf",
+          "reference_sha256": "d6e75dfd8ca26795fd5775f75ef9b5fd98efeedbbb3d051c39787e002d866a40"
+        },
+        "motion": {
+          "shape": [
+            2,
+            6
+          ],
+          "dtype": [
+            "float64",
+            "float64"
+          ],
+          "n": 12,
+          "translation_mae_mm": 0.01063651872333333,
+          "rotation_mae_rad": 0.00019354828232166665,
+          "kind": "topup_motion",
+          "candidate_sha256": "36a98be1b598ac2fc291cde6e73aad2ef348b9208bfa22634ca7ba424fb1e4d1",
+          "reference_sha256": "00cd90f52bbaa9bc618afac12374ea1b7c7b07f109de8c31e9e84cd4ca410cdd"
+        }
+      }
+    },
+    "FNIT_eddy": {
+      "status": "paired",
+      "subject_count": 1,
+      "reference": "FSL eddy_cpu 2602.0",
+      "measured_adapter_sha256": "25b7a0a0e4c4fd00eff02e2fac87c88233460a1f4cd4086c0964cd0cee9568e2",
+      "reference_executable_sha256": "a1858f454d77e7869b829d9e84a3917fc782e27657d63511616e3c865a5ed577",
+      "reference_s": 303.72775840666145,
+      "fnit_s": 61.2073501618579,
+      "device": "NVIDIA H200",
+      "fnit_threads": 2,
+      "allocated_bytes": 239099904,
+      "reserved_bytes": 327155712,
+      "metrics": {
+        "corrected_dwi": {
+          "shape": [
+            48,
+            120,
+            24,
+            22
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 1692504,
+          "unequal": 1533843,
+          "mae": 0.7630644037234995,
+          "rmse": 6.0101925741951,
+          "p99_abs": 7.401357650756777,
+          "max_abs": 524.0570068359375,
+          "r": 0.9884673297188241,
+          "kind": "image",
+          "candidate_sha256": "7c0ab5c4aea36cca96287383740b5f11f46ebaf1ecb5aea86035e27c8914888a",
+          "reference_sha256": "9883aa757e3976c018d508148f36c017d3bafb394e2a518559b482698a53df8e"
+        },
+        "rotated_bvecs": {
+          "shape": [
+            3,
+            22
+          ],
+          "dtype": [
+            "float64",
+            "float64"
+          ],
+          "n": 66,
+          "unequal": 60,
+          "mae": 0.0004204566651515147,
+          "rmse": 0.0005289106563200523,
+          "p99_abs": 0.001224972505500001,
+          "max_abs": 0.0012384832299999968,
+          "r": 0.999999566394525,
+          "kind": "matrix",
+          "candidate_sha256": "32dd791b892122b17bf238fc0ce1074027f0b410d0557de160ec5e894ea9a4be",
+          "reference_sha256": "4ea6e9d88b47ea68d386c49b89cd4b51497f2a4a124cd1293c7da664bed0f736"
+        },
+        "motion": {
+          "shape": [
+            22,
+            16
+          ],
+          "dtype": [
+            "float64",
+            "float64"
+          ],
+          "n": 132,
+          "translation_mae_mm": 0.039885362603999996,
+          "rotation_mae_rad": 0.0005548271393545453,
+          "kind": "eddy_motion",
+          "candidate_sha256": "3497d50acbf1b856e45396c41f4733e492faa3c1bc9be4d9cbeb82ab4cec7d6b",
+          "reference_sha256": "4380d248ec40e38eacb653c845ea9ee794e4e3ef0e1a1b38cc99e517ab4005fd"
+        }
+      }
+    },
+    "FNIT_noddi": {
+      "status": "paired",
+      "subject_count": 1,
+      "reference": "dmri-amico 2.0.3",
+      "measured_adapter_sha256": "25b7a0a0e4c4fd00eff02e2fac87c88233460a1f4cd4086c0964cd0cee9568e2",
+      "reference_executable_sha256": "1d3cf64f97cadc79fdc6fe2496a21b7b456cb94211978cfef5a65f616af74fd5",
+      "reference_s": 21.406353029422462,
+      "fnit_s": 3.815289291087538,
+      "device": "NVIDIA H200",
+      "fnit_threads": 2,
+      "allocated_bytes": 852194304,
+      "reserved_bytes": 2059403264,
+      "metrics": {
+        "NDI": {
+          "shape": [
+            120,
+            120,
+            68
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 149071,
+          "unequal": 2804,
+          "mae": 5.354366035972454e-10,
+          "rmse": 4.0163610429811346e-09,
+          "p99_abs": 2.9802322387695312e-08,
+          "max_abs": 5.960464477539063e-08,
+          "r": 0.9999999999999988,
+          "kind": "image",
+          "candidate_sha256": "52248a85d926595aafc913af43b6eadf7f4ab21c7a385a8f2f8eecdeff282fc8",
+          "reference_sha256": "d6e0d27514d157057cece764b9ab0cf34afebd8e2ad1e81353c3fac4ccb815e2"
+        },
+        "ODI": {
+          "shape": [
+            120,
+            120,
+            68
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 149071,
+          "unequal": 2,
+          "mae": 1.8394668868471035e-09,
+          "rmse": 7.101357160553374e-07,
+          "p99_abs": 0.0,
+          "max_abs": 0.0002741813659667969,
+          "r": 0.9999999999958402,
+          "kind": "image",
+          "candidate_sha256": "a8e5e7e3b8c807c32a906ba944488eef3068c699d345a57aa1c5cb0e20d4337e",
+          "reference_sha256": "58867dd480ce06b78a467428afa7bb7dce358b9b694cd0679e192bf86c370965"
+        },
+        "FWF": {
+          "shape": [
+            120,
+            120,
+            68
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 149071,
+          "unequal": 0,
+          "mae": 0.0,
+          "rmse": 0.0,
+          "p99_abs": 0.0,
+          "max_abs": 0.0,
+          "r": 0.9999999999999998,
+          "kind": "image",
+          "candidate_sha256": "34e61c7223d927d42b17c88d5dc4144f454b428fdd964264d2322622b1748674",
+          "reference_sha256": "4852a88007a0a45e48a3bb3bc6813359669aa0590d45025f4f140792ccd0452e"
+        },
+        "RMSE": {
+          "shape": [
+            120,
+            120,
+            68
+          ],
+          "dtype": [
+            "float32",
+            "float32"
+          ],
+          "n": 149071,
+          "unequal": 0,
+          "mae": 0.0,
+          "rmse": 0.0,
+          "p99_abs": 0.0,
+          "max_abs": 0.0,
+          "r": 0.9999999999999999,
+          "kind": "image",
+          "candidate_sha256": "e855384d21de84100394cf9948674c01e5065739969ad870116562476b04d5dd",
+          "reference_sha256": "2e905c92130cd4df363ef01031f18cf0ef3501960de712824df1088929708012"
+        }
+      }
+    }
+  },
+  "reduced_eddy": {
+    "source": "ds003138",
+    "indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "crop": "36:84,:,22:46",
+    "sha256": {
+      "mask.nii": "386b1f2b72d10ad596b5eb18a803ad359d1bbbfd31dafab2bc84e464044ee737",
+      "bvec": "5a797896d3f16e10ae47f0972af50fcd0faa1c820151f184aee0c12a325239d9",
+      "bval": "43676b6d9685198eb02229e3fb51adcda70618ea96a6c8eeccf8e5f837e05c25",
+      "dwi.nii": "106574d46ef1ac52b3884f1c3cf791cff54201521507e29e06b35818343fa624",
+      "index.txt": "e697135a5af58cd8a52a03c68e2bc7ab7cb7f69ceaaf7d71f2b04dd3802694cc",
+      "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340"
+    }
+  },
+  "full_eddy_attempt": {
+    "status": "reference_timeout",
+    "volume_count": 52,
+    "timeout_s": 720,
+    "fnit_s": 90.52400793181732,
+    "allocated_bytes": 3136385024,
+    "use": "Shared corrected signal and gradients for NODDI only."
+  },
+  "note": "One subject, one paired run per task, shared H200. EDDY is the 22-frame crop only. TOPUP and NODDI use the full grid."
+}

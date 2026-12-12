@@ -69,7 +69,9 @@ selected_dwi = select_shell(
 |---|---|---|---|---|
 | `device` | 否 | `str/torch.device/None` | `None` | PyTorch 设备；None 自动选择可用 CUDA，否则 CPU。 |
 | `weighted` | 否 | `bool` | `False` | 仅默认 False 的 OLS 已实现；True 报 NotImplementedError。 |
-| `chunk_size` | 否 | `int` | `131072` | 每批并行拟合的脑内体素数，必须为正整数。 |
+| `chunk_size` | 否 | `int` | `131072` | 每批并行拟合的脑内体素数，必须为正整数。CUDA 在每批内再分组，每次最多对 4096 个 3×3 张量求特征值及特征向量。 |
+
+2026-12-13 的[十人配对基准](../../validation/standard/README.md)发现，H200 上对 131072 个张量一次调用 `torch.linalg.eigh` 会申请 66.28 GiB 工作空间，触发 20 GB 显存上限。分组仅改变求解批次，保留 float64 拟合、float32 写出、体素顺序和 CPU 路径。在该队列全部 71 帧上，10 人逐例用时的中位数为 FNIT 2.348 秒、FSL 2.820 秒。掩膜内 FA 和 MD 的平均绝对误差中位数分别为 1.02×10⁻⁸ 和 1.39×10⁻¹¹。该项以相同未校正 DWI 验证拟合，详见[实测表和切面](../../validation/standard/RESULTS.md)。
 
 **`TorchDTIFIT.run` 参数**
 

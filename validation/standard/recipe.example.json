@@ -1,0 +1,8 @@
+{
+  "FNIT_fslmaths": {
+    "scope": "Full BOLD time mean with 2 mm Gaussian smoothing",
+    "args": ["--device", "{device}", "{bold}", "-Tmean", "-s", "2", "{out}/mean.nii", "-odt", "float"],
+    "reference": ["fslmaths", "{bold}", "-Tmean", "-s", "2", "{out}/mean.nii", "-odt", "float"],
+    "outputs": {"smoothed_mean": ["mean.nii", "mean.nii", "image"]}
+  }
+}

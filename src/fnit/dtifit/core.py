@@ -34,6 +34,14 @@ def _design_matrix(bvals, bvecs, *, device):
     )
 
 
+def _tensor_eigh(tensor, limit=4096):
+    """Bound the CUDA eigensolver workspace without changing the OLS fit."""
+    if tensor.shape[0] <= limit:
+        return torch.linalg.eigh(tensor)
+    values, vectors = zip(*(torch.linalg.eigh(block) for block in tensor.split(limit)))
+    return torch.cat(values), torch.cat(vectors)
+
+
 def _mode(eigenvalues):
     centred = eigenvalues - eigenvalues.mean(dim=1, keepdim=True)
     e1, e2, e3 = centred[:, 2], centred[:, 1], centred[:, 0]
@@ -161,7 +169,10 @@ class TorchDTIFIT:
                 ),
                 dim=1,
             ).reshape(-1, 3, 3)
-            eigvals, eigvecs = torch.linalg.eigh(tensor)
+            if tensor.is_cuda:
+                eigvals, eigvecs = _tensor_eigh(tensor)
+            else:
+                eigvals, eigvecs = torch.linalg.eigh(tensor)
             eigvals = eigvals.flip(1)
             eigvecs = eigvecs.flip(2)
             fa = _fa(eigvals)

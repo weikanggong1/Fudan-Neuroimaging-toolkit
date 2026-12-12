@@ -4,6 +4,8 @@
 
 FNIT 提供 MRI 处理、连接组构建和群体分析的 Python API 与命令行工具。先选择功能页，按输入要求运行，再查看该功能的真实数据验证结果。
 
+[一键运行三模态基准](validation/standard/README.md) · [10 人、23 项配对实测](validation/standard/RESULTS.md) · [补充双壳扩散对照](validation/standard/advanced_dwi.md)。可按函数、受试者或整个队列复测，并导出原软件与 FNIT 的独立用时。
+
 ## 安装
 
 ```bash

@@ -1,6 +1,27 @@
 import nibabel as nib
 import numpy as np
+import torch
 from fnit.dtifit import TorchDTIFIT, select_shell
+from fnit.dtifit.core import _tensor_eigh
+
+
+def test_eigh_handles_incomplete_last_block(monkeypatch):
+    generator = torch.Generator().manual_seed(11)
+    data = torch.randn(17, 3, 3, generator=generator, dtype=torch.float64)
+    tensor = data @ data.mT
+    original = torch.linalg.eigh
+    expected, _ = original(tensor)
+    sizes = []
+
+    def checked(batch):
+        sizes.append(len(batch))
+        return original(batch)
+
+    monkeypatch.setattr(torch.linalg, "eigh", checked)
+    values, vectors = _tensor_eigh(tensor, limit=8)
+    assert sizes == [8, 8, 1]
+    torch.testing.assert_close(values, expected)
+    torch.testing.assert_close(vectors @ torch.diag_embed(values) @ vectors.mT, tensor)
 
 
 def _dataset(tmp_path):

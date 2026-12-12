@@ -1,5 +1,9 @@
 # 验证索引
 
+## 三模态标准基准（2026-12-13）
+
+[运行说明](standard/README.md) · [速度与精度](standard/RESULTS.md) · [逐例耗时](standard/timings.csv) · [逐输出指标](standard/scores.csv)。同访视 T1w、DWI 和任务态 BOLD 共 10 人，23 项共 230 组配对。另有独立 1 例的 [TOPUP、缩减 EDDY 和 NODDI](standard/advanced_dwi.md)。[其他接口](standard/extensions.md)逐项说明额外数据和参考要求。
+
 > 当前调用名称以[统一 Python API](../docs/API_REFERENCE.md)为准。子目录保留实际测量时的入口、源码及输入身份；2026-10-16 的接口统一和隐私整理没有重跑这些 MRI benchmark。脱敏副本的原始与发布文件身份见[整理记录](documentation/public_api_20261016/README.md)。
 
 ## 多模态 CPU 与最新 GPU 对照（2026-10-04）
