@@ -108,7 +108,6 @@ bbr_result = register_bbr(
     init=None,  # 由 TorchFLIRT 估计初始 EPI→T1 矩阵
     device="cuda:0",
     grid_search=True,
-    execution="batched",
     candidate_batch_size=128,
 )
 registration_result = register_t1_to_mni(
@@ -212,7 +211,7 @@ fnit-fmri volume \
 # 改为 --registration-backend synthmorph，使用 SynthMorph 配准和公共 apply_transform。
 ```
 
-完整入口仍要求固定 TemplateFlow MNI152NLin6Asym res-02 模板身份，获取方式见 [volume 资源](README.md#输入安装和模板)。上述独立 Python 函数只要求 3D reference。`--fnirt-execution reference/optimized`、`--bbr-execution reference/batched` 与原来一致。`WorldTransformChain` 以 Python 对象显式传递；常规 `fnit applywarp` / `fnit apply` 命令沿用各自 FSL/RAS 场契约。
+完整入口仍要求固定 TemplateFlow MNI152NLin6Asym res-02 模板身份，获取方式见 [volume 资源](README.md#输入安装和模板)。上述独立 Python 函数只要求 3D reference。`--fnirt-execution` 可选 `reference` 或 `optimized`。`--bbr-execution` 默认为 `auto`。CUDA 自动使用快速 FLIRT 初值和批量 BBR，CPU 默认批量搜索。`WorldTransformChain` 以 Python 对象显式传递；常规 `fnit applywarp` / `fnit apply` 命令沿用各自 FSL/RAS 场契约。
 
 ## 原软件调用
 

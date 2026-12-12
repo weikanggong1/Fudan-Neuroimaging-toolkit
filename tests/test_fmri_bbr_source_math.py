@@ -242,13 +242,13 @@ def test_fused_cost_matches_tensor_near_denominator_and_fov_boundaries(scale):
     matrices=np.repeat(np.eye(4)[None],3,axis=0)
     matrices[1,0,3]=.2
     matrices[2,1,3]=-.1
-    fused=_BBRCost(image,gm,wm,'cuda:0',use_fused=True).evaluate(matrices,step=1)
-    tensor=_BBRCost(image,gm,wm,'cuda:0',use_fused=False).evaluate(matrices,step=1)
-    torch.testing.assert_close(fused,tensor,rtol=0,atol=0)
+    fused=_BBRCost(image,gm,wm,'cuda:0').evaluate(matrices,step=1)
+    tensor=_BBRCost(image,gm,wm,'cpu',use_fused=False).evaluate(matrices,step=1)
+    torch.testing.assert_close(fused.cpu(),tensor,rtol=0,atol=0)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='CUDA unavailable')
-def test_fused_and_tensor_complete_schedule_return_same_matrix_and_image():
+def test_cuda_legacy_reference_alias_uses_the_same_fast_schedule_as_default():
     from fnit.fmri.bbr import register_bbr
     grid=np.indices((24,26,28),dtype=np.float32)
     radius=np.sqrt(sum((grid[k]-(12,13,14)[k])**2 for k in range(3)))
@@ -256,12 +256,12 @@ def test_fused_and_tensor_complete_schedule_return_same_matrix_and_image():
     epi=_volume(np.where(radius<6,80.,np.where(radius<9,100.,0.)).astype(np.float32))
     initial=np.eye(4);initial[0,3]=.7
     reference=register_bbr(epi,epi,wm,init=initial,device='cuda:0',grid_search=True,execution='reference')
-    fused=register_bbr(epi,epi,wm,init=initial,device='cuda:0',grid_search=True,execution='batched')
+    fused=register_bbr(epi,epi,wm,init=initial,device='cuda:0',grid_search=True)
     np.testing.assert_array_equal(reference.matrix,fused.matrix)
     np.testing.assert_array_equal(np.asarray(reference.moved.dataobj),np.asarray(fused.moved.dataobj))
     assert reference.final_cost == fused.final_cost
     assert reference.cost_evaluations == fused.cost_evaluations
-    assert fused.host_result_transfers < reference.host_result_transfers
+    assert fused.host_result_transfers == reference.host_result_transfers < fused.cost_evaluations
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='CUDA unavailable')
@@ -278,9 +278,9 @@ def test_nifti_proxy_layout_matches_tensor_cost_and_complete_fused_schedule(tmp_
     wm=gm-np.array([.8,0.,0.],np.float32)
     matrices=np.repeat(np.eye(4)[None],7,axis=0)
     matrices[:,0,3]=np.linspace(-.7,.7,7)
-    tensor=_BBRCost(loaded,gm,wm,'cuda:0',use_fused=False)
-    fused=_BBRCost(loaded,gm,wm,'cuda:0',use_fused=True)
-    torch.testing.assert_close(fused.evaluate(matrices,step=1),tensor.evaluate(matrices,step=1),rtol=0,atol=0)
+    tensor=_BBRCost(loaded,gm,wm,'cpu',use_fused=False)
+    fused=_BBRCost(loaded,gm,wm,'cuda:0')
+    torch.testing.assert_close(fused.evaluate(matrices,step=1).cpu(),tensor.evaluate(matrices,step=1),rtol=0,atol=0)
     assert fused.image.is_contiguous()
     grid=np.indices((24,26,28),dtype=np.float32)
     radius=np.sqrt(sum((grid[k]-(12,13,14)[k])**2 for k in range(3)))
@@ -290,8 +290,9 @@ def test_nifti_proxy_layout_matches_tensor_cost_and_complete_fused_schedule(tmp_
     nib.save(epi_image,epi_path);nib.save(wm_image,wm_path)
     initial=np.eye(4);initial[0,3]=.7  # Optimize from initialization, not the solution.
     reference=register_bbr(epi_path,epi_path,wm_path,init=initial,device='cuda:0',grid_search=True,execution='reference')
-    actual=register_bbr(epi_path,epi_path,wm_path,init=initial,device='cuda:0',grid_search=True,execution='batched')
+    actual=register_bbr(epi_path,epi_path,wm_path,init=initial,device='cuda:0',grid_search=True)
     np.testing.assert_array_equal(actual.matrix,reference.matrix)
     np.testing.assert_array_equal(np.asarray(actual.moved.dataobj),np.asarray(reference.moved.dataobj))
     assert actual.final_cost == reference.final_cost
     assert actual.cost_evaluations == reference.cost_evaluations
+    assert actual.host_result_transfers == reference.host_result_transfers < actual.cost_evaluations

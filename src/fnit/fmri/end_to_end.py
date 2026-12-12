@@ -269,7 +269,7 @@ def fMRIVolume_pipeline(
     random_state=0,
     overwrite=False,
     reuse_anatomical=True,
-    bbr_execution="batched",
+    bbr_execution="auto",
     fnirt_execution="optimized",
 ):
     """Generate both preproc and clean derivatives for one selected BIDS run.
@@ -296,12 +296,10 @@ def fMRIVolume_pipeline(
         raise ValueError("bold_reference_strategy must be 'robust' or 'middle'")
     if registration_backend not in ("synthmorph", "fnirt"):
         raise ValueError("registration_backend must be 'synthmorph' or 'fnirt'")
-    if bbr_execution not in ("reference", "batched", "cuda_fast"):
-        raise ValueError("bbr_execution must be 'reference', 'batched' or 'cuda_fast'")
-    if bbr_execution == "cuda_fast":
-        bbr_device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        if torch.device(bbr_device).type != "cuda":
-            raise ValueError("bbr_execution='cuda_fast' requires a CUDA device")
+    from .bbr import _resolve_bbr_execution
+    selected = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    requested_bbr_execution = bbr_execution
+    bbr_execution = _resolve_bbr_execution(requested_bbr_execution, selected)
     if fnirt_execution not in ("reference", "optimized"):
         raise ValueError("fnirt_execution must be 'reference' or 'optimized'")
     if registration_backend == "fnirt":
@@ -342,7 +340,6 @@ def fMRIVolume_pipeline(
     work = TemporaryDirectory(prefix="fnit-volume-")
     output = Path(work.name)
     clean_mni = output / "filtered_func_data_clean_MNI152_2mm.nii.gz"
-    selected = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if str(selected).startswith("cuda"):
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
@@ -531,6 +528,7 @@ def fMRIVolume_pipeline(
         "reuse_anatomical": reuse_anatomical,
         "anatomical_cache": {"reused": anatomical.reused, "fingerprint": anatomical.fingerprint},
         "bbr_execution": bbr_execution,
+        "bbr_execution_requested": requested_bbr_execution,
         "fnirt_execution": fnirt_execution,
         "mni_interpolation": "cubic-bspline-periodic",
         "preproc_interpolation": "cubic-bspline-grid-constant",

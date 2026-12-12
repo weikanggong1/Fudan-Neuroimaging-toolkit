@@ -1,13 +1,9 @@
-# TorchMCFLIRT
+# FNIT_mcflirt
 
-单被试三阶段 BOLD 运动校正。输入四维 NIfTI 和可选三维参考，可输出校正影像、FSL input→reference 矩阵及 `.par`。默认以中间帧或指定参考配准。启用 `meanvol=True` 或 `-meanvol` 时，先将各帧对齐并求均值，再将原始各帧配准到这张均值 EPI。指定输出前缀后，`_mean_reg.nii.gz` 保存第二遍使用的三维参考，`.mat/MAT_*` 保存最终各帧变换（需 `-mats`）。
+输入四维 BOLD 和可选的同网格三维参考。默认以中间帧为参考，按 8/4/4 mm 三阶段估计逐帧刚体矩阵。启用 `meanvol=True` 或 `-meanvol` 后，用第一遍校正图的均值作为第二遍参考，直接重采样原始帧。
 
-CUDA 采样复用 TorchFLIRT 的精确 float32 运算，将 MCFLIRT 的行范围、逐次坐标累加、三线性采样、边界降权和参考值读取合并为一个 Triton kernel；NCC 计数和归约、三阶段 Brent 求解及逐帧初值传递沿用已有实现。同一次调用复用各帧重心；完整 float32 数据满足 4 GiB 和空闲显存四分之一的缓存限额时，三个阶段共用已上传帧，否则逐帧上传。
+CUDA 默认使用 [PyTorch 调度](./_fast_cuda.py)和[融合内核](./_motion_kernels.py)。8 mm 阶段依次传递初值，两个 4 mm 阶段按帧并行。最终三线性重采样按批执行，最终样条由独立的 PyTorch 采样器处理。CPU 保留 Numba 采样和有序归约。CUDA 运行需要 [Conda 环境](../../../environment.yml)中的 NVRTC，长序列按 4 GiB 与空闲显存四分之一中的较小预算分块上传，NCC 工作区单独按 4 GiB 分块。跨块保留全局帧号、重心、矩阵与初值传递。主机内存仍需容纳完整序列。
 
-六自由度搜索复用未改变角度的 CPU 旋转矩阵及固定 voxel size 的采样矩阵。CUDA 每次调用、每个参考分辨率保留一份工作区，用 graph 重放原 NCC 归约；motion-only 最终样条采样也重放原 PyTorch 运算。三线性最终采样沿用既有路径。全部缓存只在本次调用中使用；RMS 位移在请求输出时计算。
+输出路径指定 `.nii` 时保存未压缩影像，指定前缀或 `.nii.gz` 时保存压缩影像。双遍模式的 `_mean_reg` 参考图沿用校正图扩展名。`-mats` 保存 `.mat/MAT_*`，`-plots` 保存六列运动参数 `.par`。
 
-以上是默认路径。指定 `run(..., fast_cuda=True)` 或 CLI 的 `--fast-cuda` 时，使用 [GPU 融合搜索](./_fast_cuda.py)和[自有 CUDA 内核](./_motion_kernels.py)。8 mm 阶段保留帧间初始化，两个 4 mm 阶段按帧并行。最终三线性采样按批完成，最终样条仍走默认采样实现。快速路径显式指定 `.nii` 时，校正图和可选的 `_mean_reg` 参考图都以未压缩格式保存。
-
-项目 [Conda 环境](../../../environment.yml)已包含 Triton 和 CUDA NVRTC。CPU 优先使用已有的 Numba 实现，默认 CUDA 采样在无法导入 Triton 时使用 PyTorch 张量路径。
-
-详细参数、Python 与命令行示例、原实现和真实数据对照见 [功能说明](../../../docs/mcflirt/README.md)；[H200 单遍与双遍实测](../../../validation/linear_registration/README.md) · [历史 benchmark](../../../validation/mcflirt/README.md)。
+[功能说明、调用示例和 H200 对照](../../../docs/mcflirt/README.md) · [验证记录](../../../validation/linear_registration/README.md)

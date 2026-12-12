@@ -4,7 +4,7 @@ import argparse
 
 def add_arguments(parser):
     parser.add_argument("-in", "--in", dest="input", required=True, help="原始四维 BOLD NIfTI")
-    parser.add_argument("-out", "--out", dest="output", required=True, help="校正图输出路径或前缀")
+    parser.add_argument("-out", "--out", dest="output", required=True, help="校正图路径或前缀，.nii 不压缩，前缀和 .nii.gz 均压缩")
     parser.add_argument("-reffile", dest="reference", help="同网格的三维参考图；默认中间帧")
     parser.add_argument("-meanvol", action="store_true", help="计算第一遍校正后的均值图，用它重新配准原始各帧")
     parser.add_argument("-mats", action="store_true", help="输出每帧 input→reference 的 MAT_####")
@@ -15,8 +15,8 @@ def add_arguments(parser):
     interpolation = parser.add_mutually_exclusive_group()
     interpolation.add_argument("-spline_final", action="store_true", help="最终使用三阶 B-spline")
     interpolation.add_argument("-trilinear_final", action="store_true", help="最终使用三线性（原 MCFLIRT 默认）")
-    parser.add_argument("--device", default=None, help="cpu、cuda 或 cuda:1")
-    parser.add_argument("--fast-cuda", action="store_true", help="在 CUDA 上融合刚体搜索、NCC 和三线性重采样")
+    parser.add_argument("--device", default=None, help="cpu、cuda 或 cuda:1。CUDA 默认使用融合搜索")
+    parser.add_argument("--fast-cuda", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--overwrite", action="store_true", help="覆盖已有输出")
     return parser
 

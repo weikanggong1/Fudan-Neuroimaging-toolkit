@@ -14,7 +14,7 @@
 | `init` | 可选的 EPI→T1、**FLIRT scaled-mm** 4×4 初始矩阵，可传文本文件路径或 NumPy 数组。`None` 时调用现有 FNIT `TorchFLIRT` 6 自由度 normmi 求初始矩阵，此时 `epi`、`t1` 必须是文件路径。 |
 | `device` | `"cuda:0"`、`"cpu"` 等 PyTorch 设备；`None` 时优先 CUDA。GPU 默认允许 TF32，未使用 float16。 |
 | `grid_search` | 默认 `True`，执行官方 `bbr.sch` 的粗网格与微网格。`False` 跳过两轮网格，仅在已有初始化附近优化；用于明确限定的调用，默认 benchmark 不关闭。 |
-| `execution` | `"batched"`（默认）分批评估候选。`"reference"` 逐项评估，便于核对结果。`"cuda_fast"` 要求 CUDA，仅在 `init=None` 时改用 [FLIRT 的快速 CUDA 初始化](../flirt/README.md)，随后照常做批量 BBR。给定同一 `init` 时，`"cuda_fast"` 和 `"batched"` 执行完全相同的 BBR。 |
+| `execution` | 默认 `"auto"`。CUDA 使用[快速 FLIRT 初始化](../flirt/README.md)和批量 BBR，旧参数 `"batched"` 和 `"reference"` 在 CUDA 上也使用该实现。CPU 默认使用 `"batched"`，可设为 `"reference"` 逐项求值。显式指定 `"cuda_fast"` 要求 CUDA。 |
 | `candidate_batch_size` | 独立候选每批上限，默认 128；程序再按边界点数量限制块大小。减小只影响内存与执行方式，不缩小搜索范围。 |
 
 ### 返回值与文件
@@ -55,7 +55,6 @@ registration_result = register_bbr(
     init=None,                        # 先估计 6 自由度 NormMI 刚体初值
     device="cuda:0",                  # 使用第一块可见 GPU
     grid_search=True,                 # 保留两轮候选网格和局部优化
-    execution="batched",              # 可改为 cuda_fast 试用快速 FLIRT 初值
     candidate_batch_size=128,         # 显存紧张时减小候选批量
 )
 registration_result.save(
@@ -74,7 +73,7 @@ print(registration_result.initial_cost, registration_result.final_cost)
 fixed_initialization_result = register_bbr(
     epi=reference_epi_path, t1=anatomical_t1_path, wmseg=white_matter_mask_path,
     init="init.mat",                  # 读取已有的 EPI→T1 FLIRT 矩阵
-    device="cuda:0", execution="batched",
+    device="cuda:0",
 )
 fixed_initialization_result.save(
     output=output_directory / "fixed_init_epi_in_T1.nii.gz",
@@ -94,18 +93,18 @@ from fnit import register_bbr
 
 result = register_bbr(
     epi="example_func.nii.gz", t1="T1_brain.nii.gz", wmseg="T1_wmseg.nii.gz",
-    init="init.mat", device="cuda:0", execution="batched",
+    init="init.mat", device="cuda:0",
 )
 result.save(output="fnit_epi_in_T1.nii.gz", omat="fnit_epi_to_T1.mat")
 PY
 ```
 
-完整 BIDS 体积流程使用 [`fnit-fmri volume`](README.md#3-命令行调用)。下例选择快速 FLIRT 初始化，自动生成 EPI 参考图和白质分割。`--bbr-execution` 只影响 EPI→T1 这一步。
+完整 BIDS 体积流程使用 [`fnit-fmri volume`](README.md#3-命令行调用)。下例自动生成 EPI 参考图和白质分割，在 GPU 上默认使用快速 FLIRT 初始化和批量 BBR。
 
 ```bash
 fnit-fmri volume --bids-root /data/bids --derivatives-root /data/derivatives/fnit \
   --subject 01 --task rest --mni-template /data/MNI_T1w.nii.gz \
-  --device cuda:0 --bbr-execution cuda_fast
+  --device cuda:0
 ```
 
 <a id="官方同输入命令"></a>
@@ -139,20 +138,20 @@ flirt -in example_func.nii.gz -ref T1_brain.nii.gz \
 
 ## 最新真实数据精度、耗时与脑图
 
-### 2026-12-12 单卡 H200
+### 2026-12-13 单卡 H200 默认调用
 
-OpenNeuro ds000114 真实数据，每组各一例。FSL 为完整命令，FNIT 为预热后的 CUDA API，两端均包含读取、配准、重采样和未压缩文件写入。主表每项各取三次中位数。RMS₈₀ 为半径 80 mm 球内的变换均方根位移，运动序列取逐帧平均。
+默认调用只指定 CUDA 设备，省略 `execution`。FNIT 为 12 月 13 日预热一次后的三次 API 耗时中位数，包含文件读写和 CUDA 同步。复用 12 月 12 日同一输入的 FSL 计时，每项三次取中位数。新版每轮的影像和矩阵均与前一版快速法的输出逐字节相同，因此沿用原配对精度。RMS₈₀ 是半径 80 mm 球内的变换均方根位移。
 
-| 任务 | 组 | FSL 秒 | FNIT 秒 | 加速比 | RMS₈₀ mm | Pearson r | 相对 RMSE |
+| 任务 | 组 | FSL 秒 | 默认 FNIT 秒 | 加速比 | RMS₈₀ mm | Pearson r | 相对 RMSE |
 |---|:---:|---:|---:|---:|---:|---:|---:|
-| 固定初值 BBR | A | 35.729 | 0.281 | 127.00× | 0.0025 | 0.9999980 | 0.186% |
-| 固定初值 BBR | B | 37.637 | 0.352 | 107.05× | 0.0332 | 0.9999819 | 0.569% |
-| FLIRT → BBR | A | 43.638 | 0.888 | 49.16× | 0.0524 | 0.9999756 | 0.650% |
-| FLIRT → BBR | B | 45.859 | 1.009 | 45.45× | 0.0221 | 0.9999851 | 0.517% |
+| 固定初值 BBR | A | 35.729 | 0.271 | 131.70× | 0.0025 | 0.9999980 | 0.186% |
+| 固定初值 BBR | B | 37.637 | 0.336 | 111.90× | 0.0332 | 0.9999819 | 0.569% |
+| FLIRT → BBR | A | 43.638 | 0.867 | 50.35× | 0.0524 | 0.9999756 | 0.650% |
+| FLIRT → BBR | B | 45.859 | 0.956 | 47.97× | 0.0221 | 0.9999851 | 0.517% |
 
-固定初值时，两边共用同一张白质掩膜与初值矩阵。串联时各自从平均 EPI 和 T1 开始，不共享初值。A 组原生单次分步用时为初配准 7.740 秒、BBR 35.899 秒。FNIT 同次测试的初配准为 0.643 秒，全程含保存为 0.929 秒。白质分割和 EPI 畸变校正均未计入。
+固定初值时，两边共用同一张白质掩膜与初值矩阵。串联时各自从平均 EPI 和 T1 开始，不共享初值。12 月 12 日 A 组原生单次分步用时为初配准 7.740 秒、BBR 35.899 秒。FNIT 同次测试的初配准为 0.643 秒，全程含保存为 0.929 秒。白质分割和 EPI 畸变校正均未计入。
 
-[原生与 FNIT 的分步用时、输入来源和复测方法](../../validation/linear_registration/README.md) · [逐次记录与文件哈希](../../validation/linear_registration/h200.json)。A 组另测每次启动 Python 的完整进程，六个任务均低于 10×。建议在同一进程连续处理多例。
+[原生与 FNIT 的分步用时、输入来源和复测方法](../../validation/linear_registration/README.md) · [默认调用记录与哈希](../../validation/linear_registration/h200_default.json) · [前一版配对记录](../../validation/linear_registration/h200.json)。12 月 12 日 A 组另测每次启动 Python 的完整进程，六个任务均低于 10×。建议在同一进程连续处理多例。
 
 ![A 组六项匹配轴位切片，依次为 FSL、FNIT 与绝对差值](../../validation/linear_registration/comparison.png)
 
@@ -218,6 +217,7 @@ profile 独立运行，插桩时间不进入上面的速度表。
 
 | 版本/记录 | 变化与报告 |
 |---|---|
+| 2026-12-13 CUDA 默认路径 | 省略执行选项即可使用快速初值和融合边界搜索，移除旧 CUDA 逐项求值分支。保留 CPU 批量与逐项执行。上表列出 12 月 12 日同一快速算法的实测。 |
 | 2026-12-12 CUDA BBR | 在 GPU 上平滑白质掩膜并保留边界点，单次刚体求值简化为三轴旋转，保留逐步舍入和两轮网格。新增可选 `cuda_fast` 自动初值。 |
 | 2026-10-04 CPU v2 | CPU 专属有序平滑/成本，完整默认结果与 `cc940273` 逐位相同；完整 CPU 1/8 时钟接近官方，性能验收未完成，见[CPU 报告](bbr_CPU_BENCHMARK_20261004.md)。 |
 | 2026-10-02 文档整理 | 保留当前参数、原命令、官方剩余误差与 CPU/reference；清理已替代路径的迁移说明，算法不变。 |

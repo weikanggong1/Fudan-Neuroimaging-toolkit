@@ -1113,7 +1113,7 @@ def _isotropic_resample(data, voxel_sizes, scale):
 
 
 class _DefaultFLIRTEngine:
-    fast_cuda = False
+    _cuda = False
 
     def __init__(
         self,
@@ -1134,8 +1134,9 @@ class _DefaultFLIRTEngine:
         memory_budget_gb=20.0,
     ):
         self.device = torch.device(device)
-        self.fast_cuda = execution == "cuda_fast"
-        self.execution = "batched" if self.fast_cuda else execution
+        # CUDA has a single search implementation, including direct engine calls.
+        self._cuda = self.device.type == "cuda"
+        self.execution = "batched" if self._cuda else execution
         self.candidate_batch_size = candidate_batch_size
         self.memory_budget_gb = memory_budget_gb
         self.host_result_transfers = 0
@@ -1146,13 +1147,13 @@ class _DefaultFLIRTEngine:
         self._batch_source = None
         self._batch_evaluator = None
         def prepare(array, world, *, fortran=False):
-            if self.fast_cuda:
+            if self._cuda:
                 data = torch.as_tensor(array, dtype=torch.float32, device=self.device)
                 data = data.contiguous()
                 data = data.clamp(*_robust_limits(data))
                 return data.flip(0) if np.linalg.det(world[:3, :3]) > 0 else data
             data = _flip_to_radiological(_clamp_like_fsl(array), world)
-            if fortran and self.device.type == "cpu":
+            if fortran:
                 data = np.array(data, dtype=np.float32, order="F")
             else:
                 data = data.copy()
@@ -1319,15 +1320,14 @@ class _DefaultFLIRTEngine:
             if key not in self._cache:
                 missing.setdefault(key, affine)
         if missing:
-            from .batched import BatchedAffineCost
-
             source = (id(self.level.cost), id(self.level.cost.moving),
                       self.level.cost.smooth_size)
             if source != self._batch_source:
-                if self.fast_cuda:
+                if self._cuda:
                     from ._fast_cost import CudaSearchCost
                     evaluator = CudaSearchCost
                 else:
+                    from .batched import BatchedAffineCost
                     evaluator = BatchedAffineCost
                 self._batch_evaluator = evaluator(
                     self.level.cost,
@@ -1336,7 +1336,7 @@ class _DefaultFLIRTEngine:
                 )
                 self._batch_source = source
             matrices = np.stack(list(missing.values())) @ self.initial_matrix
-            if self.fast_cuda:
+            if self._cuda:
                 values = self._batch_evaluator.host_costs(matrices)
             else:
                 values = self._batch_evaluator(matrices).detach().cpu().numpy()
@@ -1366,7 +1366,7 @@ class _DefaultFLIRTEngine:
         return self._cache[key]
 
     def _parameters_to_matrix(self, parameters, dof):
-        if self.fast_cuda:
+        if self._cuda:
             return self._parameter_matrices([parameters], dof)[0]
         return fsl_affine_from_parameters(
             torch.as_tensor(parameters, dtype=torch.float64),
@@ -1377,7 +1377,7 @@ class _DefaultFLIRTEngine:
     def _parameter_matrices(self, parameters, dof):
         if not len(parameters):
             return np.empty((0, 4, 4), dtype=np.float64)
-        if self.fast_cuda:
+        if self._cuda:
             from ._fast_affine import compose
             return compose(parameters, self.level.centre, dof)
         if self.execution == "batched":
@@ -1776,11 +1776,11 @@ def _resample_output(
     device,
     *,
     blur_boundary="zero",
-    fast_cuda=False,
 ):
     """Apply FLIRT's default trilinear output path on the reference grid."""
     moving = np.asarray(moving, dtype=np.float32)
-    moving = torch.as_tensor(moving if fast_cuda else moving.copy(), device=device)
+    moving = torch.as_tensor(moving if torch.device(device).type == "cuda" else moving.copy(),
+                             device=device)
     # FLIRT enables ``interpblur`` by default.  Before trilinear resampling it
     # low-pass filters the input to the smallest reference sampling distance.
     # This step is deliberately absent from FSL applywarp and is material when
@@ -1802,25 +1802,17 @@ def _resample_output(
     # sampling coefficients to float. These small matrices are already on CPU.
     pull = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
     pull = torch.as_tensor(pull, dtype=torch.float32, device=device)
-    if fast_cuda:
-        from ._batched_cuda import _sample_kernel
-        size = grid.shape[1]
-        values = moving.new_empty(size)
-        weights = torch.empty_like(values)
-        upper = moving.new_tensor([n - 1 for n in moving.shape])
-        with torch.cuda.device(moving.device):
-            _sample_kernel[((size + 255) // 256, 1)](
-                grid, pull, moving.contiguous(), upper, upper, values, weights,
-                size, *moving.shape, False, 256, num_warps=4, enable_fp_fusion=False,
-            )
-        return torch.where(weights > 0, values, _edge_background(moving)).view(fixed_shape)
-    coordinates = _coordinates_from_fsl_coefficients(pull[:3, :], grid)
-    upper = torch.tensor(moving.shape, device=device)[:, None] - 1
-    valid = ((coordinates >= 0) & (coordinates <= upper)).all(0)
-    # Avoid CUDA nonzero/dynamic-size indexing and its host synchronization.
-    output = torch.where(valid, _manual_trilinear(moving, coordinates),
-                         _edge_background(moving))
-    return output.reshape(fixed_shape)
+    from ._batched_cuda import _sample_kernel
+    size = grid.shape[1]
+    values = moving.new_empty(size)
+    weights = torch.empty_like(values)
+    upper = moving.new_tensor([n - 1 for n in moving.shape])
+    with torch.cuda.device(moving.device):
+        _sample_kernel[((size + 255) // 256, 1)](
+            grid, pull, moving.contiguous(), upper, upper, values, weights,
+            size, *moving.shape, False, 256, num_warps=4, enable_fp_fusion=False,
+        )
+    return torch.where(weights > 0, values, _edge_background(moving)).view(fixed_shape)
 
 
 def _edge_background(data):
@@ -1897,9 +1889,9 @@ class TorchFLIRT:
     """Source-derived PyTorch implementation of the supported FLIRT path.
 
     This class ports the supported correlation-ratio and normalized-mutual-
-    information coordinate-search paths. External validation is reported as
-    reference-suite evidence and is
-    never treated as a per-input comparison with FSL.
+    information coordinate-search paths. CUDA always runs the fused search
+    and output sampler. On CPU, auto uses the reference search and batched
+    is optional. Release benchmarks are separate from per-input QC.
     """
 
     def __init__(
@@ -1918,29 +1910,21 @@ class TorchFLIRT:
         if self.device.type == "cuda":
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
-        if execution == "cuda_fast":
-            if self.device.type != "cuda":
-                raise ValueError("cuda_fast requires a CUDA device")
-            if find_spec("triton") is None:
-                raise ImportError("cuda_fast requires Triton from FNIT's Conda environment")
+        if execution == "cuda_fast" and self.device.type != "cuda":
+            raise ValueError("cuda_fast requires a CUDA device")
         if execution not in ("auto", "reference", "batched", "cuda_fast"):
             raise ValueError("execution must be 'auto', 'reference', 'batched', or 'cuda_fast'")
         if not isinstance(candidate_batch_size, int) or candidate_batch_size < 1:
             raise ValueError("candidate_batch_size must be a positive integer")
         if not math.isfinite(memory_budget_gb) or memory_budget_gb <= 0:
             raise ValueError("memory_budget_gb must be finite and positive")
-        self.execution = (
-            "batched" if self.device.type == "cuda" else "reference"
-        ) if execution == "auto" else execution
-        if (self.execution == "batched" and self.device.type == "cuda"
-                and cost == "normmi" and find_spec("triton") is None):
-            if execution == "auto":
-                self.execution = "reference"
-            else:
-                raise ImportError(
-                    "CUDA batched normmi requires Triton from FNIT's Conda "
-                    "environment; alternatively use execution='reference'"
-                )
+        if self.device.type == "cuda":
+            if find_spec("triton") is None:
+                raise ImportError("CUDA FLIRT requires Triton from FNIT's Conda environment")
+            # Old execution names remain valid in saved pipeline configurations.
+            self.execution = "cuda_fast"
+        else:
+            self.execution = "reference" if execution == "auto" else execution
         self.candidate_batch_size = candidate_batch_size
         self.memory_budget_gb = float(memory_budget_gb)
         self.angular_search = bool(angular_search)
@@ -2021,9 +2005,8 @@ class TorchFLIRT:
                 moving_sizes,
                 fixed_sizes,
                 self.device,
-                fast_cuda=self.execution == "cuda_fast",
             )
-            if self.execution == "cuda_fast":
+            if moved_data.is_cuda:
                 # NIfTI uses x-fast order. Transpose on device before the DMA.
                 moved_data = moved_data.permute(2, 1, 0).contiguous().cpu().numpy().T
             else:
@@ -2126,7 +2109,6 @@ class TorchFLIRT:
         moved_data = _resample_output(
             moving_data, fixed_data.shape, moving_fsl, fixed_fsl, matrix,
             moving_sizes, fixed_sizes, self.device, blur_boundary="replicate",
-            fast_cuda=self.execution == "cuda_fast",
         ).cpu().numpy()
         pull_voxel = np.linalg.inv(moving_fsl) @ np.linalg.inv(matrix) @ fixed_fsl
         forward_world = flirt_to_world_affine(
@@ -2143,6 +2125,7 @@ class TorchFLIRT:
             qc={
                 "backend": "pytorch-fsl-flirt-2111.2-source-derived",
                 "mode": "applyxfm",
+                "execution": self.execution,
                 "transform_source": "qform/sform" if usesqform else "init",
                 "interpolation": "trilinear with default FLIRT blur",
                 "device": str(self.device),

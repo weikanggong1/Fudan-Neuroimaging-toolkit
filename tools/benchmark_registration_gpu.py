@@ -262,7 +262,7 @@ def main():
     parser.add_argument('--wm-header', choices=['legacy', 'reference'], default='legacy')
     parser.add_argument('--fnirt-execution', choices=['default', 'reference', 'optimized'], default='default')
     parser.add_argument('--fnirt-bending-reference', action='store_true', help='Diagnostic dense normal with otherwise optimized execution')
-    parser.add_argument('--bbr-execution', choices=['default', 'reference', 'batched'], default='default')
+    parser.add_argument('--bbr-execution', choices=['default', 'auto', 'cuda_fast', 'reference', 'batched'], default='default')
     args = parser.parse_args()
     source, output = Path(args.source_root), Path(args.output_dir); output.mkdir(parents=True, exist_ok=False)
     sys.path.insert(0, str(source / 'src'))

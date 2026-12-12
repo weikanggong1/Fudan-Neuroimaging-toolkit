@@ -48,13 +48,11 @@ def parse_args():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--threads", type=int, default=1, help="PyTorch、OMP、MKL、OpenBLAS 的 CPU 线程数")
     parser.add_argument("--device", default="cuda:0")
-    parser.add_argument("--execution", choices=["cuda_fast", "batched", "reference"], default="cuda_fast",
-                        help="FLIRT 和 BBR 执行策略。mc 固定使用 fast_cuda=True")
+    parser.add_argument("--execution", choices=["auto", "cuda_fast", "batched", "reference"],
+                        default="auto", help="兼容已有命令。CUDA 各选项均使用默认快速实现。")
     args = parser.parse_args()
     if min(args.repeats, args.threads) < 1:
         parser.error("--repeats 和 --threads 必须为正整数")
-    if args.case == "mc" and args.execution != "cuda_fast":
-        parser.error("mc 仅支持 --execution cuda_fast，以保证双方都输出未压缩的 .nii")
     required = dict(input=True, reference=args.case != "mc", wmseg=args.case in ("bbr", "chain"),
                     init=args.case == "bbr")
     for key, needed in required.items():
@@ -151,7 +149,7 @@ def fnit_run(args, folder):
     start = time.perf_counter()
     if args.case == "mc":
         result = TorchMCFLIRT(device=args.device).run(
-            args.input, stages=3, output=output, mats=True, plots=True, fast_cuda=True)
+            args.input, stages=3, output=output, mats=True, plots=True)
         phases, evaluations = None, result.cost_evaluations
     elif args.wmseg:
         result = register_bbr(args.input, args.reference, args.wmseg, init=args.init,
@@ -264,7 +262,8 @@ def main():
     files = {name: getattr(args, name) for name in ("input", "reference", "wmseg", "init", "binary")}
     if args.wmseg:
         files["schedule"] = args.schedule
-    report = dict(case=args.case, execution=args.execution, repeats=args.repeats, threads=args.threads,
+    report = dict(case=args.case, execution="cuda_fast", requested_execution=args.execution,
+                  repeats=args.repeats, threads=args.threads,
                   gpu=gpu.name, torch=torch.__version__, fnit=fnit.__version__, tf32=True,
                   sha256={key: sha256(path) for key, path in files.items() if path},
                   timing="FSL process vs CUDA-synchronized FNIT API, including file I/O, excluding comparison.",

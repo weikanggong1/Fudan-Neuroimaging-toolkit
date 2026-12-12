@@ -16,13 +16,11 @@
 
 一帧 EPI 可以作为整段扫描的运动参考。若希望使用整段扫描共同估计参考，启用 `meanvol=True`。第一遍把各帧配准到中间帧或指定的同网格参考。随后按第一遍矩阵将原始各帧三线性重采样到输入网格，并按采集顺序以 float32 求均值。第二遍以该均值为参考，重新估计每个原始帧的运动。最终校正图用第二遍矩阵直接重采样原始 BOLD。两遍采用相同的 `stages` 和 `stage_iterations`。
 
-计算使用FP32，变换组合和运动参数解析用FP64，CUDA默认TF32。2026-10-03修复pipeline无allocator缓存时CUDA graph空闲流调度失败；计算、接口和正常缓存结果保留，真实回归见第5节。
+在 CUDA 上，GPU 默认在同一内核完成刚体参数搜索、三线性采样和 NCC 计算。8 mm 阶段从中间帧向两个方向分别传递初值，外部参考则从第一帧开始。与原程序一致，末帧从单位矩阵开始。两个 4 mm 阶段中，各帧只依赖该帧上一阶段的结果，可以并行计算。最终三线性重采样按批处理，最终三阶样条仍用专用的 PyTorch 采样器。
 
-CPU 使用有序 Numba 采样和代价函数，保持 float32 坐标、插值和行、平面的归约顺序。CPU 样条保留 double 累加和每轴前滤波舍入。默认 CUDA 路径沿用 Triton 采样、PyTorch 归约和 CUDA graph。完整 180/490 帧的默认输出逐值回归见 [CPU 专页](CPU_BENCHMARK_20261004.md)。
+PyTorch 分配张量并在当前 CUDA 流上执行。首次使用每张卡时通过项目 [Conda 环境](../../environment.yml)中的 CUDA NVRTC 编译[内核](../../src/fnit/mcflirt/_motion_kernels.py)，同一进程后续调用复用已编译的代码。每次运行独立保存图像和搜索状态。坐标、插值和强度累加使用 FP32，刚体矩阵使用 FP64。NCC 按 NEWIMAGE 的顺序累加体素、行和层的权重，仅在舍入结果相同时合并连续的单位权重。
 
-启用 `fast_cuda=True` 后，GPU 在同一内核内完成刚体参数搜索、三线性采样和 NCC 计算。8 mm 阶段从中间帧向两个方向分别传递初值，外部参考则从第一帧开始。与原程序一致，末帧从单位矩阵开始。两个 4 mm 阶段中，各帧只依赖该帧上一阶段的结果，可以并行计算。最终三线性重采样按批处理，选择样条时仍用原有的样条实现。
-
-快速路径使用 PyTorch 分配张量，并在当前 CUDA 流上执行。首次使用每张卡时通过项目 [Conda 环境](../../environment.yml) 中的 CUDA NVRTC 编译[内核](../../src/fnit/mcflirt/_motion_kernels.py)，同一进程后续调用复用已编译的代码。每次运行独立保存图像和搜索状态。坐标、插值和强度累加使用 FP32，刚体矩阵使用 FP64。NCC 继承 NEWIMAGE 在体素、行和层之间传递计数的顺序。连续权重为 1 的体素在不改变舍入结果时合并累加。浮点运算顺序会影响搜索分支，快速路径和默认路径的矩阵、NCC 计算次数及校正图可能略有差异。
+CPU 继续使用 Numba 逐行采样和有序归约，样条采用双精度累加并在每轴前滤波后舍入。浮点运算顺序可能改变搜索分支，CPU 和 CUDA 的矩阵、NCC 计算次数及校正图可能略有差异。[CPU 历史回归记录](CPU_BENCHMARK_20261004.md)
 
 ## 2. Python 调用
 
@@ -39,9 +37,9 @@ motion_result = FNIT_mcflirt(device="cuda:0").run(
 )
 ```
 
-### 在 CUDA 上快速校正
+### 在 CUDA 上使用中间帧校正
 
-下例使用中间帧作参考，对整段 BOLD 执行一次三阶段估计。为单独比较配准和文件压缩的耗时，两端都可指定未压缩的 `.nii`。
+下例使用中间帧作参考，对整段 BOLD 执行一次三阶段估计。示例与下方 FSL 命令都使用未压缩的 `.nii` 文件。
 
 ```python
 from fnit import FNIT_mcflirt
@@ -50,7 +48,6 @@ input_bold_path = "rest_bold.nii"             # 四维原始 BOLD，最后一维
 corrected_bold_path = "motion/rest_mcf.nii"   # 保留原始 TR 和空间网格
 motion_result = FNIT_mcflirt(device="cuda:0").run(
     input_bold=input_bold_path,
-    fast_cuda=True,                           # 将三阶段坐标搜索放在 GPU 上
     output=corrected_bold_path,
     mats=True,                                # 每帧一个 input→reference 变换
     plots=True,                               # 六列旋转和平移参数
@@ -59,7 +56,7 @@ frame_to_reference_matrices = motion_result.matrices  # (T, 4, 4)，FSL scaled-m
 motion_parameters = motion_result.parameters          # (T, 6)，弧度与毫米
 ```
 
-快速路径在 Linux CUDA 环境运行，要求 NVRTC 支持目标 GPU。整段序列按 float32 计最多 4 GiB、65,535 帧，NCC 工作区上限为 4 GiB。若超过限制、显存不足或设备、编译环境不支持，程序会报错。可关闭 `fast_cuda` 使用默认实现，默认 CUDA 路径支持按帧上传较大的扫描。
+GPU 实现在 Linux CUDA 环境运行，要求 NVRTC 支持目标 GPU。单次上传 BOLD 的预算为 4 GiB 与当前空闲显存四分之一中的较小值。整段能放下时复用 GPU 上的序列，较长的序列自动分块上传。NCC 工作区按 4 GiB 预算独立分块。8 mm 阶段在块间延续逐帧初值，双遍模式按采集顺序累加全部帧的均值。分块只限制 GPU 工作集，主机仍需容纳完整输入和请求的输出。单帧和基本工作区仍需能放入显存。如需使用 CPU，可指定 `device="cpu"`。
 
 ### 输入数据格式
 
@@ -70,7 +67,7 @@ BOLD 为 `(X, Y, Z, T)` 的四维 NIfTI 文件或 nibabel 影像，`T` 为采集
 | 参数 | 必需 | 类型 | 默认值 | 含义 |
 |---|---|---|---|---|
 | `device` | 否 | str / torch.device / None | `None` | 计算设备；显式 CUDA 不可用时报错。 |
-| `fast_cuda` | 否 | bool | `False` | 传给 `run`。设为 `True` 时启用 GPU 内的刚体搜索、NCC 和分批三线性重采样。仅支持 CUDA。 |
+| `fast_cuda` | 否 | bool / None | `None` | 仅兼容已有调用。CUDA 上省略、传 `True` 或 `False` 都执行同一融合搜索。在 CPU 上指定 `True` 会报错。 |
 | `input_bold` | 是 | 路径 / NIfTI | 无 | 完整(X,Y,Z,T) BOLD。 |
 | `reference` | 否 | 路径 / NIfTI / None | `None` | 参考图；决定输出空间、shape、affine。 |
 | `meanvol` | 否 | bool | `False` | `True` 时使用第一遍校正后的均值 EPI 作为第二遍参考，返回第二遍矩阵。指定 `output` 时同时写出 `_mean_reg` 影像，扩展名与校正图一致。 |
@@ -78,7 +75,7 @@ BOLD 为 `(X, Y, Z, T)` 的四维 NIfTI 文件或 nibabel 影像，`T` 为采集
 | `stage_iterations` | 否 | 整数元组 | `(1, 1, 1)` | 各阶段坐标轮回次数；0跳过相应阶段。 |
 | `resample` | 否 | bool | `False` | True生成校正图；指定output也会重采样。 |
 | `interpolation` | 否 | str | `'linear'` | 最终插值方法；可选范围见本页输入格式。 |
-| `output` | 否 | 路径 / None | `None` | 输出文件或前缀。仅在 `fast_cuda=True` 且显式以 `.nii` 结尾时写未压缩影像。其余情况沿用 `.nii.gz`，包括默认路径传入 `.nii` 时。自动创建父目录。 |
+| `output` | 否 | 路径 / None | `None` | 输出文件或前缀。CPU 和 CUDA 都按 `.nii` 写未压缩影像，传前缀或 `.nii.gz` 时写压缩影像。自动创建父目录。 |
 | `mats` | 否 | bool | `False` | 保存每帧MAT_####，需output。 |
 | `plots` | 否 | bool | `False` | 保存六列rad/mm运动参数，需output。 |
 | `overwrite` | 否 | bool | `False` | 是否覆盖已有结果，默认保护原文件。 |
@@ -179,11 +176,11 @@ stage_iterations只由Python暴露，默认(1,1,1)；CLI的-stages仅选择阶�
 
 ## 3. 命令行调用
 
-启用快速路径，保存未压缩校正图、逐帧矩阵和运动参数。
+在 CUDA 上保存未压缩校正图、逐帧矩阵和运动参数。
 
 ```bash
 fnit mcflirt -in rest_bold.nii -out motion/rest_mcf.nii \
-  -mats -plots --device cuda:0 --fast-cuda
+  -mats -plots --device cuda:0
 ```
 
 两遍运动校正及其三维均值参考可由同一条命令生成。
@@ -200,7 +197,7 @@ fnit mcflirt -in sub-01_task-rest_bold.nii.gz \
   -mats -plots -rmsrel -rmsabs -spline_final --device cuda:1
 ```
 
-正常缓存可用 `env -u PYTORCH_NO_CUDA_MEMORY_CACHING fnit mcflirt ...` 启动；无缓存模式可在启动前设置 `PYTORCH_NO_CUDA_MEMORY_CACHING=1`。该配置只改变 graph 的执行方式，CLI 参数含义同 Python 表。
+指定 `-spline_final` 时，CUDA 样条采样器可用 CUDA graph 重放插值运算。禁用 PyTorch 显存缓存时，它直接执行同一组运算。
 
 | CLI 参数 | Python 参数 | 含义 |
 |---|---|---|
@@ -211,11 +208,11 @@ fnit mcflirt -in sub-01_task-rest_bold.nii.gz \
 | `-stages` | `stages` | 1–3阶段 |
 | `-spline_final / -trilinear_final` | `interpolation` | spline / linear |
 | `--device / --overwrite` | `device / overwrite` | 设备与覆盖 |
-| `--fast-cuda` | `fast_cuda=True` | 仅在 CUDA 上执行融合搜索，省略时沿用默认实现。 |
+| `--fast-cuda` | `fast_cuda=True` | 兼容旧命令，CUDA 上可直接省略。 |
 
 ## 4. 原软件调用
 
-以下原版命令与第 3 节的单遍快速示例使用相同的输入、参考、插值和输出选项。单独指定 `FSLOUTPUTTYPE`，让 FSL 同样写出未压缩影像。
+以下原版命令与第 3 节的单遍 CUDA 示例使用相同的输入、参考、插值和输出选项。单独指定 `FSLOUTPUTTYPE`，让 FSL 同样写出未压缩影像。
 
 ```bash
 mkdir -p reference
@@ -244,26 +241,31 @@ mcflirt -in sub-01_task-rest_bold.nii.gz \
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-12 单卡 H200
+### 2026-12-13 单卡 H200 默认调用
 
-OpenNeuro ds000114 真实数据，每组各一例。FSL 为完整命令，FNIT 为预热后的 CUDA API，两端均包含读取、配准、重采样和未压缩文件写入。主表每项各取三次中位数。RMS₈₀ 为半径 80 mm 球内的变换均方根位移，运动序列取逐帧平均。
+默认调用只指定 CUDA 设备，省略 `fast_cuda`。FNIT 为 12 月 13 日预热一次后的三次 API 耗时中位数，包含文件读写和 CUDA 同步。复用 12 月 12 日同一输入的 FSL 计时，单遍三次取中位数，双遍一次。新版每轮的影像和矩阵均与前一版快速法的输出逐字节相同，因此沿用原配对精度。RMS₈₀ 是半径 80 mm 球内的变换均方根位移，运动校正取所有帧的均值。
 
-| 任务 | 组 | FSL 秒 | FNIT 秒 | 加速比 | RMS₈₀ mm | Pearson r | 相对 RMSE |
+| 任务 | 组 | FSL 秒 | 默认 FNIT 秒 | 加速比 | RMS₈₀ mm | Pearson r | 相对 RMSE |
 |---|:---:|---:|---:|---:|---:|---:|---:|
-| MCFLIRT 单遍 | A | 23.178 | 0.801 | 28.94× | 0.0130 | 0.9999996 | 0.077% |
-| MCFLIRT 单遍 | B | 23.060 | 0.772 | 29.87× | 0.0177 | 0.9999995 | 0.094% |
+| MCFLIRT 单遍 | A | 23.178 | 0.745 | 31.09× | 0.0130 | 0.9999996 | 0.077% |
+| MCFLIRT 单遍 | B | 23.060 | 0.710 | 32.50× | 0.0177 | 0.9999995 | 0.094% |
+| MCFLIRT 双遍 | A | 45.707 | 1.523 | 30.02× | 0.0193 | 0.9999989 | 0.130% |
 
 单遍逐帧 RMS₈₀ 的第 95 百分位和最大值在 A 组为 0.0228 和 0.0396 mm，在 B 组为 0.0314 和 0.0750 mm。
 
-A 组另做双遍均值参考测试（`meanvol=True` / `-meanvol`）。FSL 一次用时 45.707 秒，FNIT 三次中位数为 1.719 秒，加速 26.59×。184 帧的 RMS₈₀ 均值、第 95 百分位和最大值分别为 0.0193、0.0273 和 0.2186 mm。整段影像相对 RMSE 为 0.130%，第二遍所用均值参考图为 0.0056%。
+A 组使用 `meanvol=True`（对应 `-meanvol`）做双遍运动校正。184 帧的 RMS₈₀ 均值、第 95 百分位和最大值分别为 0.0193、0.0273 和 0.2186 mm。整段影像相对 RMSE 为 0.130%，第二遍所用均值参考图为 0.0056%。
 
-[原生与 FNIT 的分步用时、输入来源和复测方法](../../validation/linear_registration/README.md) · [逐次记录与文件哈希](../../validation/linear_registration/h200.json)。A 组另测每次启动 Python 的完整进程，六个任务均低于 10×。建议在同一进程连续处理多例。
+A 组用相同的 184 帧真实 BOLD 另外强制分块，上传预算设为 16 MiB，NCC 工作区设为 8 MiB。单遍和双遍各执行一次，分别为 1.656 和 3.036 秒。校正影像、逐帧矩阵、运动参数以及双遍均值图均与整段运行逐字节一致。该检查验证跨块初值和帧序，未测量大于 4 GiB 的真实序列。
+
+[原生与 FNIT 的分步用时、输入来源和复测方法](../../validation/linear_registration/README.md) · [默认调用记录与哈希](../../validation/linear_registration/h200_default.json) · [前一版配对记录](../../validation/linear_registration/h200.json)。12 月 12 日 A 组另测每次启动 Python 的完整进程，六个任务均低于 10×。建议在同一进程连续处理多例。
 
 ![A 组六项匹配轴位切片，依次为 FSL、FNIT 与绝对差值](../../validation/linear_registration/comparison.png)
 
 <!-- end-h200-linear -->
 
 ### 历史对照：两遍均值参考
+
+以下为早期 CPU 和旧版 CUDA 的对照记录。当前 CUDA 性能见上方 H200 实测。
 
 公开输入为 H. Aerts 和 D. Marinazzo 发布于 OpenNeuro 的 ds001226 v5.0.1。取 `sub-CON03/ses-preop` 的完整静息态 BOLD，尺寸为 64 × 64 × 42 × 180。输入文件 SHA-256 为 `b8a3dea34c3d138d84fb0f9d47ea505c44461e4098c869fde2e3145ac9930599`。两套 CLI 都使用 `-meanvol -mats`、默认三阶段估计和三线性最终采样。[数据集与版本](https://doi.org/10.18112/openneuro.ds001226.v5.0.1) · [作者声明的 CC0 许可](https://raw.githubusercontent.com/OpenNeuroDatasets/ds001226/5.0.1/dataset_description.json)
 
@@ -445,7 +447,8 @@ API含读取、准备、延迟编译、运动估计和采样/类型转换，排�
 
 | 版本与日期 | 功能变化 | 真实数据 benchmark 与核对 |
 |---|---|---|
-| 2026-12-12，CUDA 融合搜索 | 新增 `fast_cuda=True` 和 `--fast-cuda`。快速路径指定 `.nii` 可写未压缩影像。 | 真实 BOLD 的配准、重采样及文件读写计时见第 5 节。 |
+| 2026-12-13，CUDA 默认融合搜索 | 删除旧版逐次回传 NCC 的 CUDA 求解器。长序列和 NCC 工作区按显存预算分块。CPU 和 CUDA 使用相同的输出扩展名规则。 | 默认采用上一版已验证的融合内核。 |
+| 2026-12-12，CUDA 融合搜索 | 引入 GPU 内搜索和批量三线性重采样。 | 两例真实 BOLD 单遍预热 API 分别为 0.801 秒和 0.772 秒，详见第 5 节。 |
 | 2026-11-28，两遍均值参考 | 新增 `meanvol=True` 和 `-meanvol`。可导出用于第二遍估计的 float32 均值 EPI 与各帧最终矩阵。 | 公开完整 180 帧单 CPU 对照，均值 EPI 的 NCC 为 0.9999999904，校正后 BOLD 的 NCC 为 0.9999976092。耗时、位移差及脑图见第 5 节。 |
 | 2026-10-03 无缓存兼容修复 | 成熟 cost 与最终 spline 在 capture 前按 flag presence 选路；正常配置保留 graph，无缓存直接执行相同归约和样条函数。`0`、空字符串和 `1` 均禁用 allocator 缓存；配置在启动进程前设置。 | 公开 CON03 完整 180 帧、两个独立进程：17,465 次 cost 不变，矩阵、参数及校正 int16 图逐 bit 相同；API **52.151 / 290.753 s**，范围见[本轮报告](../../validation/mcflirt/nocache_public_con03_20261003.public.json)。原 `19c8e0a3` 无缓存整链失败记录保留，新正式整链从原数据另起。 |
 | `8a3f2276`，2026-10-02 | 精确角度/旋转缓存和 pull 对角矩阵复用；每次调用按参考尺寸复用原 NCC graph；motion-only 样条采样 graph；按请求计算 RMS。 | 完整 490 帧两回合同卡配对，API 均值 **97.91 → 57.98 秒**；45,972 次 cost 不变，未舍入矩阵/参数和校正图逐 bit 相同，未截断样条 float32 全相同。同 TR 的高通结果全相同。原 FSL 本轮脑内时间 r 均值 0.999557；见[最新配对报告](../../validation/mcflirt/paired_exact_latest.public.json)。 |

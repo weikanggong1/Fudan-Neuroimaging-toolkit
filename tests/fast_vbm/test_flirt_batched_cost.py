@@ -260,7 +260,7 @@ def test_cuda_batched_correlation_ratio_is_bitwise_serial():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is unavailable")
-def test_cuda_compact_sum_preserves_scalar_grouping_with_and_without_fusion():
+def test_cuda_compact_sum_preserves_scalar_grouping_with_fusion():
     evaluator = BatchedAffineCost(_cost(FSLCorrelationRatio, "cuda"))
     lengths_cpu = (0, 1, 2, 9, 12, 32, 64, 97, 128, 129, 239, 256)
     lengths = torch.tensor(lengths_cpu, dtype=torch.long, device="cuda")
@@ -274,25 +274,18 @@ def test_cuda_compact_sum_preserves_scalar_grouping_with_and_without_fusion():
                             for row, length in zip(packed, lengths_cpu)])
 
     fused = evaluator._compact_sum(packed, lengths)
-    evaluator._cuda_sum_imported = True
-    evaluator._cuda_sum_kernel = None
-    fallback = evaluator._compact_sum(packed, lengths)
 
     np.testing.assert_array_equal(fused.cpu().numpy().view(np.uint32),
-                                  expected.cpu().numpy().view(np.uint32))
-    np.testing.assert_array_equal(fallback.cpu().numpy().view(np.uint32),
                                   expected.cpu().numpy().view(np.uint32))
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is unavailable")
 @pytest.mark.parametrize("bins", (32, 128, 256))
-def test_cuda_correlation_ratio_without_triton_keeps_scalar_sum_bits(bins):
+def test_cuda_correlation_ratio_keeps_scalar_sum_bits(bins):
     reference, moving = _images("cuda")
     reference_cost = FSLCorrelationRatio(reference, moving, (1, 1, 1), (1, 1, 1),
                                          bins=bins)
     evaluator = BatchedAffineCost(reference_cost)
-    evaluator._cuda_sum_imported = True
-    evaluator._cuda_sum_kernel = None
     lengths_cpu = sorted({0, 1, 2, 3, 7, 8, 9, 12, 15, 16, 17, 31, 32,
                           63, 64, 65, 97, 127, 128, 129, 130, 131, 132,
                           239, 255, 256} & set(range(bins + 1)))
@@ -336,7 +329,7 @@ def test_cuda_large_odd_grid_preserves_scalar_segment_alignment(bins):
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is unavailable")
 @pytest.mark.parametrize("bins", (32, 128, 256))
-def test_cuda_small_odd_weighted_grid_without_triton_is_bitwise_serial(bins):
+def test_cuda_small_odd_weighted_grid_is_bitwise_serial(bins):
     generator = torch.Generator().manual_seed(330930)
     shape = (17, 19, 23)
     reference = torch.rand(shape, generator=generator).cuda() * 100
@@ -351,8 +344,6 @@ def test_cuda_small_odd_weighted_grid_without_triton_is_bitwise_serial(bins):
     matrices = _candidates()
     expected = np.asarray([reference_cost(matrix) for matrix in matrices], dtype=np.float32)
     evaluator = BatchedAffineCost(reference_cost, max_batch_size=8)
-    evaluator._cuda_sum_imported = True
-    evaluator._cuda_sum_kernel = None
 
     for chunk_size in (1, 3, 8):
         actual = evaluator(matrices, chunk_size=chunk_size).cpu().numpy()

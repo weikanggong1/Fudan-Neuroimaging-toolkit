@@ -100,7 +100,6 @@ def test_weighted_cost_keeps_tensor_sampling_fallback(cost_class):
         def __getitem__(self, _grid):
             raise AssertionError("weighted cost must use tensor sampling")
 
-    evaluator._cuda_sample_imported = True
     evaluator._cuda_sample_kernel = ForbiddenKernel()
 
     _assert_sample_bits(evaluator._sample(coefficients), evaluator._sample_tensor(coefficients))
@@ -133,11 +132,6 @@ def test_fused_sampling_cost_and_chunks_keep_scalar_reference_bits(cost_class, w
     for chunk_size in (1, 3, 8):
         actual = evaluator(matrices, chunk_size=chunk_size).cpu().numpy()
         np.testing.assert_array_equal(actual.view(np.uint32), expected.view(np.uint32))
-
-    evaluator._cuda_sample_imported = True
-    evaluator._cuda_sample_kernel = None
-    fallback = evaluator(matrices, chunk_size=3).cpu().numpy()
-    np.testing.assert_array_equal(fallback.view(np.uint32), expected.view(np.uint32))
 
 
 @pytest.mark.parametrize("allow_tf32", (False, True))

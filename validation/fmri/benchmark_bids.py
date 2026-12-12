@@ -117,7 +117,7 @@ def main():
     parser.add_argument("--mni-brain-mask", type=Path)
     parser.add_argument("--registration-backend", choices=("synthmorph", "fnirt"), default="synthmorph")
     parser.add_argument("--no-reuse-anatomical", action="store_true")
-    parser.add_argument("--bbr-execution", choices=("reference", "batched"), default="batched")
+    parser.add_argument("--bbr-execution", choices=("auto", "cuda_fast", "reference", "batched"), default="auto")
     parser.add_argument("--fnirt-execution", choices=("reference", "optimized"), default="optimized")
     parser.add_argument("--synthstrip-weights", type=Path)
     parser.add_argument("--synthmorph-weights", type=Path)

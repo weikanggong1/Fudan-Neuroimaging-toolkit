@@ -33,18 +33,13 @@ def _image(value, name):
     return image
 
 
-def _smooth_wm(data, spacing, *, use_fused=True):
+def _smooth_wm(data, spacing):
     """NEWIMAGE smooth(2mm): double kernels, float accumulator per tap."""
-    smooth_kernel = None
-    if (use_fused and data.is_cuda and data.dtype == torch.float32
-            and not data.requires_grad and data.numel() < 2**31):
-        try:
-            from ._bbr_cuda import _smooth_kernel
-            smooth_kernel = _smooth_kernel
-        except ImportError:
-            pass
     result = data
-    if smooth_kernel is not None:
+    if data.is_cuda:
+        from ._bbr_cuda import _smooth_kernel
+        if data.dtype != torch.float32 or data.numel() >= 2**31:
+            raise ValueError("CUDA BBR needs a float32 mask with fewer than 2**31 voxels")
         # Keep the NIfTI x-fast layout throughout the three smoothing passes.
         result = data.permute(2, 1, 0).contiguous().permute(2, 1, 0)
     for axis, size in enumerate(spacing):
@@ -56,11 +51,11 @@ def _smooth_wm(data, spacing, *, use_fused=True):
         for value in values:
             total = np.float32(total + value)
         coefficients = np.asarray(values, dtype=np.float64) / float(total)
-        if smooth_kernel is not None:
+        if data.is_cuda:
             output = torch.empty_like(result, memory_format=torch.preserve_format)
             kernel = torch.from_numpy(coefficients).to(data.device, non_blocking=True)
             with torch.cuda.device(data.device):
-                smooth_kernel[((result.numel() + 255) // 256,)](
+                _smooth_kernel[((result.numel() + 255) // 256,)](
                     result, output, kernel, result.numel(), result.shape[axis],
                     result.stride(axis), len(coefficients), 256, enable_fp_fusion=False,
                 )
@@ -85,7 +80,7 @@ def _smooth_wm(data, spacing, *, use_fused=True):
 
 
 def _boundary(wm, reference, *, device="cpu", reference_sampling=None,
-              use_fused=True, return_tensors=False):
+              return_tensors=False):
     segmentation = np.asarray(wm.dataobj, dtype=np.float32)
     if segmentation.shape != reference.shape or not np.allclose(
         wm.affine, reference.affine, atol=1e-4, rtol=0
@@ -95,7 +90,7 @@ def _boundary(wm, reference, *, device="cpu", reference_sampling=None,
     # bbrstep=200 must select the same boundary subset in both implementations.
     if not np.isfinite(segmentation).all():
         raise ValueError("wmseg must contain finite values")
-    fast = use_fused and torch.device(device).type == "cuda" and min(segmentation.shape) >= 3
+    fast = torch.device(device).type == "cuda"
     if fast:
         # NIfTI reads are normally Fortran ordered. Flip after upload so that
         # neurological images do not require a second full host-side copy.
@@ -103,7 +98,12 @@ def _boundary(wm, reference, *, device="cpu", reference_sampling=None,
         if np.linalg.det(np.asarray(reference.affine)[:3, :3]) > 0:
             zyx = zyx.flip(2)
         # Traverse the same 27 samples in z/y/x order, accumulating float32.
-        neighbours = F.avg_pool3d(zyx[None, None], 3, stride=1, padding=1,
+        pool_input = zyx[None, None]
+        padding = 1
+        if min(zyx.shape) < 3:
+            pool_input = F.pad(pool_input, (1, 1, 1, 1, 1, 1))
+            padding = 0
+        neighbours = F.avg_pool3d(pool_input, 3, stride=1, padding=padding,
                                   divisor_override=1)[0, 0]
         boundary = (zyx > 0.5) & (neighbours < 26.5)
         points = torch.nonzero(boundary, as_tuple=False).flip(1)
@@ -120,7 +120,7 @@ def _boundary(wm, reference, *, device="cpu", reference_sampling=None,
     if len(points) == 0:
         raise ValueError("wmseg has no white-matter boundary points")
     spacing = np.asarray(reference.header.get_zooms()[:3], dtype=np.float32)
-    smoothed = _smooth_wm(image, spacing, use_fused=use_fused)
+    smoothed = _smooth_wm(image, spacing)
     gradients = torch.zeros((len(points), 3), dtype=torch.float32, device=device)
     if fast:
         # One zero-padded array replaces per-tap bounds checks and three
@@ -213,16 +213,12 @@ class _BBRCost:
         self.evaluations = 0
         self.host_result_transfers = 0
         self._point_cache = {}
-        self.use_fused = bool(use_fused)
         self._cuda_kernel = None
-        if self.use_fused and self.device.type == "cuda":
-            try:
-                from ._bbr_cuda import _cost_kernel
-                self._cuda_kernel = _cost_kernel
-            except ImportError:
-                pass
+        if self.device.type == "cuda":
+            from ._bbr_cuda import _cost_kernel
+            self._cuda_kernel = _cost_kernel
         self._cpu_updates = None
-        if (self.device.type == "cpu" and self.use_fused
+        if (self.device.type == "cpu" and use_fused
                 and self.image.dtype == torch.float32 and self.points.dtype == torch.float64
                 and not self.image.requires_grad and not self.points.requires_grad
                 and bool(torch.isfinite(self.image).all())
@@ -545,27 +541,33 @@ class BBRResult:
         return self
 
 
+def _resolve_bbr_execution(execution, device):
+    if execution not in ("auto", "batched", "reference", "cuda_fast"):
+        raise ValueError("BBR execution must be 'auto', 'batched', 'reference' or 'cuda_fast'")
+    if torch.device(device).type == "cuda":
+        return "cuda_fast"
+    if execution == "cuda_fast":
+        raise ValueError("BBR execution='cuda_fast' requires a CUDA device")
+    return "batched" if execution == "auto" else execution
+
+
 def register_bbr(epi, t1, wmseg, *, init=None, device=None, grid_search=True,
-                 execution="batched", candidate_batch_size=128):
+                 execution="auto", candidate_batch_size=128):
     """Rigid no-fieldmap EPI-to-T1 BBR using the complete FSL bbr.sch schedule.
 
     ``init`` maps EPI to T1 in FLIRT scaled-mm coordinates. If absent, FNIT's
-    6-DOF normmi FLIRT initializes the registration. ``execution="reference"``
-    retains serial candidate evaluation with the same boundaries and optimizer.
-    ``"batched"`` batches each independent 729-candidate search. On CUDA,
-    ``"cuda_fast"`` selects FLIRT's fast initializer when ``init`` is omitted
-    and uses the same batched BBR schedule in either case. ``grid_search``
+    6-DOF normmi FLIRT initializes the registration. CUDA always uses
+    fast FLIRT and fused BBR, including legacy execution names. CPU uses
+    batched candidates by default or serial probes with "reference".
+    Explicit "cuda_fast" requires a CUDA device. ``grid_search``
     controls both coarse and fine candidate grids. White-matter segmentation
     must be on the T1 voxel grid. No fieldmap or distortion correction is used.
     """
     start = time.perf_counter()
-    if execution not in ("batched", "reference", "cuda_fast"):
-        raise ValueError("execution must be 'batched', 'reference' or 'cuda_fast'")
+    device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    execution = _resolve_bbr_execution(execution, device)
     epi_input, t1_input = epi, t1
     epi, t1, wmseg = _image(epi, "epi"), _image(t1, "t1"), _image(wmseg, "wmseg")
-    device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    if execution == "cuda_fast" and device.type != "cuda":
-        raise ValueError("execution='cuda_fast' requires a CUDA device")
     timings = {}
     stage = time.perf_counter()
     if init is None:
@@ -586,12 +588,8 @@ def register_bbr(epi, t1, wmseg, *, init=None, device=None, grid_search=True,
         execution = "batched"
     stage = time.perf_counter()
     grey, white, _ = _boundary(wmseg, t1, device=device, reference_sampling=(1.,1.,1.),
-                                use_fused=execution == "batched",
-                                return_tensors=device.type == "cuda" and execution == "batched")
-    # The schedule's reference mode controls candidate ordering, independently
-    # of the CPU scalar kernel. CUDA reference keeps its existing tensor path.
-    cost = _BBRCost(epi, grey, white, device, max_batch_size=candidate_batch_size,
-                    use_fused=device.type == "cpu" or execution == "batched")
+                                return_tensors=device.type == "cuda")
+    cost = _BBRCost(epi, grey, white, device, max_batch_size=candidate_batch_size)
     centre = cost.centre
     qsform = world_to_flirt_affine(np.eye(4), epi.affine, t1.affine, epi.shape, t1.shape,
                                   epi.header.get_zooms()[:3], t1.header.get_zooms()[:3])

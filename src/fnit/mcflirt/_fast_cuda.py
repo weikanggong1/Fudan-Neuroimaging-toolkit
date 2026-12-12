@@ -1,4 +1,4 @@
-"""Opt-in CUDA MCFLIRT. PyTorch owns all buffers and the current stream."""
+"""CUDA MCFLIRT. PyTorch owns all buffers and the current stream."""
 
 import ctypes as ct
 from ctypes.util import find_library
@@ -25,7 +25,7 @@ def _nvrtc():
                 return ct.CDLL(name)
             except OSError:
                 continue
-    raise RuntimeError("fast_cuda requires the CUDA NVRTC runtime (libnvrtc.so)")
+    raise RuntimeError("MCFLIRT requires the CUDA NVRTC runtime (libnvrtc.so)")
 
 
 def _check(code, action):
@@ -121,26 +121,53 @@ def _background(data):
     return edges.kthvalue(edges.shape[1]//10+1, dim=1).values
 
 
+# Per allocation budgets. The full time axis need not fit on the device.
+_SERIES_BYTES = 4 * 1024**3
+_NCC_BYTES = 4 * 1024**3
+
+
+def _frame_ranges(frames, capacity, anchor=-1):
+    """Start in the anchor chunk, then follow each independent temporal chain."""
+    pivot = max(0, anchor) // capacity * capacity
+    for start in range(pivot, frames, capacity):
+        yield start, min(start + capacity, frames)
+    for start in range(pivot - capacity, -1, -capacity):
+        yield start, start + capacity
+
+
 class CudaSeries:
     """Reuse radiological T,X,Y,Z data and per-frame statistics across both passes."""
 
     def __init__(self, image, data, device):
         if device.type != "cuda":
-            raise ValueError("fast_cuda=True requires a CUDA device")
-        if data.nbytes > 4*1024**3 or data.shape[3] > 65535:
-            raise ValueError("fast_cuda supports up to 4 GiB float32 and 65535 frames")
+            raise ValueError("CudaSeries requires a CUDA device")
         self.image = image
+        self.device = torch.empty(0, device=device).device
+        self.source = data
+        self.frames = data.shape[-1]
         self.spacing = np.asarray(image.header.get_zooms()[:3], dtype=np.float64)
         self.flip = np.linalg.det(image.affine[:3, :3]) > 0
-        self.data = torch.as_tensor(np.ascontiguousarray(data.transpose(3, 2, 1, 0)),
-                                    device=device).permute(0, 3, 2, 1)
-        if self.flip:
-            self.data = self.data.flip(1)
-        self.data = self.data.contiguous()
-        self.batch = max(1, 128*1024**2 // (4*self.data[0].numel()))
-        self.centres = torch.cat([_centres(chunk, self.spacing)
-                                  for chunk in self.data.split(self.batch)])
+        frame_bytes = data.nbytes // self.frames
+        free, _ = torch.cuda.mem_get_info(self.device)
+        self.capacity = min(self.frames, max(1, min(_SERIES_BYTES, free//4) // frame_bytes))
+        # Grid.y is a batch index only for the final trilinear sampler.
+        self.batch = min(65535, self.capacity, max(1, 128*1024**2 // frame_bytes))
+        self.data = self._upload(0, self.frames) if self.capacity == self.frames else None
+        self.centres = torch.cat([_centres(self._chunk(i, j), self.spacing)
+                                  for i, j in _frame_ranges(self.frames, self.batch)])
         self.background = None
+
+    def _upload(self, start, stop):
+        values = self.source[..., start:stop].transpose(3, 2, 1, 0)
+        chunk = torch.as_tensor(np.ascontiguousarray(values), device=self.device).permute(0, 3, 2, 1)
+        if self.flip:
+            chunk = chunk.flip(1)
+        return chunk.contiguous()
+
+    def _chunk(self, start, stop):
+        if self.data is not None:
+            return self.data[start:stop]
+        return self._upload(start, stop)
 
     def estimate(self, target, reference_index, stages, stage_iterations):
         from .core import _isotropic_reference
@@ -148,12 +175,12 @@ class CudaSeries:
         array = np.asarray(target.dataobj, dtype=np.float32)
         if not np.isfinite(array).all():
             raise ValueError("reference must contain only finite values")
-        device = self.data.device
+        device = self.device
         reference = torch.as_tensor(np.ascontiguousarray(array), device=device)
         if np.linalg.det(target.affine[:3, :3]) > 0:
             reference = reference.flip(0)
         sizes = tuple(float(v) for v in target.header.get_zooms()[:3])
-        frames = len(self.data)
+        frames = self.frames
         matrices = torch.eye(4, dtype=torch.float64, device=device).repeat(frames, 1, 1)
         fitted = matrices[:, :3].contiguous()
         counts = torch.zeros((3, frames), dtype=torch.int32, device=device)
@@ -164,15 +191,27 @@ class CudaSeries:
             if scale not in scales:
                 scales[scale] = _isotropic_reference(reference, sizes, scale).contiguous()
             ref = scales[scale]
-            geometry = _geometry(self.data, ref, self.spacing, scale)
-            blocks = 2 if stage == 0 else frames
-            workspace = (blocks, 10+ref.shape[0], *ref.shape[1:])
-            if np.prod(workspace, dtype=np.int64) > 1024**3:
-                raise ValueError("fast_cuda NCC workspace exceeds 4 GiB")
-            scratch = torch.empty(workspace, device=device, dtype=torch.float32)
-            _launch("fit", blocks, 1, self.data, ref, self.centres, geometry,
-                    fitted, scratch, counts[stage], frames, reference_index,
-                    stage, int(stage_iterations[stage]))
+            per_block = (10 + ref.shape[0], *ref.shape[1:])
+            block_bytes = int(np.prod(per_block)) * 4
+            # Coarse fitting always has two directional CTAs. Fine scales
+            # launch one per frame and can split independently of data residency.
+            capacity = self.capacity
+            if stage:
+                capacity = min(capacity, max(1, _NCC_BYTES // block_bytes))
+            blocks = capacity if stage else 2
+            if blocks * block_bytes > _NCC_BYTES:
+                raise ValueError("one MCFLIRT NCC fitting step exceeds its workspace budget")
+            scratch = torch.empty((blocks, *per_block), device=device, dtype=torch.float32)
+            geometry = None
+            anchor = -1 if stage else reference_index
+            for first, stop in _frame_ranges(frames, capacity, anchor):
+                chunk = self._chunk(first, stop)
+                if geometry is None:
+                    geometry = _geometry(chunk, ref, self.spacing, scale)
+                _launch("fit", stop-first if stage else 2, 1, chunk, ref, self.centres,
+                        geometry, fitted, scratch, counts[stage], frames, reference_index,
+                        stage, int(stage_iterations[stage]), first, stop)
+                del chunk
             del scratch
         matrices[:, :3] = fitted
         evaluations = counts.cpu().numpy()
@@ -182,26 +221,29 @@ class CudaSeries:
 
     def linear(self, reference, matrices, *, mean=False):
         """Resample in acquisition order, with a bounded output buffer on CUDA."""
-        frames, nx, ny, nz = self.data.shape
-        if self.background is None:
-            self.background = torch.cat([_background(chunk) for chunk in self.data.split(self.batch)])
+        nx, ny, nz, frames = self.source.shape
+        background = self.background
+        if background is None:
+            background = torch.empty(frames, dtype=torch.float32, device=self.device)
         target_sizes = np.asarray(reference.header.get_zooms()[:3], dtype=np.float64)
         pull = np.diag([*(1/self.spacing), 1]) @ np.linalg.inv(matrices)
         pull = (pull @ np.diag([*target_sizes, 1]))[:, :3]
-        coeff = torch.as_tensor(np.ascontiguousarray(pull, dtype=np.float32), device=self.data.device)
+        coeff = torch.as_tensor(np.ascontiguousarray(pull, dtype=np.float32), device=self.device)
         flip = np.linalg.det(reference.affine[:3, :3]) > 0
         header = reference.header.copy()
         header.set_data_dtype(np.float32)
         if mean:
-            total = torch.zeros_like(self.data[0])
+            total = torch.zeros((nx, ny, nz), dtype=torch.float32, device=self.device)
         else:
             output = np.empty((nx, ny, nz, frames), dtype=np.float32, order="F")
-        for start in range(0, frames, self.batch):
-            indices = slice(start, start+self.batch)
-            chunk = self.data[indices]
+        for start, stop in _frame_ranges(frames, self.batch):
+            indices = slice(start, stop)
+            chunk = self._chunk(start, stop)
+            if self.background is None:
+                background[indices] = _background(chunk)
             values = torch.empty_like(chunk)
             _launch("resample", (nx*nz+255)//256, len(chunk), chunk, coeff[indices],
-                    self.background[indices], values, nx, ny, nz)
+                    background[indices], values, nx, ny, nz)
             if flip:
                 values = values.flip(1)
             if mean:
@@ -209,6 +251,8 @@ class CudaSeries:
                     total.add_(frame)
             else:
                 output[..., indices] = values.permute(0, 3, 2, 1).contiguous().cpu().numpy().T
+            del chunk, values
+        self.background = background
         if mean:
             output = total.cpu().numpy()
             np.divide(output, np.float32(frames), out=output)

@@ -1,4 +1,4 @@
-"""Unit contracts for the opt-in CUDA optimizer, independent of benchmark images."""
+"""Unit contracts for the default CUDA optimizer, independent of benchmark images."""
 
 import argparse
 
@@ -25,7 +25,7 @@ def _series(sign=-1):
     return image
 
 
-def test_opt_in_requires_cuda():
+def test_legacy_cuda_flag_requires_cuda():
     parser = add_arguments(argparse.ArgumentParser())
     args = ["-in", "data.nii", "-out", "corrected.nii"]
     assert not parser.parse_args(args).fast_cuda
@@ -40,14 +40,14 @@ def test_uncompressed_paths(tmp_path):
     engine = TorchMCFLIRT(device="cuda:0")
     image = _series()
     result = engine.run(image, output=tmp_path/"series.nii", meanvol=True,
-                        fast_cuda=True, stage_iterations=(0, 0, 0))
+                        stage_iterations=(0, 0, 0))
     paths = result.output_paths
     assert paths == {"corrected": str(tmp_path/"series.nii"),
                      "mean_reg": str(tmp_path/"series_mean_reg.nii")}
     np.testing.assert_array_equal(nib.load(paths["corrected"]).dataobj, result.corrected.dataobj)
     np.testing.assert_array_equal(nib.load(paths["mean_reg"]).dataobj, result.reference.dataobj)
     with pytest.raises(FileExistsError):
-        engine.run(image, output=tmp_path/"series.nii", fast_cuda=True)
+        engine.run(image, output=tmp_path/"series.nii", fast_cuda=False)
 
 
 @pytest.mark.parametrize("shape", [(5, 24, 22, 21), (2, 3, 3, 4)])
@@ -96,15 +96,85 @@ def test_batched_linear_matches_single_frame_with_both_orientations(sign):
 def test_internal_anchor_external_mean_and_repeated_calls():
     image = _series()
     engine = TorchMCFLIRT(device="cuda:0")
-    single = engine.run(image, fast_cuda=True)
+    single = engine.run(image)
     np.testing.assert_array_equal(single.matrices[2], np.eye(4))
     assert single.cost_evaluations > 0
     assert np.max(np.abs(single.matrices[:, :3, 3])) > 0.1
     mean = engine._mean_reference(image, image.dataobj, single.matrices)
-    second = engine.run(image, reference=mean, fast_cuda=True)
-    result = engine.run(image, meanvol=True, fast_cuda=True, resample=True)
+    second = engine.run(image, reference=mean, fast_cuda=False)
+    result = engine.run(image, meanvol=True, resample=True)
     np.testing.assert_array_equal(result.reference.dataobj, mean.dataobj)
     np.testing.assert_array_equal(result.matrices, second.matrices)
     assert result.cost_evaluations == single.cost_evaluations+second.cost_evaluations
     assert np.isfinite(result.corrected.dataobj).all()
     np.testing.assert_array_equal(engine.run(image, fast_cuda=True).matrices, single.matrices)
+
+
+@pytest.mark.parametrize("legacy", [None, False, True])
+def test_cuda_dispatch_uses_only_fused_solver(monkeypatch, legacy):
+    image = _series()
+    calls = []
+
+    class Probe:
+        def __init__(self, image, data, device):
+            assert device.type == "cuda"
+
+        def estimate(self, reference, index, stages, iterations):
+            calls.append((index, stages, iterations))
+            return np.repeat(np.eye(4)[None], image.shape[-1], axis=0), 123
+
+    monkeypatch.setattr("fnit.mcflirt._fast_cuda.CudaSeries", Probe)
+    kwargs = {} if legacy is None else {"fast_cuda": legacy}
+    result = TorchMCFLIRT(device="cuda:0").run(image, **kwargs)
+    assert calls == [(image.shape[-1]//2, 3, (1, 1, 1))]
+    assert result.cost_evaluations == 123
+
+
+@requires_cuda
+def test_noncontiguous_frames_and_legacy_switches():
+    image = _series()
+    engine = TorchMCFLIRT(device="cuda:0")
+    contiguous = nib.Nifti1Image(np.asfortranarray(image.dataobj), image.affine)
+    fit = engine.run(image, stages=1)
+    for flag in (False, True):
+        other = engine.run(contiguous, stages=1, fast_cuda=flag)
+        np.testing.assert_array_equal(other.matrices, fit.matrices)
+        assert other.cost_evaluations == fit.cost_evaluations > 0
+
+
+@pytest.mark.parametrize("anchor", [-1, 0, 5, 10])
+@pytest.mark.parametrize("capacity", [1, 2, 4, 11, 20])
+def test_coarse_chunks_follow_both_seed_chains(anchor, capacity):
+    from fnit.mcflirt._fast_cuda import _frame_ranges
+
+    ranges = list(_frame_ranges(11, capacity, anchor))
+    forward = [t for start, stop in ranges for t in range(start, stop) if t > anchor]
+    backward = [t for start, stop in ranges for t in reversed(range(start, stop)) if t < anchor]
+    assert forward == list(range(anchor + 1, 11))
+    assert backward == list(range(anchor - 1, -1, -1))
+
+
+@requires_cuda
+@pytest.mark.parametrize("external,meanvol", [(False, False), (True, False),
+                                               (False, True), (True, True)])
+def test_streamed_fitting_and_resampling_equal_full_series(monkeypatch, external, meanvol):
+    from fnit.mcflirt import _fast_cuda
+
+    short = _series(sign=1)
+    data = np.concatenate([short.dataobj, short.dataobj, short.dataobj[..., :1]], axis=-1)
+    image = nib.Nifti1Image(data, short.affine, short.header.copy())
+    reference = nib.Nifti1Image(data[..., 3], image.affine) if external else None
+    engine = TorchMCFLIRT(device="cuda:0")
+    expected = engine.run(image, reference=reference, meanvol=meanvol, resample=True)
+    # Two input frames per upload, one 4 mm NCC block. This puts both
+    # directional seeds and the last frame across chunk boundaries.
+    monkeypatch.setattr(_fast_cuda, "_SERIES_BYTES", 2 * data[..., 0].nbytes)
+    monkeypatch.setattr(_fast_cuda, "_NCC_BYTES", 24000)
+    observed = engine.run(image, reference=reference, meanvol=meanvol, resample=True)
+    assert observed.cost_evaluations == expected.cost_evaluations
+    np.testing.assert_array_equal(observed.matrices, expected.matrices)
+    np.testing.assert_array_equal(observed.parameters, expected.parameters)
+    np.testing.assert_array_equal(observed.reference.dataobj, expected.reference.dataobj)
+    np.testing.assert_array_equal(observed.corrected.dataobj, expected.corrected.dataobj)
+    np.testing.assert_array_equal(observed.corrected.affine, expected.corrected.affine)
+    assert observed.corrected.header.get_zooms() == expected.corrected.header.get_zooms()

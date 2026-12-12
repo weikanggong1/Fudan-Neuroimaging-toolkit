@@ -188,7 +188,7 @@ bids/
 | `random_state` | 否 | int | `0` | PICA/AROMA 随机种子。 |
 | `overwrite` | 否 | bool | `False` | 允许替换该 run 最终输出；False 拒绝已有最终文件。 |
 | `reuse_anatomical` | 否 | bool | `True` | 核验来源后复用该被试/会话的解剖缓存。 |
-| `bbr_execution` | 否 | str | `'batched'` | [BBR](bbr.md) 默认批量评估候选，`reference` 逐一评估。`cuda_fast` 仅将 EPI→T1w 的自动初值切换到快速 CUDA FLIRT，随后仍执行批量 BBR。 |
+| `bbr_execution` | 否 | str | `'auto'` | [BBR](bbr.md) 在 CUDA 上默认使用快速 FLIRT 初值及批量边界搜索。CPU 默认批量评估候选，`reference` 可选逐项评估。 |
 | `fnirt_execution` | 否 | str | `'optimized'` | optimized 或 reference；仅 FNIRT 分支。 |
 
 `clean` 的回归、ICA 和滤波选项不会作用于 `preproc`。
@@ -293,7 +293,7 @@ fnit-fmri volume --bids-root /data/bids \
 | `--random-state` | `random_state` | PICA/AROMA 随机种子。 |
 | `--overwrite` | `overwrite` | 允许替换该 run 最终输出；False 拒绝已有最终文件。 |
 | `--no-anatomical-cache` | `reuse_anatomical` | 设为False。 |
-| `--bbr-execution` | `bbr_execution` | `batched`、`reference` 或 `cuda_fast`。最后一项要求 CUDA，仅切换 EPI→T1w 的自动 FLIRT 初值。 |
+| `--bbr-execution` | `bbr_execution` | 默认 `auto`。在 CUDA 上，兼容参数 `batched` 和 `reference` 均使用快速算法。显式 `cuda_fast` 要求 CUDA。 |
 | `--fnirt-execution` | `fnirt_execution` | optimized 或 reference；仅 FNIRT 分支。 |
 
 Python `device=None` 自动选择设备；CLI 默认 `cuda:0`。
@@ -430,13 +430,14 @@ NRMSE以各对参照端RMS归一；FNIT API与冷容器时钟边界不同，见[
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | CUDA 默认执行方式 | 自动使用快速 MCFLIRT、FLIRT 和 BBR。运行记录中 `bbr_execution_requested` 为传入选项，`bbr_execution` 为实际执行方式。 | [线性配准分项实测](../../validation/linear_registration/README.md)，不含完整体积流程。 |
 | 2026-10-06 | `_save_mask`／源码 `3e55f787…` | 继承 reference 的 xyz 单位，修复保存的 mask 空间单位丢失。 | [四份完整真实 mask 的值/网格/其他头字节一致；独立官方 Dice](../../validation/fmri_cpu_20261004/task05_volume/mask_units_writer_replay_v1.public.json)。 |
 | 2026-10-06 | `6f624040`→`98019133` | 两后端 CPU1/CPU8 的完整 first/warm 优化比较。 | [16 次正常 API；旧、新及缓存十科学输出逐值精确](../../validation/fmri_cpu_20261004/task05_volume/final_merged_cpu_v1.public.json)。 |
 | 2026-10-06 | `6f624040`→`98019133` | CPU 优化候选的默认完整 GPU 路径保持性回归。 | [两后端×两源码、完整180帧及十科学输出逐值精确](../../validation/fmri_cpu_20261004/task05_volume/final_merged_gpu_v1.public.json)。 |
 | 2026-10-04 | `140c3739` | 修复参考sidecar来源SHA与输入覆盖保护。 | 77项合同检查；原MRI冻结记录保留。 |
 | 2026-10-04 | `cc940273`＋source_v1 | 接入稳健参考，保留middle对照。 | [两例×两策略连续链](../../validation/fmri/reference_alignment_20261004/CONTINUOUS_BENCHMARK.md)。 |
 
-上述表只保留最近五条；[较早两次更新](../../validation/fmri/readme_benchmark_details_20261006.md#较早更新)和其他profiling与成熟子函数修复见 [完整历史](../../validation/fmri/readme_archive_20261005.md)。
+[较早两次更新](../../validation/fmri/readme_benchmark_details_20261006.md#较早更新)和其他profiling与成熟子函数修复见 [完整历史](../../validation/fmri/readme_archive_20261005.md)。
 当前源码入口为 [end_to_end.py](../../src/fnit/fmri/end_to_end.py)，CLI为 [cli.py](../../src/fnit/fmri/cli.py)。
 
 ## 7. 参考文献、原软件和资源

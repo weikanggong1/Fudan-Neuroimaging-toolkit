@@ -109,7 +109,8 @@ def source_evidence(image_path, sha256):
             source_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         evidence["source_manifest_sha256"] = actual_manifest
         evidence["declared_manifest_matches_sources"] = actual_manifest == declared_manifest
-        selected = ("mcflirt/core.py", "mcflirt/_cost_cuda.py", "mcflirt/sampling.py",
+        selected = ("mcflirt/core.py", "mcflirt/_fast_cuda.py", "mcflirt/_motion_kernels.py",
+                    "mcflirt/sampling.py", "mcflirt/_sampling_cuda.py",
                     "fmri/pipeline.py", "fmri/end_to_end.py", "feat/temporal.py",
                     "synthstrip/pipeline.py")
         evidence["selected_runtime_module_sha256"] = {

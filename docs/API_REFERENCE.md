@@ -84,6 +84,8 @@ registration_result = FNIT_flirt(
 )
 ```
 
+使用 CUDA 时，`FNIT_flirt`、`FNIT_mcflirt` 和 `register_bbr` 默认使用快速算法。调用示例与实测见[线性配准与运动校正](../validation/linear_registration/README.md)。CPU 可直接指定 `device="cpu"`。
+
 `FNIT_fnirt` 同样是现有文件函数，其 `affine` 沿用FSL scaled-mm合同；
 不将其换成底层 `TorchFNIRT` 的world变换参数。
 `FNIT_applywarp / FNIT_convertwarp / FNIT_invwarp` 返回既有结果对象，

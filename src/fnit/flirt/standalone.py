@@ -148,6 +148,8 @@ def run_flirt(
 ):
     """Run the supported default FLIRT path and atomically write outputs.
 
+    CUDA uses the fused search and sampler by default. The execution setting
+    only selects between scalar and batched search on CPU.
     ``input`` is the moving image and ``reference`` defines the output grid.
     ``init``, ``omat`` and ``result.matrix`` use FSL scaled-mm coordinates and
     map input to reference. With ``applyxfm=True``, ``init`` is applied without

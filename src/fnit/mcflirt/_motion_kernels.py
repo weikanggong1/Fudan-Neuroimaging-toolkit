@@ -294,7 +294,7 @@ __device__ bool search(Objective &f, int axis, float tol, float guess, float &va
 extern "C" __global__ __launch_bounds__(256)
 void fit(const float *data, const float *ref, const double *centres,
          const Geometry *g, Matrix *matrices, float *scratch, int *counts,
-         int frames, int anchor, int stage, int iterations) {
+         int frames, int anchor, int stage, int iterations, int first, int stop) {
     __shared__ Shared s;
     __shared__ double initial[6];
     __shared__ int done;
@@ -302,10 +302,13 @@ void fit(const float *data, const float *ref, const double *centres,
     // Only stage 0 has propagation. The two chains on opposite sides of
     // the reference are independent. The final external frame starts at I.
     int step=block==0 ? 1 : -1;
-    int start=stage==0 ? anchor+step : block;
-    for (int t=start; t>=0 && t<frames; t+=step) {
+    // Only data is chunk-local. t, anchor, seed, centres, matrices and
+    // counts use global time indices, including the first row of a chunk.
+    int start=first+block;
+    if (!stage) start=step>0 ? max(first,anchor+1) : min(stop-1,anchor-1);
+    for (int t=start; t>=first && t<stop; t+=step) {
         if (t==anchor) return;
-        int seed=(stage==0 && t!=start && t<frames-1) ? t-step : t;
+        int seed=(stage==0 && t!=anchor+step && t<frames-1) ? t-step : t;
         if (!id) {
             for (int i=0; i<3; ++i) s.centre[i]=centres[3*t+i];
             matrices[seed].decompose(s.point,s.centre);
@@ -313,7 +316,7 @@ void fit(const float *data, const float *ref, const double *centres,
         __syncthreads();
         long long stride=g->mov.x*g->mov.y*g->mov.z;
         long long workspace=(g->ref.x+10)*g->ref.y*g->ref.z;
-        Objective f={&s,ref,data+t*stride,scratch+block*workspace,g,0};
+        Objective f={&s,ref,data+(t-first)*stride,scratch+block*workspace,g,0};
         float value=0.f;
         double multiplier=stage==2 ? 0.1f : 0.8f;
         for (int major=0; major<iterations; ++major) {

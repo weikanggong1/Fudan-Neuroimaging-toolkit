@@ -42,8 +42,8 @@ def main(argv=None):
     volume.add_argument("--t1w-image")
     volume.add_argument("--no-anatomical-cache", action="store_true",
                         help="本次重新计算解剖结果；默认复用匹配 T1w、模板和配置的缓存")
-    volume.add_argument("--bbr-execution", choices=("batched", "reference", "cuda_fast"),
-                        default="batched", help="cuda_fast 只切换 BBR 的自动 FLIRT 初值，边界搜索仍为 batched")
+    volume.add_argument("--bbr-execution", choices=("auto", "batched", "reference", "cuda_fast"),
+                        default="auto", help="CUDA 默认快速 FLIRT 和批量 BBR，CPU 默认批量求值")
     volume.add_argument("--fnirt-execution", choices=("optimized", "reference"), default="optimized")
     volume.add_argument("--registration-backend", choices=("synthmorph", "fnirt"), default="synthmorph")
     volume.add_argument("--fnirt-preset", choices=("default", "gm", "t1", "tbss"))

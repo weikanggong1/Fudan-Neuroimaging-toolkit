@@ -100,8 +100,9 @@ def _normcorr_reduce(reference, values, weights):
 class FSLMotionNormCorr:
     """MCFLIRT 的 1 mm 边界降权 NCC；全部 moving 体素参与，不使用脑掩膜。"""
 
-    def __init__(self, reference, moving, reference_sizes, moving_sizes, *, centre=None,
-                 workspace=None):
+    def __init__(self, reference, moving, reference_sizes, moving_sizes, *, centre=None):
+        if moving.is_cuda or reference.is_cuda:
+            raise ValueError("CUDA registration uses TorchMCFLIRT.run and the fused NCC kernel")
         self.reference = reference.permute(2, 1, 0).contiguous()
         self.moving = moving.contiguous()
         self.reference_sizes = reference_sizes
@@ -119,8 +120,6 @@ class FSLMotionNormCorr:
         self.centre = (_centre_of_gravity(moving, np.diag([*moving_sizes, 1.0]))
                        if centre is None else centre)
         self.cost_evaluations = 0
-        self.reducer = _normcorr_reduce
-        self.sampler = None
         self.cpu_rows = None
         if (self.device.type == "cpu" and min(moving.shape) >= 2
                 and reference.dtype == moving.dtype == torch.float32
@@ -133,21 +132,6 @@ class FSLMotionNormCorr:
                     < np.sqrt(np.finfo(np.float32).max) / (4 * self.reference.numel())):
             from ._cost_cpu import motion_cost_rows
             self.cpu_rows = motion_cost_rows
-        if self.device.type == "cuda":
-            if workspace is not None:
-                workspace.set_moving(self.moving)
-                self.reference = workspace.sampler.reference
-                self.sampler = workspace.sampler
-                self.reducer = workspace.reduce
-            else:
-                # Standalone costs retain the original compiled reduction.
-                self.reducer = torch.compile(_normcorr_reduce, fullgraph=True)
-                try:
-                    from ._cost_cuda import FusedMotionSampler
-                except ImportError:
-                    pass
-                else:
-                    self.sampler = FusedMotionSampler(self.reference, self.moving, moving_sizes)
 
     def __call__(self, matrix):
         cpu_coefficients = None
@@ -178,11 +162,6 @@ class FSLMotionNormCorr:
             valid = (count > 2) & (vx > 0) & (vy > 0)
             self.cost_evaluations += 1
             return float(torch.where(valid, 1.0 - corr.abs(), torch.ones_like(corr)))
-        if self.sampler is not None:
-            coefficients = self.pull_coefficients(matrix)
-            reference, values, weights = self.sampler.prepare(coefficients)
-            self.cost_evaluations += 1
-            return float(self.reducer(reference, values, weights))
         coefficients = torch.as_tensor(self.pull_coefficients(matrix), device=self.device)
         # NEWIMAGE starts each row at xmin and then updates coordinates by
         # repeated float32 addition. Derive xmin first, then preserve that
@@ -227,7 +206,7 @@ class FSLMotionNormCorr:
         x_index = actual_x.long().clamp_max(self.xsize - 1)
         reference = torch.gather(self.reference, -1, x_index)
         self.cost_evaluations += 1
-        return float(self.reducer(reference, values, weights))
+        return float(_normcorr_reduce(reference, values, weights))
 
 
 @dataclass
@@ -248,11 +227,11 @@ class TorchMCFLIRT:
 
     def run(self, input_bold, reference=None, *, stages=3, stage_iterations=(1, 1, 1),
             resample=False, interpolation="linear", output=None, mats=False, plots=False,
-            overwrite=False, rmsrel=False, rmsabs=False, meanvol=False, fast_cuda=False):
-        """Use fast_cuda=True for the fused CUDA optimizer and linear resampling.
+            overwrite=False, rmsrel=False, rmsabs=False, meanvol=False, fast_cuda=None):
+        """CUDA always uses fused motion estimation. fast_cuda is a legacy argument.
 
-        The default preserves the original per-probe solver and gzip output.
-        With fast_cuda, an explicit .nii path requests uncompressed NIfTI.
+        Both backends write uncompressed NIfTI for an explicit .nii path.
+        A prefix or .nii.gz path requests compressed NIfTI.
         """
         if fast_cuda and self.device.type != "cuda":
             raise ValueError("fast_cuda=True requires a CUDA device")
@@ -265,7 +244,7 @@ class TorchMCFLIRT:
         output_paths = {}
         if output is not None:
             prefix = str(Path(output).expanduser())
-            extension = ".nii" if fast_cuda and prefix.endswith(".nii") else ".nii.gz"
+            extension = ".nii" if prefix.endswith(".nii") else ".nii.gz"
             prefix = prefix[:-7] if prefix.endswith(".nii.gz") else (prefix[:-4] if prefix.endswith(".nii") else prefix)
             output_paths["corrected"] = prefix + extension
             if meanvol:
@@ -301,14 +280,14 @@ class TorchMCFLIRT:
         if min(target.shape) < 3 or target.shape[2] * target.header.get_zooms()[2] < 20:
             raise NotImplementedError("MCFLIRT 2D correction is not implemented")
         series = None
-        if fast_cuda:
+        if self.device.type == "cuda":
             from ._fast_cuda import CudaSeries
             series = CudaSeries(image, data, self.device)
 
         def estimate(reference_image, index):
             if series is not None:
                 return series.estimate(reference_image, index, stages, stage_iterations)
-            return self._estimate_motion(image, data, reference_image, index, stages, stage_iterations)
+            return self._estimate_motion_cpu(image, data, reference_image, index, stages, stage_iterations)
 
         matrices, cost_evaluations = estimate(target, reference_index)
         output_reference = target
@@ -393,12 +372,9 @@ class TorchMCFLIRT:
         header.set_data_dtype(np.float32)
         return nib.Nifti1Image(mean, image.affine, header)
 
-    def _estimate_motion(self, image, data, target, reference_index, stages, stage_iterations):
+    def _estimate_motion_cpu(self, image, data, target, reference_index, stages, stage_iterations):
         """从单位矩阵开始，对同一三维参考执行所选的刚体估计阶段。"""
         frame_count = data.shape[-1]
-        if self.device.type == "cuda":
-            torch.backends.cuda.matmul.allow_tf32 = True
-            torch.backends.cudnn.allow_tf32 = True
         reference_array = np.asarray(target.dataobj, dtype=np.float32)
         if not np.isfinite(reference_array).all():
             raise ValueError("reference must contain only finite values")
@@ -409,17 +385,7 @@ class TorchMCFLIRT:
                       for scale in (8.0, 4.0)}
         matrices = np.repeat(np.eye(4)[None], frame_count, axis=0)
         order = list(range(reference_index + 1, frame_count)) + list(range(reference_index - 1, -1, -1))
-        # Reuse each frame across the 8/4/4 mm stages when its full float32
-        # series fits a conservative cache budget; large inputs stream frames.
-        frame_cache = {}
         centre_cache = {}
-        cache_frames = False
-        if self.device.type == "cuda":
-            free_bytes, _ = torch.cuda.mem_get_info(self.device)
-            cache_frames = data.nbytes <= min(4 * 1024 ** 3, free_bytes // 4)
-        # Workspaces belong to this call: each reference scale reuses its
-        # sampling buffers and the unchanged compiled NCC reduction graph.
-        cost_workspaces = {}
         cost_evaluations = 0
         for stage, (scale, tolerance_multiplier) in enumerate(((8.0, .8), (4.0, .8), (4.0, .1))):
             if stage >= stages or not stage_iterations[stage]:
@@ -427,24 +393,11 @@ class TorchMCFLIRT:
             previous = matrices.copy()
             initial = matrices.copy()
             for frame in order:
-                moving = frame_cache.get(frame)
-                if moving is None:
-                    moving = torch.as_tensor(_flip_to_radiological(data[..., frame], image.affine),
-                                             device=self.device)
-                    if cache_frames:
-                        frame_cache[frame] = moving
-                if self.device.type == "cuda" and scale not in cost_workspaces:
-                    try:
-                        from ._cuda_executor import CudaMotionCostExecutor
-                    except ImportError:
-                        cost_workspaces[scale] = None
-                    else:
-                        cost_workspaces[scale] = CudaMotionCostExecutor(
-                            references[scale].permute(2, 1, 0).contiguous(), moving.contiguous(), sizes,
-                            torch.compile(_normcorr_reduce, fullgraph=True))
+                moving = torch.as_tensor(_flip_to_radiological(data[..., frame], image.affine),
+                                         device=self.device)
                 cost = FSLMotionNormCorr(
                     references[scale], moving, (scale,) * 3, sizes,
-                    centre=centre_cache.get(frame), workspace=cost_workspaces.get(scale))
+                    centre=centre_cache.get(frame))
                 centre_cache[frame] = cost.centre
                 composer = RigidAffineComposer(cost.centre)
                 parameters = fsl_parameters_from_affine(initial[frame], cost.centre)

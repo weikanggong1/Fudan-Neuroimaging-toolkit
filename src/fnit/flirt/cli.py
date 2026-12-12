@@ -71,7 +71,7 @@ def add_arguments(parser):
     )
     parser.add_argument(
         "--execution", choices=("auto", "reference", "batched", "cuda_fast"), default="auto",
-        help="candidate execution; auto batches CUDA and preserves scalar CPU execution",
+        help="CUDA always uses the fused search. CPU auto uses reference, with optional batched execution",
     )
     parser.add_argument("--candidate-batch-size", type=int, default=128,
                         help="maximum independent affine candidates per GPU chunk")

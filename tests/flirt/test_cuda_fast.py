@@ -1,4 +1,4 @@
-"""Cross-check opt-in CUDA FLIRT against the tensor implementation."""
+"""Cross-check default CUDA FLIRT against the tensor implementation."""
 import numpy as np
 import pytest
 import torch
@@ -9,11 +9,13 @@ from fnit.flirt.core import (FSLCorrelationRatio, FSLNormalizedMutualInformation
                              _robust_limits, _resample_output)
 
 
-def test_fast_requires_explicit_cuda():
+def test_cuda_alias_rejects_cpu_and_cli_defaults_to_auto():
+    options = ["-in", "in.nii", "-ref", "ref.nii", "-omat", "out.mat"]
+    assert build_parser().parse_args(options).execution == "auto"
     with pytest.raises(ValueError, match="CUDA"):
         TorchFLIRT(device="cpu", execution="cuda_fast")
     args = build_parser().parse_args(
-        ["-in", "in.nii", "-ref", "ref.nii", "-omat", "out.mat", "--execution", "cuda_fast"]
+        options + ["--execution", "cuda_fast"]
     )
     assert args.execution == "cuda_fast"
 
@@ -62,5 +64,16 @@ def test_clamp_and_resampling_preserve_values_and_background():
     matrix[:3, 3] = [0.42, -0.35, -3.0]
     for transform in [np.eye(4), matrix]:
         args = (image, image.shape, np.eye(4), np.eye(4), transform, (1.,)*3, (1.,)*3, "cuda")
-        torch.testing.assert_close(_resample_output(*args, fast_cuda=True),
-                                   _resample_output(*args), rtol=0, atol=0)
+        torch.testing.assert_close(_resample_output(*args).cpu(),
+                                   _resample_output(*args[:-1], "cpu"), rtol=0, atol=0)
+
+
+@cuda
+def test_applyxfm_default_uses_fused_cuda_and_preserves_grid():
+    import nibabel as nib
+
+    image = nib.Nifti1Image(np.arange(9*13*17, dtype="f").reshape(9, 13, 17), np.eye(4))
+    for name in ("auto", "batched", "reference", "cuda_fast"):
+        result = TorchFLIRT(device="cuda", execution=name).applyxfm(image, image, init=np.eye(4))
+        assert result.qc["execution"] == "cuda_fast"
+        np.testing.assert_array_equal(np.asarray(result.moved.dataobj), np.asarray(image.dataobj))

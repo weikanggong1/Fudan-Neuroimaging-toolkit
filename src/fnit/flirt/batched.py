@@ -60,13 +60,10 @@ class BatchedAffineCost:
             self.reference_sampling, dtype=torch.float64, device=self.device
         )
         self._planned_chunk_size = None
-        self._cuda_sum_kernel = None
-        self._cuda_sum_imported = False
-        self._cuda_sample_kernel = None
-        self._cuda_sample_imported = False
-        self.reduction_lanes = torch.arange(
-            128, dtype=torch.long, device=self.device
-        )[None, None]
+        if self.device.type == "cuda":
+            from ._batched_cuda import _compact_sum_kernel, _sample_kernel
+            self._cuda_sample_kernel = _sample_kernel
+            self._cuda_sum_kernel = _compact_sum_kernel
         self._moving_key = None
         self._refresh()
 
@@ -186,28 +183,20 @@ class BatchedAffineCost:
         if self.device.type == "cpu" and min(self.moving.shape) >= 2:
             return self._sample_cpu(coefficients)
         if self.device.type == "cuda" and not self.cost.weighted:
-            if not self._cuda_sample_imported:
-                self._cuda_sample_imported = True
-                try:
-                    from ._batched_cuda import _sample_kernel
-                    self._cuda_sample_kernel = _sample_kernel
-                except ImportError:
-                    pass
-            if self._cuda_sample_kernel is not None:
-                coefficients = coefficients.contiguous()
-                size = self.grid.shape[1]
-                values = torch.empty((len(coefficients), size), dtype=torch.float32,
-                                     device=self.device)
-                weights = torch.empty_like(values)
-                with torch.cuda.device(self.device):
-                    self._cuda_sample_kernel[((size + 255) // 256, len(coefficients))](
-                        self.grid, coefficients, self.moving_flat, self.upper, self.smooth,
-                        values, weights, N=size, SIZE_X=self.moving.shape[0],
-                        SIZE_Y=self.moving.shape[1], SIZE_Z=self.moving.shape[2],
-                        TAPER=self.cost.smooth_size > 0 or self.nmi, BLOCK=256,
-                        num_warps=4, enable_fp_fusion=False,
-                    )
-                return values, weights
+            coefficients = coefficients.contiguous()
+            size = self.grid.shape[1]
+            values = torch.empty((len(coefficients), size), dtype=torch.float32,
+                                 device=self.device)
+            weights = torch.empty_like(values)
+            with torch.cuda.device(self.device):
+                self._cuda_sample_kernel[((size + 255) // 256, len(coefficients))](
+                    self.grid, coefficients, self.moving_flat, self.upper, self.smooth,
+                    values, weights, N=size, SIZE_X=self.moving.shape[0],
+                    SIZE_Y=self.moving.shape[1], SIZE_Z=self.moving.shape[2],
+                    TAPER=self.cost.smooth_size > 0 or self.nmi, BLOCK=256,
+                    num_warps=4, enable_fp_fusion=False,
+                )
+            return values, weights
         return self._sample_tensor(coefficients)
 
     def _sample_tensor(self, coefficients):
@@ -325,59 +314,15 @@ class BatchedAffineCost:
         """
         if self.device.type != "cuda" or self.cost.bins > 256:
             return packed.sum(dim=2)
-        if not self._cuda_sum_imported:
-            self._cuda_sum_imported = True
-            try:
-                from ._batched_cuda import _compact_sum_kernel
-                self._cuda_sum_kernel = _compact_sum_kernel
-            except ImportError:
-                pass
-        if self._cuda_sum_kernel is not None:
-            output = torch.empty(packed.shape[:2], dtype=packed.dtype, device=self.device)
-            lanes = 128 if packed.shape[2] <= 512 else 512
-            with torch.cuda.device(self.device):
-                self._cuda_sum_kernel[(output.numel(),)](
-                    packed, lengths, output, BINS=packed.shape[2],
-                    ROWS=packed.shape[1], LANES=lanes,
-                    num_warps=lanes // 32, enable_fp_fusion=False,
-                )
-            return output
-        if packed.shape[2] > 512:
-            return packed.sum(dim=2)
-        length = lengths[:, None, None]
-        lanes = self.reduction_lanes
-        vectorized = length > 128
-        input_width = torch.where(vectorized, length // 4, length).clamp_min(1)
-        width = torch.pow(2.0, torch.floor(torch.log2(input_width.float()))).long()
-
-        def load(index, valid):
-            index = index.expand(-1, packed.shape[1], -1)
-            selected = torch.gather(packed, 2, index.clamp(0, packed.shape[2] - 1))
-            return torch.where(valid, selected, 0)
-
-        first = torch.where(vectorized, lanes * 4, lanes)
-        value = load(first, torch.where(vectorized, first + 3 < length, first < length))
-        second = torch.where(vectorized, first + width * 4, first + width)
-        value = value + load(second, torch.where(vectorized, second + 3 < length,
-                                                second < length))
-        tail = length - length.remainder(4) + lanes
-        value = value + load(tail, vectorized & (lanes < 4) & (tail < length))
-        # CUDA input vectorization keeps four separate accumulators before
-        # combining them in this order; only fully present vectors are read.
-        for component in (1, 2, 3):
-            partial = load(first + component, vectorized & (first + 3 < length))
-            partial = partial + load(second + component,
-                                     vectorized & (second + 3 < length))
-            value = value + partial
-        value = torch.where(lanes < width, value, 0)
-        # Inter-warp pairing precedes the ascending shuffle reduction.
-        value = torch.where(width > 64,
-                            value[..., :64] + value[..., 64:128], value[..., :64])
-        value = torch.where(width > 32,
-                            value[..., :32] + value[..., 32:64], value[..., :32])
-        for _ in range(5):
-            value = value[..., ::2] + value[..., 1::2]
-        return value[..., 0]
+        output = torch.empty(packed.shape[:2], dtype=packed.dtype, device=self.device)
+        lanes = 128 if packed.shape[2] <= 512 else 512
+        with torch.cuda.device(self.device):
+            self._cuda_sum_kernel[(output.numel(),)](
+                packed, lengths, output, BINS=packed.shape[2],
+                ROWS=packed.shape[1], LANES=lanes,
+                num_warps=lanes // 32, enable_fp_fusion=False,
+            )
+        return output
 
     def _normmi(self, values, weights):
         bin_float = values * self.cost.test_factor + self.cost.test_offset

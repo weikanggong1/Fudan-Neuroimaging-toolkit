@@ -297,7 +297,8 @@ def test_volume_metadata_preserves_task_and_execution_settings(volume_dependenci
     assert metadata["FNIT"]["Report"]["configuration"] == configuration
     assert configuration["reuse_anatomical"] is True
     assert configuration["anatomical_cache"] == {"reused": False, "fingerprint": None}
-    assert configuration["bbr_execution"] == "batched"
+    assert configuration["bbr_execution_requested"] == "auto"
+    assert configuration["bbr_execution"] == state.bbr_kwargs["execution"] == "batched"
     assert configuration["fnirt_execution"] == "optimized"
     assert state.anatomical_kwargs["reuse"] is True
 

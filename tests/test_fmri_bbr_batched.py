@@ -21,7 +21,7 @@ def test_fast_initializer_requires_cuda():
                             device="cpu", bbr_execution="cuda_fast")
 
 
-@pytest.mark.parametrize("options, expected", [([], "batched"), (["--bbr-execution", "cuda_fast"], "cuda_fast")])
+@pytest.mark.parametrize("options, expected", [([], "auto"), (["--bbr-execution", "cuda_fast"], "cuda_fast")])
 def test_fmri_cli_passes_bbr_execution(monkeypatch, options, expected):
     from types import SimpleNamespace
     from fnit.fmri import cli
@@ -38,7 +38,9 @@ def test_fmri_cli_passes_bbr_execution(monkeypatch, options, expected):
     assert observed["bbr_execution"] == expected
 
 
-def test_auto_initialization_routes_to_fast_flirt(monkeypatch, tmp_path):
+@pytest.mark.parametrize("options", [{}, {"execution": "auto"}, {"execution": "batched"},
+                                     {"execution": "reference"}, {"execution": "cuda_fast"}])
+def test_auto_initialization_routes_to_fast_flirt(monkeypatch, tmp_path, options):
     path = tmp_path / "image.nii"
     nib.save(nib.Nifti1Image(np.zeros((5, 6, 7), np.float32), np.eye(4)), path)
     observed = {}
@@ -49,7 +51,7 @@ def test_auto_initialization_routes_to_fast_flirt(monkeypatch, tmp_path):
 
     monkeypatch.setattr("fnit.fmri.bbr.TorchFLIRT", initializer)
     with pytest.raises(RuntimeError, match="stop after dispatch"):
-        register_bbr(path, path, path, device="cuda:0", execution="cuda_fast")
+        register_bbr(path, path, path, device="cuda:0", **options)
     assert observed == dict(device="cuda:0", dof=6, cost="normmi",
                             execution="cuda_fast", candidate_batch_size=128)
 
@@ -97,17 +99,17 @@ def test_fused_boundary_and_device_points_match_tensor_reference(neurological):
     wm = nib.Nifti1Image(mask, affine)
     for array in (mask, mask.copy(order="C")):
         data = torch.as_tensor(array, device="cuda")
-        expected = _smooth_wm(data, spacing, use_fused=False)
-        actual = _smooth_wm(data, spacing, use_fused=True)
+        expected = _smooth_wm(data.cpu(), spacing)
+        actual = _smooth_wm(data, spacing).cpu()
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-    grey, white, _ = _boundary(wm, wm, device="cuda", use_fused=False)
+    grey, white, _ = _boundary(wm, wm, device="cpu")
     gpu_grey, gpu_white, _ = _boundary(wm, wm, device="cuda", return_tensors=True)
     assert gpu_grey.is_cuda and gpu_white.is_cuda
     np.testing.assert_array_equal(grey, gpu_grey.cpu().numpy())
     np.testing.assert_array_equal(white, gpu_white.cpu().numpy())
     epi = nib.Nifti1Image(rng.uniform(10, 90, mask.shape).astype(np.float32), affine)
     cost = _BBRCost(epi, gpu_grey, gpu_white, "cuda")
-    expected = _BBRCost(epi, grey, white, "cuda", use_fused=False)
-    torch.testing.assert_close(cost.points, expected.points, rtol=0, atol=0)
+    expected = _BBRCost(epi, grey, white, "cpu", use_fused=False)
+    torch.testing.assert_close(cost.points.cpu(), expected.points, rtol=0, atol=0)
     for step in (2, 200):
         assert cost(np.eye(4), step) == expected(np.eye(4), step)

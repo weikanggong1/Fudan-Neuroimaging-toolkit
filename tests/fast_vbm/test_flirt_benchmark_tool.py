@@ -136,3 +136,20 @@ def test_profile_only_saves_result_for_exact_gate(benchmark_tool, tmp_path, monk
     assert np.array_equal(np.asarray(nib.load(output / "profiled.nii.gz").dataobj),
                           np.asarray(image.dataobj))
     assert json.loads((output / "report.private.json").read_text())["runs"] == []
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_default_cuda_instrumentation_counts_host_costs(benchmark_tool, tmp_path):
+    from fnit.flirt._fast_cost import CudaSearchCost
+
+    data = torch.as_tensor(resample_arguments("cpu")[0], device="cuda")
+    cost = core.FSLCorrelationRatio(data, data, (2, 2, 2), (2, 2, 2), bins=16)
+    evaluator = CudaSearchCost(cost)
+    matrices = np.stack([np.eye(4)] * 3)
+    expected = evaluator.host_costs(matrices)
+    with benchmark_tool.Instrumentation(core, torch, tmp_path) as instrumentation:
+        actual = evaluator.host_costs(matrices)
+    np.testing.assert_array_equal(actual, expected)
+    report = instrumentation.report()
+    assert sum(report["cost_evaluations_by_type_and_scale"].values()) == 3
+    assert sum(report["batch_cost_calls_by_type_and_scale"].values()) == 1

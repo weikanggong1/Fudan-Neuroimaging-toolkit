@@ -129,22 +129,25 @@ def test_false_preserves_single_pass(tmp_path, external):
     assert not list(tmp_path.glob('*_mean_reg.nii.gz'))
 
 
-def test_cli_mean_file_name_and_overwrite_guard(tmp_path, monkeypatch):
+@pytest.mark.parametrize("suffix", ["", ".nii", ".nii.gz"])
+def test_cli_mean_file_name_and_overwrite_guard(tmp_path, monkeypatch, suffix):
     image = _series()
     input_path = tmp_path/'raw.nii.gz'
-    output = tmp_path/'moco.nii'
+    extension = suffix or ".nii.gz"
+    output = tmp_path/("moco" + suffix)
+    corrected = tmp_path/("moco" + extension)
     nib.save(image, input_path)
     _prescribed_steps(monkeypatch)
     args = ['-in', str(input_path), '-out', str(output), '-meanvol', '-mats', '-stages', '1', '--device', 'cpu']
-    mean_path = tmp_path/'moco_mean_reg.nii.gz'
+    mean_path = tmp_path/("moco_mean_reg" + extension)
     mean_path.write_bytes(b'existing mean')
     with pytest.raises(SystemExit) as error:
         main(args)
     assert error.value.code == 2
     assert mean_path.read_bytes() == b'existing mean'
-    assert not (tmp_path/'moco.nii.gz').exists()
+    assert not corrected.exists()
     assert not (tmp_path/'moco.mat').exists()
     assert main([*args, '--overwrite']) == 0
     assert nib.load(mean_path).shape == image.shape[:3]
-    assert nib.load(tmp_path/'moco.nii.gz').shape == image.shape
+    assert nib.load(corrected).shape == image.shape
     assert len(list((tmp_path/'moco.mat').glob('MAT_*'))) == image.shape[3]

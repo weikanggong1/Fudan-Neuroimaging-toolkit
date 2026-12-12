@@ -270,23 +270,36 @@ class Instrumentation:
         batch_module = Path(core.__file__).with_name("batched.py")
         if batch_module.exists():
             from fnit.flirt.batched import BatchedAffineCost
-            original_batch = BatchedAffineCost.__call__
-            def evaluate_batch(instance, matrices, *args, **kwargs):
+            def evaluate_batch(instance, matrices, *args, _original, **kwargs):
                 scope = f"batched_{type(instance.cost).__name__}/{instance.cost.smooth_size:g}mm"
                 count = int(matrices.shape[0]) if getattr(matrices, "ndim", 3) == 3 else 1
                 self.evaluations[scope] += count
                 self.batch_calls[scope] += 1
                 if self.sample_count[scope] < self.profile_costs and not self.profile_full:
                     with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CUDA], record_shapes=False, profile_memory=False) as profiler:
-                        result = original_batch(instance, matrices, *args, **kwargs)
+                        result = _original(instance, matrices, *args, **kwargs)
                     self.sample_count[scope] += 1
                     self._collect_profiler(profiler, scope)
                     return result
-                result = original_batch(instance, matrices, *args, **kwargs)
+                result = _original(instance, matrices, *args, **kwargs)
                 if self.profiler is not None:
                     self.profiler.step()
                 return result
-            self.patches.enter_context(patch.object(BatchedAffineCost, "__call__", evaluate_batch))
+            def instrument_batch(cls, name):
+                original = getattr(cls, name)
+
+                def wrapper(instance, matrices, *args, **kwargs):
+                    return evaluate_batch(instance, matrices, *args, _original=original, **kwargs)
+
+                self.patches.enter_context(patch.object(cls, name, wrapper))
+
+            instrument_batch(BatchedAffineCost, "__call__")
+            # CUDA FLIRT returns the vector of costs to the CPU optimizer
+            # directly, without passing through BatchedAffineCost.__call__.
+            if (batch_module.with_name("_fast_cost.py").is_file()
+                    and torch.cuda.is_available()):
+                from fnit.flirt._fast_cost import CudaSearchCost
+                instrument_batch(CudaSearchCost, "host_costs")
         if self.profile_full:
             def collect_window(profiler):
                 self.profile_windows += 1
@@ -469,7 +482,7 @@ def main():
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--dof", type=int, choices=(6, 12), required=True)
     parser.add_argument("--cost", choices=("normmi", "corratio"), required=True)
-    parser.add_argument("--execution", choices=("default", "reference", "batched"), default="default")
+    parser.add_argument("--execution", choices=("default", "auto", "cuda_fast", "reference", "batched"), default="default")
     parser.add_argument("--candidate-batch-size", type=int)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--warm-repeats", type=int, default=1)

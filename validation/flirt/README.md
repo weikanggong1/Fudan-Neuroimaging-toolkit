@@ -1,8 +1,8 @@
 # FLIRT 验证资产
 
-[功能、输入输出与参数](../../docs/flirt/README.md) · [当前机器可读报告](gpu_batch.current.public.json)
+[功能、输入输出与参数](../../docs/flirt/README.md) · [默认 CUDA 实测](../linear_registration/README.md) · [历史批量实现](gpu_batch.current.public.json)
 
-本轮覆盖真实 b0→T1、T1→MNI152 和 CC0 公开 T1w→T1w；同时记录科学修复前后精度、未融合→融合执行 gate、cold/warm 时间、显存和完整 profile。303 项相关测试通过。每次测量保留实际源码和工具 SHA-256；私有影像仅发布汇总标量，没有输入路径、被试标识、原始矩阵或逐体素数组。
+历史批量实现覆盖真实 b0→T1、T1→MNI152 和 CC0 公开 T1w→T1w；同时记录科学修复前后精度、未融合→融合执行 gate、cold/warm 时间、显存和完整 profile。303 项相关测试通过。每次测量保留实际源码和工具 SHA-256；私有影像仅发布汇总标量，没有输入路径、被试标识、原始矩阵或逐体素数组。
 
 | 文件 | 用途 |
 |---|---|
@@ -17,7 +17,7 @@
 
 历史 GM 报告来自串行 `core.py` `56a934…`，不是当前融合版的全队列重跑；CPU 的 `rmsdiff <= 0.05 mm` 为 9/10，串行 H100 为 4/4。对应源码继承记录见[历史范围核对](../runtime_dependencies/flirt_profile_source_equivalence.public.json)。
 
-## 当前精度
+## 历史批量实现精度
 
 矩阵比较在 moving 视野内 13³ 个 world-grid 点计算，双方 scaled-mm 均使用 header `pixdim`。图像比较的固定 mask 是官方输出非零区域；MAE 单位是原始强度。下表为本轮最终版：
 
@@ -36,9 +36,9 @@ b0 在 CPU A 的官方重跑复现原 oracle，矩阵文件与体素逐 bit 相�
 
 FSL 逐行 float32 坐标递推与当前逐点公式仍有舍入差异。公开真实 T1 的固定矩阵、规则行子采样诊断中，坐标误差 mean/p95 为 0.000414/0.001144 mm，相同子集 cost 差约 2.09×10⁻⁶。它不是全图官方 cost，也没有证明本次 T1→MNI RMS 增加的原因。
 
-## 重跑当前 GPU 对照
+## 重跑 GPU 对照
 
-[benchmark_flirt_gpu.py](../../tools/benchmark_flirt_gpu.py)读取已保存的 FSL oracle，分别运行 `--execution reference` 和 `--execution batched`；[check_flirt_gpu_parity.py](../../tools/check_flirt_gpu_parity.py)检查矩阵、体素、header、cost、求值次数及已捕获的角度候选。完整命令与计时范围见[功能页](../../docs/flirt/README.md#重跑性能与精度对照)。FNIT 运行时不调用 FSL。
+[benchmark_flirt_gpu.py](../../tools/benchmark_flirt_gpu.py)读取已保存的 FSL 输出，记录 GPU 阶段耗时与候选数。CUDA 上所有执行选项均使用快速算法，跨版本比较需分别指定相应的源码目录。[check_flirt_gpu_parity.py](../../tools/check_flirt_gpu_parity.py)检查矩阵、体素、header、cost、求值次数及已捕获的角度候选。新建真实数据对照请使用[配对实测工具](../linear_registration/README.md)。
 
 本轮融合与科学修正后的未融合实测通过三例 gate；T1→MNI 的独立 profile 输出与正常输出也通过矩阵文件、体素、header 和 affine 检查。旧版数值经过 header-aware scorer 重新计量时，只新增计量记录，原计时及其源码/工具 hash 保持原值。
 

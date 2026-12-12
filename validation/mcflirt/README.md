@@ -1,5 +1,9 @@
 # MCFLIRT 真实数据验证
 
+## 默认 CUDA 实现（2026-12-13）
+
+当前使用融合搜索，长序列按显存预算分块。详见[单遍和双遍 H200 实测](../linear_registration/README.md)与[当前配对工具](../../tools/benchmark_linear_registration.py)。以下各节保留原测试时的输入和版本，历史缓存及代价函数实现已被替换。
+
 ## 双遍均值参考的实测对照（2026-11-28）
 
 在真实 180 帧和 490 帧扫描上，以 FSL 单核 `mcflirt -meanvol -mats` 为参考，比较 FNIT 的完整命令耗时、首遍均值 EPI、每帧刚体变换和最终四维影像。单核与 GPU 的计时、误差定义和公开数据脑图见[功能说明](../../docs/mcflirt/README.md)和[机器可读报告](meanvol_20261128.public.json)。
@@ -56,7 +60,7 @@ API 的两回合均值为 **97.91 → 57.98 秒，减少 40.8%**；最终采样�
 
 最新 [native_comparison_latest.public.json](native_comparison_latest.public.json)基于本轮原输出：脑内时间 r 均值 0.99955663、中位数 0.99982518；4D RMSE 8.39578；SD 图 r 为 0.99999706、RMSE 为 0.42156。逐帧 pull RMS 均值 0.00902 mm、p95 0.01648 mm、最大 0.04011 mm。六列参数表、完整 I/O 和更新脑图见[功能说明](../../docs/mcflirt/README.md)。本轮优化与此前 FNIT 全部运动输出一致，相对原 FSL 仍有这些既有余差。
 
-### 复现当前完整控制
+### 复现历史完整控制
 
 使用冻结流程实际保存的参考图，并核对输入 SHA-256、voxel size、时间单位和 TR。本例原始 SBRef 与 FEAT 保存参考的像素、affine 相同，但 z 向 `pixdim` 分别约为 2.3999999 与 2.3999996 mm；微小头信息差异会改变 float32 采样及 NCC 优化选择。基线矩阵、参数和两份四维图均须覆盖全部帧。`FROZEN_FNIT_MEMORY_MATRICES`、`FROZEN_FNIT_MEMORY_PARAMETERS` 分别为基线实际保存的未舍入 float64 N×4×4、N×6 `.npy`；它们必须同时提供。`BASELINE_FNIT_GIT_REVISION` 和 `CANDIDATE_FNIT_GIT_REVISION` 记录两份实际源码。复现冻结高通时显式使用 TR=0.735 秒、周期 100 秒，避免用 NIfTI float32 TR 取代 BIDS 元数据值。
 
@@ -113,78 +117,9 @@ CUDA_VISIBLE_DEVICES=1 PYTHONPATH="$CANDIDATE_PYTHON_SOURCE" \
   --threads 8 --device cuda:0 --output "$SAMPLING_ANONYMOUS_REPORT"
 ```
 
-## 组件profile
+## 已归档的 CUDA 组件测试
 
-[components_exact_latest.public.json](components_exact_latest.public.json)用真实 moving 第 0 帧和已保存第 0、100、489 帧的矩阵，在 8、4 mm 两种参考上分别测量。每个 scale 只建一份 graph workspace；原路径和 graph 使用同一个编译 NCC reducer。六组准备张量、NCC、rigid matrix 及 pull coefficients 的位模式全部相同，source 前后哈希一致。
-
-下表为 3 个矩阵×2 轮测量的批次平均微秒/次再取中位数，范围只是固定矩阵组件。
-
-| 组件，µs/次 | 8 mm，原 → 缓存/graph | 4 mm，原 → 缓存/graph |
-|---|---:|---:|
-| CPU rigid matrix，反复相同参数 | 381.99 → 22.18 | 359.41 → 22.08 |
-| CPU pull 系数 | 18.84 → 8.08 | 19.54 → 8.32 |
-| queued NCC 归约提交及完成 | 109.66 → 19.91 | 109.65 → 59.45 |
-| 同步完整 fixed-matrix NCC | 536.92 → 538.46 | 564.60 → 560.20 |
-
-重复相同参数使角度缓存全部命中，不能把第一行当作 Brent 实际平均。queued 行测量批量提交后的完成区间，不含每次标量同步；实际 Brent 必须逐次读取标量。同步完整 NCC 在这次 profile 中没有明显改善，GPU 利用率快照为 72–99%。首次 graph cost 8/4 mm 为 0.232/0.279 秒，含 capture。组件分别计时，不能相加推导端到端耗时，完整改善由同卡配对实测确认。
-
-`COMPONENT_ANONYMOUS_REPORT` 为尚不存在的 JSON，其余变量与前文一致。调用次数、轮数、预热和抽取矩阵帧均显式指定；影像读取、传输、参考生成及预热在组件计时外。
-
-```bash
-# 固定真实矩阵的组件诊断，不能代替完整运动估计 benchmark。
-CUDA_VISIBLE_DEVICES=1 python validation/mcflirt/profile_components.py \
-  --bold "$RAW_BOLD" --reference "$FEAT_SAVED_REFERENCE" \
-  --matrices "$FROZEN_FNIT_MEMORY_MATRICES" \
-  --source "$CANDIDATE_FNIT_SOURCE_ROOT" \
-  --source-revision "$CANDIDATE_FNIT_GIT_REVISION" \
-  --frames 0 100 489 --calls 100 --rounds 2 --warmup-calls 5 \
-  --threads 8 --device cuda:0 --output "$COMPONENT_ANONYMOUS_REPORT"
-```
-
-## 单次代价函数微基准
-
-[cost_optimization.public.json](cost_optimization.public.json)是前轮融合版的历史微基准，由 [benchmark_cost.py](benchmark_cost.py)测量同一真实 BOLD（88×88×64×490）。moving 固定为第 0 帧，依次应用来自第 0、100、489 帧的冻结矩阵；参考在 GPU 上一次构建为 8 mm、4 mm 网格，CPU 使用数值相同的副本。三个版本共用相同 moving 和强度重心，两个 CUDA 版本共用冻结的 `torch.compile` NCC 归约器。输入、实际导入源码及 driver 均记录 SHA-256。本节不是本轮 graph 优化的耗时结果。
-
-以下是**完整单次 cost**的毫秒/次。每个矩阵分别调用 100、300 次，各测 2 轮；表中取 3 个矩阵×2 种调用次数×2 轮，共 12 个批次的批次总耗时÷调用次数的中位数。
-
-| 参考分辨率与 XYZ 网格 | 冻结 FNIT CPU，8 线程 | 冻结 FNIT CUDA 张量准备 | 融合 CUDA 准备 |
-|---|---:|---:|---:|
-| 8 mm，26×26×19 | 2.868 ms | 27.512 ms | 4.482 ms |
-| 4 mm，52×52×38 | 6.622 ms | 27.928 ms | 4.520 ms |
-
-**仅准备阶段**以无分配的输入捕获器替代 NCC 归约器，并在每次 CUDA 调用后同步；同样汇总 12 个批次：
-
-| 参考分辨率 | 冻结 FNIT CPU，8 线程 | 冻结 FNIT CUDA 张量准备 | 融合 CUDA 准备 |
-|---|---:|---:|---:|
-| 8 mm | 2.220 ms | 27.313 ms | 4.370 ms |
-| 4 mm | 4.388 ms | 27.277 ms | 4.653 ms |
-
-完整 cost 包含变换求逆与系数构造、采样准备、NCC 归约和返回标量所需的同步；准备阶段仍包含系数构造和同步，不能作为纯 GPU kernel 时间。输入读取、参考金字塔构建、重心计算、整帧上传、编译及预热均在这些计时之外。两张表独立测量且受到当时负载影响，不能相减得到 NCC 归约的耗时。
-
-六组真实矩阵/分辨率组合中，融合 CUDA 的参考值、moving 值、权重及最终 NCC 代价与冻结 CUDA 逐 bit 相同。CPU 与冻结 CUDA 的最大代价差为 1.79×10⁻⁷。CPU 栏是冻结 FNIT 的 PyTorch 实现；本节没有运行原 FSL。8 mm 小网格的 CPU 单次代价更短，4 mm 的融合 CUDA 单次代价更短；完整 CPU 运动校正未在这次微基准中重测。
-
-测量使用 H100 PCIe、PyTorch 2.5.1、TF32，物理 GPU 0 对应逻辑 `cuda:0`。GPU 0 的负载快照均为 100%，SM 时钟范围为 787–1725 MHz；同服务器另一个 GPU 也有并行任务。driver 以 25 次为一块，在同一进程交替 CUDA AB/BA 顺序，并交替放置 CPU 块。结果描述当时共享负载下的固定变换求值，不能推导完整三阶段运动估计、最终重采样或原 FSL 的受控加速比。当前进程微基准显存峰值 allocated 为 0.061 GB，reserved 为 0.069 GB。
-
-### 复现代价函数控制
-
-`RAW_BOLD` 和 `FEAT_SAVED_REFERENCE` 与完整控制相同，须核对报告中的 SHA-256 和参考头的实际 `pixdim`。`FROZEN_FNIT_SOURCE_ROOT`、`CANDIDATE_FNIT_SOURCE_ROOT` 是包含 `src/fnit` 或 `fnit` 的源码目录；`FROZEN_FNIT_MATRICES` 是覆盖完整时序的 `MAT_####` 目录或 N×4×4 `.npy`。两个版本变量记录各自 Git revision；`COST_REPORT_JSON` 接收匿名标量报告。
-
-```bash
-# 真实影像和冻结矩阵留在私有目录；帧号选择已有矩阵，moving 固定为第 0 帧。
-# 此命令包括完整 cost 和准备阶段计时；CUDA_VISIBLE_DEVICES 指定物理 GPU。
-CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=8 python validation/mcflirt/benchmark_cost.py \
-  --bold "$RAW_BOLD" --reference "$FEAT_SAVED_REFERENCE" \
-  --frozen-source "$FROZEN_FNIT_SOURCE_ROOT" \
-  --candidate-source "$CANDIDATE_FNIT_SOURCE_ROOT" \
-  --baseline-matrices "$FROZEN_FNIT_MATRICES" \
-  --frames 0 100 489 --repetitions 100 300 --rounds 2 \
-  --chunk 25 --warmup-calls 5 --threads 8 --device cuda:0 \
-  --frozen-revision "$FROZEN_FNIT_GIT_REVISION" \
-  --candidate-revision "$CANDIDATE_FNIT_GIT_REVISION" \
-  --output "$COST_REPORT_JSON"
-```
-
-每种版本、每个矩阵先预热 5 次，编译包含在预热阶段。`--skip-preparation-timing` 可只保留完整 cost 计时，仍会核对准备张量；短时序应把 `--frames` 改为实际存在的帧号。driver 输出 JSON 到指定文件和标准输出，包含各批次原始耗时、逐 bit 比较、输入/源码哈希及负载快照，不输出影像、私有路径或矩阵数组。
+旧 GPU 优化器已移除。历史版的[分阶段计时](components_exact_latest.public.json)和[单次代价计时](cost_optimization.public.json)仅对应原先的实现。需要复查时，从[当时的源代码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/59ae0b41df0e0c0242594abde527f3f1752d705b/validation/mcflirt)读取旧工具和参数。
 
 ## 冻结版本与早期诊断
 

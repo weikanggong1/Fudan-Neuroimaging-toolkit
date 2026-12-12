@@ -31,12 +31,14 @@ def restore_global_torch_settings():
 
 @pytest.mark.parametrize("device,requested,expected", (
     ("cpu", "auto", "reference"), ("cpu", "batched", "batched"),
-    ("cpu", "reference", "reference"), ("cuda:0", "auto", "batched"),
-    ("cuda:0", "reference", "reference"), ("cuda:0", "batched", "batched"),
+    ("cpu", "reference", "reference"), ("cuda:0", "auto", "cuda_fast"),
+    ("cuda:0", "reference", "cuda_fast"), ("cuda:0", "batched", "cuda_fast"),
+    ("cuda:0", "cuda_fast", "cuda_fast"),
 ))
 def test_execution_selection_without_starting_registration(monkeypatch, device, requested, expected):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
 
+    monkeypatch.setattr(core, "find_spec", lambda name: object())
     model = TorchFLIRT(device=device, execution=requested,
                        candidate_batch_size=32, memory_budget_gb=7.5)
 
@@ -54,21 +56,19 @@ def test_default_device_and_execution_follow_cuda_availability(monkeypatch):
         TorchFLIRT(device="cuda:0")
 
 
-@pytest.mark.parametrize("requested,expected", (("auto", "reference"), ("reference", "reference")))
-def test_cuda_nmi_without_triton_uses_reference(monkeypatch, requested, expected):
+@pytest.mark.parametrize("requested", ["auto", "batched", "reference", "cuda_fast"])
+@pytest.mark.parametrize("dof,cost", [(6, "normmi"), (12, "corratio")])
+def test_cuda_requires_triton_for_all_execution_aliases(monkeypatch, dof, cost, requested):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(core, "find_spec", lambda name: None)
-
-    model = TorchFLIRT(device="cuda:0", dof=6, cost="normmi", execution=requested)
-
-    assert model.execution == expected
+    with pytest.raises(ImportError, match="Triton"):
+        TorchFLIRT(device="cuda:0", dof=dof, cost=cost, execution=requested)
 
 
-def test_explicit_cuda_batched_nmi_without_triton_reports_required_dependency(monkeypatch):
+def test_default_selects_fast_cuda_automatically(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(core, "find_spec", lambda name: None)
-    with pytest.raises(ImportError, match="Triton.*execution='reference'"):
-        TorchFLIRT(device="cuda:0", dof=6, cost="normmi", execution="batched")
+    monkeypatch.setattr(core, "find_spec", lambda name: object())
+    assert TorchFLIRT().execution == "cuda_fast"
 
 
 def test_cpu_batched_nmi_does_not_require_triton(monkeypatch):
