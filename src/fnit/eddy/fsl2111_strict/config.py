@@ -26,6 +26,9 @@ class FSL2111Config:
     enable_post_eddy_shell_alignment: bool = True
     # A reference convention for the final mask, independent of the torch device.
     output_fov: str = "fsl_cuda"
+    # Keep the existing FNIT profile unless a reference convention is requested.
+    outlier_statistics: str = "pooled"
+    offset_model: str = "linear"
 
     def __post_init__(self):
         if self.niter != len(self.fwhm_mm):
@@ -38,6 +41,10 @@ class FSL2111Config:
             raise ValueError("ol_nvox must be positive")
         if self.ff < 1.0:
             raise ValueError("ff must be >= 1")
+        if self.outlier_statistics not in ("pooled", "shell", "final_shell"):
+            raise ValueError("outlier_statistics must be 'pooled', 'shell' or 'final_shell'")
+        if self.offset_model not in ("linear", "none"):
+            raise ValueError("offset_model must be 'linear' or 'none'")
         if self.output_fov not in ("fsl_cuda", "fsl_cpu"):
             raise ValueError("output_fov must be 'fsl_cuda' or 'fsl_cpu'")
 

@@ -9,6 +9,7 @@ common space. This convention differs from FNIRT/applywarp displacement fields.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache, wraps
 import json
 import math
 import os
@@ -40,8 +41,9 @@ class MMORFConfig:
     the defaults documented by MMORF.  The deformation uses MMORF's cubic
     B-spline lattice, symmetric scalar/tensor costs, local finite-strain tensor
     reorientation and the later-level SPRED penalty. The parameter update uses
-    limited-memory BFGS with a strong-Wolfe line search; it does not reproduce
-    MMORF's sparse CUDA LM/MM solve.
+    limited-memory BFGS by default. The optional SCG path compares against
+    the CPU v1.0.1 optimiser and uses analytic spline Jacobians. Neither
+    path reproduces the sparse CUDA LM/MM solve.
     """
 
     warp_resolution_mm: tuple[float, ...] = (32.0, 32.0, 16.0, 8.0, 4.0)
@@ -51,8 +53,13 @@ class MMORFConfig:
     scalar_weight: float = 1.0
     tensor_weight: float = 1.0
     learning_rate: float = 1.0
+    optimizer: str = "lbfgs"
 
     def __post_init__(self):
+        if self.optimizer not in ("lbfgs", "scg"):
+            raise ValueError("optimizer must be 'lbfgs' or 'scg'")
+        if self.optimizer == "scg" and not (0 < self.learning_rate <= 1):
+            raise ValueError("SCG learning_rate must lie in (0, 1]")
         count = len(self.warp_resolution_mm)
         if count == 0 or any(
             len(value) != count
@@ -233,10 +240,32 @@ def _sample(data, coordinates, *, mode="bilinear"):
     return sampled.permute(0, 3, 2, 1)
 
 
-def _cubic_spline_coefficients(data):
+@lru_cache(maxsize=16)
+def _mirror_operator(size):
+    """Inverse of the cubic knot sampling matrix at whole-sample mirror edges."""
+    from scipy.linalg import solve_banded
+
+    diagonals = np.ones((3, size), dtype=np.float64)
+    diagonals[1] = 4.0
+    diagonals[0, 1] = diagonals[2, -2] = 2.0
+    return solve_banded((1, 1), diagonals, 6.0 * np.eye(size))
+
+
+def _cubic_spline_coefficients(data, *, use_cuda_filter=False):
     """Prefilter voxel values into regular cubic B-spline coefficients."""
     if data.ndim == 3:
         data = data[None]
+    if use_cuda_filter and data.is_cuda and max(data.shape[1:]) <= 512:
+        # As in scipy's float32 spline_filter, round only between axis passes.
+        # FP64 here keeps TF32 matrix multiplication from rounding the inverse.
+        result = data.detach()
+        for axis, size in enumerate(data.shape[1:], 1):
+            if size < 2:
+                continue
+            inverse = torch.as_tensor(_mirror_operator(size), device=data.device)
+            lines = result.movedim(axis, -1)
+            result = (lines.double() @ inverse.T).to(data.dtype).movedim(-1, axis)
+        return result
     array = data.detach().cpu().numpy()
     coefficients = np.stack(
         [
@@ -488,6 +517,44 @@ def _cubic_bspline_basis(
     return torch.where(distance < 1.0, near, torch.where(distance < 2.0, far, 0.0))
 
 
+def _basis_slope(offset, spacing):
+    """Derivative with respect to a world coordinate, in inverse mm."""
+    distance = offset.abs()
+    return torch.where(
+        distance < 1.0,
+        offset * (1.5 * distance - 2.0),
+        -0.5 * offset.sign() * (2.0 - distance).clamp_min(0).square(),
+    ) / float(spacing)
+
+
+def _spline_design(control, axes, spacing, lower):
+    designs = []
+    for axis, origin, size in zip(axes, lower, control.shape[1:]):
+        basis = _cubic_bspline_basis(
+            axis, voxel_size=1.0, resolution_mm=spacing,
+            control_points=size, extent_min=origin,
+        )
+        knots = torch.arange(size, device=axis.device, dtype=axis.dtype)
+        offset = ((axis - float(origin)) / float(spacing) + 1)[:, None] - knots
+        designs.append((basis, _basis_slope(offset, spacing)))
+    return designs
+
+
+def _field_and_jacobian(control, designs):
+    """Compute u and I+du/dx, sharing the tensor products along each axis."""
+    (x, dx), (y, dy), (z, dz) = designs
+    first = torch.einsum("xi,cijk->cxjk", torch.cat((x, dx)), control)
+    first, first_x = first.chunk(2, dim=1)
+    second = torch.einsum("yj,cxjk->cxyk", torch.cat((y, dy)), first)
+    second, second_y = second.chunk(2, dim=2)
+    second_x = torch.einsum("yj,cxjk->cxyk", y, first_x)
+    value, grad_z = torch.einsum("zk,cxyk->cxyz", torch.cat((z, dz)), second).chunk(2, 3)
+    grad_x = torch.einsum("zk,cxyk->cxyz", z, second_x)
+    grad_y = torch.einsum("zk,cxyk->cxyz", z, second_y)
+    gradient = torch.stack((grad_x, grad_y, grad_z), -1).movedim(0, -2)
+    return value, gradient + torch.eye(3, device=control.device, dtype=control.dtype)
+
+
 def _axis_mapping(linear):
     """Return world axis per voxel axis for a signed-permutation affine."""
     matrix = np.asarray(linear, dtype=np.float64)
@@ -602,6 +669,54 @@ def _expand_control(
                 )
                 field = field + values * weight[None]
     return field
+
+
+def _output_field_and_det(control, shape, affine, spacing):
+    """Evaluate displacement and analytic determinant on the reference grid."""
+    affine = np.asarray(affine, dtype=np.float64)
+    lower, _ = _world_extents(shape, affine)
+    mapping = _axis_mapping(affine[:3, :3])
+    opts = dict(device=control.device, dtype=control.dtype)
+    if mapping is not None:
+        axes = [None] * 3
+        for i, j in enumerate(mapping):
+            axes[j] = torch.arange(shape[i], **opts) * float(affine[j, i]) + float(affine[j, 3])
+        field, jac = _field_and_jacobian(control, _spline_design(control, axes, spacing, lower))
+        return field.permute(0, *(1 + j for j in mapping)), _det3(jac).permute(*mapping)
+
+    # Oblique grids cannot be factored into three independent world axes.
+    # Limit temporary storage to a slab, evaluating the four z neighbours together.
+    matrix = torch.as_tensor(affine[:3, :3], **opts)
+    origin = torch.as_tensor(affine[:3, 3] - lower, **opts)
+    slab = max(1, 524288 // (shape[1] * shape[2]))
+    field = control.new_empty((3, *shape))
+    det = control.new_empty(shape)
+    axes = [torch.arange(n, **opts) for n in shape]
+    for start in range(0, shape[0], slab):
+        region = slice(start, start + slab)
+        voxels = torch.stack(torch.meshgrid(axes[0][region], *axes[1:], indexing="ij"))
+        coords = ((matrix @ voxels.flatten(1)) + origin[:, None]) / float(spacing) + 1.0
+        support = []
+        for coord, n in zip(coords, control.shape[1:]):
+            index, weight = _cubic_indices_and_weights(coord, n)
+            offsets = coord[:, None] - index
+            slope = _basis_slope(offsets, spacing) * (weight != 0)
+            support.append((index, weight, slope))
+        (ix, wx, sx), (iy, wy, sy), (iz, wz, sz) = support
+        result = control.new_zeros((4, 3, coords.shape[1]))
+        for i in range(4):
+            for j in range(4):
+                values = control[:, ix[:, i, None], iy[:, j, None], iz]
+                along_z = (values * wz).sum(-1)
+                weight = wx[:, i] * wy[:, j]
+                result[0].addcmul_(along_z, weight)
+                result[1].addcmul_(along_z, sx[:, i] * wy[:, j])
+                result[2].addcmul_(along_z, wx[:, i] * sy[:, j])
+                result[3].addcmul_((values * sz).sum(-1), weight)
+        field[:, region] = result[0].reshape_as(voxels)
+        gradient = result[1:].permute(2, 1, 0)
+        det[region] = _det3(gradient + torch.eye(3, **opts)).reshape(voxels.shape[1:])
+    return field, det
 
 
 def _refinement_mask(factor, *, device, dtype):
@@ -767,7 +882,20 @@ def _world_jacobian_from_voxel_field(field_world, voxel_to_world):
     )
 
 
-def _finite_strain_rotation(jacobian, world_linear=None, iterations=5):
+def _cofactors(matrix):
+    """Rows of the 3x3 cofactor matrix and the scalar triple product."""
+    a, b, c = matrix.unbind(-2)
+    bc = torch.linalg.cross(b, c)
+    rows = torch.stack((bc, torch.linalg.cross(c, a), torch.linalg.cross(a, b)), -2)
+    return rows, (a * bc).sum(-1)
+
+
+def _det3(matrix):
+    a, b, c = matrix.unbind(-2)
+    return (a * torch.linalg.cross(b, c)).sum(-1)
+
+
+def _finite_strain_rotation(jacobian, world_linear=None, iterations=5, *, use_cofactors=False):
     """Return MMORF's local finite-strain factor (JJ.T)^-1/2 J.
 
     A Newton polar iteration is used instead of differentiating an SVD.  It is
@@ -787,7 +915,11 @@ def _finite_strain_rotation(jacobian, world_linear=None, iterations=5):
     ).clamp_min(torch.finfo(matrix.dtype).eps)
     rotation = matrix / scale[..., None, None]
     for _ in range(int(iterations)):
-        inverse_transpose = torch.linalg.inv(rotation).transpose(-2, -1)
+        if use_cofactors:
+            cofactor, det = _cofactors(rotation)
+            inverse_transpose = cofactor / det[..., None, None]
+        else:
+            inverse_transpose = torch.linalg.inv(rotation).transpose(-2, -1)
         rotation = 0.5 * (rotation + inverse_transpose)
     return rotation
 
@@ -799,25 +931,33 @@ def _rotate_tensor_field(channels, rotation):
     return _tensor_channels(rotated)
 
 
-def _symmetric_weight(jacobian):
+def _symmetric_weight(jacobian, *, use_cofactors=False):
     """Return MMORF's fixed symmetric volume quadrature weight."""
-    return (0.5 * (1.0 + torch.linalg.det(jacobian))).detach()
+    determinant = _det3(jacobian) if use_cofactors else torch.linalg.det(jacobian)
+    return (0.5 * (1.0 + determinant)).detach()
 
 
-def _spred_regularisation(jacobian, control_shape, sampling_frequency):
+def _spred_regularisation(jacobian, control_shape, sampling_frequency, *, use_cofactors=False):
     """Return the analytic SPRED cost approximation used by MMORF 0.3.2.
 
     The CUDA kernel evaluates 0.25*(det(J)+1) times the sum of the squared
     Frobenius norms of J and inverse(J), minus six.  The coordinator scales its
     sum by 1000/prod(control_shape*sampling_frequency).
     """
-    determinant = torch.linalg.det(jacobian)
-    inverse = torch.linalg.inv(jacobian)
-    per_sample = 0.25 * (determinant + 1.0) * (
-        jacobian.square().sum(dim=(-2, -1))
-        + inverse.square().sum(dim=(-2, -1))
-        - 6.0
-    )
+    if use_cofactors:
+        cofactor, determinant = _cofactors(jacobian)
+        # ||J - J^-T||^2 = ||J||^2 + ||J^-1||^2 - 6. This avoids subtracting
+        # two nearly equal float32 numbers for small deformations.
+        delta = jacobian - cofactor / determinant[..., None, None]
+        per_sample = 0.25 * (determinant + 1.0) * delta.square().sum((-2, -1))
+    else:
+        determinant = torch.linalg.det(jacobian)
+        inverse = torch.linalg.inv(jacobian)
+        per_sample = 0.25 * (determinant + 1.0) * (
+            jacobian.square().sum(dim=(-2, -1))
+            + inverse.square().sum(dim=(-2, -1))
+            - 6.0
+        )
     norm = 1000.0 / float(
         np.prod([int(value) * int(sampling_frequency) for value in control_shape])
     )
@@ -940,6 +1080,20 @@ def apply_mmorf_warp(
     ).apply(image)
 
 
+def _restore_matmul_precision(method):
+    """SCG resolves a small gradient difference. Scope FP32 to this solve."""
+    @wraps(method)
+    def run(self, *args, **kwargs):
+        if self.config.optimizer != "scg" or self.device.type != "cuda":
+            return method(self, *args, **kwargs)
+        previous = torch.backends.cuda.matmul.allow_tf32
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            torch.backends.cuda.matmul.allow_tf32 = previous
+    return run
+
+
 class TorchMMORF:
     """Register ordered scalar pairs and one FSL tensor pair with a shared warp."""
 
@@ -947,6 +1101,7 @@ class TorchMMORF:
         self.device = configure_device(device)
         self.config = MMORFConfig() if config is None else config
 
+    @_restore_matmul_precision
     def __call__(
         self,
         moving_scalar,
@@ -1102,6 +1257,13 @@ class TorchMMORF:
         world_to_reference_axes = _mm_to_voxel_axes_rotation(
             ref_s.affine, device=self.device
         )
+        scg = self.config.optimizer == "scg"
+        if scg and self.device.type == "cuda":
+            torch.backends.cuda.matmul.allow_tf32 = False
+
+        def prefilter(data):
+            return _cubic_spline_coefficients(data, use_cuda_filter=scg)
+
         control = None
         previous_resolution = None
         levels = []
@@ -1182,10 +1344,10 @@ class TorchMMORF:
                 mov_image, ref_image = moving[0], reference[0]
                 frequency = scalar_frequencies[index]
                 scalar_world = scalar_grids[frequency][1]
-                mov_coefficients = _cubic_spline_coefficients(
+                mov_coefficients = prefilter(
                     _blur(moving_data, smoothing, mov_image.header.get_zooms()[:3])
                 )
-                ref_coefficients = _cubic_spline_coefficients(
+                ref_coefficients = prefilter(
                     _blur(reference_data, smoothing, ref_image.header.get_zooms()[:3])
                 )
                 moving_forward, reference_forward = scalar_forwards[index]
@@ -1211,8 +1373,8 @@ class TorchMMORF:
             mov_t_smooth = _blur(
                 mov_tensor, smoothing, mov_t.header.get_zooms()[:3]
             )
-            ref_t_coefficients = _cubic_spline_coefficients(ref_t_smooth)
-            mov_t_coefficients = _cubic_spline_coefficients(mov_t_smooth)
+            ref_t_coefficients = prefilter(ref_t_smooth)
+            mov_t_coefficients = prefilter(mov_t_smooth)
             ref_t_level = _sample_cubic(
                 ref_t_coefficients,
                 _native_pull_coordinates(
@@ -1223,24 +1385,35 @@ class TorchMMORF:
             scalar_cost_scales = None
             scalar_raw_costs = []
 
+            designs = {}
+
             def evaluate_terms():
                 nonlocal bending_operator
                 scalar_raw_costs.clear()
                 scalar_cost = control.new_zeros(())
                 scalar_fields = {}
+                samples = {}
+
+                def sample(axes, frequency):
+                    # Only constant bases survive an optimizer step. Never reuse
+                    # a displacement or autograd graph for a new control vector.
+                    if not scg:
+                        field = _expand_control_world(control, axes, resolution, extent_min)
+                        return field, _jacobian(field, (resolution / frequency,) * 3)
+                    if frequency not in designs:
+                        designs[frequency] = _spline_design(control, axes, resolution, extent_min)
+                    if frequency not in samples:
+                        samples[frequency] = _field_and_jacobian(control, designs[frequency])
+                    return samples[frequency]
+
                 for mov_image, mov_coefficients, ref_norm, moving_forward, pair_weight, frequency in scalar_levels:
                     if frequency not in scalar_fields:
                         axes, scalar_world = scalar_grids[frequency]
-                        scalar_field_world = _expand_control_world(
-                            control, axes, resolution, extent_min
-                        )
-                        scalar_jacobian = _jacobian(
-                            scalar_field_world, (resolution / frequency,) * 3
-                        )
+                        scalar_field_world, scalar_jacobian = sample(axes, frequency)
                         # MMORF treats this quadrature weight as fixed in data derivatives.
                         scalar_fields[frequency] = (
                             scalar_world, scalar_field_world,
-                            _symmetric_weight(scalar_jacobian),
+                            _symmetric_weight(scalar_jacobian, use_cofactors=scg),
                         )
                     scalar_world, scalar_field_world, scalar_weight = scalar_fields[frequency]
                     warped_scalar = _sample_cubic(
@@ -1256,9 +1429,7 @@ class TorchMMORF:
                     scale = 1.0 if scalar_cost_scales is None else scalar_cost_scales[len(scalar_raw_costs) - 1]
                     scalar_cost = scalar_cost + pair_weight * scale * raw_cost
 
-                tensor_field_world = _expand_control_world(
-                    control, tensor_axes, resolution, extent_min
-                )
+                tensor_field_world, tensor_jacobian = sample(tensor_axes, tensor_frequency)
                 warped_tensor = _sample_cubic(
                     mov_t_coefficients,
                     _native_pull_coordinates(
@@ -1268,12 +1439,8 @@ class TorchMMORF:
                         tensor_field_world,
                     ),
                 )
-                tensor_step = resolution / tensor_frequency
-                tensor_jacobian = _jacobian(
-                    tensor_field_world, (tensor_step,) * 3
-                )
-                tensor_weight = _symmetric_weight(tensor_jacobian)
-                rotation = _finite_strain_rotation(tensor_jacobian)
+                tensor_weight = _symmetric_weight(tensor_jacobian, use_cofactors=scg)
+                rotation = _finite_strain_rotation(tensor_jacobian, use_cofactors=scg)
                 rotated_reference_tensor = _rotate_tensor_field(
                     ref_t_level, rotation
                 )
@@ -1286,15 +1453,9 @@ class TorchMMORF:
                     * tensor_error.square().sum(dim=(-2, -1))
                 ).mean()
 
-                regulariser_field_world = _expand_control_world(
-                    control, regulariser_axes, resolution, extent_min
-                )
-                regulariser_step = resolution / regulariser_frequency
-                regulariser_jacobian = _jacobian(
-                    regulariser_field_world, (regulariser_step,) * 3
-                )
-                determinant = torch.linalg.det(regulariser_jacobian)
+                _, regulariser_jacobian = sample(regulariser_axes, regulariser_frequency)
                 if level == 1:
+                    determinant = _det3(regulariser_jacobian) if scg else torch.linalg.det(regulariser_jacobian)
                     regulariser, bending_operator = _bending_regularisation(
                         control,
                         resolution,
@@ -1307,6 +1468,7 @@ class TorchMMORF:
                         regulariser_jacobian,
                         control_shape,
                         regulariser_frequency,
+                        use_cofactors=scg,
                     )
                     # The official Levenberg loop rejects a non-diffeomorphic
                     # candidate and increases damping.  The barrier supplies a
@@ -1350,22 +1512,98 @@ class TorchMMORF:
                 closure_evaluations += 1
                 return loss
 
+            def scg_step(rate):
+                # Møller SCG. The reference CPU schedule re-estimates the
+                # modality scales at accepted minima, keeping their weights
+                # fixed for each trial and for the curvature measurement.
+                nonlocal scalar_cost_scales, tensor_cost_scale, closure_evaluations
+
+                def evaluate_at(x, update=False, limit=None):
+                    nonlocal scalar_cost_scales, tensor_cost_scale, closure_evaluations
+                    with torch.no_grad():
+                        control.copy_(x)
+                    scalar, tensor, regulariser, det, _ = evaluate_terms()
+                    closure_evaluations += 1
+                    cost = (cfg.scalar_weight * scalar
+                            + cfg.tensor_weight * tensor_cost_scale * tensor
+                            + penalty * regulariser)
+                    value = cost.detach()
+                    if limit is not None and not (value <= limit and det.min() > 0):
+                        return value
+                    if update:
+                        scales = torch.stack([*scalar_raw_costs, tensor]).detach()
+                        scales = torch.where(scales > 1e-8, 50 / scales, 0.0)
+                        scalar_cost_scales = tuple(scales[:-1])
+                        tensor_cost_scale = scales[-1]
+                        weighted = sum(c * w * scale for c, w, scale in zip(
+                            scalar_raw_costs, scalar_weights, scalar_cost_scales
+                        ))
+                        cost = (cfg.scalar_weight * weighted
+                                + cfg.tensor_weight * tensor_cost_scale * tensor
+                                + penalty * regulariser)
+                    (gradient,) = torch.autograd.grad(cost, control)
+                    return value, cost.detach(), -gradient
+
+                x = control.detach().clone()
+                _, current, descent = evaluate_at(x)
+                direction = descent
+                damping = 1.0e-6
+                curvature = None
+                for _ in range(steps):
+                    if not (descent.abs().max() > 1.0e-6):
+                        break
+                    size = direction.square().sum()
+                    dot = (direction * descent).sum()
+                    if not (torch.isfinite(dot) & (dot.abs() > 1e-18) & (size > 0)):
+                        break
+                    if curvature is None:
+                        # Normalise the probe by the direction norm. A 1e-4
+                        # global perturbation can vanish on float32 voxel grids.
+                        step = 1.0e-2 / size.sqrt()
+                        residual = evaluate_at(x + step * direction)[2]
+                        curvature = ((descent - residual) * direction).sum() / step
+                    q = curvature + damping * size
+                    if q <= 0:
+                        damping = -2 * curvature / size
+                        q = -curvature
+                    if not (torch.isfinite(q) & (q > 0)):
+                        break
+                    trial = x + rate * (dot / q) * direction
+                    result = evaluate_at(trial, update=True, limit=current)
+                    if torch.is_tensor(result):
+                        gap = torch.nan_to_num(result - current, nan=1.0, posinf=1.0).clamp_min(0)
+                        damping = damping + (1.0 + 2.0 * gap * q / dot.square()) * q / size
+                        continue
+                    value, new_cost, residual = result
+                    gain = 2 * (current - value) * q / dot.square()
+                    damping = torch.where(gain >= 0.75, 0.25 * damping,
+                                torch.where(gain < 0.25, damping + (1 - gain) * q / size, damping))
+                    beta = (residual * (residual - descent)).sum() / dot
+                    direction = residual + beta * direction
+                    x, current, descent = trial, new_cost, residual
+                    curvature = None
+                with torch.no_grad():
+                    control.copy_(x)
+
             starting_control = control.detach().clone()
             nonfinite_level_rejected = False
             for retry in range(4):
                 with torch.no_grad():
                     control.copy_(starting_control)
-                optimiser = torch.optim.LBFGS(
-                    [control],
-                    lr=cfg.learning_rate * (0.25 ** retry),
-                    max_iter=steps,
-                    max_eval=max(20, 4 * steps),
-                    tolerance_grad=1.0e-7,
-                    tolerance_change=1.0e-9,
-                    history_size=10,
-                    line_search_fn="strong_wolfe",
-                )
-                optimiser.step(closure)
+                if scg:
+                    scg_step(cfg.learning_rate * 0.25 ** retry)
+                else:
+                    optimiser = torch.optim.LBFGS(
+                        [control],
+                        lr=cfg.learning_rate * (0.25 ** retry),
+                        max_iter=steps,
+                        max_eval=max(20, 4 * steps),
+                        tolerance_grad=1.0e-7,
+                        tolerance_change=1.0e-9,
+                        history_size=10,
+                        line_search_fn="strong_wolfe",
+                    )
+                    optimiser.step(closure)
                 with torch.no_grad():
                     (
                         scalar_cost,
@@ -1404,7 +1642,7 @@ class TorchMMORF:
                 "regulariser_name": regulariser_name,
                 "jacobian_min": float(determinant.detach().min()),
                 "jacobian_max": float(determinant.detach().max()),
-                "optimizer": "lbfgs_strong_wolfe",
+                "optimizer": "scg" if scg else "lbfgs_strong_wolfe",
                 "closure_evaluations": closure_evaluations,
                 "nonfinite_retries": retry,
                 "nonfinite_level_rejected": nonfinite_level_rejected,
@@ -1435,21 +1673,29 @@ class TorchMMORF:
             )
             control = control.detach()
             previous_resolution = resolution
-        field_world = _expand_control(
-            control,
-            ref_s.shape[:3],
-            voxel_sizes,
-            previous_resolution,
-            affine=ref_s.affine,
-        )
+        backtracks = 0
+        if scg:
+            # The final (possibly oblique) voxel grid is distinct from the
+            # optimisation grid. Check its determinant too before writing.
+            while True:
+                field_world, jacobian = _output_field_and_det(
+                    control, ref_s.shape[:3], ref_s.affine, previous_resolution
+                )
+                if torch.isfinite(jacobian).all() and jacobian.min() > 0:
+                    break
+                if backtracks == 6:
+                    raise RuntimeError("MMORF invalid voxel-grid Jacobian after backtracking")
+                control = 0.5 * control
+                backtracks += 1
+        else:
+            field_world = _expand_control(
+                control, ref_s.shape[:3], voxel_sizes, previous_resolution, affine=ref_s.affine,
+            )
+            jacobian = torch.linalg.det(_world_jacobian_from_voxel_field(field_world, ref_s.affine))
         field = torch.einsum(
             "ij,jxyz->ixyz", world_to_reference_axes, field_world
         )
         warp = _make_warp(field, ref_s)
-        dense_jacobian_world = _world_jacobian_from_voxel_field(
-            field_world, ref_s.affine
-        )
-        jacobian = torch.linalg.det(dense_jacobian_world)
         jacobian_image = image_like(
             jacobian.detach().cpu().numpy().astype(np.float32), ref_s
         )
@@ -1479,9 +1725,11 @@ class TorchMMORF:
             {
                 "device": str(self.device),
                 "dtype": "float32",
-                "tf32": bool(self.device.type == "cuda"),
-                "reference_implementation": f"FSL MMORF {MMORF_VERSION}",
-                "reference_commit": MMORF_COMMIT,
+                "tf32": bool(self.device.type == "cuda" and not scg),
+                "output_backtracks": backtracks,
+                "solver_target": "MMORF CPU 1.0.1 SCG" if scg else "MMORF 0.3.2 schedule",
+                "reference_implementation": "FSL MMORF CPU 1.0.1" if scg else f"FSL MMORF {MMORF_VERSION}",
+                "reference_commit": "362d89429cce520c919c84d65fb3391e865cb28d" if scg else MMORF_COMMIT,
                 "warp_units": MMORF_WARP_UNITS,
                 "fsl_affine_contract": True,
                 "scalar_pair_count": pair_count,
@@ -1520,28 +1768,28 @@ class TorchMMORF:
                         "full-support Bkk bending energy at level one and SPRED "
                         "at later levels"
                     ),
+                    "jacobian": ("analytic cubic derivatives in world millimetres"
+                                 if scg else "dense finite differences"),
                     "tensor_reorientation": (
                         "header/affine and local nonlinear finite-strain rotations"
                     ),
                 },
                 "algorithm_difference": {
                     "optimizer": (
+                        "SCG uses a normalised 1e-2 probe, a positivity check and float32 "
+                        "matrix products for the nonlinear solve" if scg else
                         "limited-memory BFGS with strong-Wolfe line search remains in "
                         "place of MMORF's sparse CUDA full/diagonal "
                         "Gauss-Newton solve, damping and candidate rejection"
                     ),
                     "image_prefilter": (
-                        "SciPy mirror-boundary coefficient prefiltering has not "
+                        "Whole-sample mirror-boundary coefficient prefiltering has not "
                         "yet been shown coefficient-identical to the official "
                         "Danny Ruijters CUDA prefilter"
                     ),
                     "smoothing": (
                         "separable PyTorch Gaussian smoothing uses a finite "
                         "three-sigma kernel rather than NEWIMAGE's implementation"
-                    ),
-                    "jacobian_output": (
-                        "the saved dense Jacobian uses finite differences rather "
-                        "than analytic cubic-spline derivatives"
                     ),
                 },
                 "elapsed_seconds": elapsed,

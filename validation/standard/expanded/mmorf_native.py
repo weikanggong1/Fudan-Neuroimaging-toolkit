@@ -32,15 +32,15 @@ def halves(b, gradients):
     return groups
 
 
-def native_pair(inputs, folder, device, record, threads):
+def native_pair(inputs, folder, device, record, threads, *, expected_frames=71):
     from fnit import FNIT_dtifit, FNIT_mmorf
     from fnit.mmorf import MMORFConfig
 
     image = nib.load(inputs["dwi"])
     b = np.loadtxt(inputs["bval"]).ravel()
     g = np.loadtxt(inputs["bvec"])
-    if image.ndim != 4 or b.size != image.shape[-1] or b.size != 71:
-        raise ValueError("Expected complete 71-frame DWI")
+    if image.ndim != 4 or b.size != image.shape[-1] or b.size != expected_frames:
+        raise ValueError("Unexpected DWI frame count")
     fit = FNIT_dtifit(device=device)
     split = halves(b, g)
     files = {}

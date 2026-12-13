@@ -2,6 +2,8 @@
 
 2026-12-13 的实现按线并行计算周期样条系数，在单次运行内复用 CUDA 图和固定几何信息，只对已替换离群切片的帧重新去畸变。默认视野保持 `fsl_cuda`。需要匹配 FSL CPU 端点时，用 `EDDYConfig(output_fov="fsl_cpu")` 或 `--output-fov fsl_cpu`。[参数说明](../../../docs/eddy/README.md) · [实测与逐文件核验](../../../validation/eddy/optimizations/20261213_h200/README.md)
 
+需要保留旧版运动估计时可指定 `EDDYConfig(outlier_statistics="final_shell")`，最终复核才按壳判断，恢复原始信号后仅替换最终标记的切片。详见[独立复测](../../../validation/standard/independent/README.md)。全程离群判断可选 `EDDYConfig(outlier_statistics="shell")`，按扩散壳估计残差分布。无 TOPUP 的对照可另选 `offset_model="none"`，输出仍为每帧 16 列，常数场偏移列为零。原有 `pooled` 和 `linear` 默认值不变。两项可单独使用，见[参数、原软件命令和真实双壳消融](../../../docs/eddy/README.md)。
+
 ## 历史版本 · 2026-10-02 的独立上游整链
 
 `TorchEDDY` 的公开接口位于 `fnit.eddy`；数值实现位于 `fsl2111_strict/`。该路径使用 PyTorch 计算 FSL EDDY 2111.0 对应 UKB 配置的 b0/DWI 配准、Gaussian-process 预测、离群切片替换及 Jacobian 重采样。`topup_field.py` 读取 TOPUP 的 B-spline 系数，`ukb.py` 为单个 UKB 风格病例准备输入。运行时不调用 FSL。

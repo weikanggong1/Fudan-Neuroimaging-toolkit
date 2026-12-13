@@ -1,0 +1,2220 @@
+{
+  "study": "OpenNeuro ds003138 version 1.0.1",
+  "shape": [
+    120,
+    120,
+    68,
+    52
+  ],
+  "b0": 2,
+  "b1000": 20,
+  "b2000": 30,
+  "topup": false,
+  "iterations": 2,
+  "fwhm_mm": [
+    4.0,
+    0.0
+  ],
+  "seed": 12345,
+  "output_fov": "fsl_cuda",
+  "cpu_threads": 8,
+  "fnit_threads": 2,
+  "native_options": [
+    "--flm=quadratic",
+    "--slm=linear",
+    "--resamp=jac",
+    "--niter=2",
+    "--fwhm=4,0",
+    "--ff=10",
+    "--initrand=12345",
+    "--nvoxhp=1000",
+    "--repol",
+    "--nthr=8"
+  ],
+  "native_executable_sha256": "a1858f454d77e7869b829d9e84a3917fc782e27657d63511616e3c865a5ed577",
+  "archived_source_sha256": {
+    "__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+    "__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+    "cli.py": "d5333a5c9417499be765c316dce8412b766fa125181d889addb35e417f1d29c9",
+    "fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+    "fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+    "fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+    "fsl2111_strict/config.py": "6466f8608d1f8311b54f9e9847c11eff919b59c355eb193f00c4779e8028e566",
+    "fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+    "fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+    "fsl2111_strict/outlier.py": "5b125641eaa882e02fe682a769a66b6ce171139e301f8d301b50834b51fb8d7d",
+    "fsl2111_strict/pipeline.py": "25a7d3007b167c31cb43b6fa54e16b15bcf8f84cee874333e24007d992533676",
+    "fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+    "fsl2111_strict/shell_alignment.py": "1ef83e0f456e641b087ec45054fe045a1bf0ca8892057bac13fe76cb45ffda4e",
+    "fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+    "fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+    "topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+    "ukb.py": "33548b7bd60f1c43621f77fe66aca2026fcbfa942f2f75fd07ba9d496013feb7"
+  },
+  "archived_measure_sha256": "d4b21fb20bf5578aa80aaa8b6a1a0ce8ea21899587e2ce1ab9c2b361cc7109f9",
+  "gpu": "NVIDIA H200",
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "profile": true,
+  "selected_source_sha256": {
+    "__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+    "__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+    "cli.py": "99de9d2dadeccfb5ef94beaeeaa4999408ad6b7c0a583080a0f2dbb21f5bf4ff",
+    "fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+    "fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+    "fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+    "fsl2111_strict/config.py": "3bd157d5ad0c906ef82399a1dba43c950767895729e3f40d3c4ba8945af17de3",
+    "fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+    "fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+    "fsl2111_strict/outlier.py": "8a25750b0e3ef0a9f8f4bd9d1a0c54c2a259af04854d20cf4e4db753f6b7a21f",
+    "fsl2111_strict/pipeline.py": "4ba2b512b281ac3fe280db97dd2c6e248f538a567f7876a93cf93e06dd100bed",
+    "fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+    "fsl2111_strict/shell_alignment.py": "1ef83e0f456e641b087ec45054fe045a1bf0ca8892057bac13fe76cb45ffda4e",
+    "fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+    "fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+    "topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+    "ukb.py": "33548b7bd60f1c43621f77fe66aca2026fcbfa942f2f75fd07ba9d496013feb7"
+  },
+  "selected_measure_sha256": "d4b21fb20bf5578aa80aaa8b6a1a0ce8ea21899587e2ce1ab9c2b361cc7109f9",
+  "selected_config": {
+    "outlier_statistics": "final_shell"
+  },
+  "selected_driver_sha256": "225b535d46199fbf439ac68586f1958ec582ef78dd343dba0f7a533a0f30f84f",
+  "aggregate": {
+    "participants": 10,
+    "archived": {
+      "mean": {
+        "image_r": 0.9989031995841434,
+        "image_mae": 0.8654763398005534,
+        "image_rmse": 1.7250781655782421,
+        "translation_mae_mm": 0.06006099311712852,
+        "rotation_mae_rad": 0.0012537929384976686,
+        "bvec_mae": 0.0010600440802079477
+      },
+      "std": {
+        "image_r": 0.0008945582010561864,
+        "image_mae": 0.3525419761765449,
+        "image_rmse": 0.6920774977536105,
+        "translation_mae_mm": 0.025382983687017007,
+        "rotation_mae_rad": 0.0008780009070454365,
+        "bvec_mae": 0.0008108780974688007
+      },
+      "slice_map": {
+        "n": 35360,
+        "fnit": 113,
+        "fsl": 83,
+        "differing": 124,
+        "false_positive": 77,
+        "false_negative": 47,
+        "true_positive": 36
+      },
+      "median_seconds": 21.38205834152177,
+      "total_seconds": 292.16955825779587,
+      "median_cpu_over_fnit": 72.21436289988394,
+      "speedup_min": 32.10176456120994,
+      "speedup_max": 75.59766000228741,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 2.5650687594413757,
+        "parameter_update": 4.587662654876709,
+        "gp_fit": 0.47051466751098636,
+        "gp_predict": 0.13130126406252385,
+        "model_to_scan": 0.7614094247817993,
+        "detect_slice_outliers": 0.00804695999622345,
+        "register_shell_mean": 5.755725341796875,
+        "_movement_displacement_rms": 0.05494356822967529
+      },
+      "binary": {
+        "dice": 0.3673469387755102,
+        "precision": 0.3185840707964602,
+        "recall": 0.43373493975903615,
+        "agreement": 0.9964932126696833
+      },
+      "macro_dice": 0.37535202542555485,
+      "ratio_totals": 53.18956317057386,
+      "dwi_shells": {
+        "1000": {
+          "n": 13600,
+          "fnit": 105,
+          "fsl": 28,
+          "true_positive": 28,
+          "false_positive": 77,
+          "false_negative": 0,
+          "differing": 77,
+          "dice": 0.42105263157894735
+        },
+        "2000": {
+          "n": 20400,
+          "fnit": 8,
+          "fsl": 55,
+          "true_positive": 8,
+          "false_positive": 0,
+          "false_negative": 47,
+          "differing": 47,
+          "dice": 0.25396825396825395
+        }
+      }
+    },
+    "selected": {
+      "mean": {
+        "image_r": 0.9989655211863534,
+        "image_mae": 0.8524226525843058,
+        "image_rmse": 1.659356095461568,
+        "translation_mae_mm": 0.06006099311712852,
+        "rotation_mae_rad": 0.0012537929384976686,
+        "bvec_mae": 0.0010600440802079477
+      },
+      "std": {
+        "image_r": 0.0008854708433123905,
+        "image_mae": 0.3531350216692002,
+        "image_rmse": 0.711490359845495,
+        "translation_mae_mm": 0.025382983687017007,
+        "rotation_mae_rad": 0.0008780009070454365,
+        "bvec_mae": 0.0008108780974688007
+      },
+      "slice_map": {
+        "n": 35360,
+        "fnit": 109,
+        "fsl": 83,
+        "differing": 40,
+        "false_positive": 33,
+        "false_negative": 7,
+        "true_positive": 76
+      },
+      "median_seconds": 43.22140593244694,
+      "total_seconds": 357.85169311147183,
+      "median_cpu_over_fnit": 36.74052103492228,
+      "speedup_min": 32.42591967007201,
+      "speedup_max": 79.21663880357535,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 2.7907796118259434,
+        "parameter_update": 7.959007379531861,
+        "gp_fit": 1.921277126312256,
+        "gp_predict": 0.5984652961492538,
+        "model_to_scan": 0.7898455055952072,
+        "detect_slice_outliers": 0.06639715218544007,
+        "register_shell_mean": 18.7547783203125,
+        "_movement_displacement_rms": 0.4355855178833008
+      },
+      "binary": {
+        "dice": 0.7916666666666666,
+        "precision": 0.6972477064220184,
+        "recall": 0.9156626506024096,
+        "agreement": 0.998868778280543
+      },
+      "macro_dice": 0.7894255850788359,
+      "ratio_totals": 43.42684825758481,
+      "dwi_shells": {
+        "1000": {
+          "n": 13600,
+          "fnit": 60,
+          "fsl": 28,
+          "true_positive": 28,
+          "false_positive": 32,
+          "false_negative": 0,
+          "differing": 32,
+          "dice": 0.6363636363636364
+        },
+        "2000": {
+          "n": 20400,
+          "fnit": 49,
+          "fsl": 55,
+          "true_positive": 48,
+          "false_positive": 1,
+          "false_negative": 7,
+          "differing": 8,
+          "dice": 0.9230769230769231
+        }
+      }
+    },
+    "cpu_median_seconds": 1551.8998700228985,
+    "cpu_total_seconds": 15540.371175471693,
+    "median_archived_over_selected": 0.9272382434509248,
+    "improved_subjects": {
+      "image_r": 10,
+      "image_mae": 10,
+      "image_rmse": 10,
+      "translation_mae_mm": 0,
+      "rotation_mae_rad": 0,
+      "bvec_mae": 0
+    }
+  },
+  "first_three": {
+    "participants": 3,
+    "archived": {
+      "mean": {
+        "image_r": 0.9982542375148944,
+        "image_mae": 1.0707369817611274,
+        "image_rmse": 2.108238090450887,
+        "translation_mae_mm": 0.062170419960172335,
+        "rotation_mae_rad": 0.0019267679245062181,
+        "bvec_mae": 0.0017116864529314085
+      },
+      "std": {
+        "image_r": 0.001198975507981719,
+        "image_mae": 0.4915766453039657,
+        "image_rmse": 0.8624214894814282,
+        "translation_mae_mm": 0.030165826427282966,
+        "rotation_mae_rad": 0.0013323202520485547,
+        "bvec_mae": 0.0012443808413593674
+      },
+      "slice_map": {
+        "n": 10608,
+        "fnit": 35,
+        "fsl": 25,
+        "differing": 34,
+        "false_positive": 22,
+        "false_negative": 12,
+        "true_positive": 13
+      },
+      "median_seconds": 21.038314551115036,
+      "total_seconds": 92.72940516704693,
+      "median_cpu_over_fnit": 71.71120681308683,
+      "speedup_min": 32.10176456120994,
+      "speedup_max": 72.39903911764831,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 3.0898490138053893,
+        "parameter_update": 4.597106641769409,
+        "gp_fit": 0.4415679702758789,
+        "gp_predict": 0.1356007045507431,
+        "model_to_scan": 0.7678233933448791,
+        "detect_slice_outliers": 0.00525545597076416,
+        "register_shell_mean": 5.2362392578125,
+        "_movement_displacement_rms": 0.055510911941528324
+      },
+      "binary": {
+        "dice": 0.43333333333333335,
+        "precision": 0.37142857142857144,
+        "recall": 0.52,
+        "agreement": 0.9967948717948718
+      },
+      "macro_dice": 0.43001089324618735,
+      "ratio_totals": 50.09489353065652,
+      "dwi_shells": {
+        "1000": {
+          "n": 4080,
+          "fnit": 30,
+          "fsl": 8,
+          "true_positive": 8,
+          "false_positive": 22,
+          "false_negative": 0,
+          "differing": 22,
+          "dice": 0.42105263157894735
+        },
+        "2000": {
+          "n": 6120,
+          "fnit": 5,
+          "fsl": 17,
+          "true_positive": 5,
+          "false_positive": 0,
+          "false_negative": 12,
+          "differing": 12,
+          "dice": 0.45454545454545453
+        }
+      }
+    },
+    "selected": {
+      "mean": {
+        "image_r": 0.9983208280993893,
+        "image_mae": 1.0597939177553635,
+        "image_rmse": 2.060140887684731,
+        "translation_mae_mm": 0.062170419960172335,
+        "rotation_mae_rad": 0.0019267679245062181,
+        "bvec_mae": 0.0017116864529314085
+      },
+      "std": {
+        "image_r": 0.0011778646204508476,
+        "image_mae": 0.4864689144732821,
+        "image_rmse": 0.8684314105916144,
+        "translation_mae_mm": 0.030165826427282966,
+        "rotation_mae_rad": 0.0013323202520485547,
+        "bvec_mae": 0.0012443808413593674
+      },
+      "slice_map": {
+        "n": 10608,
+        "fnit": 30,
+        "fsl": 25,
+        "differing": 11,
+        "false_positive": 8,
+        "false_negative": 3,
+        "true_positive": 22
+      },
+      "median_seconds": 19.30948500102386,
+      "total_seconds": 59.52829565433785,
+      "median_cpu_over_fnit": 77.70779184185076,
+      "speedup_min": 77.26957270990802,
+      "speedup_max": 79.21663880357535,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 1.7278244476318358,
+        "parameter_update": 4.423160165786743,
+        "gp_fit": 0.40936138153076174,
+        "gp_predict": 0.12081631988286973,
+        "model_to_scan": 0.7297260189056396,
+        "detect_slice_outliers": 0.006077759981155396,
+        "register_shell_mean": 5.189659423828125,
+        "_movement_displacement_rms": 0.05205177688598633
+      },
+      "binary": {
+        "dice": 0.8,
+        "precision": 0.7333333333333333,
+        "recall": 0.88,
+        "agreement": 0.9989630467571644
+      },
+      "macro_dice": 0.7822222222222223,
+      "ratio_totals": 78.03464937040951,
+      "dwi_shells": {
+        "1000": {
+          "n": 4080,
+          "fnit": 16,
+          "fsl": 8,
+          "true_positive": 8,
+          "false_positive": 8,
+          "false_negative": 0,
+          "differing": 8,
+          "dice": 0.6666666666666666
+        },
+        "2000": {
+          "n": 6120,
+          "fnit": 14,
+          "fsl": 17,
+          "true_positive": 14,
+          "false_positive": 0,
+          "false_negative": 3,
+          "differing": 3,
+          "dice": 0.9032258064516129
+        }
+      }
+    },
+    "cpu_median_seconds": 1508.6829257737845,
+    "cpu_total_seconds": 4645.2696790043265,
+    "median_archived_over_selected": 1.1046619116319043,
+    "improved_subjects": {
+      "image_r": 3,
+      "image_mae": 3,
+      "image_rmse": 3,
+      "translation_mae_mm": 0,
+      "rotation_mae_rad": 0,
+      "bvec_mae": 0
+    }
+  },
+  "remaining_seven": {
+    "participants": 7,
+    "archived": {
+      "mean": {
+        "image_r": 0.9991813261852501,
+        "image_mae": 0.7775074932460218,
+        "image_rmse": 1.5608667692042515,
+        "translation_mae_mm": 0.05915695304153832,
+        "rotation_mae_rad": 0.0009653750873511475,
+        "bvec_mae": 0.0007807687776121788
+      },
+      "std": {
+        "image_r": 0.0006483425910912857,
+        "image_mae": 0.27529135751007106,
+        "image_rmse": 0.6047048111895112,
+        "translation_mae_mm": 0.025689292567105476,
+        "rotation_mae_rad": 0.0004910593707344314,
+        "bvec_mae": 0.0004084250309912882
+      },
+      "slice_map": {
+        "n": 24752,
+        "fnit": 78,
+        "fsl": 58,
+        "differing": 90,
+        "false_positive": 55,
+        "false_negative": 35,
+        "true_positive": 23
+      },
+      "median_seconds": 21.398631067946553,
+      "total_seconds": 199.44015309074894,
+      "median_cpu_over_fnit": 73.5422917121127,
+      "speedup_min": 32.14537081933658,
+      "speedup_max": 75.59766000228741,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 2.560129654884338,
+        "parameter_update": 4.583678913116455,
+        "gp_fit": 0.47419961547851563,
+        "gp_predict": 0.13020387202501296,
+        "model_to_scan": 0.7473561615943909,
+        "detect_slice_outliers": 0.010788095951080321,
+        "register_shell_mean": 5.762820068359375,
+        "_movement_displacement_rms": 0.05422844696044922
+      },
+      "binary": {
+        "dice": 0.3382352941176471,
+        "precision": 0.2948717948717949,
+        "recall": 0.39655172413793105,
+        "agreement": 0.9963639301874596
+      },
+      "macro_dice": 0.35192679635956947,
+      "ratio_totals": 54.62842525752522,
+      "dwi_shells": {
+        "1000": {
+          "n": 9520,
+          "fnit": 75,
+          "fsl": 20,
+          "true_positive": 20,
+          "false_positive": 55,
+          "false_negative": 0,
+          "differing": 55,
+          "dice": 0.42105263157894735
+        },
+        "2000": {
+          "n": 14280,
+          "fnit": 3,
+          "fsl": 38,
+          "true_positive": 3,
+          "false_positive": 0,
+          "false_negative": 35,
+          "differing": 35,
+          "dice": 0.14634146341463414
+        }
+      }
+    },
+    "selected": {
+      "mean": {
+        "image_r": 0.9992418182236238,
+        "image_mae": 0.7635492532252811,
+        "image_rmse": 1.487591184508784,
+        "translation_mae_mm": 0.05915695304153832,
+        "rotation_mae_rad": 0.0009653750873511475,
+        "bvec_mae": 0.0007807687776121788
+      },
+      "std": {
+        "image_r": 0.0006455655791911915,
+        "image_mae": 0.27830953679155973,
+        "image_rmse": 0.6270583330253184,
+        "translation_mae_mm": 0.025689292567105476,
+        "rotation_mae_rad": 0.0004910593707344314,
+        "bvec_mae": 0.0004084250309912882
+      },
+      "slice_map": {
+        "n": 24752,
+        "fnit": 79,
+        "fsl": 58,
+        "differing": 29,
+        "false_positive": 25,
+        "false_negative": 4,
+        "true_positive": 54
+      },
+      "median_seconds": 45.19532140204683,
+      "total_seconds": 298.323397457134,
+      "median_cpu_over_fnit": 33.33465735810979,
+      "speedup_min": 32.42591967007201,
+      "speedup_max": 64.03473817312303,
+      "peak_allocated": 3159862784,
+      "peak_reserved": 5588910080,
+      "median_stage_seconds": {
+        "unwarp_scan_to_model": 2.89809791469574,
+        "parameter_update": 9.307657508850097,
+        "gp_fit": 3.697773193359375,
+        "gp_predict": 0.8295795203894377,
+        "model_to_scan": 0.8027762913703919,
+        "detect_slice_outliers": 0.10149980926513671,
+        "register_shell_mean": 20.4941181640625,
+        "_movement_displacement_rms": 0.4972808837890625
+      },
+      "binary": {
+        "dice": 0.7883211678832117,
+        "precision": 0.6835443037974683,
+        "recall": 0.9310344827586207,
+        "agreement": 0.9988283775048481
+      },
+      "macro_dice": 0.7925127405888132,
+      "ratio_totals": 36.5211096056684,
+      "dwi_shells": {
+        "1000": {
+          "n": 9520,
+          "fnit": 44,
+          "fsl": 20,
+          "true_positive": 20,
+          "false_positive": 24,
+          "false_negative": 0,
+          "differing": 24,
+          "dice": 0.625
+        },
+        "2000": {
+          "n": 14280,
+          "fnit": 35,
+          "fsl": 38,
+          "true_positive": 34,
+          "false_positive": 1,
+          "false_negative": 4,
+          "differing": 5,
+          "dice": 0.9315068493150684
+        }
+      }
+    },
+    "cpu_median_seconds": 1560.241912475787,
+    "cpu_total_seconds": 10895.101496467367,
+    "median_archived_over_selected": 0.5156961053979334,
+    "improved_subjects": {
+      "image_r": 7,
+      "image_mae": 7,
+      "image_rmse": 7,
+      "translation_mae_mm": 0,
+      "rotation_mae_rad": 0,
+      "bvec_mae": 0
+    }
+  },
+  "cases": [
+    {
+      "ordinal": 1,
+      "used_in_initial_development": true,
+      "cpu_seconds": 1636.0893121976405,
+      "native_outputs_sha256": {
+        "native.nii": "a6b7cca538d0c5e0a4d8f2e79a569238f7e09d1b1b2dd6cd016053eede3beb57",
+        "native.eddy_rotated_bvecs": "05dd239faf4c9854cb49639fa386d5b6121690c6408fdc7724710f9bb112cf51",
+        "native.eddy_parameters": "f99dc4fc035d3ed1955befca256c8394611d4e0b35c6d744826524969e618339",
+        "native.eddy_outlier_map": "58e2e0271bb8220240a33c7a64c561ada13cdf1dce6b6408a9cebc87138194e3"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "f90c3c7ed0a4f2dbcd1979778d30e7deb9b2dc2028f48d90e09b644d075bf321",
+        "mask.nii": "884a3cf05ae352b979921bbc655532e1f0acaeab60c6b64251de84e01a8a2b7a",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "2916ef1af5cdfe73ef1b777440bb2f131ea813dad88792aaa9ebadc84df9f733",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 50.965712775010616,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 3.578171621322632,
+          "parameter_update": 9.829546726226807,
+          "gp_fit": 4.6458668060302735,
+          "gp_predict": 0.790801471233368,
+          "model_to_scan": 0.7914515199661255,
+          "detect_slice_outliers": 0.05801635324954987,
+          "register_shell_mean": 23.0649248046875,
+          "_movement_displacement_rms": 0.5425440063476562
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "19300a4bbfebf6394c53d1df1186a5e6b5ef51fdc81e71b8f449d69ca7e519e0",
+          "fnit.eddy_rotated_bvecs": "fb5a9021801382163b8b883dfe7e8e2a15f70caf04c3d662d365d7a82df3a938",
+          "fnit.eddy_parameters": "285b758fb2cbdbf41ba9cdc3934453862b921e19f6aee8e86cc1555a42500e7e",
+          "fnit.eddy_restricted_movement_rms": "4a5d818897a3480ecff9ded7da0da273e7352cfbd8ff212f8704d36f0f4aedb7",
+          "fnit.eddy_outlier_report": "eac95880779349610a6dbcd5344ae6ba6a840b88371efb3e04665f7e6a51cd39",
+          "fnit.eddy_movement_rms": "6a2e307fe41ba22e79cce2bf2c48c95e09d7dc1dc522b0dd9d2726570ebd5194",
+          "fnit.eddy_outlier_map": "e1bdf8e40a82d82923adb836e4a31884bcb3ba8ee7d367d5f0f1777692c13625",
+          "fnit.eddy_outlier_n_stdev_map": "be5d5269246ec326266c0a0f89f261a877eb92303d65e5c2688b242afb8213a5",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "c7a77c10c186865e90eb3f5c3a48968146dc1c2335afa7c5fefccead09173330"
+        },
+        "scores": {
+          "image_r": 0.9982776895241194,
+          "image_mae": 0.9213946384016556,
+          "image_rmse": 1.9849999521275516,
+          "translation_mae_mm": 0.04637725456771731,
+          "rotation_mae_rad": 0.001514780107835859,
+          "bvec_mae": 0.001410464330269228
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 9,
+          "fsl": 8,
+          "differing": 9,
+          "false_positive": 5,
+          "false_negative": 4,
+          "true_positive": 4
+        },
+        "binary": {
+          "dice": 0.47058823529411764,
+          "precision": 0.4444444444444444,
+          "recall": 0.5,
+          "agreement": 0.9974547511312217
+        },
+        "mask_samples": 7751692,
+        "cpu_over_fnit": 32.10176456120994,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.4444444444444444
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 2,
+            "fsl": 6,
+            "true_positive": 2,
+            "false_positive": 0,
+            "false_negative": 4,
+            "differing": 4,
+            "dice": 0.5
+          }
+        }
+      },
+      "selected": {
+        "seconds": 21.173784904181957,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.4070742492675783,
+          "parameter_update": 4.587424186706543,
+          "gp_fit": 0.5433908843994141,
+          "gp_predict": 0.13067180772125722,
+          "model_to_scan": 0.7090175037384033,
+          "detect_slice_outliers": 0.013514271497726441,
+          "register_shell_mean": 5.64806396484375,
+          "_movement_displacement_rms": 0.05502665519714355
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "fb5a9021801382163b8b883dfe7e8e2a15f70caf04c3d662d365d7a82df3a938",
+          "fnit.eddy_parameters": "285b758fb2cbdbf41ba9cdc3934453862b921e19f6aee8e86cc1555a42500e7e",
+          "fnit.eddy_movement_rms": "6a2e307fe41ba22e79cce2bf2c48c95e09d7dc1dc522b0dd9d2726570ebd5194",
+          "fnit.eddy_restricted_movement_rms": "4a5d818897a3480ecff9ded7da0da273e7352cfbd8ff212f8704d36f0f4aedb7",
+          "fnit.eddy_outlier_map": "21838e728a25b8965a17709461a87e10369cfbf8f130e7c33627725ea457e24e",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "268bc565ab0bd15e3c877c8b3e43a8da7f67886a101f29f76bfa861e19b66229",
+          "fnit.nii.gz": "4f22837d4c08aaa7464259f851c219254a09a9f7c1a853029f48d14cf5b6f792",
+          "fnit.eddy_outlier_n_stdev_map": "27f2f919e80118c6c03616e8157b28cf356ec4152fbd86fa1e8a896c65cff21e",
+          "fnit.eddy_outlier_report": "67ec6553af7bafd253c9dd2d23aed3def3a1629d3fa5ed2bcbeadccb983759b3"
+        },
+        "scores": {
+          "image_r": 0.9983260428187931,
+          "image_mae": 0.9140111863881745,
+          "image_rmse": 1.9568379942338618,
+          "translation_mae_mm": 0.04637725456771731,
+          "rotation_mae_rad": 0.001514780107835859,
+          "bvec_mae": 0.001410464330269228
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 7,
+          "fsl": 8,
+          "differing": 3,
+          "false_positive": 1,
+          "false_negative": 2,
+          "true_positive": 6
+        },
+        "binary": {
+          "dice": 0.8,
+          "precision": 0.8571428571428571,
+          "recall": 0.75,
+          "agreement": 0.9991515837104072
+        },
+        "mask_samples": 7751692,
+        "cpu_over_fnit": 77.26957270990802,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 3,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 1,
+            "false_negative": 0,
+            "differing": 1,
+            "dice": 0.8
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 4,
+            "fsl": 6,
+            "true_positive": 4,
+            "false_positive": 0,
+            "false_negative": 2,
+            "differing": 2,
+            "dice": 0.8
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 2,
+      "used_in_initial_development": true,
+      "cpu_seconds": 1508.6829257737845,
+      "native_outputs_sha256": {
+        "native.nii": "1ade2c9eae720b8997e36bb4637d5d9cdd43d567cf1ce6085f391c2b6689c7d7",
+        "native.eddy_rotated_bvecs": "b12b74b30ebed8ed8df6a2415884154092d21326fd30b714311f4852b3b4e433",
+        "native.eddy_parameters": "f8d1a98843eec263d4136aca86ef67b8f745a6cf5105f51d636e1341d7cf1620",
+        "native.eddy_outlier_map": "2dd15e3a6f058a3117c9bb006e784d7f4e654c2045469177ab7e4873e6d0a5ca"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "6ed66a8fcb9c422bef905c457fc5b633fceec5e948f096ed233e8176b46032c6",
+        "mask.nii": "1520c33013e89a24a88a9d52fb6eba84f14773caf8f471d2000a3f05d27df732",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "97144b6ab3303f11003441ce6bbdba5c556cf4e2085136a0b443284cae8692ce",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 21.038314551115036,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 3.0898490138053893,
+          "parameter_update": 4.597106641769409,
+          "gp_fit": 0.4415679702758789,
+          "gp_predict": 0.12993657597899436,
+          "model_to_scan": 0.7549954562187194,
+          "detect_slice_outliers": 0.005254240036010742,
+          "register_shell_mean": 4.852824951171875,
+          "_movement_displacement_rms": 0.055510911941528324
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "d858860d3a30c40cb22e9b6f9770f7125670c3a28132b736b513d3e8c626eba2",
+          "fnit.eddy_parameters": "97d1d14b579bfdd5070bb21623a20d72060612cfc2afbf70517aed9887bfc662",
+          "fnit.eddy_outlier_map": "92b94577eca70c19778d8b85bfe64aaa6c828316934eb421e45d28df4d880118",
+          "fnit.eddy_outlier_report": "67e054c4f1223a0787123f77aa74a0dc754eb1bd7e03393a9cf1ada6c6645168",
+          "fnit.nii.gz": "69bfe086aeab50ce02aaecf18db43e2d109992ecb30d41a8db88db6b50f4e9a2",
+          "fnit.eddy_movement_rms": "bd7e899584c89383bd4a8f2235bf5a16231a25731c95a75797a19e417d033a60",
+          "fnit.eddy_restricted_movement_rms": "c8ca6c9596bfea171d72efa97094a97de25cd1887f5c4687ab0583ad85f57156",
+          "fnit.eddy_outlier_n_stdev_map": "ce104592713f0d3d96e09c4b0ec8f1b978331b5d18b8f44f3c6e17f44eb49b82",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "9a249ab1f7edc50557f8f6f9c33cf57dd290867f2643cdecf188e579e123a678"
+        },
+        "scores": {
+          "image_r": 0.9994413149850798,
+          "image_mae": 0.6711505793651009,
+          "image_rmse": 1.3140650724404925,
+          "translation_mae_mm": 0.04318003501023558,
+          "rotation_mae_rad": 0.0008491042526413206,
+          "bvec_mae": 0.0006455672224737169
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 11,
+          "fsl": 5,
+          "differing": 10,
+          "false_positive": 8,
+          "false_negative": 2,
+          "true_positive": 3
+        },
+        "binary": {
+          "dice": 0.375,
+          "precision": 0.2727272727272727,
+          "recall": 0.6,
+          "agreement": 0.9971719457013575
+        },
+        "mask_samples": 9560564,
+        "cpu_over_fnit": 71.71120681308683,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 10,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 8,
+            "false_negative": 0,
+            "differing": 8,
+            "dice": 0.3333333333333333
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 1,
+            "fsl": 3,
+            "true_positive": 1,
+            "false_positive": 0,
+            "false_negative": 2,
+            "differing": 2,
+            "dice": 0.5
+          }
+        }
+      },
+      "selected": {
+        "seconds": 19.045025749132037,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 1.7278244476318358,
+          "parameter_update": 4.423160165786743,
+          "gp_fit": 0.40936138153076174,
+          "gp_predict": 0.11789865615963936,
+          "model_to_scan": 0.7297260189056396,
+          "detect_slice_outliers": 0.006077759981155396,
+          "register_shell_mean": 4.740130249023437,
+          "_movement_displacement_rms": 0.05205177688598633
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "d858860d3a30c40cb22e9b6f9770f7125670c3a28132b736b513d3e8c626eba2",
+          "fnit.eddy_parameters": "97d1d14b579bfdd5070bb21623a20d72060612cfc2afbf70517aed9887bfc662",
+          "fnit.eddy_movement_rms": "bd7e899584c89383bd4a8f2235bf5a16231a25731c95a75797a19e417d033a60",
+          "fnit.eddy_restricted_movement_rms": "c8ca6c9596bfea171d72efa97094a97de25cd1887f5c4687ab0583ad85f57156",
+          "fnit.nii.gz": "ec5cae84391fde423cd77906cd4af2a71e5e3749d765f71d04053ad998a64cd7",
+          "fnit.eddy_outlier_map": "e0edb834cf4e99cf0ba061e7950dd7b8ea38946a366dc2af269d19a0b4e12c67",
+          "fnit.eddy_outlier_n_stdev_map": "197a295066b92c463dabde6394c5c4e9388a804161c0824a884dc14be9f006b7",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "f2de241d17616dc8f1b075999ac6f328cfd8c7967f69ea0ef34660a19c4faefc",
+          "fnit.eddy_outlier_report": "ea6fdb43f7f3aec3f133fa6078c3fcbe5bd4424f691d58c7bb6c871057c5ae21"
+        },
+        "scores": {
+          "image_r": 0.9994960767025011,
+          "image_mae": 0.6628847394044123,
+          "image_rmse": 1.2479813023807933,
+          "translation_mae_mm": 0.04318003501023558,
+          "rotation_mae_rad": 0.0008491042526413206,
+          "bvec_mae": 0.0006455672224737169
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 10,
+          "fsl": 5,
+          "differing": 5,
+          "false_positive": 5,
+          "false_negative": 0,
+          "true_positive": 5
+        },
+        "binary": {
+          "dice": 0.6666666666666666,
+          "precision": 0.5,
+          "recall": 1.0,
+          "agreement": 0.9985859728506787
+        },
+        "mask_samples": 9560564,
+        "cpu_over_fnit": 79.21663880357535,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.4444444444444444
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 3,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 0,
+            "false_negative": 0,
+            "differing": 0,
+            "dice": 1.0
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 3,
+      "used_in_initial_development": true,
+      "cpu_seconds": 1500.4974410329014,
+      "native_outputs_sha256": {
+        "native.nii": "0f315d1d14e7adf3f728d0b330b50fb554c75292a32d4fa14a376dcdf0ebe76e",
+        "native.eddy_rotated_bvecs": "7de4764729d2d1a4477c749463f1f53c35cec166ab69f44df5d89f686899d9e1",
+        "native.eddy_parameters": "fcd2ace5d89827dd73a046baec9d7735e45486da20aa3b586053d489b49b0eed",
+        "native.eddy_outlier_map": "015d4ad651e7025f87059d3b48cd0408f68cb7844f8c121c90e965daea5720ce"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "38dd1249e65268a985c549f91830805ff1f1edd6f0a2f64bcd3fda45f0e48187",
+        "mask.nii": "ee330878a4141ac7ed6b3384f61b5cd720b478579258cef7369cefe745cc4a60",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "108ce65cbdce7ccbfc7e6d17d7d6e15576ccc27fd52f30a9607f9193ac639ec8",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 20.725377840921283,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.445172505378723,
+          "parameter_update": 4.583362134933472,
+          "gp_fit": 0.3920496673583984,
+          "gp_predict": 0.1356007045507431,
+          "model_to_scan": 0.7678233933448791,
+          "detect_slice_outliers": 0.00525545597076416,
+          "register_shell_mean": 5.2362392578125,
+          "_movement_displacement_rms": 0.054376224517822265
+        },
+        "outputs_sha256": {
+          "fnit.eddy_restricted_movement_rms": "c76958bd0882143242c0219fda79d25bd6dda2c01ae53d60768755de9b11a742",
+          "fnit.eddy_outlier_map": "b73658f131b02e8bee7f682a8506e9b81169b05bdd9b5df1d1ddab2f5d46458f",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "63bdc78abab8a03eac89d88613cf40f41732fe89ba100738433fb3636ccb3b50",
+          "fnit.eddy_outlier_report": "cf5566edcdecefacc228104a285b9ed4d129832d950d1f2ce3845d3aae44361a",
+          "fnit.nii.gz": "346c186470564aabbce45027bd2f207f81bb87fe3fbb62cad783f2f2b0f4d2d4",
+          "fnit.eddy_rotated_bvecs": "6f24c430f4e3af9d3e133e1f01ab4a9cf1b8a3d4d3b39b737afed25adf43f5ea",
+          "fnit.eddy_parameters": "d504a3d67f58f0a459f73307485b4c94bbb3d0ca39f20b32c2eab1212a7ae4ed",
+          "fnit.eddy_movement_rms": "48bad2a77c323849fc17ff1eff1655b21afe5170cc1c96d86c8d1c8df784f951",
+          "fnit.eddy_outlier_n_stdev_map": "679a85684bedc4adb5be69fff78a08e01536ce49648a2c799f10e6d0c0c6757c"
+        },
+        "scores": {
+          "image_r": 0.997043708035484,
+          "image_mae": 1.6196657275166255,
+          "image_rmse": 3.0256492467846163,
+          "translation_mae_mm": 0.09695397030256411,
+          "rotation_mae_rad": 0.0034164194130414747,
+          "bvec_mae": 0.003079027806051281
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 15,
+          "fsl": 12,
+          "differing": 15,
+          "false_positive": 9,
+          "false_negative": 6,
+          "true_positive": 6
+        },
+        "binary": {
+          "dice": 0.4444444444444444,
+          "precision": 0.4,
+          "recall": 0.5,
+          "agreement": 0.9957579185520362
+        },
+        "mask_samples": 8184176,
+        "cpu_over_fnit": 72.39903911764831,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 13,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 9,
+            "false_negative": 0,
+            "differing": 9,
+            "dice": 0.47058823529411764
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 2,
+            "fsl": 8,
+            "true_positive": 2,
+            "false_positive": 0,
+            "false_negative": 6,
+            "differing": 6,
+            "dice": 0.4
+          }
+        }
+      },
+      "selected": {
+        "seconds": 19.30948500102386,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 1.7228635544776916,
+          "parameter_update": 4.404856517791748,
+          "gp_fit": 0.36209942626953123,
+          "gp_predict": 0.12081631988286973,
+          "model_to_scan": 0.7331590723991394,
+          "detect_slice_outliers": 0.005860640168190002,
+          "register_shell_mean": 5.189659423828125,
+          "_movement_displacement_rms": 0.051926017761230465
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "6f24c430f4e3af9d3e133e1f01ab4a9cf1b8a3d4d3b39b737afed25adf43f5ea",
+          "fnit.eddy_movement_rms": "48bad2a77c323849fc17ff1eff1655b21afe5170cc1c96d86c8d1c8df784f951",
+          "fnit.eddy_restricted_movement_rms": "c76958bd0882143242c0219fda79d25bd6dda2c01ae53d60768755de9b11a742",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "d01748fa0a8017b121eaffbaa5257a6042aae826c7af71d14cff692735486900",
+          "fnit.eddy_outlier_report": "59ebf2bc90666b85c25d477635f1ff96c5a97ecb0f7d1f629768cf5a8eeee708",
+          "fnit.nii.gz": "5da6ce38ca835e5e5f4df0e016e35188bee4246583fc5c46f934c62f6dbdd04d",
+          "fnit.eddy_parameters": "d504a3d67f58f0a459f73307485b4c94bbb3d0ca39f20b32c2eab1212a7ae4ed",
+          "fnit.eddy_outlier_map": "9b20df7d907f784e876312048bfd3727e516f823ffcca6f31bd75b21cbaae397",
+          "fnit.eddy_outlier_n_stdev_map": "19bfc08cabb7116cb34ca025156f7d4c2ca3dd28626970c7cc06a0d61a00fe6e"
+        },
+        "scores": {
+          "image_r": 0.9971403647768735,
+          "image_mae": 1.6024858274735034,
+          "image_rmse": 2.9756033664395387,
+          "translation_mae_mm": 0.09695397030256411,
+          "rotation_mae_rad": 0.0034164194130414747,
+          "bvec_mae": 0.003079027806051281
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 13,
+          "fsl": 12,
+          "differing": 3,
+          "false_positive": 2,
+          "false_negative": 1,
+          "true_positive": 11
+        },
+        "binary": {
+          "dice": 0.88,
+          "precision": 0.8461538461538461,
+          "recall": 0.9166666666666666,
+          "agreement": 0.9991515837104072
+        },
+        "mask_samples": 8184176,
+        "cpu_over_fnit": 77.70779184185076,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 6,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 2,
+            "false_negative": 0,
+            "differing": 2,
+            "dice": 0.8
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 7,
+            "fsl": 8,
+            "true_positive": 7,
+            "false_positive": 0,
+            "false_negative": 1,
+            "differing": 1,
+            "dice": 0.9333333333333333
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 4,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1560.241912475787,
+      "native_outputs_sha256": {
+        "native.nii": "959c77b32d272e61bfa8ce1c8b56f8d07a44db8dbb33c53eea898b485e8e6df8",
+        "native.eddy_rotated_bvecs": "99f4509868fee7b17452a31fa8b4069376c8585512fbc6773aa88c27fd43399a",
+        "native.eddy_parameters": "d5256619f13b70a79c33e87152b94e2e65fd0c45dcceb5ecc971e52a45c55980",
+        "native.eddy_outlier_map": "c11225f2d6210c545562f0254c1279c79a89409a07b66aa6f8298d3dbe516afb"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "6a03aac973bfffc5830480b895f2084f5e9d9b2c1eac096a6823698fab0f08b0",
+        "mask.nii": "1f94d43b7b274f1f10265a388c7bb636c10211ed3c12c13548cd5485e3f45a84",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "adefe1e7c4c541531cd801aef619fd2006cfdaf4af3ed0100515002ef2bc6b23",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 20.797263939864933,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.490890480518341,
+          "parameter_update": 4.591646396636963,
+          "gp_fit": 0.47419961547851563,
+          "gp_predict": 0.1275113915503025,
+          "model_to_scan": 0.7446162266731262,
+          "detect_slice_outliers": 0.010788095951080321,
+          "register_shell_mean": 5.162897705078125,
+          "_movement_displacement_rms": 0.05422844696044922
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "27d9ed195153e7f0d0179e27344222f6cfe4490416a7ab425b78528b9b5f3d92",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "d546d52f024772585309707144d1b8ea305b099f0b2e28323db32ee6ad7feb0c",
+          "fnit.nii.gz": "010195a496f7bb8c54bce19e69980247d97a7a94f0b55c834a581fc790efc56e",
+          "fnit.eddy_parameters": "fe7d5981c73234c6de900b1769b9bf4fd331d221536bff74936a72a5ab8e559c",
+          "fnit.eddy_movement_rms": "b293748e4432a2b6c8d5025f6babdfea9cbf7234effa39aa6b23688ed332c6d5",
+          "fnit.eddy_restricted_movement_rms": "76bcf96ccbd3e21359a4a272ae66710dd88df61d0d65d2997dc8b9972313d55e",
+          "fnit.eddy_outlier_map": "37901b3be1305407460b661ee0e7a7927719542af08535cdd1696690154ab063",
+          "fnit.eddy_outlier_n_stdev_map": "0ebfcb3797bd94ec0083af0083e21b14caacd4b579cbfa9b18112cd8cf50eb6c",
+          "fnit.eddy_outlier_report": "d4da28017467a152799c1baaa58f1b628262eec1a11b204c74c8d7dfde2775df"
+        },
+        "scores": {
+          "image_r": 0.9979158683481805,
+          "image_mae": 1.1528571245140027,
+          "image_rmse": 2.42000127443311,
+          "translation_mae_mm": 0.07643749100520474,
+          "rotation_mae_rad": 0.0017260097339921797,
+          "bvec_mae": 0.0014501267541666652
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 8,
+          "fsl": 9,
+          "differing": 11,
+          "false_positive": 5,
+          "false_negative": 6,
+          "true_positive": 3
+        },
+        "binary": {
+          "dice": 0.35294117647058826,
+          "precision": 0.375,
+          "recall": 0.3333333333333333,
+          "agreement": 0.9968891402714932
+        },
+        "mask_samples": 7962292,
+        "cpu_over_fnit": 75.02149883692441,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 8,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.5454545454545454
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 0,
+            "fsl": 6,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 6,
+            "differing": 6,
+            "dice": 0.0
+          }
+        }
+      },
+      "selected": {
+        "seconds": 24.365554650314152,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.692996000289917,
+          "parameter_update": 6.650754474639893,
+          "gp_fit": 1.4637824020385741,
+          "gp_predict": 0.32030934290587904,
+          "model_to_scan": 0.7832765781879425,
+          "detect_slice_outliers": 0.014551679849624634,
+          "register_shell_mean": 5.119808837890625,
+          "_movement_displacement_rms": 0.06126268768310547
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "7133fcb28c922cc1d4033db68350e748dee68b75cadc7bf3c1a15c6dd7c19642",
+          "fnit.eddy_rotated_bvecs": "27d9ed195153e7f0d0179e27344222f6cfe4490416a7ab425b78528b9b5f3d92",
+          "fnit.eddy_parameters": "fe7d5981c73234c6de900b1769b9bf4fd331d221536bff74936a72a5ab8e559c",
+          "fnit.eddy_outlier_map": "85cba1d6a3243c0ef290150863cc4c98c8d13fb1dcf37b9b7c9678db204da7e6",
+          "fnit.eddy_outlier_report": "9eaf1d636d99df8b45ce2ffcadb480fbe638bc579f68c156ed00d4a77d7e2767",
+          "fnit.eddy_movement_rms": "b293748e4432a2b6c8d5025f6babdfea9cbf7234effa39aa6b23688ed332c6d5",
+          "fnit.eddy_restricted_movement_rms": "76bcf96ccbd3e21359a4a272ae66710dd88df61d0d65d2997dc8b9972313d55e",
+          "fnit.eddy_outlier_n_stdev_map": "c2de933c10b0537345f8b394f832f776c30d11b604c0136d36d8a15a0fbba914",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "b6d9d9454f1b553996f8c890777b85b42e1119825102a18563c4361084e4028c"
+        },
+        "scores": {
+          "image_r": 0.9979849784804682,
+          "image_mae": 1.14169794273553,
+          "image_rmse": 2.379361573905069,
+          "translation_mae_mm": 0.07643749100520474,
+          "rotation_mae_rad": 0.0017260097339921797,
+          "bvec_mae": 0.0014501267541666652
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 10,
+          "fsl": 9,
+          "differing": 3,
+          "false_positive": 2,
+          "false_negative": 1,
+          "true_positive": 8
+        },
+        "binary": {
+          "dice": 0.8421052631578947,
+          "precision": 0.8,
+          "recall": 0.8888888888888888,
+          "agreement": 0.9991515837104072
+        },
+        "mask_samples": 7962292,
+        "cpu_over_fnit": 64.03473817312303,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 5,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 2,
+            "false_negative": 0,
+            "differing": 2,
+            "dice": 0.75
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 5,
+            "fsl": 6,
+            "true_positive": 5,
+            "false_positive": 0,
+            "false_negative": 1,
+            "differing": 1,
+            "dice": 0.9090909090909091
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 5,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1586.922111258842,
+      "native_outputs_sha256": {
+        "native.nii": "537ad5050ae235226ca2b2860926ba5b954a5dcb38e1fb8513b56265922536ab",
+        "native.eddy_rotated_bvecs": "cf5eb5fbd9212c91d186341f36d10c4d4b816d806321173a6eeda8bfbad57a3d",
+        "native.eddy_parameters": "ea61ddd7d6c5a24ab7b63cdd3422c51f18ee5bef832f5608d23c69d82e0f2b90",
+        "native.eddy_outlier_map": "98ea4ba01427974eec0529eab12b800be1518786c7537654c01d1cde0589f072"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "cc04545ef947c60e77e70755919a0387dd67703fef896009c7ba973c64299973",
+        "mask.nii": "789c8343408924cc04b48fc0924552cd1314ca6edff3c1b024dbf6b86a9ddc5b",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "f4a47e6ed92e1b90577d152c40ce3b6061a2b3c7f1911a7ad30b03fb483749a1",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 21.451711600180715,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.570007863998413,
+          "parameter_update": 4.583678913116455,
+          "gp_fit": 0.46682971954345703,
+          "gp_predict": 0.13020387202501296,
+          "model_to_scan": 0.7473561615943909,
+          "detect_slice_outliers": 0.0053058240413665775,
+          "register_shell_mean": 5.807963623046875,
+          "_movement_displacement_rms": 0.052956607818603514
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "c2d3a6e3a1051214ac27f7ef158d6b59167edc3344cf5088c67c21ac30c621f2",
+          "fnit.nii.gz": "13eb914cd7258f5043e4a9fb47a57e6dfe00bbfbfb2211c4f170e81b48c98ff6",
+          "fnit.eddy_parameters": "ec26335585e5c9ad6140842f8a1fdfd71aae9e5bb982e80d05e7179e1ccce1e2",
+          "fnit.eddy_movement_rms": "23da17857ea3d952f468ca5a20a275ee8e8ec038b172ea16bde771b210d8d3a4",
+          "fnit.eddy_restricted_movement_rms": "6756a96451708cc2305a53eb8cd68f70474650d6b3bdaab1e6cf39be40971a0a",
+          "fnit.eddy_outlier_map": "035fea33b3d76e2e86aa957b63bd68886d40ccd3d0cd82f8fcdfd9adf3a5de18",
+          "fnit.eddy_outlier_n_stdev_map": "16abc0815422e14d3ed6a12fcaa9256b64508bd2287af4c4556eb8b88293a697",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "2f71cf5e501794d74005be22ce00b313d7cc9212cdfa2ddf0c588d1afd84a86f",
+          "fnit.eddy_outlier_report": "08e5bd4e528e017a15ef824ba9936ad7a82f9d3c197a7140121ff34033f63fdd"
+        },
+        "scores": {
+          "image_r": 0.9996606528846873,
+          "image_mae": 0.5626455184180674,
+          "image_rmse": 1.1325474606863764,
+          "translation_mae_mm": 0.03805818384963397,
+          "rotation_mae_rad": 0.0007055137825853912,
+          "bvec_mae": 0.0006000687944288451
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 14,
+          "fsl": 7,
+          "differing": 13,
+          "false_positive": 10,
+          "false_negative": 3,
+          "true_positive": 4
+        },
+        "binary": {
+          "dice": 0.38095238095238093,
+          "precision": 0.2857142857142857,
+          "recall": 0.5714285714285714,
+          "agreement": 0.9963235294117647
+        },
+        "mask_samples": 9069684,
+        "cpu_over_fnit": 73.97647986492012,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 14,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 10,
+            "false_negative": 0,
+            "differing": 10,
+            "dice": 0.4444444444444444
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 0,
+            "fsl": 3,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 3,
+            "differing": 3,
+            "dice": 0.0
+          }
+        }
+      },
+      "selected": {
+        "seconds": 41.59758310299367,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 3.1048465552330016,
+          "parameter_update": 5.251302167892456,
+          "gp_fit": 0.5960407180786133,
+          "gp_predict": 0.3823317770957947,
+          "model_to_scan": 0.7686942076683044,
+          "detect_slice_outliers": 0.06327881669998169,
+          "register_shell_mean": 22.315376953125,
+          "_movement_displacement_rms": 0.4038621368408203
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "3780a002b4add2adeb2a8972e0fd37e19fe3cebec10ff9121313d10fbbf7b395",
+          "fnit.eddy_parameters": "ec26335585e5c9ad6140842f8a1fdfd71aae9e5bb982e80d05e7179e1ccce1e2",
+          "fnit.eddy_restricted_movement_rms": "6756a96451708cc2305a53eb8cd68f70474650d6b3bdaab1e6cf39be40971a0a",
+          "fnit.eddy_outlier_map": "b8aca1f648a5f848ccf2a59e4e1c9647077f3e6c2936f033d044b563734bb0d3",
+          "fnit.eddy_outlier_n_stdev_map": "4a85f4648547b8b3345bbfea8679300494319cfab89179f2fe553e1f3c6001ca",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "b0f19bd3028c4339a46b3ca783edc0dae19c0565381076ab0b988db6d738ac9b",
+          "fnit.eddy_rotated_bvecs": "c2d3a6e3a1051214ac27f7ef158d6b59167edc3344cf5088c67c21ac30c621f2",
+          "fnit.eddy_movement_rms": "23da17857ea3d952f468ca5a20a275ee8e8ec038b172ea16bde771b210d8d3a4",
+          "fnit.eddy_outlier_report": "67ff7d89b9c6a24f451a088718a0730921fb1b7750cf8b9ac071e895996d4084"
+        },
+        "scores": {
+          "image_r": 0.999717148737219,
+          "image_mae": 0.5498290921797327,
+          "image_rmse": 1.0339651479481353,
+          "translation_mae_mm": 0.03805818384963397,
+          "rotation_mae_rad": 0.0007055137825853912,
+          "bvec_mae": 0.0006000687944288451
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 12,
+          "fsl": 7,
+          "differing": 5,
+          "false_positive": 5,
+          "false_negative": 0,
+          "true_positive": 7
+        },
+        "binary": {
+          "dice": 0.7368421052631579,
+          "precision": 0.5833333333333334,
+          "recall": 1.0,
+          "agreement": 0.9985859728506787
+        },
+        "mask_samples": 9069684,
+        "cpu_over_fnit": 38.149382557387945,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 9,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.6153846153846154
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 3,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 0,
+            "false_negative": 0,
+            "differing": 0,
+            "dice": 1.0
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 6,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1596.8257073331624,
+      "native_outputs_sha256": {
+        "native.nii": "220fdc5aef7139163863d2b5d3492d19da20e26432e406147d274bf7942a0db4",
+        "native.eddy_rotated_bvecs": "6f408d9f4ed2ba266b6f5932a9c5bcad37b70811e3a47861aa7cd9dd7024653f",
+        "native.eddy_parameters": "cb1cb743f639b303a3297ac457eff95182a681642af1290cfe7b1bf9c7bae563",
+        "native.eddy_outlier_map": "1af2c21d0910239380f959cf59ac4d00ea8672d741dd0d8adff81fe045229ae3"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "b58b7bc2452a09de980d00716d271a2f6d75064301fef5c51b92b193730d49b2",
+        "mask.nii": "882e5b23962c9d98d750a4d74a24347651e97832e2970b012c0903488a3adcae",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "786146d9a9de4475c4d410a3966161b1d5bec685610365bb8661688d75d30e75",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 21.122686962597072,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.5135049042701723,
+          "parameter_update": 4.579892831802368,
+          "gp_fit": 0.41203282928466795,
+          "gp_predict": 0.12528761607408523,
+          "model_to_scan": 0.7137213740348816,
+          "detect_slice_outliers": 0.00523635196685791,
+          "register_shell_mean": 5.593257568359375,
+          "_movement_displacement_rms": 0.05415750503540039
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "cf4d7258feb777424117cd5e3ba2da5360a4924ff1060054a79c1da7e7ff45b1",
+          "fnit.eddy_rotated_bvecs": "45746e22c5588978176b75e61054dbeb15eb4c2821cd1eeec532656a94e96901",
+          "fnit.eddy_movement_rms": "24f2f008a25dbea7d47cd7364396649893aa9737cbaad239cc1974b5c51f8240",
+          "fnit.eddy_outlier_map": "042406ad856ba73700fb93b88ca3d7102e841c69ec45e476b890d921efcc916c",
+          "fnit.eddy_outlier_n_stdev_map": "0ffb31ec57f8b40dc77a2a64bcb662c945d7e7bcf8be5324f1a8a86608435003",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "39bda95cc1d4d27793f082013975630b531dae448f02fd61d9a36f5d1f9d45c4",
+          "fnit.eddy_outlier_report": "9d4e50945f49aef22c04aea47bb6df98566e4c779a3d0c2ea9d0f7da81fda27b",
+          "fnit.eddy_parameters": "be340707059553ae813de188724829546ee0a31fd562e4d6504c1bc4a3d868e1",
+          "fnit.eddy_restricted_movement_rms": "c35f3099001df1f7412ce26a99cc067e338ecbdbb581e939980268026a54d22f"
+        },
+        "scores": {
+          "image_r": 0.99922468266816,
+          "image_mae": 1.0893533569567617,
+          "image_rmse": 1.667121522867547,
+          "translation_mae_mm": 0.10594180129257821,
+          "rotation_mae_rad": 0.0014649844687812947,
+          "bvec_mae": 0.001135828013773073
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 7,
+          "fsl": 6,
+          "differing": 7,
+          "false_positive": 4,
+          "false_negative": 3,
+          "true_positive": 3
+        },
+        "binary": {
+          "dice": 0.46153846153846156,
+          "precision": 0.42857142857142855,
+          "recall": 0.5,
+          "agreement": 0.9980203619909502
+        },
+        "mask_samples": 6899204,
+        "cpu_over_fnit": 75.59766000228741,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 4,
+            "false_negative": 0,
+            "differing": 4,
+            "dice": 0.6
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 0,
+            "fsl": 3,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 3,
+            "differing": 3,
+            "dice": 0.0
+          }
+        }
+      },
+      "selected": {
+        "seconds": 45.19532140204683,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.89809791469574,
+          "parameter_update": 9.468448223114013,
+          "gp_fit": 2.3787718505859377,
+          "gp_predict": 0.814598815202713,
+          "model_to_scan": 0.7964144330024719,
+          "detect_slice_outliers": 0.06951548767089843,
+          "register_shell_mean": 20.4941181640625,
+          "_movement_displacement_rms": 0.4972808837890625
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "ddf43ddb09ab3f379037682a8b0774a71d63bf27307dc9a2fe265dde21627873",
+          "fnit.eddy_rotated_bvecs": "45746e22c5588978176b75e61054dbeb15eb4c2821cd1eeec532656a94e96901",
+          "fnit.eddy_parameters": "be340707059553ae813de188724829546ee0a31fd562e4d6504c1bc4a3d868e1",
+          "fnit.eddy_movement_rms": "24f2f008a25dbea7d47cd7364396649893aa9737cbaad239cc1974b5c51f8240",
+          "fnit.eddy_outlier_n_stdev_map": "91df6557fcc7a49967b9448c53449c030eab80077554ce657b835d0feeb4b413",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "32ccad308bfe214bad6f8ec5930d185d3ab0bdcb60f580970db18af1c146ee0f",
+          "fnit.eddy_outlier_report": "55e6fc99e14adab9025da0404b189d799c5379a27b47c52c113a12e1c39747f0",
+          "fnit.eddy_restricted_movement_rms": "c35f3099001df1f7412ce26a99cc067e338ecbdbb581e939980268026a54d22f",
+          "fnit.eddy_outlier_map": "ecc879a12f9b1084e4888cc282d6b150d7091804426e770fc589cdd06d8e4583"
+        },
+        "scores": {
+          "image_r": 0.9992475428324352,
+          "image_mae": 1.0826055656874571,
+          "image_rmse": 1.6423259885290993,
+          "translation_mae_mm": 0.10594180129257821,
+          "rotation_mae_rad": 0.0014649844687812947,
+          "bvec_mae": 0.001135828013773073
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 7,
+          "fsl": 6,
+          "differing": 1,
+          "false_positive": 1,
+          "false_negative": 0,
+          "true_positive": 6
+        },
+        "binary": {
+          "dice": 0.9230769230769231,
+          "precision": 0.8571428571428571,
+          "recall": 1.0,
+          "agreement": 0.9997171945701357
+        },
+        "mask_samples": 6899204,
+        "cpu_over_fnit": 35.331659512456625,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 4,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 1,
+            "false_negative": 0,
+            "differing": 1,
+            "dice": 0.8571428571428571
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 3,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 0,
+            "false_negative": 0,
+            "differing": 0,
+            "dice": 1.0
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 7,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1573.704368238803,
+      "native_outputs_sha256": {
+        "native.nii": "8599de1a2a6656a1400e7b36d45a61ba32104963f85d287656eeb3e8cd1da13a",
+        "native.eddy_rotated_bvecs": "57182b3bd63d443cf69f9d1c918afd8cd75b5f8ab15c47201208d15f5c5cdfee",
+        "native.eddy_parameters": "e09e694d9d835e7332f2e95030af8db1d6b4d80e519beca20c0cd5dc639cbd48",
+        "native.eddy_outlier_map": "c4271f272bcdda2549cbe6c82caffffbd77821be3fe1de8d25840d0dd513d577"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "8f3ac034f67e80b6158a3e347523f2fe06b471d84cbe86841e343750be54b335",
+        "mask.nii": "96162a143d61dc3886d0e9225342942de3b3ae62c978d820c25dc43e6d4989f5",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "5e6d1f52d54ec5d2ebe95756db45e46a9932e2da20ca4f78d1ac274bd1eb98da",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 21.398631067946553,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.560129654884338,
+          "parameter_update": 4.481633926391601,
+          "gp_fit": 0.5180675201416015,
+          "gp_predict": 0.1323986561000347,
+          "model_to_scan": 0.7891240606307983,
+          "detect_slice_outliers": 0.01647603189945221,
+          "register_shell_mean": 5.762820068359375,
+          "_movement_displacement_rms": 0.056808383941650394
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "8591e75e06e1abdab4809ce6e5f380aa9733087ed79c7746bf9ead0948497bc7",
+          "fnit.eddy_rotated_bvecs": "f543e2ea727d964e6cc45aea89b28ad25aef50a4766d90f5d65c64068d60e19a",
+          "fnit.eddy_restricted_movement_rms": "62f97ae2b4962fd86e5e6211ab1b66a13e96797266fcc22608ffcb2e699a0ba0",
+          "fnit.eddy_outlier_n_stdev_map": "35de416d6dbd09fde8db46f6661abf6111ef5cd4873877753f5fdb1a9914d87f",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "a3f246180192a580b4b36a90a0944873a85986e5bbc2b76cfdb9e5eddaf4a7fe",
+          "fnit.eddy_parameters": "e38ca5fc58e9313e0fdab49650e50f7d96fbe49910f0851327c6f16eba4aa454",
+          "fnit.eddy_movement_rms": "121710784955a23afcaf3823a7a1026006051ce7ab3af051c78b05fb5a0a6cb9",
+          "fnit.eddy_outlier_map": "2fd55154bfba28c87680d491edc8622087424610fd66c6d4520806dcf1fd72f3",
+          "fnit.eddy_outlier_report": "3cd47237126e06769e6911e69f6680c340d412709cb681011c689733cf2efe61"
+        },
+        "scores": {
+          "image_r": 0.998724239545241,
+          "image_mae": 0.9447434821096455,
+          "image_rmse": 2.367372368763716,
+          "translation_mae_mm": 0.0669542768896718,
+          "rotation_mae_rad": 0.0011897284595648718,
+          "bvec_mae": 0.000971649770737178
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 14,
+          "fsl": 6,
+          "differing": 16,
+          "false_positive": 12,
+          "false_negative": 4,
+          "true_positive": 2
+        },
+        "binary": {
+          "dice": 0.2,
+          "precision": 0.14285714285714285,
+          "recall": 0.3333333333333333,
+          "agreement": 0.995475113122172
+        },
+        "mask_samples": 8192392,
+        "cpu_over_fnit": 73.5422917121127,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 14,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 12,
+            "false_negative": 0,
+            "differing": 12,
+            "dice": 0.25
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 0,
+            "fsl": 4,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 4,
+            "differing": 4,
+            "dice": 0.0
+          }
+        }
+      },
+      "selected": {
+        "seconds": 48.53229713300243,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.735296570301056,
+          "parameter_update": 9.472398445129395,
+          "gp_fit": 4.225096466064453,
+          "gp_predict": 0.8295795203894377,
+          "model_to_scan": 0.8027762913703919,
+          "detect_slice_outliers": 0.10300483226776123,
+          "register_shell_mean": 21.1367470703125,
+          "_movement_displacement_rms": 0.5646951599121094
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "7e2790b11e791edd323ead7f8562b8d4dc7339540ed0400910160d14cab79d67",
+          "fnit.eddy_parameters": "e38ca5fc58e9313e0fdab49650e50f7d96fbe49910f0851327c6f16eba4aa454",
+          "fnit.eddy_outlier_map": "0ca8afe46455ff44bf758d89f86fa8ac06fb8c1f6048ffd1b1407b0729fd08d2",
+          "fnit.eddy_rotated_bvecs": "f543e2ea727d964e6cc45aea89b28ad25aef50a4766d90f5d65c64068d60e19a",
+          "fnit.eddy_movement_rms": "121710784955a23afcaf3823a7a1026006051ce7ab3af051c78b05fb5a0a6cb9",
+          "fnit.eddy_restricted_movement_rms": "62f97ae2b4962fd86e5e6211ab1b66a13e96797266fcc22608ffcb2e699a0ba0",
+          "fnit.eddy_outlier_n_stdev_map": "b4173a953b0923a01e7a5f17e3d68a1164d08811a2cbcc45bee2e7c048b590c2",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "43262486fd0f1472bfd111e0d35670e300bea799e87e5e76eb44180acca9cf3c",
+          "fnit.eddy_outlier_report": "f36e0140fee03418157b270f3dcfe9b33f4446ecab347bedb025b1c0b1377035"
+        },
+        "scores": {
+          "image_r": 0.998799569052828,
+          "image_mae": 0.9255688442586819,
+          "image_rmse": 2.2963932169926924,
+          "translation_mae_mm": 0.0669542768896718,
+          "rotation_mae_rad": 0.0011897284595648718,
+          "bvec_mae": 0.000971649770737178
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 11,
+          "fsl": 6,
+          "differing": 5,
+          "false_positive": 5,
+          "false_negative": 0,
+          "true_positive": 6
+        },
+        "binary": {
+          "dice": 0.7058823529411765,
+          "precision": 0.5454545454545454,
+          "recall": 1.0,
+          "agreement": 0.9985859728506787
+        },
+        "mask_samples": 8192392,
+        "cpu_over_fnit": 32.42591967007201,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.4444444444444444
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 4,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 0,
+            "false_negative": 0,
+            "differing": 0,
+            "dice": 1.0
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 8,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1538.9492346667685,
+      "native_outputs_sha256": {
+        "native.nii": "5ddb8885da7b2b3713edca3f4e95f15bdcf95db3740e8018a75a9d18d8fe80af",
+        "native.eddy_rotated_bvecs": "2052a85136fa4448c49a63cf952764ec94e792841276d94c9926b0f9630d04cc",
+        "native.eddy_parameters": "2c340d11ebd2d2d7ae44d06edb5bce5cf78cbd34245457cd92c82dc1bf8865c2",
+        "native.eddy_outlier_map": "32127aa880172c24fd1aad6832046843df34d781c33dac143285ea4086338672"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "85ae5664bf7ee46ed86237a76c22c237692b9f0b8614f0181e017aa99fb461fc",
+        "mask.nii": "236393d757b8b4ed0fda1ea8d26dcf7ade9b43da9de9c7e91e179aea7dcff100",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "bce0c7d550c9338103fc6a6ad6c8286dc040c4b184466be49062cdb2ed576b04",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 21.365485615096986,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.451741069316864,
+          "parameter_update": 4.581078214645386,
+          "gp_fit": 0.4483333129882813,
+          "gp_predict": 0.1290541439950466,
+          "model_to_scan": 0.7355754890441895,
+          "detect_slice_outliers": 0.005167743921279907,
+          "register_shell_mean": 5.748630615234375,
+          "_movement_displacement_rms": 0.052334753036499024
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "70ab21c32fd794d24bb67f91ebceb6451ca846730d16aa0ec444c90858e11d37",
+          "fnit.eddy_movement_rms": "737cce6b23402255a34bd33463b8b52e359c33385979a13b5b76ba8296ec4c72",
+          "fnit.eddy_outlier_map": "a005e4bfb56ccff7b333c7acce00aecde4448ec72172249376fed1e8a92510d1",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "5178337ca923b0dc07cee566f3b9fbc2d09650c1e9e8cc016272e3c9cc3819cf",
+          "fnit.eddy_rotated_bvecs": "acab258dd644a43e9afb95d9a310ab49acf8eb67bb04e0ec3c6c1353e90caee9",
+          "fnit.eddy_parameters": "91653a3b398273b90fa4a7b4ac3fd0195a6bde70e346031bd4c241a42a9bc87a",
+          "fnit.eddy_restricted_movement_rms": "101c1a86c55c146fbed4b35b78208fcc919bcc528c7c46dd0635da54af9c8b7f",
+          "fnit.eddy_outlier_n_stdev_map": "ae6dc1cce1fafe9ec7501ef7bbff1fcfbe9784b3de6bc113dfcefaa4e585ad2c",
+          "fnit.eddy_outlier_report": "2f44f949a0d99bd52344c1eba839f47ea2f00aef8b6d2a0aaa871da8d2b7439a"
+        },
+        "scores": {
+          "image_r": 0.9995867644675592,
+          "image_mae": 0.5888863474319413,
+          "image_rmse": 1.100358514909201,
+          "translation_mae_mm": 0.050058593660801294,
+          "rotation_mae_rad": 0.0005800505171892308,
+          "bvec_mae": 0.0004518387911923111
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 8,
+          "fsl": 7,
+          "differing": 7,
+          "false_positive": 4,
+          "false_negative": 3,
+          "true_positive": 4
+        },
+        "binary": {
+          "dice": 0.5333333333333333,
+          "precision": 0.5,
+          "recall": 0.5714285714285714,
+          "agreement": 0.9980203619909502
+        },
+        "mask_samples": 7677176,
+        "cpu_over_fnit": 72.02968668211956,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 4,
+            "false_negative": 0,
+            "differing": 4,
+            "dice": 0.6
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 1,
+            "fsl": 4,
+            "true_positive": 1,
+            "false_positive": 0,
+            "false_negative": 3,
+            "differing": 3,
+            "dice": 0.4
+          }
+        }
+      },
+      "selected": {
+        "seconds": 47.03064575092867,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.9537277455329893,
+          "parameter_update": 9.307657508850097,
+          "gp_fit": 3.8628005981445312,
+          "gp_predict": 0.9026994536221027,
+          "model_to_scan": 0.826997953414917,
+          "detect_slice_outliers": 0.11518240165710449,
+          "register_shell_mean": 21.1997724609375,
+          "_movement_displacement_rms": 0.5283105010986329
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "acab258dd644a43e9afb95d9a310ab49acf8eb67bb04e0ec3c6c1353e90caee9",
+          "fnit.nii.gz": "0669e7a9aab2aa831c6ae8f84ecc5812a6426fb26218440e9397c0792fae5509",
+          "fnit.eddy_parameters": "91653a3b398273b90fa4a7b4ac3fd0195a6bde70e346031bd4c241a42a9bc87a",
+          "fnit.eddy_movement_rms": "737cce6b23402255a34bd33463b8b52e359c33385979a13b5b76ba8296ec4c72",
+          "fnit.eddy_restricted_movement_rms": "101c1a86c55c146fbed4b35b78208fcc919bcc528c7c46dd0635da54af9c8b7f",
+          "fnit.eddy_outlier_map": "caa45d2e89c8ac9add47c20431db27697d65d8ea630a4c757f9484a6200a7b81",
+          "fnit.eddy_outlier_n_stdev_map": "e063ad4cb4af8f8df0c7a7e61b9232208325b18b679028bcabadc482dc430aad",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "5d83ab918365dd6ff0cd77ab6d971699b1288db4cc44e9e0091f45a05d2276f0",
+          "fnit.eddy_outlier_report": "056a871776c1f851fe0c190ef40d7c8ad435f0bef51e8e93bd90031a58cee710"
+        },
+        "scores": {
+          "image_r": 0.9996151141305318,
+          "image_mae": 0.5829713797971926,
+          "image_rmse": 1.0619140301496894,
+          "translation_mae_mm": 0.050058593660801294,
+          "rotation_mae_rad": 0.0005800505171892308,
+          "bvec_mae": 0.0004518387911923111
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 11,
+          "fsl": 7,
+          "differing": 4,
+          "false_positive": 4,
+          "false_negative": 0,
+          "true_positive": 7
+        },
+        "binary": {
+          "dice": 0.7777777777777778,
+          "precision": 0.6363636363636364,
+          "recall": 1.0,
+          "agreement": 0.998868778280543
+        },
+        "mask_samples": 7677176,
+        "cpu_over_fnit": 32.722264602041534,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 7,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 4,
+            "false_negative": 0,
+            "differing": 4,
+            "dice": 0.6
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 4,
+            "fsl": 4,
+            "true_positive": 4,
+            "false_positive": 0,
+            "false_negative": 0,
+            "differing": 0,
+            "dice": 1.0
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 9,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1494.9003349239938,
+      "native_outputs_sha256": {
+        "native.nii": "9a05b5533493030d039ee3816dfa44c30dfcc471f5ff4707129da732d10a4a26",
+        "native.eddy_rotated_bvecs": "11dbc947080e35c384a539f35f503814f11086c419b4cd95aefbca1fc8bb265c",
+        "native.eddy_parameters": "0fc03c296983a2a568c27e238ada6d0bf16ca1d80984ac3ebd3b100577bb7da1",
+        "native.eddy_outlier_map": "eb7f9e4763612c1abbf55d9b08c7ccd6d496b190f3049df73082e892f7201ab1"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "daf50b85c3b1422b4159d1733d584e349f51f838e9fbe89d458210da4fba278d",
+        "mask.nii": "ac8e02c54a9ac760e9cfbfd9ec2fcd4fc144b7a6c145761a3127314395bc74ba",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "ad07911f083f14d99675bd9c4692ac0860901a1e6a7819f0d11f1b7b2130850f",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 46.50437362585217,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 3.6300701818466186,
+          "parameter_update": 9.40156268310547,
+          "gp_fit": 4.317668212890625,
+          "gp_predict": 0.8145894101262092,
+          "model_to_scan": 0.7957982397079468,
+          "detect_slice_outliers": 0.08567094421386719,
+          "register_shell_mean": 18.2361416015625,
+          "_movement_displacement_rms": 0.6040811462402343
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "d004f693f6eb0c3e8ff7ea0b8623b968735433f7fe928b3f1959212a8aa667b5",
+          "fnit.eddy_rotated_bvecs": "19224474842f701f3c6a47845f8a1e67f7c8132c51f007f542c36e815f510881",
+          "fnit.eddy_movement_rms": "be84bf287904e5424f785c6f2a4fe3e3714ed4085cc179c817747b28e176168f",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "e8928853c6a5cca91137c7122d6366e089fc89dfe5894db6230dc1bb9a66adea",
+          "fnit.eddy_outlier_report": "8872eb14651984c2fe5dd46dcbbda7b7b2b72175cdfe268d795473d6016dc78f",
+          "fnit.eddy_parameters": "908b4d5b9b2a4495df52e75d482b0490d905227d0d61bec9fb11e69f4449c021",
+          "fnit.eddy_restricted_movement_rms": "2b2e6cc1c8e0cec8a3d07b0f54213a8581b3acaa90ce9d2df5c361dc800159f5",
+          "fnit.eddy_outlier_map": "8c081adbb8b10de9996045dbb9c845cbe57b6a67afe535df0561a851ebef74d5",
+          "fnit.eddy_outlier_n_stdev_map": "03f5d3ebca1eff005f9dc83042c52d97d70192416ba90f3d9db136990f61c5b2"
+        },
+        "scores": {
+          "image_r": 0.9995683169487524,
+          "image_mae": 0.6029651618430735,
+          "image_rmse": 1.1853815602248088,
+          "translation_mae_mm": 0.04110379293002564,
+          "rotation_mae_rad": 0.0005486711302007691,
+          "bvec_mae": 0.00041224914963461227
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 8,
+          "fsl": 10,
+          "differing": 14,
+          "false_positive": 6,
+          "false_negative": 8,
+          "true_positive": 2
+        },
+        "binary": {
+          "dice": 0.2222222222222222,
+          "precision": 0.25,
+          "recall": 0.2,
+          "agreement": 0.9960407239819005
+        },
+        "mask_samples": 8330868,
+        "cpu_over_fnit": 32.14537081933658,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 8,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 6,
+            "false_negative": 0,
+            "differing": 6,
+            "dice": 0.4
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 0,
+            "fsl": 8,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 8,
+            "differing": 8,
+            "dice": 0.0
+          }
+        }
+      },
+      "selected": {
+        "seconds": 44.845228761900216,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.84626265335083,
+          "parameter_update": 9.267260284423829,
+          "gp_fit": 3.697773193359375,
+          "gp_predict": 0.8833188785612583,
+          "model_to_scan": 0.8041495661735535,
+          "detect_slice_outliers": 0.11512758445739746,
+          "register_shell_mean": 18.026931640625,
+          "_movement_displacement_rms": 0.46730889892578126
+        },
+        "outputs_sha256": {
+          "fnit.eddy_rotated_bvecs": "19224474842f701f3c6a47845f8a1e67f7c8132c51f007f542c36e815f510881",
+          "fnit.eddy_restricted_movement_rms": "2b2e6cc1c8e0cec8a3d07b0f54213a8581b3acaa90ce9d2df5c361dc800159f5",
+          "fnit.eddy_outlier_map": "a314af4293e2ea75426230099be6d8ad7cdb0b451b5eea01cdb19528905a69f0",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "093f2a81755774c9126d19ccc5a66ef6752d6c67c272a464a5e2ff6d39dfdbe7",
+          "fnit.nii.gz": "7139068f0f6aba13ed1082a0ae995c0fe1d19413cf446087e1ceb0f0fc446370",
+          "fnit.eddy_parameters": "908b4d5b9b2a4495df52e75d482b0490d905227d0d61bec9fb11e69f4449c021",
+          "fnit.eddy_movement_rms": "be84bf287904e5424f785c6f2a4fe3e3714ed4085cc179c817747b28e176168f",
+          "fnit.eddy_outlier_n_stdev_map": "6042b613ba3acf0aa2e05bfe8195d9ce7f7ed2353268bbce93f5fe89faeda511",
+          "fnit.eddy_outlier_report": "66cef7e418f49dc6824ef8422a94fc1b062021b9591f6936978de9120f9d4aae"
+        },
+        "scores": {
+          "image_r": 0.9996242729836969,
+          "image_mae": 0.5916270831844327,
+          "image_rmse": 1.1058561525578678,
+          "translation_mae_mm": 0.04110379293002564,
+          "rotation_mae_rad": 0.0005486711302007691,
+          "bvec_mae": 0.00041224914963461227
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 11,
+          "fsl": 10,
+          "differing": 5,
+          "false_positive": 3,
+          "false_negative": 2,
+          "true_positive": 8
+        },
+        "binary": {
+          "dice": 0.7619047619047619,
+          "precision": 0.7272727272727273,
+          "recall": 0.8,
+          "agreement": 0.9985859728506787
+        },
+        "mask_samples": 8330868,
+        "cpu_over_fnit": 33.33465735810979,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 4,
+            "fsl": 2,
+            "true_positive": 2,
+            "false_positive": 2,
+            "false_negative": 0,
+            "differing": 2,
+            "dice": 0.6666666666666666
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 7,
+            "fsl": 8,
+            "true_positive": 6,
+            "false_positive": 1,
+            "false_negative": 2,
+            "differing": 3,
+            "dice": 0.8
+          }
+        }
+      }
+    },
+    {
+      "ordinal": 10,
+      "used_in_initial_development": false,
+      "cpu_seconds": 1543.55782757001,
+      "native_outputs_sha256": {
+        "native.nii": "3e549d878d9bdbf22296f62e783e6afd81f3d8ff44e6855e8666e44dcc091c91",
+        "native.eddy_rotated_bvecs": "50e15f6857eed3a09e4eb74f11f4ad19084dd464eafd2bc2e3ee8c7cb9e600be",
+        "native.eddy_parameters": "331b03069a1183aa9d2b2b3ea4b13d756661c3d868004d5e7970982651d2d860",
+        "native.eddy_outlier_map": "3f4f81572be601372e970a5269c2f5f63b2e1f2b0b989b2121414819698dd0e2"
+      },
+      "inputs_sha256": {
+        "dwi.nii": "8b8f87aeee9d9eb683a8939031e4ff8e057ffe5fdb131b55480654b72c058942",
+        "mask.nii": "a32bd3b5d3d6e217ddbadb8e3fc6d5f3a620920a4080eef44af9ee40ec1aa79f",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "bvec": "d6c407352b4bdf7fe07b1fc76613ee46427e407b6b1ed5cadde1282d6d64ee1b",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "archived": {
+        "seconds": 46.80000027921051,
+        "allocated_bytes": 3159862784,
+        "reserved_bytes": 5588910080,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 3.5458125996589662,
+          "parameter_update": 9.503595584869386,
+          "gp_fit": 3.5506098022460937,
+          "gp_predict": 1.0081346867084504,
+          "model_to_scan": 0.8297311346530915,
+          "detect_slice_outliers": 0.0365563200712204,
+          "register_shell_mean": 19.191677734375,
+          "_movement_displacement_rms": 0.5318392333984375
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "06a2cfb8846902ba9efed40022ce49cce1dc1475dcc716630b1fdb5e42647b1e",
+          "fnit.eddy_parameters": "4cfbc88c63c4ce8ebc0295dcfbbca3f413af348e896982f55297a717a3663bf9",
+          "fnit.eddy_movement_rms": "866e818d610a2d38023cabe432aaca37f62ba9a3f379de9737cc37cda15414bd",
+          "fnit.eddy_restricted_movement_rms": "23ac34c216d77b34021eae70dc75311e01a30f551a9b8ef6af772398af21e233",
+          "fnit.eddy_outlier_map": "1edef9e98b2f03741cabade505c79cae787a52cb5421ceb86cf85a2db6d1f251",
+          "fnit.eddy_outlier_n_stdev_map": "137fc927262859385f75a105776a3822a21f8dabb5dcfaa5b3c0fa4f8ff595f5",
+          "fnit.eddy_outlier_report": "8725dbb52301d8db212d82b3c12bd87dcec97dc812d127ded7e7eb4ea86f0175",
+          "fnit.eddy_rotated_bvecs": "9e7dcad43d0bf3e96776a5c1df0917c521d4555411ae437caa131558106703be",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "8c8f31faa2190c60f5f5c2c3a7fa35dcf11c6c289d3e19c993107393d4c2faa7"
+        },
+        "scores": {
+          "image_r": 0.9995887584341707,
+          "image_mae": 0.5011014614486602,
+          "image_rmse": 1.053284682545001,
+          "translation_mae_mm": 0.03554453166285257,
+          "rotation_mae_rad": 0.0005426675191442949,
+          "bvec_mae": 0.0004436201693525672
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 19,
+          "fsl": 13,
+          "differing": 22,
+          "false_positive": 14,
+          "false_negative": 8,
+          "true_positive": 5
+        },
+        "binary": {
+          "dice": 0.3125,
+          "precision": 0.2631578947368421,
+          "recall": 0.38461538461538464,
+          "agreement": 0.9937782805429864
+        },
+        "mask_samples": 8020896,
+        "cpu_over_fnit": 32.982004665835206,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 17,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 14,
+            "false_negative": 0,
+            "differing": 14,
+            "dice": 0.3
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 2,
+            "fsl": 10,
+            "true_positive": 2,
+            "false_positive": 0,
+            "false_negative": 8,
+            "differing": 8,
+            "dice": 0.3333333333333333
+          }
+        }
+      },
+      "selected": {
+        "seconds": 46.75676665594801,
+        "allocated_bytes": 3159077888,
+        "reserved_bytes": 5557452800,
+        "stage_seconds": {
+          "unwarp_scan_to_model": 2.9311571826934815,
+          "parameter_update": 9.399752159118652,
+          "gp_fit": 5.122437255859375,
+          "gp_predict": 1.0190277423411607,
+          "model_to_scan": 0.8388448987007141,
+          "detect_slice_outliers": 0.10149980926513671,
+          "register_shell_mean": 19.482625,
+          "_movement_displacement_rms": 0.5379218902587891
+        },
+        "outputs_sha256": {
+          "fnit.nii.gz": "f78b713f53fc7ba9ea29e5ac8ed00cdc7dee04722ed2b4530174d50750954fc3",
+          "fnit.eddy_rotated_bvecs": "9e7dcad43d0bf3e96776a5c1df0917c521d4555411ae437caa131558106703be",
+          "fnit.eddy_parameters": "4cfbc88c63c4ce8ebc0295dcfbbca3f413af348e896982f55297a717a3663bf9",
+          "fnit.eddy_outlier_map": "f09e3fb53721dfb91a9052a54734500795bde879a40c29575f136f1cf5888d10",
+          "fnit.eddy_outlier_n_sqr_stdev_map": "5a89b94330527bd5eab9fce7a9e2d94d3a8ff530ded86b276d3f1b04f0bfd44c",
+          "fnit.eddy_outlier_report": "1b4cc3e2c160861eec0d9d712bdf38cff76b1981d9cc302f7a08566019cd0021",
+          "fnit.eddy_movement_rms": "866e818d610a2d38023cabe432aaca37f62ba9a3f379de9737cc37cda15414bd",
+          "fnit.eddy_restricted_movement_rms": "23ac34c216d77b34021eae70dc75311e01a30f551a9b8ef6af772398af21e233",
+          "fnit.eddy_outlier_n_stdev_map": "dd15dde39ab7fdddb87e83b0ef4ba11098b571c490171aebf24134e5e224f8f5"
+        },
+        "scores": {
+          "image_r": 0.9997041013481872,
+          "image_mae": 0.47054486473394097,
+          "image_rmse": 0.8933221814789335,
+          "translation_mae_mm": 0.03554453166285257,
+          "rotation_mae_rad": 0.0005426675191442949,
+          "bvec_mae": 0.0004436201693525672
+        },
+        "slice_map": {
+          "n": 3536,
+          "fnit": 17,
+          "fsl": 13,
+          "differing": 6,
+          "false_positive": 5,
+          "false_negative": 1,
+          "true_positive": 12
+        },
+        "binary": {
+          "dice": 0.8,
+          "precision": 0.7058823529411765,
+          "recall": 0.9230769230769231,
+          "agreement": 0.9983031674208145
+        },
+        "mask_samples": 8020896,
+        "cpu_over_fnit": 33.01250146161788,
+        "dwi_shells": {
+          "1000": {
+            "n": 1360,
+            "fnit": 8,
+            "fsl": 3,
+            "true_positive": 3,
+            "false_positive": 5,
+            "false_negative": 0,
+            "differing": 5,
+            "dice": 0.5454545454545454
+          },
+          "2000": {
+            "n": 2040,
+            "fnit": 9,
+            "fsl": 10,
+            "true_positive": 9,
+            "false_positive": 0,
+            "false_negative": 1,
+            "differing": 1,
+            "dice": 0.9473684210526315
+          }
+        }
+      }
+    }
+  ]
+}

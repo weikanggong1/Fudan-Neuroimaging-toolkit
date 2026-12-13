@@ -38,10 +38,13 @@ def _mean_and_std(mdiff, msqrd, nvox, old_outliers, minvox: int, error_type: int
 def detect_slice_outliers(original_obs: torch.Tensor, predicted_obs: torch.Tensor, valid_mask: torch.Tensor,
                           previous_outliers: torch.Tensor | None = None, nstd: float = 4.0,
                           minvox: int = 250, error_type: int = 1, consider_pos: bool = False,
-                          consider_sqr: bool = False) -> OutlierStats:
+                          consider_sqr: bool = False, *, shells=None) -> OutlierStats:
     """Port of DiffStats + slicewise ReplacementManager::Update defaults.
 
     Arrays are N x X x Y x Z and detection is only invoked for DWI scans.
+    Optional shells are disjoint lists of DWI-local indices from the GP.
+    Estimate residual means and standard deviations within each group
+    without copying the full 4D observations or predictions.
     """
     diff = original_obs - predicted_obs
     m = valid_mask.to(diff.dtype)
@@ -51,7 +54,21 @@ def detect_slice_outliers(original_obs: torch.Tensor, predicted_obs: torch.Tenso
     msqrd = ((diff * diff) * m).sum((1, 2)) / denom
     if previous_outliers is None:
         previous_outliers = torch.zeros_like(mdiff, dtype=torch.bool)
-    pop_m, pop_ms, sd_m, sd_ms = _mean_and_std(mdiff, msqrd, nvox, previous_outliers, minvox, error_type)
+    if shells is None:
+        pop_m, pop_ms, sd_m, sd_ms = _mean_and_std(
+            mdiff, msqrd, nvox, previous_outliers, minvox, error_type)
+    else:
+        if sorted(i for group in shells for i in group) != list(range(len(mdiff))):
+            raise ValueError("shells must partition the DWI frames")
+        # FSL 2602 uses the number of eligible slices minus one for the
+        # sample variance, even when the mean is weighted by voxel count.
+        moments = torch.empty((4, len(mdiff), 1), device=diff.device, dtype=diff.dtype)
+        for group in shells:
+            frames = torch.as_tensor(group, dtype=torch.long, device=diff.device)
+            stats = _mean_and_std(mdiff[frames].double(), msqrd[frames].double(),
+                                  nvox[frames], previous_outliers[frames], minvox, error_type)
+            moments[:, frames] = torch.stack(stats).to(diff.dtype)[:, None, None]
+        pop_m, pop_ms, sd_m, sd_ms = moments.unbind()
     if error_type == 1:
         sf = torch.rsqrt(nvox.clamp_min(1).to(diff.dtype))
     else:

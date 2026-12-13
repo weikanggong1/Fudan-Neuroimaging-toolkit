@@ -23,12 +23,18 @@ def _arguments(parser):
     parser.add_argument("--gp-seed", type=int)
     parser.add_argument("--output-fov", choices=("fsl_cuda", "fsl_cpu"),
                         help="Final mask convention: exclude (default fsl_cuda) or include (fsl_cpu) edge voxel centres")
+    parser.add_argument("--outlier-statistics", choices=("pooled", "shell", "final_shell"),
+                        help="Use pooled, per-shell or final-only per-shell DWI residual statistics")
+    parser.add_argument("--offset-model", choices=("linear", "none"),
+                        help="Fit a linear field offset (default) or omit it for data without TOPUP")
     parser.add_argument("--device")
     parser.add_argument("--overwrite", action="store_true")
 
 
 def run(args):
-    settings = {"config": EDDYConfig(output_fov=args.output_fov)} if args.output_fov else {}
+    options = {name: getattr(args, name) for name in ("output_fov", "outlier_statistics", "offset_model")
+               if getattr(args, name, None) is not None}
+    settings = {"config": EDDYConfig(**options)} if options else {}
     if args.raw_dir:
         if not args.topup_dir or not args.output_dir:
             raise ValueError("--raw-dir requires --topup-dir and --output-dir")

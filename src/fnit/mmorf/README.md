@@ -29,6 +29,8 @@ result = run_mmorf(
 
 `TorchMMORF` 是不写盘的低层接口；`apply_mmorf_warp` 应用已有 warp。非线性目标包含逐模态初始代价缩放、symmetric scalar/tensor cost、finite-strain tensor reorientation 和 Bkk/SPRED。优化器使用 LBFGS strong-Wolfe，官方使用 sparse Gauss–Newton 与 Levenberg；报告保留 `mmorf_numerically_equivalent=false`。完整输入输出、官方命令、真实数据精度和时间见上方链接。
 
+复测 FSL MMORF CPU 1.0.1 时，可从 `fnit.mmorf` 导入 `MMORFConfig` 并传入 `config=MMORFConfig(optimizer="scg")`。命令行使用 `--optimizer scg`。此模式用解析 B 样条导数，求解矩阵乘法用 FP32。默认 `lbfgs` 和既有参数保持不变。[四例复测和十例回归](../../../validation/standard/independent/README.md)包含误差升高的个例。
+
 ## 复用 MMORF 九图传播的坐标（2026-10-02）
 
 `prepare_mmorf_warp()` 将固定的 MMORF reference-axis 毫米场和 FSL affine 转为一次采样计划。`MMORFWarpPlan.apply()` 对每张图独立调用原 shape 的 sampler；默认 linear 插值、零边界填充、`align_corners=True` 和 float32 输出保持原算法。保持原混合精度：矩阵与位移转换使用 float64，基础网格、最终采样坐标及图像使用 float32；reference axes 极分解也保留原 float32 计算。
