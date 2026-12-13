@@ -48,6 +48,33 @@ python -m validation.standard.prepare_data --data "$DATA" --subject sub-06 --wit
 
 ### 一键评估与覆盖率
 
+沿用上文的 `DATA` 和 `OUT`，准备好[原软件和权重](#单批次入口与参数)后，即可用 [Bash 启动脚本](benchmark.sh) 运行。脚本自动加载当前检出的源码，每次在 `$OUT` 下新建 `recheck_日期_时间_进程号` 目录。
+
+```bash
+# 查看全部接口及输入要求，无需先下载数据
+bash validation/standard/benchmark.sh --list
+
+# 运行已配置的全部任务
+bash validation/standard/benchmark.sh
+
+# 只运行一个函数，默认遍历 10 人
+bash validation/standard/benchmark.sh --function FNIT_dtifit
+
+# 只运行第 6 人，明确指定新的输出目录
+bash validation/standard/benchmark.sh --function FNIT_dtifit --subject sub-06 \
+  --out "$OUT/dti-sub06"
+```
+
+除 `--list` 外，参数均传给下方的 `suite`，命令行选项优先。未设置 `DATA` 或 `OUT` 时，分别传 `--data` 和 `--out`。显式指定的 `--out` 是本次新目录的完整路径。脚本沿用当前 Python 环境和可见设备，默认设 `TORCH_COMPILE_DISABLE=1` 以兼容本次 BEDPOSTX 的运行环境。可在调用前设为 `0` 启用编译。
+
+| 可选环境变量 | 对应选项 | 用途 |
+| --- | --- | --- |
+| `FNIT_BENCH_INPUTS` | `--inputs` | 主队列的派生输入缓存目录 |
+| `FS_REFERENCE` | `--fs-reference` | 已验证的 [FreeSurfer 参考目录](#分机运行-freesurfer) |
+| `FNIT_BENCH_EXTRAS` | `--extras` | [双壳扫描](advanced_dwi.md)准备步骤返回的完整单人目录 |
+| `FNIT_BENCH_EDDY_SUBSET` | `--eddy-subset` | 只用于缩减版 EDDY 的单人目录 |
+| `FNIT_BENCH_GPU_LOCK` | `--gpu-lock` | 共享 GPU 时各进程约定的锁文件路径 |
+
 `suite` 统一调度主队列、另备的扩散扫描、站点配方及群体任务。每项在 `coverage.csv` 和 `coverage.json` 中单独列出。主队列的汇总、逐例原软件与 FNIT 耗时和逐输出分数在 `tables/`，各批次的原始记录在对应子目录。无额外配置时遍历 39 个入口，其中 23 项使用标准数据，其他项显示缺失原因。数据准备完成后可直接运行以下任一条命令。
 
 ```bash
