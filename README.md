@@ -77,7 +77,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 |---|---|---|
 | [FNIT_fslmaths](docs/fslmaths/README.md) | FSL `fslmaths` | 对 NIfTI 影像执行算术、滤波、形态学和时间统计。 |
 | [FNIT_flirt](docs/flirt/README.md) | FSL `flirt` | 估计或应用刚性与仿射变换。CUDA 默认使用快速配准。[H200 配准和 BBR 实测](validation/linear_registration/README.md) |
-| [FNIT_fnirt](docs/fnirt/README.md) | FSL `fnirt` | 估计形变场并输出配准影像和 Jacobian。 |
+| [FNIT_fnirt](docs/fnirt/README.md) | FSL `fnirt` | 估计形变场，输出配准影像、样条系数和 Jacobian。[H200 实测与脑图](validation/nonlinear_registration/README.md) |
 | [FNIT_applywarp](docs/applywarp/README.md) | FSL `applywarp` | 将已保存变换应用于影像。 |
 | [FNIT_convertwarp](docs/convertwarp/README.md) | FSL `convertwarp` | 合并仿射与形变并转换场的表示。 |
 | [FNIT_invwarp](docs/invwarp/README.md) | FSL `invwarp` | 在指定网格上计算位移场的反场。 |

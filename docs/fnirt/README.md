@@ -174,7 +174,7 @@ NIfTI结果以float32写出，moved和两类Jacobian的shape为reference.shape�
 
 `device="cpu", execution="optimized"` 使用设备对应的保序平滑、弯曲能量、角点筛选和法方程缓冲。空间法方程在每次线性化时固定权重布局，PCG 中按原 FP64 运算顺序处理八个体素；尾部、非连续布局和非有限值块使用原标量算式。函数遵循调用方的 CPU 线程预算，不自行修改全局线程数。没有新增运行依赖，CPU helper 使用主页环境已有的 Numba；CUDA、需要梯度的 CPU 张量和 `execution="reference"` 保留各自路径。布局内存、逐位门槛、真实精度及速度见 [CPU 专页](CPU_BENCHMARK.md)。
 
-历史 v27 的 CPU 采样合并图像值、FOV 判定与所需梯度，SCG 梯度跳过未使用的代价计算。当时的原插值舍入、真实 cost、有效 lambda 和 CUDA 路径保持原方式。当前组合源 v28 保留该注册器和采样 helper 的相同 SHA。[完整真实 SCG 阶段检查](CPU_BENCHMARK.md#v27-的完整-scg-阶段检查)记录了输出与迭代轨迹的逐位一致性；[完整功能报告](assets/cpu-functional-v27-node8-20261004.public.json)包含 13 项预设/参数分支在 1/8 线程预算的 26 项完整输出检查及八项新官方配对。
+历史 v27 的 CPU 采样合并图像值、FOV 判定与所需梯度，SCG 梯度跳过未使用的代价计算。当时的插值舍入、真实 cost、有效 lambda 和 CUDA 路径保持原方式。当前组合源 v28 保留该注册器和采样 helper 的相同 SHA。[完整真实 SCG 阶段检查](CPU_BENCHMARK.md#v27-的完整-scg-阶段检查)记录了输出与迭代轨迹的逐位一致性；[完整功能报告](assets/cpu-functional-v27-node8-20261004.public.json)包含 13 项预设/参数分支在 1/8 线程预算的 26 项完整输出检查及八项新官方配对。
 
 ## 3. 命令行调用
 
@@ -250,7 +250,23 @@ fnirt --in=T1_brain.nii.gz --ref=MNI152_T1_2mm_brain.nii.gz \
 
 ## 5. 最新精度和运行时间
 
-<!-- h200-summary -->
+使用单张共享 H200 和 OpenNeuro ds000114。GM、T1、FA 各 1 对，短 BOLD 为 10 人。原生使用单线程 FSL FNIRT 2203.2。新进程计时包含 Python 启动、导入、CUDA 初始化、配准、三项文件输出和退出，保留已有磁盘缓存。API 在同一进程内预热后计时，包含读写和 GPU 同步。两列分别取三次中位数。BOLD 汇总先对每人求比值，再取 10 人中位数。
+
+| 输入与预设 | FSL 秒 | 新进程秒 | 新进程加速 | 预热 API 秒 | 预热加速 |
+|---|---:|---:|---:|---:|---:|
+| VBM 灰质 · `gm` | 155.25 | 6.06 | **25.60×** | 3.11 | 49.88× |
+| fMRI 的 T1 → MNI · `t1` | 246.24 | 11.79 | **20.89×** | 7.93 | 31.06× |
+| 扩散 FA → FMRIB58 · `tbss` | 846.29 | 9.12 | **92.74×** | 5.45 | 155.27× |
+| BOLD 第 1 帧 → 第 2–10 帧均值 · `default` | 83.06 | 8.45 | **9.45×** | 3.55 | 25.54× |
+
+短 BOLD 逐人启动时有 2/10 达到 10×，预热后有 10/10 达到 10×。在一个新进程内顺序处理 10 人，含启动与退出的总用时为 29.79 秒，较原生快 28.02×。表中只计非线性配准，仿射初始化与完整预处理另计。
+
+首次使用全新编译缓存时，GM、T1、FA 各测一次，分别为 7.50×、8.18× 和 33.44×。
+
+相对 FSL 的全图采样位置 RMS 差距，GM 从 2.934 降至 0.244 mm，T1 从 0.147 降至 0.075 mm，FA 从 0.096 降至 0.074 mm。短 BOLD 的 10 人均值从 1.247 增至 1.316 mm，非正 Jacobian 体素总数从 28 降至 0。见[新缓存、逐例结果、管线分段和复跑命令](../../validation/nonlinear_registration/README.md)。
+
+![原生与 FNIT 配准图、误差和非线性 Jacobian](../../validation/nonlinear_registration/comparison.png)
+
 
 <details>
 <summary>2026 年 10 月的历史 CPU 实验与误差定位</summary>
