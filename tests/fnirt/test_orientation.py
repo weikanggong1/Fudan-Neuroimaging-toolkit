@@ -63,4 +63,10 @@ def test_fnirt_x_storage_and_coefficient_roundtrip(tmp_path):
         np.testing.assert_array_equal(loaded.coefficients, result.coefficients)
         np.testing.assert_allclose(loaded.affine_forward, expected_flirt, atol=1e-6)
         reapplied = apply_warp(source, reference, warp=path)
-        np.testing.assert_allclose(reapplied.image.dataobj, result.moved.dataobj, atol=2e-6, rtol=0)
+        # FSL applywarp masks outside-FOV samples. FNIRT --iout retains
+        # their partial zero-padded values. Check both contracts explicitly.
+        support = reapplied.valid_mask
+        assert support.any()
+        np.testing.assert_allclose(np.asarray(reapplied.image.dataobj)[support],
+                                   np.asarray(result.moved.dataobj)[support], atol=2e-6, rtol=0)
+        assert not np.any(np.asarray(reapplied.image.dataobj)[~support])

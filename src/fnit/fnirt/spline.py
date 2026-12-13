@@ -387,6 +387,7 @@ class BendingOperator:
         self.control_shape = fsl_control_shape(self.shape, self.knot_spacing)
         self._diagonal = None
         self._normal_grams = None
+        self._cuda_grams = None
         self.operators = []
         for derivatives, multiplier in _SECOND_DERIVATIVES:
             # basisfield computes regularisation over the complete support of
@@ -438,6 +439,21 @@ class BendingOperator:
                     (tuple(basis.T @ basis for basis in bases), multiplier)
                     for bases, multiplier in self.operators
                 )
+            if (coefficients.is_cuda and coefficients.dtype == torch.float64
+                    and coefficients.ndim == 4 and tuple(coefficients.shape[1:]) == self.control_shape
+                    and self._normal_grams[0][0][0].device == coefficients.device
+                    and self._normal_grams[0][0][0].dtype == coefficients.dtype
+                    and not coefficients.requires_grad and 0 < coefficients.numel() <= 2**22):
+                from ._cuda import available
+                if available(coefficients.device):
+                    from ._registration_cuda import bending_normal
+                    if self._cuda_grams is None:
+                        # Derivative orders 0, 1 and 2 for each physical axis.
+                        self._cuda_grams = tuple(
+                            torch.stack([self._normal_grams[i][0][axis] for i in indices])
+                            for axis, indices in enumerate(((1, 3, 0), (0, 3, 1), (0, 4, 2)))
+                        )
+                    return bending_normal(coefficients, self._cuda_grams, self._normal_grams[3][1]**2)
             result = None
             for grams, multiplier in self._normal_grams:
                 value = multiplier**2 * expand_coefficients(coefficients, grams)

@@ -1,7 +1,5 @@
 """Execution changes must retain smoothing bits and the strict PCG trace."""
 
-import sys
-
 import pytest
 import torch
 
@@ -22,7 +20,6 @@ CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailabl
 @pytest.mark.parametrize("shape", [(1, 1, 3, 4, 5), (2, 3, 17, 19, 23)])
 @pytest.mark.parametrize("fwhm,zooms", [(8.0, (1.0, 2.0, 3.0)), (2.0, (2.0, 2.0, 2.0)), (1e-7, (1.0, 1.0, 1.0))])
 def test_fused_gaussian_keeps_each_offset_assignment_bits(shape, fwhm, zooms):
-    pytest.importorskip("triton")
     volume = torch.randn(shape, generator=torch.Generator().manual_seed(43)).cuda()
     volume.flatten()[:6] = torch.tensor([0.0, -0.0, 1.4e-45, -1.4e-45, 1e-35, -1e-35], device="cuda")
     expected = _fsl_gaussian_blur_reference(volume, fwhm, zooms)
@@ -47,10 +44,10 @@ def test_masked_fused_smoothing_keeps_normalisation_and_outside_zeros():
 
 
 @CUDA
-def test_cuda_gaussian_without_triton_uses_reference(monkeypatch):
+def test_cuda_gaussian_without_nvrtc_uses_reference(monkeypatch):
     volume = torch.arange(60.0, device="cuda").reshape(1, 1, 3, 4, 5)
     expected = _fsl_gaussian_blur_reference(volume, 3, (1, 1, 1))
-    monkeypatch.setitem(sys.modules, "fnit.fnirt._smoothing_triton", None)
+    monkeypatch.setattr("fnit.fnirt._cuda.available", lambda _: False)
     actual = _fsl_gaussian_blur(volume, 3, (1, 1, 1))
     assert torch.equal(actual.view(torch.int32), expected.view(torch.int32))
 

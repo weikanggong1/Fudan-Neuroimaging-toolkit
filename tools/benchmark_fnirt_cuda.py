@@ -4,7 +4,7 @@ r"""在相同输入上复测 FNIRT CUDA。只读取已有 FSL 结果，不运行
     python tools/benchmark_fnirt_cuda.py --config gm \
         --moving gm.nii --ref template.nii --aff gm2template.mat --mask mask.nii \
         --iout native/out.nii --jout native/jac.nii --cout native/coef.nii \
-        --fsl-seconds 45.6 45.8 --work-dir bench01 --repeats 3 --warp-rms
+        --fsl-seconds 45.6 45.8 --work-dir bench01 --repeats 3 --empty-caches --warp-rms
 
 --moving 和 --ref 分别是三维待配准影像和参考影像。--config 可选 default、
 gm、t1、tbss。--aff 是输入到参考的 FLIRT scaled-mm 矩阵，省略时用单位矩阵。
@@ -14,8 +14,17 @@ gm、t1、tbss。--aff 是输入到参考的 FLIRT scaled-mm 矩阵，省略时�
 三次样条系数。--fsl-seconds 提供包含三项文件读写的原版完整进程耗时，可给多个值。
 输出沿用各对照文件的压缩格式。--work-dir 必须是新目录，保留各轮影像、进程日志
 和 report.json。进程与预热 API 各测 --repeats 次，可用 --process-repeats
-单独指定新进程次数。新进程计时含启动、导入和退出，API 先完整预热一次，正式计时
-前后同步 GPU。加速比为 FSL 耗时中位数除以对应 FNIT 耗时中位数。
+单独指定新进程次数。新进程计时含启动、导入、首次编译、配准、文件读写和退出。
+计时前建好输出目录和缓存目录。API 先完整预热一次，正式计时前后同步 GPU。
+加速比为 FSL 耗时中位数除以对应 FNIT 耗时中位数。
+
+默认沿用当前缓存。--empty-caches 将每个新进程的 CUDA、Triton、Numba、
+PyTorch 扩展、TorchInductor 和 Python 字节码缓存分别指向该轮 empty/ 下的
+新目录。--fresh-gpu-cache 仅隔离前五项，允许读取安装目录中的 Python 字节码
+且禁止写入新字节码。两项互斥，均保留已有缓存，不影响父进程、预热 API 或
+操作系统文件缓存。报告中 process 的 cache 值依次为 inherit、all 或 site。
+API 各轮的 pcg_steps 和 reciprocal_pcg_steps 分别给出两路逐层 PCG 迭代数，
+未运行第二路时后者为空列表。pcg_steps_total 为两路总计。
 
 计时后在全图计算 Pearson r、MAE、相对 RMSE 及 Jacobian ≤ 0 的体素数。
 --warp-rms 另在 CPU 上以双精度展开两组系数，加入各自的逆仿射，计算参考网格
@@ -26,6 +35,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 from statistics import median
 import subprocess
@@ -42,6 +52,8 @@ from fnit.fnirt.standalone import run_fnirt
 
 
 OUTPUTS = ("iout", "jout", "cout")
+GPU_CACHES = ("CUDA_CACHE_PATH", "TRITON_CACHE_DIR", "NUMBA_CACHE_DIR",
+              "TORCH_EXTENSIONS_DIR", "TORCHINDUCTOR_CACHE_DIR")
 
 
 def parse_args(argv=None):
@@ -58,6 +70,12 @@ def parse_args(argv=None):
     parser.add_argument("--work-dir", "--output-dir", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--process-repeats", type=int)
+    caches = parser.add_mutually_exclusive_group()
+    caches.add_argument("--empty-caches", dest="process_cache", action="store_const", const="all",
+                        help="为每次 CLI 测量独立创建空的 GPU 和 Python 缓存")
+    caches.add_argument("--fresh-gpu-cache", dest="process_cache", action="store_const", const="site",
+                        help="每次 CLI 使用独立的空 GPU 缓存，沿用安装目录的 Python 字节码")
+    parser.set_defaults(process_cache="inherit")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--warp-rms", action="store_true")
     args = parser.parse_args(argv)
@@ -161,6 +179,36 @@ def command(args, paths):
         f"--{key}={value}" for key, value in flags.items() if value is not None]
 
 
+def process_environment(directory, mode):
+    if mode == "inherit":
+        return None
+    env = os.environ.copy()
+    cache = directory.resolve() / "empty"
+    cache.mkdir()
+    keys = GPU_CACHES
+    if mode == "all":
+        keys += ("PYTHONPYCACHEPREFIX",)
+        env.pop("PYTHONDONTWRITEBYTECODE", None)
+    else:
+        env.pop("PYTHONPYCACHEPREFIX", None)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for key in keys:
+        path = cache / key
+        path.mkdir()
+        env[key] = str(path)
+    return env
+
+
+def pcg_counts(qc):
+    def steps(levels):
+        return [sum(p["iterations"] for p in level["pcg"]) for level in levels]
+
+    primary = steps(qc["levels"])
+    reciprocal = steps(qc.get("reciprocal_levels", []))
+    return dict(pcg_steps=primary, reciprocal_pcg_steps=reciprocal,
+                pcg_steps_total=sum(primary) + sum(reciprocal))
+
+
 def measure(args, directory, process):
     directory.mkdir()
     paths = {key: directory/(key + (".nii.gz" if getattr(args, key).name.endswith(".nii.gz")
@@ -168,9 +216,11 @@ def measure(args, directory, process):
     record = {"directory": directory.name}
     if process:
         cmd = command(args, paths)
+        env = process_environment(directory, args.process_cache)
+        record["cache"] = args.process_cache
         with (directory/"process.log").open("x") as log:
             start = time.perf_counter()
-            subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True)
+            subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True, env=env)
             record["seconds"] = time.perf_counter()-start
     else:
         torch.cuda.synchronize(args.device)
@@ -182,8 +232,7 @@ def measure(args, directory, process):
         record.update(seconds=time.perf_counter()-start,
                       peak_allocated_bytes=torch.cuda.max_memory_allocated(args.device),
                       peak_reserved_bytes=torch.cuda.max_memory_reserved(args.device),
-                      pcg_steps=[sum(p["iterations"] for p in level["pcg"])
-                                 for level in result.qc["levels"]])
+                      **pcg_counts(result.qc))
     print(directory.name, f"{record['seconds']:.4f} s", flush=True)
     return record, paths
 
@@ -213,6 +262,8 @@ def main(argv=None):
             record["scores"] = compare(paths, reference, native, args.warp_rms)
         report[mode] = dict(median_seconds=elapsed, speedup=report["fsl_median_seconds"]/elapsed,
                             runs=[record for record, _ in runs])
+        if mode == "process":
+            report[mode]["cache"] = args.process_cache
         (root/"report.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
         print(f"{mode}: {elapsed:.4f} s, {report[mode]['speedup']:.2f}x", flush=True)
     print(root/"report.json")

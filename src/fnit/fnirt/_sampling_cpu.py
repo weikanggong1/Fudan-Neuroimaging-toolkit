@@ -15,7 +15,7 @@ TOL = np.float32(1e-8)
 
 
 @njit(cache=True, fastmath=False, error_model="numpy", inline="never")
-def _point(data, coordinates, index, sx, sy, sz, bounds, derivatives):
+def _point(data, coordinates, index, sx, sy, sz, bounds, derivatives, retain_extrapolated):
     x, y, z = coordinates[0, index], coordinates[1, index], coordinates[2, index]
     valid = (np.float32(x + TOL) >= F0 and x <= bounds[0]
              and np.float32(y + TOL) >= F0 and y <= bounds[1]
@@ -72,7 +72,8 @@ def _point(data, coordinates, index, sx, sy, sz, bounds, derivatives):
         y1 = x01 + (x11 - x01) * wy
         value = y0 + (y1 - y0) * wz
     valid_float = np.float32(valid)
-    value = np.float32(value * valid_float)
+    if not retain_extrapolated:
+        value = np.float32(value * valid_float)
     if derivatives:
         gx, gy, gz = (np.float32(gx * valid_float),
                       np.float32(gy * valid_float),
@@ -80,11 +81,11 @@ def _point(data, coordinates, index, sx, sy, sz, bounds, derivatives):
     return value, valid, gx, gy, gz
 
 
-def _loop(data, coordinates, shape, bounds, derivatives, values, valid, gradient):
+def _loop(data, coordinates, shape, bounds, derivatives, values, valid, gradient, retain_extrapolated):
     sx, sy, sz = shape
     for index in prange(values.size):
         value, is_valid, gx, gy, gz = _point(
-            data, coordinates, index, sx, sy, sz, bounds, derivatives)
+            data, coordinates, index, sx, sy, sz, bounds, derivatives, retain_extrapolated)
         values[index], valid[index] = value, is_valid
         if derivatives:
             gradient[0, index], gradient[1, index], gradient[2, index] = gx, gy, gz
@@ -94,7 +95,7 @@ _serial = njit(cache=True, fastmath=False, error_model="numpy")(_loop)
 _parallel = njit(cache=True, fastmath=False, error_model="numpy", parallel=True)(_loop)
 
 
-def try_sample_cpu(volume, coordinates, *, derivatives=True):
+def try_sample_cpu(volume, coordinates, *, derivatives=True, retain_extrapolated=False):
     """Return exact fused results or None for the caller's original fallback.
 
     This sampler has no image cache: every call observes all image
@@ -134,7 +135,7 @@ def try_sample_cpu(volume, coordinates, *, derivatives=True):
     valid = np.empty(count, np.bool_)
     gradient = np.empty((3, count) if derivatives else (3, 0), np.float32)
     bounds = np.array([float(size - 1) + 1e-8 for size in image.shape], np.float32)
-    args = (image.reshape(-1), query, image.shape, bounds, derivatives, values, valid, gradient)
+    args = (image.reshape(-1), query, image.shape, bounds, derivatives, values, valid, gradient, retain_extrapolated)
     previous = get_num_threads()
     budget = min(previous, torch.get_num_threads())
     if budget < 2:

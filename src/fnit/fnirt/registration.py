@@ -319,13 +319,9 @@ def spm_like_mean(data):
 def _fsl_gaussian_blur(volume, fwhm_mm, voxel_sizes):
     """Separable zero-padded Gaussian used by ``newimage::smooth``."""
     if volume.is_cuda and volume.dtype == torch.float32 and fwhm_mm > 0:
-        try:
-            from ._smoothing_triton import gaussian_blur_cuda
-        except ImportError:
-            pass
-        else:
-            with torch.cuda.device(volume.device):
-                return gaussian_blur_cuda(volume, _fsl_gaussian_kernels(fwhm_mm, voxel_sizes))
+        from ._cuda import available, gaussian_blur_cuda
+        if available(volume.device):
+            return gaussian_blur_cuda(volume, _fsl_gaussian_kernels(fwhm_mm, voxel_sizes))
     if volume.device.type == "cpu" and not volume.requires_grad:
         return _fsl_gaussian_blur_cpu(volume, fwhm_mm, voxel_sizes)
     return _fsl_gaussian_blur_reference(volume, fwhm_mm, voxel_sizes)
@@ -512,11 +508,13 @@ def _take_integer_grid(volume, positions):
     return output
 
 
-def _trilinear_sample(volume, coordinates, *, derivatives=True):
+def _trilinear_sample(volume, coordinates, *, derivatives=True, retain_extrapolated=False):
     """Trilinear values and optional piecewise voxel-coordinate derivatives.
 
     Value-only calls follow NEWIMAGE's plain interpolation. Requests for
     gradients use interp3partial, whose intermediate roundings differ.
+    FNIRT's --iout retains zero-padded interpolation across the last
+    voxel centre. Its fitting mask is independent of the output values.
     """
     if volume.ndim != 3 or coordinates.shape[0] != 3:
         raise ValueError("invalid trilinear input shapes")
@@ -525,18 +523,17 @@ def _trilinear_sample(volume, coordinates, *, derivatives=True):
             and not volume.requires_grad and not coordinates.requires_grad
             and coordinates.numel() and coordinates.numel() < 2**31
             and sum((n-1)*s for n, s in zip(volume.shape, volume.stride())) < 2**31):
-        try:
+        from ._cuda import available
+        if available(volume.device):
             from ._registration_cuda import sample
-        except ImportError:
-            pass
-        else:
-            return sample(volume, coordinates, derivatives)
+            return sample(volume, coordinates, derivatives, retain_extrapolated)
     if (volume.device.type == "cpu" and coordinates.device.type == "cpu"
             and volume.dtype == torch.float32 and coordinates.dtype == torch.float32
             and not volume.requires_grad and not coordinates.requires_grad):
         # The helper returns None for unsupported/exceptional tensor semantics.
         from ._sampling_cpu import try_sample_cpu
-        result = try_sample_cpu(volume, coordinates, derivatives=derivatives)
+        result = try_sample_cpu(volume, coordinates, derivatives=derivatives,
+                                retain_extrapolated=retain_extrapolated)
         if result is not None:
             return result
     spatial_shape = coordinates.shape[1:]
@@ -616,7 +613,7 @@ def _trilinear_sample(volume, coordinates, *, derivatives=True):
         y1 = x01 + (x11 - x01) * wy
         sampled = y0 + (y1 - y0) * wz
     valid_float = valid.to(volume.dtype)
-    sampled = (sampled * valid_float).reshape(spatial_shape)
+    sampled = (sampled if retain_extrapolated else sampled * valid_float).reshape(spatial_shape)
     gradient = None
     if derivatives:
         gradient = torch.stack(
@@ -939,12 +936,19 @@ class _LevelSystem:
         ssd_weighted_lambda,
         estimate_scale,
         coordinate_affine=None,
+        moving_voxel_sizes=None,
     ):
         self.moving = moving
         self.fixed = fixed
         self.reference_mask = reference_mask
         self.moving_mask = moving_mask
         self.moving_fsl2vox = moving_fsl2vox
+        # NEWIMAGE divides its float derivative volumes by each stored
+        # pixdim. The internal radiological grids have positive axis scales.
+        self.gradient_spacing = (
+            None if moving_voxel_sizes is None
+            else moving.new_tensor(moving_voxel_sizes)[:, None, None, None]
+        )
         self.target_fsl = target_fsl
         self.affine_pull = affine_pull
         self.coordinate_affine = coordinate_affine
@@ -1032,11 +1036,12 @@ class _LevelSystem:
             "cost": cost,
         }
         if derivatives:
-            state["gradient_fsl"] = torch.einsum(
-                "ixyz,ij->jxyz",
-                gradient_voxels,
-                self.moving_fsl2vox[:3, :3],
-            )
+            if self.gradient_spacing is not None:
+                state["gradient_fsl"] = gradient_voxels / self.gradient_spacing
+            else:
+                state["gradient_fsl"] = torch.einsum(
+                    "ixyz,ij->jxyz", gradient_voxels, self.moving_fsl2vox[:3, :3],
+                )
         return state
 
     def gradient(self, coefficients, scale, *, effective_lambda=None, _skip_cost=False):
@@ -1115,11 +1120,9 @@ class _LevelSystem:
                 and self.bending.execution == "optimized" and not coefficients.requires_grad
                 and gradient_fsl.dtype == torch.float32 and not gradient_fsl.requires_grad
                 and not self.fixed.requires_grad and self.fixed.numel() < 2**28):
-            try:
+            from ._cuda import available
+            if available(coefficients.device):
                 from ._registration_cuda import normal_product
-            except ImportError:
-                pass
-            else:
                 cuda_normal = normal_product
 
         if cuda_normal is not None:
@@ -1447,6 +1450,24 @@ class TorchFNIRT:
     def __call__(self, moving, fixed, moving_to_fixed, *, reference_mask=None):
         moving = load_image(moving, "moving")
         fixed = load_image(fixed, "fixed")
+        # In masked template registration, multilevel optimization can
+        # amplify rounding of physical derivatives on non-binary spacings.
+        # Estimate once per equivalent evaluation order, then average the
+        # constrained reciprocal fit with the direct fit before checking
+        # the combined field against the determinant constraint.
+        # Power-of-two spacings make these two operations identical.
+        second = None
+        if (isinstance(self.config, (GMFNIRTConfig, T1FNIRTConfig))
+                and any(self.config.maximum_iterations)
+                and any(math.frexp(float(size))[0] != 0.5
+                        for size in moving.header.get_zooms()[:3])):
+            second = self._register(moving, fixed, moving_to_fixed, reference_mask,
+                                    reciprocal=True)
+        return self._register(moving, fixed, moving_to_fixed, reference_mask,
+                              auxiliary=second)
+
+    def _register(self, moving, fixed, moving_to_fixed, reference_mask,
+                  *, reciprocal=False, auxiliary=None):
         initial = _world_affine(moving_to_fixed, moving, fixed)
         moving_data = np.asarray(moving.dataobj, dtype=np.float32).squeeze()
         fixed_data = np.asarray(fixed.dataobj, dtype=np.float32).squeeze()
@@ -1518,15 +1539,22 @@ class TorchFNIRT:
         fixed_fsl_array = voxel_to_fsl_scaled_mm(
             fixed_grid, fixed_data.shape, fixed_voxel_sizes
         )
-        forward_array = world_to_flirt_affine(
-            initial,
-            moving.affine,
-            fixed.affine,
-            moving_data.shape,
-            fixed_data.shape,
-            moving_voxel_sizes,
-            fixed_voxel_sizes,
+        # The no-affine FSL entry point supplies an exact scaled-mm
+        # identity. A round trip through oblique world axes can move a
+        # voxel just below zero and select the wrong trilinear derivative.
+        geometry = (
+            moving.affine, fixed.affine, moving_data.shape, fixed_data.shape,
+            moving_voxel_sizes, fixed_voxel_sizes,
         )
+        identity = np.eye(4)
+        if (np.array_equal(initial, flirt_to_world_affine(identity, *geometry))
+                or (np.array_equal(initial, identity)
+                    and np.array_equal(moving.affine, fixed.affine)
+                    and moving_voxel_sizes == fixed_voxel_sizes
+                    and moving_data.shape == fixed_data.shape)):
+            forward_array = identity
+        else:
+            forward_array = world_to_flirt_affine(initial, *geometry)
         moving_fsl_exact = torch.as_tensor(
             moving_fsl_array, device=device, dtype=dtype
         )
@@ -1793,6 +1821,7 @@ class TorchFNIRT:
                 self.config.ssd_weighted_lambda,
                 estimate_intensity and self.config.intensity_model == "global_linear",
                 coordinate_affine,
+                moving_voxel_sizes=None if reciprocal else moving_voxel_sizes,
             )
             joint_system = None
             if self.config.intensity_model == "global_non_linear_with_bias":
@@ -1982,6 +2011,17 @@ class TorchFNIRT:
                         if lm_lambda > 1e20:
                             break
 
+            combine = auxiliary is not None and level == len(self.config.subsampling)
+            pre_merge = None
+            if combine:
+                # Convergence and PCG traces describe the actual solver.
+                # Keep its objective separate from the re-evaluated output.
+                pre_merge = {"cost": float(state["cost"]), "ssd": float(state["ssd"])}
+                coefficients = (coefficients + auxiliary[0]) * 0.5
+                scale = (scale + auxiliary[1]) * 0.5
+                if joint_system is not None:
+                    t1_polynomial = (t1_polynomial + auxiliary[3]) * 0.5
+                    t1_bias_coefficients = (t1_bias_coefficients + auxiliary[4]) * 0.5
             full_jacobian = _spline_jacobian(
                 coefficients,
                 level_shape,
@@ -2006,7 +2046,7 @@ class TorchFNIRT:
                 5 if level == 1 or stage_boundary else 10,
                 (full_jacobian, (jacobian_min, jacobian_max)),
             )
-            if topology_qc["required"]:
+            if topology_qc["required"] or combine:
                 state = (
                     joint_system.evaluate(
                         coefficients, t1_polynomial, t1_bias_coefficients
@@ -2043,6 +2083,7 @@ class TorchFNIRT:
                     "accepted_iterations": accepted,
                     "attempts": attempts,
                     "converged": converged,
+                    "direct_before_merge": pre_merge,
                     "input_fwhm_mm": input_fwhm,
                     "reference_fwhm_mm": reference_fwhm,
                     "base_lambda": regularization,
@@ -2090,6 +2131,9 @@ class TorchFNIRT:
             previous_bases = bases
             previous_stage = process_stage
 
+        if reciprocal:
+            return coefficients, scale, levels, t1_polynomial, t1_bias_coefficients
+
         final_output_upsampled = previous_stride != 1
         if final_output_upsampled:
             coefficients = zoom_coefficients(
@@ -2122,7 +2166,12 @@ class TorchFNIRT:
                 field[0], affine_pull_exact @ fixed_fsl_exact,
                 moving_fsl2vox,
             )
-            moved, _, _ = _trilinear_sample(moving_raw, source_voxels, derivatives=False)
+            # The output image keeps the zero-padded values even where
+            # the data support mask excluded the query during optimisation.
+            moved, _, _ = _trilinear_sample(
+                moving_tensor * float(np.float32(moving_mean / 100.0)), source_voxels,
+                derivatives=False, retain_extrapolated=True,
+            )
 
             nonlinear_jacobian = _spline_jacobian(
                 constrained_coefficients,
@@ -2190,6 +2239,7 @@ class TorchFNIRT:
             knot_spacing,
             stage_forward_array,
         )
+        reciprocal_levels = auxiliary[2] if auxiliary is not None else []
         qc = {
             "backend": "pytorch-fnirt",
             "execution": self.execution,
@@ -2236,7 +2286,7 @@ class TorchFNIRT:
             ),
             "strict_topology": self.strict_topology,
             "topology_projection_required": any(
-                item["topology_projection_required"] for item in levels
+                item["topology_projection_required"] for item in levels + reciprocal_levels
             ),
             "accepts_fsl_coefficient_file": False,
             "exports_fsl_coefficient_file": True,
@@ -2247,6 +2297,9 @@ class TorchFNIRT:
             "knot_spacing_voxels": list(knot_spacing),
             "control_grid_shape": list(coefficients.shape[1:]),
             "levels": levels,
+            "reciprocal_levels": reciprocal_levels,
+            "gradient_evaluations": (["reciprocal", "division"] if auxiliary is not None
+                                     else ["division"]),
             "final_intensity_scale": float(scale),
             "nonlinear_jacobian_min": float(nonlinear_jacobian.min()),
             "nonlinear_jacobian_max": float(nonlinear_jacobian.max()),

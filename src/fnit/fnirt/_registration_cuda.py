@@ -1,116 +1,166 @@
-"""Fused FP32 NEWIMAGE interpolation and FP64 FNIRT spatial normal product."""
+"""Small CUDA kernels for FNIRT sampling and symmetric normal products.
+
+Compiled together with the Gaussian and topology operators to avoid launching
+a separate compiler for each image shape and solver variant.
+"""
 
 import torch
-import triton
-import triton.language as tl
 
 
-@triton.jit
-def _corner(image, x, y, z, nx, ny, nz, sx, sy, sz, live):
-    inside = live & (x >= 0) & (x < nx) & (y >= 0) & (y < ny) & (z >= 0) & (z < nz)
-    return tl.load(image + x*sx + y*sy + z*sz, mask=inside, other=0.0)
+SOURCE = r"""
+__device__ __forceinline__ float voxel_at(
+    const float *image, int x, int y, int z,
+    int nx, int ny, int nz, int sx, int sy, int sz) {
+    if ((unsigned)x >= (unsigned)nx || (unsigned)y >= (unsigned)ny ||
+        (unsigned)z >= (unsigned)nz) return 0.f;
+    return image[x*sx + y*sy + z*sz];
+}
+
+// The cubic basis has at most seven intersecting translates per axis.
+// Keep six independent tensor products in registers along each line.
+extern "C" __global__ void gram_axis(
+    const double *src, double *dst, const double *gram, int size, int stride,
+    int n, int axis, double mixed) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    const int row = (i / stride) % size;
+    const int start = max(-row, -3), stop = min(size-row-1, 3);
+    double xx=0., yy=0., zz=0., xy=0., xz=0., yz=0.;
+    for (int off=start; off<=stop; ++off) {
+        int k = i + off * stride;
+        int idx = row*size + (row+off);
+        const double g0 = gram[idx], g1 = gram[idx + size*size], g2 = gram[idx + 2*size*size];
+        if (axis == 0) {
+            xx = __fma_rn(g2, src[k], xx);
+            yy = __fma_rn(g0, src[k], yy);
+            xy = __fma_rn(g1, src[k], xy);
+        } else if (axis == 1) {
+            xx = __fma_rn(g0, src[k], xx);
+            yy = __fma_rn(g2, src[k+n], yy);
+            zz = __fma_rn(g0, src[k+n], zz);
+            xy = __fma_rn(g1, src[k+2*n], xy);
+            xz = __fma_rn(g0, src[k+2*n], xz);
+            yz = __fma_rn(g1, src[k+n], yz);
+        } else {
+            xx = __fma_rn(g0, src[k], xx);
+            yy = __fma_rn(g0, src[k+n], yy);
+            zz = __fma_rn(g2, src[k+2*n], zz);
+            xy = __fma_rn(g0, src[k+3*n], xy);
+            xz = __fma_rn(g1, src[k+4*n], xz);
+            yz = __fma_rn(g1, src[k+5*n], yz);
+        }
+    }
+    if (axis == 0) {
+        dst[i] = xx; dst[i+n] = yy; dst[i+2*n] = xy;
+    } else if (axis == 1) {
+        dst[i] = xx; dst[i+n] = yy; dst[i+2*n] = zz;
+        dst[i+3*n] = xy; dst[i+4*n] = xz; dst[i+5*n] = yz;
+    } else {
+        dst[i] = xx + yy + zz + mixed*xy + mixed*xz + mixed*yz;
+    }
+}
+
+extern "C" __global__ void fnirt_sample(
+    const float *image, const float *points, float *values, bool *valid,
+    float *gradient, int n, int nx, int ny, int nz, int sx, int sy, int sz, int diff, int retain) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    const float x = points[i], y = points[n+i], z = points[2*n+i];
+    const bool inside = x >= -1.e-8f && x <= nx-1 + 1.e-8f &&
+                        y >= -1.e-8f && y <= ny-1 + 1.e-8f &&
+                        z >= -1.e-8f && z <= nz-1 + 1.e-8f;
+    const float scale = (inside || retain) ? 1.f : 0.f;
+    const int ix = __float2int_rd(x), iy = __float2int_rd(y), iz = __float2int_rd(z);
+    const float wx = x-ix, wy = y-iy, wz = z-iz;
+    #define VOXEL(X,Y,Z) voxel_at(image,ix+(X),iy+(Y),iz+(Z),nx,ny,nz,sx,sy,sz)
+    const float a = VOXEL(0,0,0), b = VOXEL(0,0,1);
+    const float c = VOXEL(0,1,0), d = VOXEL(0,1,1);
+    const float e = VOXEL(1,0,0), f = VOXEL(1,0,1);
+    const float g = VOXEL(1,1,0), h = VOXEL(1,1,1);
+    #undef VOXEL
+    valid[i] = inside;
+    if (!diff) {
+        const float u = a + (e-a)*wx, v = c + (g-c)*wx;
+        const float s = b + (f-b)*wx, t = d + (h-d)*wx;
+        const float low = u + (v-u)*wy, high = s + (t-s)*wy;
+        values[i] = (low + (high-low)*wz)*scale;
+        return;
+    }
+    // The derivative interpolator narrows partial sums to float before
+    // combining planes. Only the left x term is evaluated in double.
+    const double left = 1. - wx;
+    const float low = left*((1.f-wy)*a + wy*c) + wx*((1.f-wy)*e + wy*g);
+    const float high = left*((1.f-wy)*b + wy*d) + wx*((1.f-wy)*f + wy*h);
+    values[i] = ((1.f-wz)*low + wz*high)*scale;
+    const float u = (1.f-wz)*a + wz*b, v = (1.f-wz)*c + wz*d;
+    const float s = (1.f-wz)*e + wz*f, t = (1.f-wz)*g + wz*h;
+    gradient[i] = ((1.f-wy)*(s-u) + wy*(t-v))*scale;
+    gradient[n+i] = float(left*(v-u) + wx*(t-s))*scale;
+    gradient[2*n+i] = (high-low)*scale;
+}
+
+extern "C" __global__ void fnirt_normal(
+    const double *field, const float *w, const double *cross, const double *delta,
+    double *out, int n, int count, int scale) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    const double x = field[i], y = field[n+i], z = field[2*n+i];
+    double r0 = w[i]*x + w[n+i]*y + w[2*n+i]*z;
+    double r1 = w[n+i]*x + w[3*n+i]*y + w[4*n+i]*z;
+    double r2 = w[2*n+i]*x + w[4*n+i]*y + w[5*n+i]*z;
+    if (scale) {
+        r0 += cross[i] * *delta;
+        r1 += cross[n+i] * *delta;
+        r2 += cross[2*n+i] * *delta;
+    }
+    out[i] = r0/count;
+    out[n+i] = r1/count;
+    out[2*n+i] = r2/count;
+}
+"""
 
 
-@triton.jit
-def _sample(image, points, values, valid, gradient, n, nx, ny, nz,
-            sx, sy, sz, DIFF: tl.constexpr, BLOCK: tl.constexpr):
-    i = tl.program_id(0)*BLOCK + tl.arange(0, BLOCK)
-    live = i < n
-    x = tl.load(points + i, mask=live, other=0.)
-    y = tl.load(points + n + i, mask=live, other=0.)
-    z = tl.load(points + 2*n + i, mask=live, other=0.)
-    keep = ((x + 1.e-8 >= 0.) & (x <= nx - 1 + 1.e-8)
-            & (y + 1.e-8 >= 0.) & (y <= ny - 1 + 1.e-8)
-            & (z + 1.e-8 >= 0.) & (z <= nz - 1 + 1.e-8))
-    x0 = tl.floor(x).to(tl.int32)
-    y0 = tl.floor(y).to(tl.int32)
-    z0 = tl.floor(z).to(tl.int32)
-    wx = x - x0
-    wy = y - y0
-    wz = z - z0
-    a = _corner(image, x0, y0, z0, nx, ny, nz, sx, sy, sz, live)
-    b = _corner(image, x0, y0, z0+1, nx, ny, nz, sx, sy, sz, live)
-    c = _corner(image, x0, y0+1, z0, nx, ny, nz, sx, sy, sz, live)
-    d = _corner(image, x0, y0+1, z0+1, nx, ny, nz, sx, sy, sz, live)
-    e = _corner(image, x0+1, y0, z0, nx, ny, nz, sx, sy, sz, live)
-    f = _corner(image, x0+1, y0, z0+1, nx, ny, nz, sx, sy, sz, live)
-    g = _corner(image, x0+1, y0+1, z0, nx, ny, nz, sx, sy, sz, live)
-    h = _corner(image, x0+1, y0+1, z0+1, nx, ny, nz, sx, sy, sz, live)
-    # The derivative path narrows each intermediate back to a float.
-    scale = keep.to(tl.float32)
-    if DIFF:
-        left = 1.0 - wx.to(tl.float64)
-        low = (left*((1.-wy)*a + wy*c) + wx*((1.-wy)*e + wy*g)).to(tl.float32)
-        high = (left*((1.-wy)*b + wy*d) + wx*((1.-wy)*f + wy*h)).to(tl.float32)
-        value = (1.-wz)*low + wz*high
-    else:
-        # The value-only resampler uses first differences in x, then y, z.
-        u0, u1 = a + (e-a)*wx, c + (g-c)*wx
-        v0, v1 = b + (f-b)*wx, d + (h-d)*wx
-        p0 = u0 + (u1-u0)*wy
-        p1 = v0 + (v1-v0)*wy
-        value = p0 + (p1-p0)*wz
-    tl.store(valid+i, keep, mask=live)
-    tl.store(values+i, value*scale, mask=live)
-    if DIFF:
-        u = (1.-wz)*a + wz*b
-        v = (1.-wz)*c + wz*d
-        s = (1.-wz)*e + wz*f
-        t = (1.-wz)*g + wz*h
-        tl.store(gradient+i, ((1.-wy)*(s-u) + wy*(t-v))*scale, mask=live)
-        tl.store(gradient+n+i, (left*(v-u) + wx*(t-s)).to(tl.float32)*scale, mask=live)
-        tl.store(gradient+2*n+i, (high-low)*scale, mask=live)
+def sample(volume, coordinates, derivatives, retain_extrapolated=False):
+    from ._cuda import launch
 
-
-def sample(volume, coordinates, derivatives):
     points = coordinates.contiguous()
-    shape = points.shape[1:]
-    values = volume.new_empty(shape)
+    values = volume.new_empty(points.shape[1:])
     valid = torch.empty_like(values, dtype=torch.bool)
     gradient = torch.empty_like(points) if derivatives else None
+    n = values.numel()
     with torch.cuda.device(volume.device):
-        _sample[(triton.cdiv(values.numel(), 256),)](
-            volume, points, values, valid, gradient if derivatives else values,
-            values.numel(), *volume.shape, *volume.stride(), derivatives, 256,
-            num_warps=4, enable_fp_fusion=False)
+        launch("fnirt_sample", (n + 255) // 256, 256, volume, points, values, valid,
+               gradient if derivatives else values, n, *volume.shape, *volume.stride(),
+               int(derivatives), int(retain_extrapolated))
+    # Extrapolation is an output-value option only. As in the CPU
+    # sampler, exclude unsupported points from derivatives used for fitting.
+    if derivatives and retain_extrapolated:
+        gradient.mul_(valid)
     return values, valid, gradient
 
 
-@triton.jit
-def _normal(field, w, cross, delta, out, n, count, SCALE: tl.constexpr, BLOCK: tl.constexpr):
-    i = tl.program_id(0)*BLOCK + tl.arange(0, BLOCK)
-    live = i < n
-    x = tl.load(field+i, mask=live, other=0.)
-    y = tl.load(field+i+n, mask=live, other=0.)
-    z = tl.load(field+i+2*n, mask=live, other=0.)
-    # The six distinct entries were formed as FP32 voxel products.
-    a = tl.load(w+i, mask=live, other=0.).to(tl.float64)
-    b = tl.load(w+i+n, mask=live, other=0.).to(tl.float64)
-    c = tl.load(w+i+2*n, mask=live, other=0.).to(tl.float64)
-    d = tl.load(w+i+3*n, mask=live, other=0.).to(tl.float64)
-    e = tl.load(w+i+4*n, mask=live, other=0.).to(tl.float64)
-    f = tl.load(w+i+5*n, mask=live, other=0.).to(tl.float64)
-    r0 = a*x + b*y + c*z
-    r1 = b*x + d*y + e*z
-    r2 = c*x + e*y + f*z
-    if SCALE:
-        ds = tl.load(delta)
-        r0 += tl.load(cross+i, mask=live, other=0.)*ds
-        r1 += tl.load(cross+i+n, mask=live, other=0.)*ds
-        r2 += tl.load(cross+i+2*n, mask=live, other=0.)*ds
-    denom = count.to(tl.float64)
-    tl.store(out+i, r0/denom, mask=live)
-    tl.store(out+n+i, r1/denom, mask=live)
-    tl.store(out+2*n+i, r2/denom, mask=live)
-
-
 def normal_product(field, weights, cross, delta, count):
+    from ._cuda import launch
+
     field = field.contiguous()
     result = torch.empty_like(field)
     n = field.numel() // 3
     with torch.cuda.device(field.device):
-        _normal[(triton.cdiv(n, 256),)](
-            field, weights, cross if cross is not None else field,
-            delta if delta is not None else field, result, n, count,
-            delta is not None, 256, num_warps=4, enable_fp_fusion=False)
+        launch("fnirt_normal", (n + 255) // 256, 256, field, weights.contiguous(),
+               cross if cross is not None else field, delta if delta is not None else field,
+               result, n, count, int(delta is not None))
     return result
+
+def bending_normal(coefficients, grams, mixed):
+    import ctypes
+    from ._cuda import launch
+
+    source = coefficients.contiguous()
+    n = source.numel()
+    shape, strides = source.shape[1:], source.stride()[1:]
+    for axis, (size, stride) in enumerate(zip(shape, strides)):
+        target = coefficients.new_empty(((3, 6, 1)[axis], n))
+        launch("gram_axis", (n+255)//256, 256, source, target, grams[axis],
+               size, stride, n, axis, ctypes.c_double(mixed))
+        source = target
+    return source.view_as(coefficients)
