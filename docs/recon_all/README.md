@@ -1,5 +1,7 @@
 # FNIT_recon_all
 
+**2026-12-14** 完整有序拓扑搜索已改用批量边扫描、局部法线更新和紧凑状态装配。[首个缺陷的 841 次评分及速度复验](#ordered-retest)与[扩展网格两轮软脑膜面采样复验](MESH_EXTENDED.md#pial-retest)分开统计。旧版百秒成绩对应扩展网格，完整路线仍执行逐缺陷搜索。
+
 **2026-12-13** 实验入口 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md) 已更新[胼胝体](MESH_CC_GPU.md)、[DK 分区](MESH_DK_GPU.md)、白质低信号、拓扑缺陷投射和逆场编译。三例各读回 261 项科研文件，单张 H200 含跟踪墙钟为 108.161 / 105.498 / 114.196 秒。三例[运行时审计](MESH_NATIVE_AUDIT.md)通过。原有完整路线保持原配置。
 
 **2026-12-12** [默认网格模式](MESH_GPU.md)生成 61/138 项。原有完整流程可单独启用 [Triton 去噪](ANTS_DENOISE_CUDA.md)。另修复了 [Triton 3.6 编译器检查](TRITON_RUNTIME.md)。
@@ -445,7 +447,45 @@ recon-all -i subject_T1w.nii.gz -s sub01 -sd reference/subjects -all -openmp 4
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-14 同机 H200 首例（1/10）
+<a id="ordered-retest"></a>
+
+### 2026-12-14 有序拓扑修复和输出复验
+
+ds000114 第 1 例原始 T1w 的完整重建中，左半球遗传搜索耗时 17932.395 秒，占进程墙钟的 91.77%。其中 17 个缺陷合计评估 9241 次。旧版约两分钟的[扩展网格](MESH_EXTENDED.md)以 ico7 形变起步，未执行这套搜索。两者的分割、表面及厚度精度需分别核对。
+
+仍使用下文的完整重建调用。设置 `backend="python", topology_backend="python-ga"` 时，单例、批量和命令行默认以 `packed` 组装状态。输入、输出和搜索预算保持原样。沿用原始边顺序、首阻挡判定及退化回退，只在当前候选的内点入射面上计算法线，保留原有浮点累加顺序。每次重建仍要通过最终网格检查。生产代码不读取 FreeSurfer 参考产物。
+
+用同一 H200 主机的两个 CPU 核独立复验第 1 例左半球首个缺陷。准备从冻结的修复前网格、球面、脑图像和白质图开始，检查四个输入的 SHA-256，固定种子 1234、种群 10、连续 10 代不改善的停止条件。两次运行都含准备、搜索和最终处理。两端各测一次，JIT 缓存及主机负载会影响耗时。
+
+| 局部步骤 | 原 FNIT 秒 | 修复后秒 | 耗时比 |
+|---|---:|---:|---:|
+| 准备 | 3.839 | 3.799 | 1.011× |
+| 搜索 | 1623.475 | 608.173 | 2.669× |
+| 最终处理 | 3.269 | 1.119 | 2.922× |
+| 合计 | 1630.583 | 613.091 | 2.660× |
+
+全部 841 次有序评分摘要、终止决策和最终 38 个状态字段的摘要一致。另取相同的前 6 个候选，剔除第 1 次编译后，单次中位数从 2.2909 降至 0.6226 秒，5 个逐次耗时比的中位数为 3.680×。单独对 7 个候选的平滑和 MRI 匹配逐次复核，完整坐标字节一致。此处只计内部步骤，整例性能见独立的全流程记录。
+
+[脱敏计时与精度汇总](../../validation/recon_all/optimizations/20261214_h200_recon/summary.json) · [边扫描](../../src/fnit/recon_all/topology_ordered_batch.py) · [平滑](../../src/fnit/recon_all/topology_defect_smooth.py) · [MRI 匹配](../../src/fnit/recon_all/topology_defect_mri_match.py)
+
+### 2026-12-14　重建末端标签的类型和同输入复验
+
+原先的表面投影沿用了 `aseg.presurf.hypos.mgz` 的 float32 类型。现在 `aseg.mgz`、三张 `aparc*+aseg.mgz` 和 `wmparc.mgz` 按 FreeSurfer 8.2.0 的 MRI_INT 格式写入大端 int32。输入标签必须是有符号 32 位整数范围内的有限整数。保留原网格、扫描参数和源文件尾部标签，强度图及其他同类型写出流程不变。调用入口和参数不变。
+
+在 ds000114 标准组第 1 人的 H200 主机上，复用原版的皮层带、表面、皮层掩膜、标注和分割输入，按顺序用 FNIT 重算以下五个文件。每个文件的 16,777,216 个体素及空间几何都与原版一致。原版时间来自四线程 `mri_surf2volseg` 独立进程日志，FNIT 时间含输入读取和输出保存，使用四个 CPU 核。两次测量在不同时段进行。
+
+| 输出 | 原版操作 | 原版秒 | FNIT 秒 | 标签差异体素 |
+|---|---|---:|---:|---:|
+| `aseg.mgz` | `--fix-presurf-with-ribbon` | 2.85 | 4.014 | 0 |
+| `aparc+aseg.mgz` | `--label-cortex` | 22.69 | 3.044 | 0 |
+| `aparc.a2009s+aseg.mgz` | `--label-cortex` | 22.87 | 3.064 | 0 |
+| `aparc.DKTatlas+aseg.mgz` | `--label-cortex` | 23.19 | 3.081 | 0 |
+| `wmparc.mgz` | `--label-wm` | 10.22 | 2.919 | 0 |
+
+另用 FNIT 自身的上游产物重算五项，合计 16.513 秒，所有标签值与修复前相同。两次复验均逐字节核对了各自输入的尾部数据。此修复解决文件类型差异，保留此前从原始 T1 开始的端到端 Dice 和耗时记录。
+
+
+### 2026-12-14 同机 H200 首例（1/10，冻结版本）
 
 使用 ds000114 的 sub-01、ses-test 原始 T1w，两个空输出目录各自独立处理。FNIT 冻结于 [575feaf4](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/575feaf4c0064312fe4ac8f68981baf3e03cbd56)，使用 `backend="python"`、`topology_backend="python-ga"`、`device="cuda:0"`、`threads=4`。FreeSurfer 8.2.0 参考使用 `recon-all -i "$T1" -s sub-01 -sd "$SUBJECTS_DIR" -all -openmp 4 -gpu`。原版的 SynthStrip 和 SynthSeg 均有 GPU 进程采样，其余步骤包含 CPU 计算。两次测量在同一台主机的不同 H200 卡上分时运行，包含启动到退出，不含等卡和离线评分。
 

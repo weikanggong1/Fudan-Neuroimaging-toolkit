@@ -9,7 +9,7 @@ import nibabel as nib
 import nibabel.freesurfer.io as fsio
 import numpy as np
 
-from .mgh_compat import save_same_dtype_mgh
+from .mgh_compat import int32_labels, save_label_mgh
 from .surf2volseg_cortex_python import _nearest_with_dot
 
 
@@ -65,9 +65,9 @@ def label_wm_volume(aparc_aseg_file: str | Path, surface_dir: str | Path,
         cortex_vertices = fsio.read_label(str(label_dir / f"{hemi}.cortex.label"))
         annotation, _, _ = fsio.read_annot(str(label_dir / f"{hemi}.aparc.annot"))
         hemispheres[hemi] = (xyz, faces, cortex_vertices, annotation)
-    result = label_wm_voxels(np.asarray(source.dataobj), source.header.get_vox2ras_tkr(),
+    result = label_wm_voxels(int32_labels(source.dataobj), source.header.get_vox2ras_tkr(),
                              hemispheres)
-    save_same_dtype_mgh(aparc_aseg_file, output_file, result)
+    save_label_mgh(aparc_aseg_file, output_file, result)
 
 
 def main(argv: list[str] | None = None) -> None:

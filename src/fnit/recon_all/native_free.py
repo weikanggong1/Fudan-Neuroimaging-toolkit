@@ -2734,7 +2734,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                          topology_backend: str = "native",
                          topology_finish_backend: str = "python",
                          topology_distance_backend: str = "serial",
-                         topology_state_backend: str = "legacy",
+                         topology_state_backend: str | None = None,
                          annotation_gibbs_backend: str = "python",
                          remesh_scalar_storage: str = "numpy",
                          mni_execution: str = "in-process",
@@ -2753,7 +2753,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     总 threads 平分，须至少2；返回 hemisphere_scheduling 组墙钟/worker报告，
     所有共享发布失败均传播到主报告。并行要求 caller autocast 关闭。
     新增gca_reuse_atlas_context默认False（同次GCA复用）；
-    topology_distance_backend默认serial，topology_state_backend默认legacy；
+    topology_distance_backend默认serial，topology_state_backend在完整自有GA下默认packed，其他路径保持原设置；
     非默认拓扑选项仅完整python-ga，GPU须cuda:N；返回报告记录实际选择，
     全参数、阶段返回和真实范围见ROUND2_INTEGRATION.md。
     hemisphere_execution默认groups保留阶段屏障；persistent仅完整Python
@@ -2840,6 +2840,8 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     差值为 None，并在 scope 中注明内部计时尚未完成，不推算缺失时间。
     """
     tick = time.perf_counter()
+    if backend != "python" and topology_state_backend is None:
+        topology_state_backend = "legacy"
     if backend == "python":
         from .python_profile import python_profile_options
         # 历史API缺省native在独立配方中解析为SimpleITK；显式Torch保持。
@@ -2851,6 +2853,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
             gca_reuse_atlas_context=gca_reuse_atlas_context,
             gca_candidate_chunk=1024 if gca_candidate_chunk == 64 else gca_candidate_chunk,
             topology_distance_backend=topology_distance_backend, topology_state_backend=topology_state_backend)
+        topology_state_backend = options["topology_state_backend"]
         native_optimizations = options["native_optimizations"]
         n4_backend, n4_execution = options["n4_backend"], options["n4_execution"]
         wm_backend, wm_execution = options["wm_backend"], options["wm_execution"]
@@ -3050,7 +3053,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--gca-reuse-atlas-context", action="store_true",
                         help="reuse immutable covariance/classifier context within complete Torch GCA call")
     parser.add_argument("--topology-distance-backend", choices=("serial", "parallel", "gpu_defect_signed_distance"), default="serial")
-    parser.add_argument("--topology-state-backend", choices=("legacy", "packed"), default="legacy")
+    parser.add_argument("--topology-state-backend", choices=("legacy", "packed"), default=None,
+                        help="state assembly, defaults to packed for the Python genetic search")
     parser.add_argument("--gca-inverse-backend", choices=("cpu", "torch"), default="cpu")
     parser.add_argument("--gca-candidate-chunk", type=int, default=64)
     parser.add_argument("--gca-execution", choices=("in-process", "isolated"), default="in-process",

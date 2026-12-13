@@ -11,7 +11,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 import torch
 
-from .mgh_compat import save_same_dtype_mgh
+from .mgh_compat import int32_labels, save_label_mgh
 from .surface_thickness_gpu import _normals
 
 
@@ -91,10 +91,10 @@ def label_cortex_volume(aseg_file: str | Path, surface_dir: str | Path,
         annotation, _, _ = fsio.read_annot(str(label_dir / f"{hemi}.{atlas}.annot"))
         hemispheres[hemi] = (white_xyz, white_faces, pial_xyz, pial_faces,
                              cortex_vertices, annotation)
-    result = label_cortex_voxels(np.asarray(source.dataobj),
+    result = label_cortex_voxels(int32_labels(source.dataobj),
                                  source.header.get_vox2ras_tkr(), hemispheres,
                                  offsets[atlas])
-    save_same_dtype_mgh(aseg_file, output_file, result)
+    save_label_mgh(aseg_file, output_file, result)
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -10,7 +10,7 @@ import nibabel.freesurfer.io as fsio
 import numpy as np
 from scipy.spatial import cKDTree
 
-from .mgh_compat import save_same_dtype_mgh
+from .mgh_compat import int32_labels, save_label_mgh
 
 
 def fix_presurf_with_ribbon(
@@ -77,10 +77,10 @@ def fix_presurf_volume(aseg_file: str | Path, ribbon_file: str | Path,
             mask = np.zeros(len(xyz), dtype=bool)
             mask[cortex_vertices] = True
             surfaces.append((xyz, mask))
-    result = fix_presurf_with_ribbon(np.asarray(source.dataobj),
-                                    np.asarray(ribbon_image.dataobj),
+    result = fix_presurf_with_ribbon(int32_labels(source.dataobj),
+                                    int32_labels(ribbon_image.dataobj),
                                     source.header.get_vox2ras_tkr(), surfaces)
-    save_same_dtype_mgh(aseg_file, output_file, result)
+    save_label_mgh(aseg_file, output_file, result)
 
 
 def main(argv: list[str] | None = None) -> None:

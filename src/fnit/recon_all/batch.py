@@ -33,7 +33,7 @@ def run_recon_all_python_batch(
     surface_placement_backend: str = "native",
     topology_backend: str = "native",
     topology_distance_backend: str = "serial",
-    topology_state_backend: str = "legacy",
+    topology_state_backend: str | None = None,
     annotation_gibbs_backend: str = "python",
     remesh_scalar_storage: str = "numpy",
     mni_execution: str = "in-process",
@@ -53,7 +53,7 @@ def run_recon_all_python_batch(
     延续低显存默认，也可在子进程初始化前选择 enabled/disabled。
     输出体积为 conform 网格，表面为 surface RAS/mm；输出/错误语义同
     单例入口。gca_reuse_atlas_context默认False，topology_distance_backend
-    默认serial、topology_state_backend默认legacy；传入每设备实际CLI，
+    默认serial、topology_state_backend在完整自有GA下默认packed，其他路径保持原设置；传入每设备实际CLI，
     非默认要求CUDA GCA/完整python-ga，含义及验证见ROUND2_INTEGRATION.md。
     输入非法抛 ValueError/FileNotFoundError，任务失败汇总为
     RuntimeError。每设备仅执行一个被试；hemisphere_workers 默认1，设2时被试内部
@@ -120,6 +120,8 @@ def run_recon_all_python_batch(
                               _validate_sphere_finish_backend, _validate_annotation_gibbs_backend,
                               _validate_remesh_scalar_storage, _validate_surface_placement_backend)
     from .native_free import _validate_input_execution
+    if backend != "python" and topology_state_backend is None:
+        topology_state_backend = "legacy"
     if backend == "python":
         from .python_profile import python_profile_options
         options = None
@@ -134,6 +136,7 @@ def run_recon_all_python_batch(
                 topology_distance_backend=topology_distance_backend, topology_state_backend=topology_state_backend)
         if options is not None:
             # 与公开单例先解析再校验的顺序一致；不在batch另建第二套默认。
+            topology_state_backend = options["topology_state_backend"]
             native_optimizations = options["native_optimizations"]
             n4_backend, n4_execution = options["n4_backend"], options["n4_execution"]
             wm_backend, wm_execution = options["wm_backend"], options["wm_execution"]
@@ -273,7 +276,7 @@ def run_recon_all_python_batch(
                 command += ["--topology-backend", topology_backend]
             if topology_distance_backend != "serial":
                 command += ["--topology-distance-backend", topology_distance_backend]
-            if topology_state_backend != "legacy":
+            if topology_state_backend != "legacy" or (backend == "python" and topology_backend == "python-ga"):
                 command += ["--topology-state-backend", topology_state_backend]
             if annotation_gibbs_backend != "python":
                 command += ["--annotation-gibbs-backend", annotation_gibbs_backend]

@@ -24,19 +24,24 @@ def _sample(volume, positions):
     x, y, z = positions.unbind(-1)
     # grid_sample indexes the last spatial axis first, on the LIA grid.
     grid = torch.stack((128+y, 128-z, 128-x), dim=-1) * (2/255) - 1
+    if volume.ndim == 4:
+        if volume.shape[0] != positions.shape[0]:
+            raise ValueError("placement images and surface batches must match")
+        return F.grid_sample(volume.float()[:, None], grid[:, None],
+                             mode="bilinear", padding_mode="border", align_corners=True)[:, 0, 0]
     return F.grid_sample(volume.float()[None, None], grid[None],
                          mode="bilinear", padding_mode="border", align_corners=True)[0, 0]
 
 
-def _refine(white, pial, volume, solver):
+def _refine(white, pial, volume, solver, *, pial_volumes):
     graph = solver.graph
     output, summary = [], {}
     distance = (pial-white).norm(dim=-1)
     cortex = ((distance - .7) / .6).clamp(0, 1)
-    for xyz, name in ((white, "white"), (pial, "pial")):
+    for xyz, name, image in ((white, "white", volume), (pial, "pial", pial_volumes)):
         direction = normals(xyz, graph)
         offsets = xyz.new_tensor([-.5, 0., .5])
-        sample = _sample(volume, xyz[:, :, None] + direction[:, :, None] * offsets[:, None])
+        sample = _sample(image, xyz[:, :, None] + direction[:, :, None] * offsets[:, None])
         inner, value, outer = sample.unbind(-1)
         gradient = inner - outer
         # Require usable profiles on both sides before estimating the
@@ -64,10 +69,10 @@ def _refine(white, pial, volume, solver):
     summary["first_screen"] = first_qc
     gate = ((first[1]-first[0]).norm(dim=-1) - .75).div(.6).clamp(0, 1)
     refined = []
-    for xyz, name in zip(first, ("white", "pial")):
+    for xyz, name, image in zip(first, ("white", "pial"), (volume, pial_volumes)):
         axis = normals(xyz, graph)
         pos = xyz.new_tensor([-1., -.5, 0., .5, 1.])
-        a, b, c, d, e = _sample(volume, xyz[:, :, None] + axis[:, :, None]*pos[:, None]).unbind(-1)
+        a, b, c, d, e = _sample(image, xyz[:, :, None] + axis[:, :, None]*pos[:, None]).unbind(-1)
         def center(signal):
             return signal - torch.stack([side.median() for side in signal])[:, None]
         if name == "white":
@@ -114,12 +119,12 @@ def prepare_surfaces(root, image, solver, orig, white):
     return report
 
 
-def refine_subject(root, image, solver, orig, white, pial, volume, *, prepared=None):
+def refine_subject(root, image, solver, orig, white, pial, volume, *, pial_volumes, prepared=None):
     """Apply T1 refinement. A prepared subject has its own fresh defect map."""
     from .mesh_defect_repair_gpu import repair_embedded
     root = Path(root)
     report = prepare_surfaces(root, image, solver, orig, white) if prepared is None else prepared
-    corrected, details, qc = _refine(white, pial, volume, solver)
+    corrected, details, qc = _refine(white, pial, volume, solver, pial_volumes=pial_volumes)
     report["profiles"] = details
     if prepared is not None:
         def volume_data(key):

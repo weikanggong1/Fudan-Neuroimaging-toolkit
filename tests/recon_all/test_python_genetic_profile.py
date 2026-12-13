@@ -20,12 +20,19 @@ from fnit.recon_all.python_profile import python_profile_options
 
 
 class PythonGeneticProfileTest(unittest.TestCase):
-    def test_opt_in_changes_only_topology_and_preserves_original_program_exclusion(self):
+    def test_ga_uses_packed_state_and_preserves_original_program_exclusion(self):
         baseline = python_profile_options(device="cuda:1", threads=4)
         candidate = python_profile_options(device="cuda:1", threads=4,
             topology_backend="python-ga")
-        self.assertEqual(candidate, dict(baseline, topology_backend="python-ga"))
-        self.assertEqual(len(candidate), 22)
+        self.assertEqual(candidate, dict(baseline, topology_backend="python-ga",
+                                         topology_state_backend="packed"))
+        explicit = python_profile_options(device="cuda:1", threads=4,
+            topology_backend="python-ga", topology_state_backend="legacy")
+        self.assertEqual(explicit, dict(baseline, topology_backend="python-ga"))
+        self.assertEqual(len(candidate), 26)
+        self.assertEqual(candidate["topology_distance_backend"], "serial")
+        self.assertFalse(candidate["gca_reuse_atlas_context"])
+        self.assertEqual(candidate["hemisphere_execution"], "groups")
         self.assertEqual(candidate['input_execution'], 'serial')
         self.assertNotIn("native", candidate.values())
         for invalid in ("native", "ga", None, True, ["python-ga"]):
@@ -73,6 +80,7 @@ class PythonGeneticProfileTest(unittest.TestCase):
                     threads=4, backend="python", topology_backend="python-ga")
         self.assertEqual(len(reports), 1)
         self.assertEqual(captured[0]["topology_backend"], "python-ga")
+        self.assertEqual(captured[0]["topology_state_backend"], "packed")
         self.assertEqual(captured[0]["hemisphere_workers"], 2)
 
     def _fixture_adapter(self, *, tamper=None):

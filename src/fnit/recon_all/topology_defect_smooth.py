@@ -35,34 +35,53 @@ def _incident_arrays(*, faces, vertex_count, topology=None):
         offsets[vertex + 1] = offsets[vertex] + len(row)
     return offsets, np.asarray([fi for row in slots for fi in row], np.int32)
 
+
+@njit(cache=True, fastmath=False)
+def _incident_face_subset(face_count, inside, offsets, face_ids):
+    """Only the union of these CSR rows can contribute to an inside normal."""
+    selected = np.zeros(face_count, np.bool_)
+    for vertex in inside:
+        for slot in range(offsets[vertex], offsets[vertex + 1]):
+            selected[face_ids[slot]] = True
+    # Preserve face order. Repeated corners stay in the original CSR sums.
+    return np.flatnonzero(selected)
+
+
+@njit(cache=True, fastmath=False)
+def _update_face_normals(xyz, faces, active, face_normals):
+    """Write only rows read by the inside vertices, in global face numbering."""
+    for fi in active:
+        a, b, c = faces[fi]
+        ax = np.float32(xyz[b, 0] - xyz[a, 0])
+        ay = np.float32(xyz[b, 1] - xyz[a, 1])
+        az = np.float32(xyz[b, 2] - xyz[a, 2])
+        bx = np.float32(xyz[c, 0] - xyz[a, 0])
+        by = np.float32(xyz[c, 1] - xyz[a, 1])
+        bz = np.float32(xyz[c, 2] - xyz[a, 2])
+        nx = np.float32(ay * bz - az * by)
+        ny = np.float32(az * bx - ax * bz)
+        nz = np.float32(ax * by - ay * bx)
+        length = np.sqrt(np.float32(nx * nx + ny * ny + nz * nz))
+        if length < 1e-5:
+            length = np.float32(1.0)
+        face_normals[fi, 0] = np.float32(nx / length)
+        face_normals[fi, 1] = np.float32(ny / length)
+        face_normals[fi, 2] = np.float32(nz / length)
+
+
 @njit
 def _smooth_core(xyz, faces, inside, neighbors, degree, offsets, face_ids,
-                 k1_mean, k2_mean):
+                 k1_mean, k2_mean, active):
     current = xyz.copy()
-    face_normal = np.zeros((len(faces), 3), np.float32)
+    # Only inside rows are overwritten, so both buffers keep the same fixed rows.
+    next_xyz = xyz.copy()
+    face_normal = np.empty((len(faces), 3), np.float32)
     rmin = np.float32(-1.0 / k1_mean)
     rmax = np.float32(-1.0 / k2_mean)
     e = np.float32((np.float32(1.0 / rmin) + np.float32(1.0 / rmax)) / np.float32(2))
     fscale = np.float32(6.0 / np.float32(np.float32(1.0 / rmin) - np.float32(1.0 / rmax)))
     for _ in range(25):
-        for fi in range(len(faces)):
-            a, b, c = faces[fi]
-            ax = np.float32(current[b, 0] - current[a, 0])
-            ay = np.float32(current[b, 1] - current[a, 1])
-            az = np.float32(current[b, 2] - current[a, 2])
-            bx = np.float32(current[c, 0] - current[a, 0])
-            by = np.float32(current[c, 1] - current[a, 1])
-            bz = np.float32(current[c, 2] - current[a, 2])
-            nx = np.float32(ay * bz - az * by)
-            ny = np.float32(az * bx - ax * bz)
-            nz = np.float32(ax * by - ay * bx)
-            length = np.sqrt(np.float32(nx * nx + ny * ny + nz * nz))
-            if length < 1e-5:
-                length = np.float32(1.0)
-            face_normal[fi, 0] = np.float32(nx / length)
-            face_normal[fi, 1] = np.float32(ny / length)
-            face_normal[fi, 2] = np.float32(nz / length)
-        next_xyz = current.copy()
+        _update_face_normals(current, faces, active, face_normal)
         for v in inside:
             nx = ny = nz = np.float32(0)
             for slot in range(offsets[v], offsets[v + 1]):
@@ -106,7 +125,7 @@ def _smooth_core(xyz, faces, inside, neighbors, degree, offsets, face_ids,
             next_xyz[v, 0] = np.float32(float(x) + 0.1 * float(np.float32(sxt + gain * sxn)))
             next_xyz[v, 1] = np.float32(float(y) + 0.1 * float(np.float32(syt + gain * syn)))
             next_xyz[v, 2] = np.float32(float(z) + 0.1 * float(np.float32(szt + gain * szn)))
-        current = next_xyz
+        current, next_xyz = next_xyz, current
     return current
 
 
@@ -119,7 +138,7 @@ def defect_smooth_type2(xyz: np.ndarray, faces: np.ndarray, inside_vertices: np.
     为保留内点(K,)，runtime_neighbors为各内点原顺序邻接；曲率均值
     k1_mean/k2_mean单位mm⁻¹，来自全局SFF1直方图。topology默认None，
     沿用完整有序入射构造；可显式传同一面版本FaceNormalTopology复用CSR，
-    换面/顶点数必须重建，坐标/法向仍逐轮重算。上下文不匹配抛ValueError。
+    换面/顶点数必须重建。每轮只重算内点入射面的法向，按原顺序累加。上下文不匹配抛ValueError。
     空内点返回独立坐标副本；原25轮、双自增邻域规则及求和顺序不变。
     这是mris_fix_topology内部defectSmooth步骤，没有独立CLI或文件读写。
     """
@@ -139,5 +158,6 @@ def defect_smooth_type2(xyz: np.ndarray, faces: np.ndarray, inside_vertices: np.
         neighbors[vertex, :len(row)] = row
     if topology is None:
         offsets, face_ids = _incident_arrays(faces=triangles, vertex_count=len(points))
+    active = _incident_face_subset(len(triangles), inside, offsets, face_ids)
     return _smooth_core(points, triangles, inside, neighbors, degree,
-                        offsets, face_ids, np.float32(k1_mean), np.float32(k2_mean))
+                        offsets, face_ids, np.float32(k1_mean), np.float32(k2_mean), active)

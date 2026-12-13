@@ -181,6 +181,10 @@ def prepare_genetic_defect_evaluator(*, surface_state, defect_inputs, candidate_
         vertex_rip=np.asarray(surface_state['vertex_rip'])!=0,fixed_mapping=None,
         mode='all',overlaps=rows,overlap_complete=complete,
         blocker_scan_backend=blocker_scan_backend)
+    if blocker_scan_backend=='numba' and rows is None:
+        # The GA only reads untouched rows. Share immutable tuples and
+        # copy modified rows on first append. Public callers get new lists.
+        r['_ga_internal']=True
     if face_detection_cache:
         r['face_detection_context']=prepare_face_detection_context(
             base_faces=prepared.base_faces,vertex_count=n)

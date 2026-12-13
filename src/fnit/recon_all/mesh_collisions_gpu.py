@@ -180,6 +180,43 @@ class Solver:
             p = move(p, pm, ps, 1)
         return w, p, history, int(restored.sum())
 
+    def _untangle_initial(self, white, pial):
+        """Restart from the pre-separation shells if normal steps made a fold.
+
+        Smooth the same patch on both shells and enforce a positive signed
+        thickness there. Only accept a repair after retesting both entire
+        meshes, including the boundary of the changed patch.
+        """
+        from .mesh_deform_gpu import normals
+        w, p = white, pial
+        touched = torch.zeros_like(w[:, 0], dtype=torch.bool)
+        for step in range(25):
+            a, b = Grid(w, self.faces), Grid(p, self.faces)
+            wi, pi = self.intersections(w, b, same=False)
+            pj, wj = self.intersections(p, a, same=False)
+            ws, ps = self.intersections(w, a), self.intersections(p, b)
+            hits = wi | wj | pi | pj | ws | ps
+            if not hits.any():
+                counts = [int(x.sum()) for x in (wi | wj, pi | pj, ws, ps)]
+                return (w, p), dict(passes=step, final=counts, touched=int(touched.sum()),
+                    max_displacement_mm=max(float((x-y).norm(dim=1).max())
+                                            for x, y in ((w, white), (p, pial))))
+            if step == 24:
+                break
+            active = hits.clone()
+            for _ in range(1 + step // 6):
+                active |= self.graph.mean(active[None, :, None].float(), 7)[0, :, 0] > 0
+            touched |= active
+            w = self._smooth(w, active)
+            p = self._smooth(p, active)
+            normal = normals((w+p)*.5, self.graph)
+            signed = ((p-w) * normal).sum(-1, keepdim=True)
+            # A damped two-sided update uses the existing 0.08 mm step cap.
+            shift = (.5 * (.16 - signed)).clamp(0., .08) * normal
+            shift = torch.where(hits[:, None], shift, 0.)
+            w, p = w-shift, p+shift
+        return None, dict(passes=24, touched=int(touched.sum()))
+
     def finish(self, base, proposed, *, refinement=False):
         report = {}
         result = [[], []]
@@ -201,10 +238,22 @@ class Solver:
                                                  residual_vertices=int(bad.sum()))
             w, p = (r[-1] for r in result)
             prev = (base[0][h], base[1][h]) if refinement else None
+            before = w, p
             w, p, history, restored = self.separate(w, p, previous=prev)
+            passes = len(history) - 1
+            if not refinement and any(history[-1]):
+                # A failed initial mesh cannot be a safe rollback target.
+                fixed, details = self._untangle_initial(*before)
+                passes += details['passes']
+                details["original_residual"] = history[-1]
+                details["passed"] = fixed is not None
+                report[hemi + ".initial_repair"] = details
+                if fixed is not None:
+                    w, p = fixed
+                    history.append(details['final'])
             result[0][-1], result[1][-1] = w, p
             report[hemi + ".between"] = dict(initial=history[0], final=history[-1],
-                                              passes=len(history)-1, restored_vertices=restored)
+                                              passes=passes, restored_vertices=restored)
             for name, count in zip(("white", "pial"), history[-1][2:]):
                 report[hemi + "." + name]["residual_vertices"] = count
         return tuple(torch.stack(r) for r in result), report

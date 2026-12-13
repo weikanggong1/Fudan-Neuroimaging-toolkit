@@ -47,9 +47,10 @@ class BatchPythonProfileTest(unittest.TestCase):
             return captured[0], commands[0]
 
     def _assert_recipe(self, captured, *, n4_backend="simpleitk",
-                       n4_execution="in-process", input_execution="serial"):
+                       n4_execution="in-process", input_execution="serial", gca_candidate_chunk=1024):
         expected = python_profile_options(device="cuda:1", threads=4,
-            n4_backend=n4_backend, n4_execution=n4_execution, input_execution=input_execution)
+            n4_backend=n4_backend, n4_execution=n4_execution, input_execution=input_execution,
+            gca_candidate_chunk=gca_candidate_chunk)
         for key, value in expected.items():
             with self.subTest(key=key):
                 self.assertEqual(captured.get(key, "in-process"), value)
@@ -64,7 +65,16 @@ class BatchPythonProfileTest(unittest.TestCase):
         captured, _ = self._cli_fixture(backend="python", wm_execution="isolated",
             inflate_backend="torch", sphere_finish_backend="torch",
             native_optimizations="original", gca_candidate_chunk=17)
-        self._assert_recipe(captured)
+        self._assert_recipe(captured, gca_candidate_chunk=17)
+        self.assertEqual(captured["gca_candidate_chunk"], 17)
+
+    def test_genetic_state_survives_batch_cli(self):
+        for options, state in (({}, "packed"), ({"topology_state_backend": "legacy"}, "legacy")):
+            with self.subTest(state=state):
+                captured, command = self._cli_fixture(backend="python", topology_backend="python-ga", **options)
+                self.assertEqual(command[command.index("--topology-state-backend") + 1], state)
+                self.assertEqual(captured["topology_state_backend"], state)
+                self.assertEqual(captured["topology_backend"], "python-ga")
 
     def test_explicit_torch_isolated_n4_survives_batch_and_cli(self):
         captured, _ = self._cli_fixture(backend="python", n4_backend="torch",

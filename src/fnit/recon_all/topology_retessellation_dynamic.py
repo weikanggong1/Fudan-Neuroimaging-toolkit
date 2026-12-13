@@ -106,7 +106,7 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
         edge_used, ordering, inside_vertices, inside_discarded, border_vertices,
         hull_vertices, vertex_rip=None, fixed_mapping=None, mode='all',
         overlaps=None, overlap_complete=None, base_context=None,
-        blocker_scan_backend='python', blocker_scan_audit=False):
+        blocker_scan_backend='python', blocker_scan_audit=False, _ga_internal=False):
     """对一次真实缺陷候选运行有序动态边控制，返回新状态和完整决策。
 
     canonical 是 float32 (N,3) 非零有限球面点，单位为原 canonical RAS；
@@ -208,7 +208,12 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
     scanner=None
     predicate_count=0;scan_calls=0
     predicate_digest=hashlib.sha256() if blocker_scan_audit else None
-    if blocker_scan_backend=='numba':
+    # All-mode appends only. Classification, overlap tables and
+    # predicate auditing retain the per-edge implementation.
+    batch=(blocker_scan_backend=='numba' and base_context is not None
+           and mode=='all' and not blocker_scan_audit and overlaps is None
+           and not np.any(used>BOTH))
+    if blocker_scan_backend=='numba' and not batch:
         from .topology_edge_blocker_scan import OrderedBlockerScan
         scanner=OrderedBlockerScan(scan_vertices=full_scan,neighbor_rows=rows,audit=blocker_scan_audit,
             canonical=xyz if base_context is not None else None)
@@ -268,51 +273,73 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
         if ma==TRIANGLE:add_edge(a,b);add_faces(a,b);return True
         return False
     intersected=np.zeros(k,np.int32);blocker=np.full((k,2),-1,np.int32);trace=[];rounds=0
-    while True:
-        rounds+=1;modified=False
-        if rounds>len(inside)+2:raise RuntimeError('retessellation retries exceeded removed inside domain')
-        for ei in order:
-            ei=int(ei);a,b=map(int,edges[ei])
-            if intersected[ei] or (used[ei] and used[ei]!=ORIGINAL) or marks[a]==DISCARDED or marks[b]==DISCARDED or rip[a] or rip[b]:continue
-            hit=None
-            if overlaps is not None:
-                for other in overlaps[ei]:
-                    if used[other] and used[other]!=ORIGINAL:hit=tuple(map(int,edges[other]));break
-            if hit is None:
-                scan=extra_scan if overlaps is not None and complete[ei] else full_scan
-                if scanner is not None:
-                    hit=scanner.first_blocker(xyz=xyz,a=a,b=b,scan_vertices=scan,valid=valid)
-                else:
-                    scan_calls+=1;sequence=[] if blocker_scan_audit else None
-                    for v in scan:
-                        v=int(v)
-                        if v in (a,b):continue
-                        for w in rows[v]:
-                            if w in (a,b) or not valid[w]:continue
-                            intersects=_edge_intersects(xyz,a,b,v,w)
-                            if blocker_scan_audit:
-                                sequence.append((a,b,v,w,int(intersects)));predicate_count+=1
-                            if intersects:hit=(v,w);break
-                        if hit is not None:break
-                    if blocker_scan_audit:
-                        predicate_digest.update(np.asarray(sequence,dtype='<i4').reshape(-1,5).tobytes())
-            if hit is None:
-                accepted=possibly_add(a,b)
-                if accepted:used[ei]=TEMP_BOTH if used[ei] else TEMP_NEW
-                trace.append(dict(round=rounds,edge=ei,endpoints=[a,b],decision='accepted' if accepted else 'classification_discard',post_marks=[int(marks[a]),int(marks[b])]))
+    if batch:
+        from .topology_ordered_batch import ordered_all
+        rounds=1
+        accepted, rejected, scan_calls, predicate_count, preparation=ordered_all(
+            xyz, full_scan, rows, valid, rip, edges, order, used)
+        for ei in accepted:
+            a,b=map(int,edges[ei])
+            add_edge(a,b)
+            marks[a]=marks[b]=TRIANGLE
+            used[ei]=BOTH if used[ei] else NEW
+        # Keep the original ordered trace, including the first blocking edge.
+        for ei in order.tolist():
+            v,w=rejected[ei]
+            if v==-2:continue
+            endpoints=edges[ei].tolist()
+            if v<0:
+                trace.append(dict(round=1,edge=ei,endpoints=endpoints,decision='accepted',
+                                  post_marks=[TRIANGLE,TRIANGLE]))
             else:
-                intersected[ei]=2;blocker[ei]=hit
-                trace.append(dict(round=rounds,edge=ei,endpoints=[a,b],decision='intersection',blocker=list(hit)))
-        for ei in order:
-            ei=int(ei);a,b=map(int,edges[ei])
-            if used[ei] in (TEMP_NEW,TEMP_BOTH):
-                was=used[ei];used[ei]=NOT_USED if was==TEMP_NEW else ORIGINAL
-                # 固定源此处 continue；非triangle临时边不参与本轮blocker更新。
-                if marks[a]!=TRIANGLE or marks[b]!=TRIANGLE:continue
-                used[ei]=NEW if was==TEMP_NEW else BOTH
-            if intersected[ei]==2 and (marks[blocker[ei,0]]==DISCARDED or marks[blocker[ei,1]]==DISCARDED):intersected[ei]=0;modified=True
-            else:intersected[ei]=1
-        if not modified:break
+                trace.append(dict(round=1,edge=ei,endpoints=endpoints,decision='intersection',
+                                  blocker=[int(v),int(w)]))
+    else:
+        while True:
+            rounds+=1;modified=False
+            if rounds>len(inside)+2:raise RuntimeError('retessellation retries exceeded removed inside domain')
+            for ei in order:
+                ei=int(ei);a,b=map(int,edges[ei])
+                if intersected[ei] or (used[ei] and used[ei]!=ORIGINAL) or marks[a]==DISCARDED or marks[b]==DISCARDED or rip[a] or rip[b]:continue
+                hit=None
+                if overlaps is not None:
+                    for other in overlaps[ei]:
+                        if used[other] and used[other]!=ORIGINAL:hit=tuple(map(int,edges[other]));break
+                if hit is None:
+                    scan=extra_scan if overlaps is not None and complete[ei] else full_scan
+                    if scanner is not None:
+                        hit=scanner.first_blocker(xyz=xyz,a=a,b=b,scan_vertices=scan,valid=valid)
+                    else:
+                        scan_calls+=1;sequence=[] if blocker_scan_audit else None
+                        for v in scan:
+                            v=int(v)
+                            if v in (a,b):continue
+                            for w in rows[v]:
+                                if w in (a,b) or not valid[w]:continue
+                                intersects=_edge_intersects(xyz,a,b,v,w)
+                                if blocker_scan_audit:
+                                    sequence.append((a,b,v,w,int(intersects)));predicate_count+=1
+                                if intersects:hit=(v,w);break
+                            if hit is not None:break
+                        if blocker_scan_audit:
+                            predicate_digest.update(np.asarray(sequence,dtype='<i4').reshape(-1,5).tobytes())
+                if hit is None:
+                    accepted=possibly_add(a,b)
+                    if accepted:used[ei]=TEMP_BOTH if used[ei] else TEMP_NEW
+                    trace.append(dict(round=rounds,edge=ei,endpoints=[a,b],decision='accepted' if accepted else 'classification_discard',post_marks=[int(marks[a]),int(marks[b])]))
+                else:
+                    intersected[ei]=2;blocker[ei]=hit
+                    trace.append(dict(round=rounds,edge=ei,endpoints=[a,b],decision='intersection',blocker=list(hit)))
+            for ei in order:
+                ei=int(ei);a,b=map(int,edges[ei])
+                if used[ei] in (TEMP_NEW,TEMP_BOTH):
+                    was=used[ei];used[ei]=NOT_USED if was==TEMP_NEW else ORIGINAL
+                    # 固定源此处 continue；非triangle临时边不参与本轮blocker更新。
+                    if marks[a]!=TRIANGLE or marks[b]!=TRIANGLE:continue
+                    used[ei]=NEW if was==TEMP_NEW else BOTH
+                if intersected[ei]==2 and (marks[blocker[ei,0]]==DISCARDED or marks[blocker[ei,1]]==DISCARDED):intersected[ei]=0;modified=True
+                else:intersected[ei]=1
+            if not modified:break
     selected_edges=np.asarray([int(i) for i in order if used[i] in (NEW,BOTH)],np.int32)
     for ei in selected_edges:marks[edges[ei]]=5  # USED_VERTEX, temporary collection mark
     selected_inside=[int(v) for v,drop in zip(inside,discarded) if not drop and marks[v]==5]
@@ -321,7 +348,7 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
     for v in border:marks[v]=OUTSIDE
     # Public neighbor rows stay independent mutable lists, including untouched
     # outside rows. No returned row aliases immutable prepared storage.
-    if base_context is not None:rows=[list(row) if isinstance(row,tuple) else row for row in rows]
+    if base_context is not None and not _ga_internal:rows=[list(row) if isinstance(row,tuple) else row for row in rows]
     return dict(faces=faces.copy(),neighbors=rows,edge_used=used,marks=marks,
         selected_edges=selected_edges,selected_vertices=np.asarray(selected_inside+border.tolist(),np.int32),
         ninside=len(selected_inside),ndiscarded=int(np.count_nonzero(~discarded)-len(selected_inside)),
@@ -329,9 +356,9 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
         retessellation_trace=trace,rounds=rounds,complete_ga=False,
         prepared_base_used=base_context is not None,prepared_copied_rows=len(copied_rows),
         blocker_scan_backend=blocker_scan_backend,
-        blocker_scan_preparation_seconds=None if scanner is None else scanner.preparation_seconds,
+        blocker_scan_preparation_seconds=preparation if batch else (None if scanner is None else scanner.preparation_seconds),
         blocker_scan_calls=scan_calls if scanner is None else scanner.calls,
-        blocker_predicate_calls=(predicate_count if blocker_scan_audit else None) if scanner is None else scanner.predicate_calls,
+        blocker_predicate_calls=(predicate_count if batch or blocker_scan_audit else None) if scanner is None else scanner.predicate_calls,
         blocker_predicate_sequence_sha256=(predicate_digest.hexdigest() if blocker_scan_audit else None)
             if scanner is None else (scanner.sequence_digest.hexdigest() if blocker_scan_audit else None))
 

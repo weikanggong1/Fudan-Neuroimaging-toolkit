@@ -93,7 +93,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
         from .mesh_extended_gpu import extended_assets, run_auxiliary
         from .mesh_anatomy_gpu import _run_anatomy
         from .mesh_wm_gpu import run_wm
-        from .mesh_placement_gpu import run_placement_images
+        from .mesh_placement_gpu import _prepare_placement_images, _pial_volumes
         from .mesh_refinement_gpu import prepare_surfaces, refine_subject
         from .mesh_hypos_gpu import relabel_hypos
         from .mesh_sphere_gpu import register_spheres
@@ -182,7 +182,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
                 report["preliminary_ribbon"], _ = ribbon(
                     preaparc, pial+offset, graph.faces, presurf, root, return_tensor=True)
                 report["white_matter"] = run_wm(root, target)
-                report["placement"], volume = run_placement_images(root, target, return_tensor=True)
+                report["placement"], volume, bright, clipped = _prepare_placement_images(root, target)
                 stage("white_matter")
                 report["transforms"] = run_transforms(
                     root, target, weights_dir=weights, callosum=report["callosum"],
@@ -199,10 +199,13 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
                 report["topology"] = run_topology(root, target, defer_sphere_alias=True)
                 stage("topology")
                 torch.use_deterministic_algorithms(True)
+                pial_volumes = _pial_volumes(root, clipped, bright)
+                del clipped, bright
                 surfaces, report["refinement"], qc = refine_subject(
-                    root, image, solver, orig, preaparc, pial+offset, volume, prepared=prepared)
+                    root, image, solver, orig, preaparc, pial+offset, volume,
+                    pial_volumes=pial_volumes, prepared=prepared)
                 white, pial = (surface - offset for surface in surfaces)
-                del volume
+                del volume, pial_volumes
                 stage("surface_refinement")
             # Keep the exact screened surface RAS coordinates for all exports.
             white_tkr, pial_tkr = surfaces if extended else (preaparc, pial + offset)

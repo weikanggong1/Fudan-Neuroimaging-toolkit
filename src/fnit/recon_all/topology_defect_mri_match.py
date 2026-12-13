@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 from numba import njit
-from .topology_defect_smooth import _incident_arrays
+from .topology_defect_smooth import _incident_arrays, _incident_face_subset, _update_face_normals
 
 
 @njit
@@ -36,25 +36,8 @@ def _sample(volume, inv, r, a, s):
 
 
 @njit
-def _normals(xyz, faces, inside, offsets, face_ids):
-    face_normals = np.zeros((len(faces), 3), np.float32)
-    for fi in range(len(faces)):
-        a, b, c = faces[fi]
-        ax = np.float32(xyz[b, 0] - xyz[a, 0])
-        ay = np.float32(xyz[b, 1] - xyz[a, 1])
-        az = np.float32(xyz[b, 2] - xyz[a, 2])
-        bx = np.float32(xyz[c, 0] - xyz[a, 0])
-        by = np.float32(xyz[c, 1] - xyz[a, 1])
-        bz = np.float32(xyz[c, 2] - xyz[a, 2])
-        nx = np.float32(ay * bz - az * by)
-        ny = np.float32(az * bx - ax * bz)
-        nz = np.float32(ax * by - ay * bx)
-        length = np.sqrt(np.float32(nx * nx + ny * ny + nz * nz))
-        if length < 1e-5:
-            length = np.float32(1.0)
-        face_normals[fi, 0] = np.float32(nx / length)
-        face_normals[fi, 1] = np.float32(ny / length)
-        face_normals[fi, 2] = np.float32(nz / length)
+def _normals(xyz, faces, inside, offsets, face_ids, active, face_normals):
+    _update_face_normals(xyz, faces, active, face_normals)
     normals = np.zeros((len(inside), 3), np.float32)
     for i in range(len(inside)):
         v = inside[i]
@@ -75,12 +58,14 @@ def _normals(xyz, faces, inside, offsets, face_ids):
 
 @njit
 def _match(xyz, faces, inside, neighbors, degree, offsets, face_ids, volume, inv, wm, gm,
-           iterations=40):
+           active, iterations=40):
     current = xyz.copy()
+    # Fixed vertices never move. Refresh all inside coordinates before each swap.
+    next_xyz = xyz.copy()
+    face_normals = np.empty((len(faces), 3), np.float32)
     mean = np.float32(np.float32(wm + gm) * np.float32(0.5))
     for _ in range(iterations):
-        normals = _normals(current, faces, inside, offsets, face_ids)
-        next_xyz = current.copy()
+        normals = _normals(current, faces, inside, offsets, face_ids, active, face_normals)
         for i in range(len(inside)):
             v = inside[i]
             x = float(current[v, 0])
@@ -112,7 +97,7 @@ def _match(xyz, faces, inside, neighbors, degree, offsets, face_ids, volume, inv
             next_xyz[v, 0] = np.float32(x + 0.5 * dx)
             next_xyz[v, 1] = np.float32(y + 0.5 * dy)
             next_xyz[v, 2] = np.float32(z + 0.5 * dz)
-        current = next_xyz
+        current, next_xyz = next_xyz, current
     return current
 
 
@@ -137,7 +122,7 @@ def defect_mri_match(xyz: np.ndarray, faces: np.ndarray, inside_vertices: np.nda
     已冻结的原40轮复现结果。
     topology默认None，保留完整有序入射构造；显式FaceNormalTopology须
     与当前有序整数面及N完全一致，不兼容抛ValueError。它只缓存整数CSR，
-    不缓存逐轮法向或坐标，不跨候选面版本复用。可与同候选25轮平滑共享。
+    每轮只重算所选顶点入射面的法向，不跨候选面版本复用。可与同候选25轮平滑共享。
     """
     if isinstance(iterations, (bool, np.bool_)) or not isinstance(iterations, (int, np.integer)) or iterations < 0:
         raise ValueError("iterations must be a nonnegative integer")
@@ -152,10 +137,11 @@ def defect_mri_match(xyz: np.ndarray, faces: np.ndarray, inside_vertices: np.nda
         neighbors[i, :len(row)] = row
     offsets, face_ids = _incident_arrays(faces=triangles if topology is None else faces,
         vertex_count=len(points), topology=topology)
+    active = _incident_face_subset(len(triangles), inside, offsets, face_ids)
     arguments = (triangles, inside, neighbors, degree, offsets, face_ids,
                  np.ascontiguousarray(volume, np.uint8),
                  np.ascontiguousarray(ras_to_voxel, np.float64),
-                 np.float32(white_mean), np.float32(gray_mean))
+                 np.float32(white_mean), np.float32(gray_mean), active)
     if step_acceptor is None:
         return _match(points, *arguments, iterations)
     current = points.copy()

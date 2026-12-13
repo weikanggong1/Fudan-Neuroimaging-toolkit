@@ -13,7 +13,7 @@ def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
                            gca_reuse_atlas_context: bool = False,
                            gca_candidate_chunk: int = 1024,
                            topology_distance_backend: str = "serial",
-                           topology_state_backend: str = "legacy") -> dict:
+                           topology_state_backend: str | None = None) -> dict:
     """返回独立Python候选的固定调度选项，不初始化CUDA或读写数据。
 
     device须为显式cuda:N；当前完整MNI/WM接口仍需GPU，CPU核允许保留。
@@ -39,7 +39,7 @@ def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
     hemisphere_execution默认groups保留逐阶段双侧屏障；persistent显式
     选择一次私有拷贝/worker的连续半球链，依赖和共享缺陷累计语义保持。
     gca_reuse_atlas_context默认False，topology_distance_backend默认serial，
-    topology_state_backend默认legacy；显式非默认只改变对应调度键，
+    topology_state_backend在完整自有GA下默认packed，其他路径保持原设置；显式非默认只改变对应调度键，
     按ROUND2_INTEGRATION.md校验GPU/GCA和完整GA依赖，不默默回退。
     gca_candidate_chunk默认1024，显式正整数改变完整候选批量，不缩搜索。
     没有独立官方CLI；组合参考和真实验证见PYTHON_SURFACE_PIPELINE.md。
@@ -70,6 +70,8 @@ def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
     if type(gca_candidate_chunk) is not int or gca_candidate_chunk < 1:
         raise ValueError("gca_candidate_chunk must be a positive integer")
     from .native_free import _validate_round2_options
+    if topology_state_backend is None:
+        topology_state_backend = "packed" if topology_backend == "python-ga" else "legacy"
     _validate_round2_options(topology_backend=topology_backend,
         topology_distance_backend=topology_distance_backend,
         topology_state_backend=topology_state_backend,
