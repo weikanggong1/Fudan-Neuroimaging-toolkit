@@ -447,6 +447,22 @@ recon-all -i subject_T1w.nii.gz -s sub01 -sd reference/subjects -all -openmp 4
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-14　构像后更新视野
+
+[构像步骤](../../src/fnit/recon_all/conform_gpu.py)把原始 T1w 重采样为 1 mm 各向同性的立方网格。此前输出 MGZ 的 `fov` 沿用了采集时第一轴的视野。现在按输出宽度和 1 mm 体素大小重新写入，以毫米计。扫描参数、采样坐标、原始图像和调用方式保持不变。
+
+在 ds000114 1.0.2 第 2 人中，原始宽度为 156 个体素，第一轴视野 202.69019 mm。构像后宽度为 256，视野应为 256 mm。冻结版的 `orig.mgz`、`nu.mgz`、`T1.mgz`、`ctrl_pts.mgz`、`entowm.mgz`、`mca-dura.mgz` 和 `vsinus.mgz` 体素、类型与仿射矩阵通过检查，文件头仅有 `fov` 不同。
+
+| 复核范围 | 修复前 | 修复后 |
+|---|---:|---:|
+| 历史原版 10 人，按原始网格重建构像头 | 9/10 | 10/10 |
+| 同机原版前 6 人，按原始网格重建构像头 | 5/6 | 6/6 |
+| 第 2 人从 T1w 生成的前三个文件，逐项严格通过 | 2/3 | 3/3 |
+
+前两行的受试者有重叠，只验证头字段。最后一行用 [run_input_chain](../../src/fnit/recon_all/input_chain.py) 从第 2 人原始 T1w 重算 `mri/orig/001.mgz`、`mri/rawavg.mgz`、`mri/orig.mgz`，四个 CPU 核用时 75.63 秒。与同机 FreeSurfer 8.2.0 比较，三项数据类型、MGH 头、仿射矩阵和体素均完全一致。与冻结 FNIT 比较，体素及仿射不变。后续六个文件只做了字段差异诊断。该验证不改变冻结版 2/138 的整例计分，也不计入 GPU 加速比或 Dice 改善。
+
+[验证明细](../../validation/recon_all/optimizations/20261214_conform_fov/summary.json) · [回归测试](../../tests/recon_all/test_conform_gpu.py)
+
 <a id="ordered-retest"></a>
 
 ### 2026-12-14 有序拓扑修复和输出复验

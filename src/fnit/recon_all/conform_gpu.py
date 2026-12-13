@@ -110,6 +110,9 @@ def _resampled_header(source: nib.spatialimages.SpatialImage,
     header = source.header.copy()
     header.set_data_dtype(np.uint8)
     header['delta'] = np.ones(3, dtype=np.float32)
+    # The conformed volume is a 1 mm isotropic cube. The scanner's first
+    # axis may have a shorter field of view than the output grid.
+    header['fov'] = np.float32(width)
     header['Mdc'] = direction[:3, :3].T
     header['Pxyz_c'] = center[:3]
     return header

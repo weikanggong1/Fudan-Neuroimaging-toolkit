@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from fnit.recon_all.conform_gpu import (
-    _inverse32, _sample_trilinear, _uchar_from_float, add_xform_to_header,
+    _inverse32, _resampled_header, _sample_trilinear, _uchar_from_float, add_xform_to_header,
 )
 
 
@@ -49,3 +49,17 @@ def test_add_xform_preserves_image_and_writes_freesurfer_tag(tmp_path):
     after = gzip.decompress(target.read_bytes())
     assert after[:len(before)] == before
     assert after[len(before):] == struct.pack('>iq', 31, len(name) + 1) + name.encode() + b'\0'
+
+
+def test_conform_fov_tracks_resampled_width_and_preserves_acquisition():
+    image = nib.MGHImage(np.zeros((3, 4, 5), dtype=np.float32), np.eye(4))
+    image.header['fov'] = np.float32(202.690185546875)
+    image.header['delta'] = [1.299296, 1., 1.]
+    image.header['tr'] = np.float32(9.616)
+    initial = image.header.binaryblock
+    for width in (256, 320):
+        header = _resampled_header(image, np.eye(4, dtype=np.float32), width)
+        np.testing.assert_array_equal(header['delta'], np.ones(3))
+        assert header['fov'] == width
+        assert header['tr'] == image.header['tr']
+        assert image.header.binaryblock == initial
