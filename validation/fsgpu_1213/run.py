@@ -27,8 +27,17 @@ def gpu_slot(gpu, timeout, *, large_wmh=False):
         name, uuid, busy, free = (x.strip() for x in result.split(","))
         if name != "NVIDIA H200":
             raise RuntimeError("Expected an NVIDIA H200")
-        minimum = 65537 if large_wmh else 32000
-        return (uuid, int(free)) if int(busy) < 24 and int(free) >= minimum else None
+        minimum = 81920 if large_wmh else 32000
+        if int(busy) >= 24 or int(free) < minimum:
+            return None
+        if large_wmh:
+            active = subprocess.check_output([
+                "nvidia-smi", "-i", uuid, "--query-compute-apps=pid",
+                "--format=csv,noheader,nounits",
+            ], text=True)
+            if active.strip():
+                return None
+        return uuid, int(free), int(busy)
 
     deadline = time.monotonic() + timeout
     with Path(f"/tmp/fnit-gpu-{gpu}.lock").open("a") as handle:
@@ -44,7 +53,7 @@ def gpu_slot(gpu, timeout, *, large_wmh=False):
                     time.sleep(1.4)
                     second = check()
                     if second and second[0] == first[0]:
-                        yield first[0], [first[1], second[1]]
+                        yield first, second
                         return
             finally:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
@@ -88,12 +97,18 @@ def run_reference(args, subject, name):
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [extra, str(fs / "python/packages")]))
     if framework == "tensorflow" and args.tf_libs:
         env["LD_LIBRARY_PATH"] = args.tf_libs
-    large_wmh = args.wmh_reference_32gib and name == "FNIT_WMHSynthSeg"
-    env.pop("FNIT_WMH_REFERENCE_32GIB", None)
+    large_wmh = args.wmh_reference_48gib and name == "FNIT_WMHSynthSeg"
+    env.pop("FNIT_WMH_REFERENCE_48GIB", None)
     if large_wmh:
-        env["FNIT_WMH_REFERENCE_32GIB"] = "1"
-    with gpu_slot(args.gpu, args.wait, large_wmh=large_wmh) as (uuid, free):
-        record.update(reference_limit_bytes=32 * 2**30 if large_wmh else 20_000_000_000,
+        env["FNIT_WMH_REFERENCE_48GIB"] = "1"
+    with gpu_slot(args.gpu, args.wait, large_wmh=large_wmh) as samples:
+        uuid = samples[0][0]
+        free = [sample[1] for sample in samples]
+        if large_wmh:
+            record.update(gpu_uuid_samples=[sample[0] for sample in samples],
+                          utilization_samples=[sample[2] for sample in samples],
+                          no_active_compute=True)
+        record.update(reference_limit_bytes=48 * 2**30 if large_wmh else 20_000_000_000,
                       free_mib_samples=free)
         env["CUDA_VISIBLE_DEVICES"] = uuid
         case.mkdir(parents=True, exist_ok=False)
@@ -104,6 +119,8 @@ def run_reference(args, subject, name):
                                   stdout=stream, stderr=subprocess.STDOUT)
             seconds = time.perf_counter() - start
     if proc.returncode:
+        record.update(gpu_uuid=uuid, seconds=seconds, returncode=proc.returncode, log=digest(log))
+        (case / "failed.json").write_text(json.dumps(record, indent=2, allow_nan=False))
         raise RuntimeError(f"{name} exited with {proc.returncode}. See {log}")
     proof_path = case / "execution.json"
     proof = json.loads(proof_path.read_text())
@@ -132,13 +149,13 @@ def main(argv=None):
     parser.add_argument("--tf-python", type=Path)
     parser.add_argument("--torch-path", help="Extra modules for the dedicated CUDA PyTorch interpreter")
     parser.add_argument("--tf-libs", help="CUDA libraries for the FreeSurfer TensorFlow interpreter")
-    parser.add_argument("--wmh-reference-32gib", action="store_true",
-                        help="Permit only the official whole-volume WMH reference up to 32 GiB")
+    parser.add_argument("--wmh-reference-48gib", action="store_true",
+                        help="Permit only the official whole-volume WMH reference up to 48 GiB")
     parser.add_argument("--wait", type=int, default=3600)
     parser.add_argument("--timeout", type=int, default=1050)
     args = parser.parse_args(argv)
-    if args.wmh_reference_32gib and "FNIT_WMHSynthSeg" not in args.function:
-        parser.error("--wmh-reference-32gib requires FNIT_WMHSynthSeg")
+    if args.wmh_reference_48gib and "FNIT_WMHSynthSeg" not in args.function:
+        parser.error("--wmh-reference-48gib requires FNIT_WMHSynthSeg")
     if args.timeout <= 0 or args.wait <= 0 or args.gpu < 0:
         parser.error("Use positive timeouts and a non-negative physical GPU index")
     if len(set(args.subject)) != len(args.subject) or len(set(args.function)) != len(args.function):

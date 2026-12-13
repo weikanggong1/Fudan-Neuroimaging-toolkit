@@ -57,9 +57,15 @@ def validate_receipt(receipt, name, subject, base):
         limit = receipt.get("reference_limit_bytes", 20_000_000_000)
         if limit != 20_000_000_000:
             free = receipt["free_mib_samples"]
-            if (name != "FNIT_WMHSynthSeg" or limit != 32 * 2**30
+            if (name != "FNIT_WMHSynthSeg" or limit != 48 * 2**30
                     or proof.get("reference_limit_bytes") != limit
-                    or len(free) != 2 or not all(type(x) is int and x > 65536 for x in free)):
+                    or proof.get("tf32") is not False or proof.get("conv_dtype") != "float32"
+                    or not 0 < proof["allocated"] <= proof["reserved"] <= limit
+                    or receipt["gpu_uuid_samples"] != [receipt["gpu_uuid"]] * 2
+                    or receipt["no_active_compute"] is not True
+                    or len(receipt["utilization_samples"]) != 2
+                    or not all(type(x) is int and 0 <= x < 24 for x in receipt["utilization_samples"])
+                    or len(free) != 2 or not all(type(x) is int and x >= 81920 for x in free)):
                 raise ValueError("Invalid extended WMH reference budget")
         uuid = receipt["gpu_uuid"]
         inputs = receipt["inputs"]

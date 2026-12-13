@@ -11,7 +11,7 @@
 | `FNIT_SynthSR` | [mri_synthsr](https://surfer.nmr.mgh.harvard.edu/fswiki/SynthSR) | 重建图像，计算强度 MAE |
 | `FNIT_SynthMorph` | [mri_synthmorph register -g -m affine](https://github.com/freesurfer/freesurfer/blob/dev/mri_synthmorph/mri_synthmorph) | 移动 T1 重采样到固定 T1 的网格，计算 Pearson r |
 
-分割对双方出现过的非零标签等权平均，缺失一侧计零。固定图像为第 1 人，第 1 人自身以第 2 人为固定图像。张量精度为 FP32，允许 TF32。对照保留全视野和原模型网格，显存不足时保留失败记录。WMH 不增加 `--crop`。官方的 SynthSeg 和 SynthSR 省略 `--cpu`，另核查 TensorFlow 实际设备放置及显存记录。
+分割对双方出现过的非零标签等权平均，缺失一侧计零。固定图像为第 1 人，第 1 人自身以第 2 人为固定图像。两端 WMH 均采用 FP32 卷积并禁用 TF32。其他五项允许 TF32。对照保留全视野和原模型网格，显存不足时保留失败记录。WMH 不增加 `--crop`。官方的 SynthSeg 和 SynthSR 省略 `--cpu`，另核查 TensorFlow 实际设备放置及显存记录。
 
 ## 一次测量
 
@@ -44,7 +44,7 @@ python -m validation.fsgpu_1213.run \
 | `--torch-python`、`--tf-python` | 两种运行时的 Python 绝对路径。缺省使用 `--fs` 目录内的 `python/bin/python`。 |
 | `--torch-path` | 仅传给 PyTorch 子进程的附加包目录，可用冒号分隔。 |
 | `--tf-libs` | 仅传给 TensorFlow 子进程的动态库搜索路径。 |
-| `--wmh-reference-32gib` | 可选，仅允许独立原版全视野 WMH 使用 32 GiB 分配上限，要求连续两次检查的可用显存都大于 64 GiB。默认关闭。FNIT 和其他原版项目仍限 20 GB。 |
+| `--wmh-reference-48gib` | 仅用于独立原版全视野 WMH。显式启用后允许 PyTorch 使用 48 GiB，关闭 TF32。要求同一张卡两次检查均有至少 80 GiB 空闲。默认关闭，FNIT 和其他项目仍限 20 GB。 |
 | `--wait` | 每次等待空卡的秒数，默认 3600，排队不计入用时。 |
 | `--timeout` | 单个原版进程最长执行秒数，默认 1050。 |
 
@@ -108,18 +108,43 @@ print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 
 第 9 人首次运行 SynthSegPlus 时，TensorFlow 的空闲显存分散在多个小块中，无法为 Softmax 连续分配 5.13 GB。相同设置的新进程复验通过。失败尝试单独保留。
 
-## 全视野 WMH 的显存限制
+## 全视野 WMH 的原版 GPU 对照
 
-2026-12-13 在 H200 上核对第 1 人时，官方 WMH 已执行 16 次 GPU 三维卷积，随后申请额外的 10.50 GiB 显存失败。当时已分配的张量占 13.70 GiB，合计需求超过 20 GB。该脚本会自行捕获错误并打印完成提示，实际没有写出图像。评估器保留日志和设备证据，拒绝生成成功回执。该例未计入速度或精度。裁切会改变视野，无法与全视野结果直接配对。
+2026-12-13 在 ds000114 标准组完成全视野首例。FreeSurfer 8.2.0 独立进程用时 15.542 秒，FNIT 同机已核验的 GPU 调用及写出用时 8.123 秒，逐人耗时比 1.91 倍。两端输出文件 SHA-256 一致，分割有差异的体素为 0，全标签 Dice 和标签 77 的病灶 Dice 均为 1。原版记录 38 次 GPU 三维卷积，分配峰值为 35.85 GB，预留峰值为 46.57 GB。两端均采用完整视野、FP32 卷积并禁用 cuDNN TF32。十人结果仍待全部复核。
 
-本次仅为原版全视野 WMH 单独重试第 1 人。分配上限提高到 32 GiB 后，PyTorch 已分配 27.70 GiB，另预留 1.53 GiB，申请额外 3.50 GiB 仍失败。因此停止该项，其余受试者未运行。复现该情况时请保留原失败目录，重新选择输出目录。回执中的 `free_mib_samples` 为两次可用显存，`reference_limit_bytes` 为原版上限，`proof.allocated` 和 `proof.reserved` 为 PyTorch 分配与预留的字节峰值。再次失败即停止该协议。
+本组 T1w 经过 1 mm 重采样和填充后均为 256 × 224 × 256 体素或其轴置换。每个 FP32 通道占 56 MiB。原版保留首遍预测再做镜像推理，两个方向的预测共同决定最终分割。FNIT 使用全视野分块计算，输出网格与原版匹配。
+
+第 1 人在原版 20 GB 预算下运行到第 16 次三维卷积后，另申请 10.50 GiB 失败。32 GiB 复验时张量已占 27.70 GiB，另预留 1.53 GiB，申请额外 3.50 GiB 也失败。独立的 48 GiB 协议仅调整原版评测进程的显存上限和 TF32 设置。使用同一模型、权重和四线程参数，保留整个视野。两次显存不足的运行均不计入速度或精度。
+
+在每个独立进程启动前，调度器锁定一张 H200，间隔 1.4 秒检查两次。两次 GPU UUID 必须相同，每次均需至少 81,920 MiB 空闲，利用率低于 24%，且无其他计算进程。原版进程和 FNIT 都采用 FP32 卷积。评估器检查卷积输入、权重及输出的数据类型与实际 GPU 放置，原版模型不使用 `--crop`。权重文件 `WMH-SynthSeg_v10_231110.pth` 为 790,531,383 字节，SHA-256 为 `0ece39dd651357aa95222fc4d45fa32d00f11e763d2583cae3f869989ce35988`。
 
 ```bash
+# 复用上文的数据、软件、CUDA 解释器和设备变量。选择全新目录并首先运行第 1 人。
 wmh_reference_root=$(mktemp -d)
 python -m validation.fsgpu_1213.run \
   --data "$data_root" --out "$wmh_reference_root" --fs "$freesurfer_root" \
-  --gpu "$gpu_index" --torch-python "$cuda_python" --wmh-reference-32gib \
+  --gpu "$gpu_index" --torch-python "$cuda_python" --wmh-reference-48gib \
   --subject sub-01 --function FNIT_WMHSynthSeg
+
+# 确认首例成功后再继续，其余九人串行运行。
+if test -s "$wmh_reference_root/sub-01/FNIT_WMHSynthSeg/timing.json"; then
+  python -m validation.fsgpu_1213.run \
+    --data "$data_root" --out "$wmh_reference_root" --fs "$freesurfer_root" \
+    --gpu "$gpu_index" --torch-python "$cuda_python" --wmh-reference-48gib \
+    --subject sub-{02..10} --function FNIT_WMHSynthSeg
+fi
+```
+
+`timing.json` 中的 `gpu_uuid_samples`、`free_mib_samples` 和 `utilization_samples` 对应两次检查。`reference_limit_bytes` 记录原版分配上限。`proof.allocated` 与 `proof.reserved` 为分配及预留的字节峰值。若官方程序捕获错误后未写出结果，评估器拒绝生成成功回执。子进程返回非零时，保留 `failed.json` 和 `reference.log`，不再运行后续受试者。
+
+读取同组已验收的原版结果时，指定 `--fs-reference` 和 `--wmh-fp32`。以下命令让 FNIT 使用同一原始 T1w、全视野分块和 FP32 卷积。分割在原网格逐标签评分，另查白质高信号标签 77。请按[标准组说明](../standard/README.md)准备数据和 FNIT 权重。
+
+```bash
+fnit_root=$(mktemp -d)
+CUDA_VISIBLE_DEVICES="$gpu_index" python -m validation.standard.run \
+  --data "$data_root" --out "$fnit_root" --function FNIT_WMHSynthSeg \
+  --device cuda:0 --wmh-fp32 --fs-reference "$wmh_reference_root" \
+  --gpu-lock "/tmp/fnit-gpu-$gpu_index.lock" --require-all
 ```
 
 ## 适用范围

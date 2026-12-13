@@ -79,19 +79,22 @@ def test_reject_incomplete_or_changed_reference(tmp_path, problem):
 
 
 @pytest.mark.parametrize("name", ["FNIT_WMHSynthSeg", "FNIT_SynthStrip"])
-@pytest.mark.parametrize("free", [[65537, 72000], [70000, 65536], [65000, 72000], [80000]])
+@pytest.mark.parametrize("free", [[81920, 92000], [92000, 81919], [81000, 92000], [90000]])
 def test_extended_budget_requires_wmh_and_two_idle_samples(tmp_path, name, free):
     record = fixture(tmp_path, name)
-    record.update(reference_limit_bytes=32 * 2**30, free_mib_samples=free)
-    record["proof"].update(reference_limit_bytes=32 * 2**30, allocated=28 * 2**30)
+    record.update(reference_limit_bytes=48 * 2**30, free_mib_samples=free,
+                  gpu_uuid_samples=[record["gpu_uuid"]] * 2, utilization_samples=[0, 1],
+                  no_active_compute=True)
+    record["proof"].update(reference_limit_bytes=48 * 2**30, allocated=35 * 2**30,
+                           reserved=36 * 2**30, tf32=False, conv_dtype="float32")
     path = tmp_path / "execution.json"
     path.write_text(json.dumps(record["proof"]))
-    if name == "FNIT_WMHSynthSeg" and len(free) == 2 and min(free) > 65536:
+    if name == "FNIT_WMHSynthSeg" and len(free) == 2 and min(free) >= 81920:
         validate_receipt(record, name, "sub-01", tmp_path)
     else:
         with pytest.raises(ValueError):
             validate_receipt(record, name, "sub-01", tmp_path)
-    record["proof"]["allocated"] = 32 * 2**30 + 1
+    record["proof"]["allocated"] = 48 * 2**30 + 1
     path.write_text(json.dumps(record["proof"]))
     with pytest.raises(ValueError):
         validate_receipt(record, name, "sub-01", tmp_path)
@@ -152,3 +155,55 @@ def test_tf_pool_stays_under_20gb(script, args, pool_mib, tmp_path, monkeypatch)
     else:
         assert "cudnn_workspace_limit_mib" not in proof
         assert gpu.os.environ["TF_CUDNN_WORKSPACE_LIMIT_IN_MB"] == "1024"
+
+
+@pytest.mark.parametrize("key,change", [
+    ("free_mib_samples", [81920, 81919]),
+    ("gpu_uuid_samples", ["A", "B"]),
+    ("utilization_samples", [1, 24]),
+    ("utilization_samples", [1]),
+    ("no_active_compute", False),
+    ("tf32", True),
+    ("conv_dtype", "float16"),
+    ("reserved", 48 * 2**30 + 1),
+    ("reserved", 30 * 2**30),
+    ("reference_limit_bytes", 49 * 2**30),
+])
+def test_wmh_reject_mismatched_budget_or_fp32_evidence(tmp_path, key, change):
+    name = "FNIT_WMHSynthSeg"
+    record = fixture(tmp_path, name)
+    record.update(reference_limit_bytes=48 * 2**30, free_mib_samples=[81920, 83000],
+                  gpu_uuid_samples=[record["gpu_uuid"]] * 2, utilization_samples=[0, 1],
+                  no_active_compute=True)
+    record["proof"].update(reference_limit_bytes=48 * 2**30, allocated=35 * 2**30,
+                           reserved=36 * 2**30, tf32=False, conv_dtype="float32")
+    target = record if key in record else record["proof"]
+    target[key] = change
+    (tmp_path / "execution.json").write_text(json.dumps(record["proof"]))
+    with pytest.raises(ValueError):
+        validate_receipt(record, name, "sub-01", tmp_path)
+
+
+@pytest.mark.parametrize("condition", ["idle", "uuid", "low", "busy", "active"])
+def test_full_volume_slot_checks_same_idle_card_twice(tmp_path, monkeypatch, condition):
+    from . import run
+
+    # Replace the lock location and the device query only for this scheduler test.
+    monkeypatch.setattr(run, "Path", lambda _: tmp_path / "slot.lock")
+    clock = [0.0]
+    monkeypatch.setattr(run.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(run.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    replies = [
+        "NVIDIA H200, GPU-A, 0, 81920", "",
+        {"uuid": "NVIDIA H200, GPU-B, 0, 81920", "low": "NVIDIA H200, GPU-A, 0, 81919",
+         "busy": "NVIDIA H200, GPU-A, 24, 81920"}.get(condition, "NVIDIA H200, GPU-A, 1, 81920"),
+        "1234" if condition == "active" else "",
+    ]
+    monkeypatch.setattr(run.subprocess, "check_output", lambda *args, **kwargs: replies.pop(0))
+    if condition == "idle":
+        with run.gpu_slot(0, 2, large_wmh=True) as samples:
+            assert samples == (("GPU-A", 81920, 0), ("GPU-A", 81920, 1))
+    else:
+        with pytest.raises(TimeoutError):
+            with run.gpu_slot(0, 2, large_wmh=True):
+                pytest.fail("Rejected device was incorrectly accepted")

@@ -36,20 +36,30 @@ def main():
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError("Expected one visible CUDA device")
         props = torch.cuda.get_device_properties(0)
-        larger_wmh = os.environ.get("FNIT_WMH_REFERENCE_32GIB") == "1"
-        if larger_wmh and Path(script).name != "inference.py":
-            raise ValueError("The 32 GiB reference budget is restricted to WMH-SynthSeg")
+        larger_wmh = os.environ.get("FNIT_WMH_REFERENCE_48GIB") == "1"
+        if larger_wmh and (Path(script).name != "inference.py" or "--crop" in args):
+            raise ValueError("The 48 GiB reference budget is restricted to WMH-SynthSeg")
         if larger_wmh:
-            proof["reference_limit_bytes"] = 32 * 2**30
-        budget = 32 * 2**30 if larger_wmh else 18_900_000_000
+            proof["reference_limit_bytes"] = 48 * 2**30
+        budget = 48 * 2**30 if larger_wmh else 18_900_000_000
         torch.cuda.set_per_process_memory_fraction(budget / props.total_memory, 0)
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
-        proof.update(version=torch.__version__, gpu=props.name, conv3d=0, tf32=True)
+        # Full-view WMH is paired with the FP32 FNIT benchmark.
+        torch.backends.cuda.matmul.allow_tf32 = not larger_wmh
+        torch.backends.cudnn.allow_tf32 = not larger_wmh
+        proof.update(version=torch.__version__, gpu=props.name, conv3d=0,
+                     tf32=bool(torch.backends.cudnn.allow_tf32 or torch.backends.cuda.matmul.allow_tf32))
+        if larger_wmh:
+            if proof["tf32"]:
+                raise RuntimeError("Expected FP32 WMH without TF32")
+            proof["conv_dtype"] = "float32"
 
         def verify(module, inputs, output):
             if isinstance(module, torch.nn.Conv3d):
-                if not inputs[0].is_cuda or not output.is_cuda or output.dtype != torch.float32:
+                if (not inputs[0].is_cuda or not output.is_cuda or output.dtype != torch.float32
+                        or (larger_wmh and (inputs[0].dtype != torch.float32
+                                            or module.weight.dtype != torch.float32
+                                            or torch.backends.cudnn.allow_tf32
+                                            or torch.backends.cuda.matmul.allow_tf32))):
                     raise RuntimeError("Unexpected convolution device or precision")
                 proof["conv3d"] += 1
 
