@@ -24,6 +24,19 @@ flowchart TD
 - 原版 EDDY 使用 FSL 2602.0 的 `eddy_cuda diffusion` 和默认 1 个主机线程。两次 SynthStrip 均通过有 CUDA 支持的 Python 执行原版 FreeSurfer 8.2.0 脚本 `mri_synthstrip -g`，分别处理 b0 和 T1。TOPUP、DTIFIT、AMICO、FLIRT、FNIRT 及 applywarp 等步骤仍独立在 CPU 上运行。
 - 原版 MMORF 1.0.1 运行 `mmorf_cuda --config single_T1_tensor.ini`。保留[多模态原配置](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/blob/362d89429cce520c919c84d65fb3391e865cb28d/README.md#L633-679)停用掩膜及偏置输出的五个 `NULL`。使用五级 LM/MM，与[独立五级 SCG 对照](../../mmorf/README.md)分开。现场实测的结果以对应输入和同一版代码的完整接收记录为准。
 
+## 2026-12-13 冻结版本的十人配对
+
+[逐人脱敏结果](h200_117_frozen.json)对应 [9b02ad2e](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/9b02ad2e7d57610184c848161c4829ff5498cce3) 的 FNIT 源码。逐份比对 20 个候选报告，684 个 Python 文件的摘要与该提交一致。每人各跑一个 TBSS 和一个 MMORF 分支。原版的 b0、T1 SynthStrip、EDDY 和 MMORF 均有对应 H200 进程采样。TBSS 每人 27 对图、MMORF 每人 18 对图均通过网格和有限值核查。原生空间图在两支中重复出现。保留全部样本，包含下述低相关案例。
+
+| 范围 | 人数 | 原版秒 | FNIT 秒 | 逐人耗时比 | 标准空间九图平均 r | FA MAE |
+|---|---:|---:|---:|---:|---:|---:|
+| TBSS 原始输入至骨架图 | 10 | 4093.649 | 275.480 | 15.60× | 0.979755 | 0.014272 |
+| MMORF 配准与九图传播 | 10 | 675.205 | 56.873 | 12.11× | 0.907586 | 0.033820 |
+
+表中每列各自取十人中位数。时间比分别按人计算。原版计时扣除 GPU 排队，保留 CPU 步骤。MMORF 复用原版的原生空间结果，表中该行按配准报告中的处理时间及 FNIT 对应阶段计时，涵盖准备、配准和传播。官方 CUDA 求解器本身中位用时为 582.163 秒。此行的图像精度同时受到上游差异影响，不能从中分离配准算法本身的误差。十人的平均位移差中位数为 0.8066 mm，位移差第 95 百分位的中位数为 1.9672 mm，Jacobian 相关系数中位数为 0.923941。两端非正 Jacobian 比例均为零。
+
+先在每人的固定参考区域内逐图计算 Pearson 相关，再取九图算术平均。TBSS 骨架九图平均 r 的中位数为 0.970145。原生空间 EDDY 相关系数的中位数为 0.998558，最低为第 7 人的 0.655149。第 2、8 人原版 AP 参考帧为 21，冻结候选为 0。后续[选帧修复与两例下游复验](../../topup/b0_h200.md)单独记录。此表不含修复后的全流程重跑。
+
 ## 准备
 
 参考端需要独立安装 [FSL CUDA 组件](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/mmorf.html)、FreeSurfer 和 Python AMICO 2.0.3。安装包和参数见[设备选择](../GPU_REFERENCE.md)。`build_reference.py` 固定 CUDA 二进制和 topup 2203.5、fdt 2603.0、fnirt 2203.2、flirt 2111.4 的散列。
