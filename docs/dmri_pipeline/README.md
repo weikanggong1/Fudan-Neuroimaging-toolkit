@@ -260,6 +260,8 @@ MMORF完整原命令/config与driver见[十人协议](../../validation/dmri_pipe
 
 ## 5. 最新精度和运行时间
 
+2026-12-13 在十人三壳数据中复核了 AP 和 PA 的 b0 参考帧。TOPUP 现在用六自由度相关比配准和原网格整图评分，EDDY 沿用同一原始 AP 索引。第 2、8 人改选第 21 帧，十人的输入对均与参考逐体素一致。[选帧和独立下游测试](../../validation/topup/b0_h200.md)只覆盖选帧至 EDDY，后续张量、NODDI 和标准空间结果仍按各自版本归档。
+
 [FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)覆盖 FA 预处理、加权 FLIRT、三阶段 FNIRT 及六张 DTI 图的传播。该计时从已有参数图开始，不含原始 DWI 校正、NODDI 或骨架掩膜步骤。
 
 独立配准对照扩至 5 人。相同初始仿射下，FA 形变与 FSL 的平均采样位置差从 0.140 降至 0.104 mm，5 人均下降。另对其中 1 人完整检查六张图的传播。FA、L3、MO 相关性提高，L1、L2、MD 略降。

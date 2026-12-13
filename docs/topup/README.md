@@ -79,9 +79,28 @@ imain为有限(X,Y,Z,2)NIfTI，正好两帧、相反i/i-或j/j-；datain为两�
 
 NIfTI 第四维必须与对应 `.bval` 长度相同。JSON 需要 `PhaseEncodingDirection`，并提供 `TotalReadoutTime`，或提供可换算总读出时间的 `EffectiveEchoSpacing`。当前实现支持 `i/i-` 或 `j/j-`，AP 与 PA 必须方向相反、矩阵和几何一致。
 
-UKB 准备步骤会在 AP、PA 中分别找出 `b<100 s/mm²` 的候选帧，对候选帧执行 GPU 6-DOF 刚体配准，以有效非零交集内的 Pearson 相关为目标，计算两两相关均值，并执行 UKB 的选择规则：第一帧得分不低于 0.98 时选择第一帧，否则选择最高分帧。2026-10-03 的本次修复源码在优化器最终接受的参数处计算相关分数。随后写出选中的两帧原始图像 `B0_AP_PA.nii.gz` 和两行 `acqparams.txt`。这条 PyTorch 选择器没有调用 FLIRT；在本页的一例真实数据中，它与官方 FLIRT/`fslcc` 流程都选择 AP 第 0 帧和 PA 第 0 帧，但相关分数并不相同。
+AP 和 PA 分开选帧。每个方向都按原始时间顺序提取 `b < 100 s/mm²` 的候选。只有一帧时直接使用，多帧时将较早帧刚体配准到较晚帧。FNIT 使用项目的 FLIRT 实现，关闭角度搜索，按六自由度和相关比代价估计变换。随后在目标帧的原始网格上做三线性重采样，对整幅图计算去均值 Pearson 相关，包含零值和边界。每帧的得分是它与其余帧的平均相关。第一帧得分达到 0.98 就选第一帧，否则选得分最高者，平分时保留较早帧。
 
-`run_ukb_topup(raw_dir, output_dir, device=None, overwrite=False, pair_geometry="strict")`先选择b<100的AP/PA b0再估计场，返回(result,prepared)。输入/输出目录必需，device/overwrite可选；prepared记录原始零起始帧索引、候选分数与imain/datain路径。b0候选选择用FNIT刚体相关，不调用FLIRT；与官方选帧可以不同。
+`prepare_ukb_topup` 把选中的两张**原始**影像按 AP、PA 顺序写入 `B0_AP_PA.nii.gz`。配准仅用于评分。`acqparams.txt` 的两行与图像顺序一致。`pair_geometry.json` 的 `b0_selection` 记录两组原序列零起始索引 `indices`、均分 `means` 与所选原始索引 `selected`。传给 EDDY 的是 AP 原始索引。例如候选来自第 0、21、52 帧，第二个候选胜出时传入 21。
+
+`run_ukb_topup(raw_dir, output_dir, device=None, overwrite=False, pair_geometry="strict")` 完成选帧及场估计，返回 `(result, prepared)`。`prepared` 包含 `imain`、`datain`、`ap_index`、`pa_index`、`ap_scores` 和 `pa_scores`。单帧方向的得分为 1。多帧比较遇到常量影像或非有限值时会报告输入错误。
+
+```python
+from pathlib import Path
+from fnit.topup.ukb import run_ukb_topup
+from fnit.eddy.ukb import run_ukb_eddy
+
+raw_directory = Path("/data/session/raw")       # AP 和 PA 的原始影像及元数据
+field_directory = Path("/data/result/topup")    # 选帧记录、场系数和校正图
+correction_directory = Path("/data/result/eddy")
+field_result, prepared = run_ukb_topup(raw_directory, field_directory, device="cuda:0")
+eddy_result, eddy_inputs = run_ukb_eddy(
+    raw_directory, field_directory, correction_directory, device="cuda:0",
+    ref_scan_no=prepared["ap_index"],  # 沿用 TOPUP 的原始 AP 帧编号
+    synthstrip_weights=Path("/data/weights/synthstrip.1.pt"),
+    gp_seed=12345,
+)
+```
 
 | 原始输入参数 | 必需 | 类型 | 默认值 | 含义 |
 |---|---|---|---|---|
@@ -160,7 +179,13 @@ topup \
 
 ## 5. 最新精度和运行时间
 
-最新独立场估计的正式FSL对照为2026-10-02，同一例完整104×104×72×2输入，3次FNIT估计、2次原FSL估计；源码core.py SHA d6b9838c…、CUDA sampler ee19a764…，完整值见[报告](../../validation/topup/report.matched_20261002.public.json)。FSL6.0.7.4、PyTorch2.5.1、H100、8CPU线程，TF32、20GB限额；图像FP32/系数与求解器FP64。
+### 2026-12-13 选帧与下游校正
+
+[H200 十人选帧与两例下游复验](../../validation/topup/b0_h200.md)使用 117 帧真实扩散影像。原版和 FNIT 的 AP、PA 均选对 10/10，合并影像逐体素一致。准备阶段原版 CPU 中位数 15.255 秒，FNIT H200 为 2.648 秒，逐人用时比中位数 5.80 倍。第 2、8 人均从 AP 第 0 帧改为第 21 帧。场估计器本身保持不变。
+
+### 既有同输入场估计
+
+2026-10-02 的独立场估计 FSL 对照使用同一例完整104×104×72×2输入，3次FNIT估计、2次原FSL估计；源码core.py SHA d6b9838c…、CUDA sampler ee19a764…，完整值见[报告](../../validation/topup/report.matched_20261002.public.json)。FSL6.0.7.4、PyTorch2.5.1、H100、8CPU线程，TF32、20GB限额；图像FP32/系数与求解器FP64。
 
 | 输出与范围 | Pearson r | MAE | RMSE |
 |---|---:|---:|---:|
@@ -177,7 +202,7 @@ topup \
 | 内部同步计算 | 6.368049s | 未单列 |
 | CUDA peak allocated | 389,119,488B | CPU，GPU不适用 |
 
-[GPU重复](../../validation/topup/repeats_20261002.public.json)和[原程序重复](../../validation/topup/reference_repeats_20261002.public.json)保留不同计时口径。2026-10-03接受点评分修复是独立10人选择器回归，选帧未改变；另2例同pair场诊断见[报告](../../validation/dmri_pipeline/public10_20261002/matched_topup_pair_20261003.public.json)，未重测最新main完整TOPUP/EDDY链。
+[GPU重复](../../validation/topup/repeats_20261002.public.json)和[原程序重复](../../validation/topup/reference_repeats_20261002.public.json)保留不同计时口径。早期两例同输入场诊断见[历史报告](../../validation/dmri_pipeline/public10_20261002/matched_topup_pair_20261003.public.json)。
 
 最新场核心没有独立公开脑图；[旧L-BFGS图及来源](../../validation/topup/readme_archive_20261005.md#历史-l-bfgs-版与-fsl-6074-的真实数据对照)明确属于被替代版本。
 
@@ -185,6 +210,7 @@ topup \
 
 | 日期 | 代码与 benchmark 范围 |
 |---|---|
+| 2026-12-13 | 改用六自由度相关比配准和原网格整图评分，补充候选原始帧索引与分数。十人选帧与原版一致。 |
 | 2026-10-03 | 修复 UKB b0 选择器返回最后试探点评分的问题，改为最终接受点评分；16 项 CPU 回归与真实十人选择器检查完成。30 个新 AP pair 分数与接受点诊断相同，十人索引不变；case02/08 与官方的不同选帧未消除。冻结 20 个整链仍为 bf339a0，独立组件结果不改标旧输出或时钟。 |
 | 2026-10-02 | 补齐默认源图 regrid，修正目标函数支持区、周期平滑、图像插值精度及索引、层间场传递、FSL storage 约定，改为联合 LM/SCG；一例同输入真实场图信号区 RMSE 0.010799 Hz，固定参数脑内 iout RMSE 0.011135；该冻结源码三次 API 中位数 7.094846 s，104 项组合回归通过，独立估计非逐元素一致。 |
 | FNIT 0.16.0 | 与 0.14.0 数值文件逐字节相同；保留当时一例真实 pair 的 L-BFGS 对照。 |

@@ -110,6 +110,8 @@ eddy_config = EDDYConfig(
 
 ### 原始输入和脑掩膜准备
 
+2026-12-13 更新了原始输入的参考帧选择。已有 TOPUP 输出时，请将 `prepared["ap_index"]` 传给 `ref_scan_no`。省略时，FNIT 复用 TOPUP 的六自由度相关比和原网格全图评分，返回原始 AP 序列中的帧编号。已有场图来自另一帧时应先重新生成匹配的场图，避免参考空间错位。[两例 117 帧校正复验](../../validation/topup/b0_h200.md)
+
 `run_ukb_eddy`封装准备和校正，返回(result,inputs)。校正b0均值交给FNIT SynthStrip，固定border=1mm/no_csf=False；没有TOPUP iout时只平均b<100帧。不会把完整DWI一起平均。
 
 | 参数 | 必需 | 类型 | 默认值 | 含义 |

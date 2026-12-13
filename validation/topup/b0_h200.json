@@ -1,0 +1,523 @@
+{
+  "dataset": "OpenNeuro ds003138 1.0.1",
+  "protocol": "117 frames, 3 AP b0 and 1 PA b0, rigid 6 DOF CorRatio, full-grid Pearson, first >= 0.98 else maximum",
+  "base_commit": "179ec3ed8ec67a8010826b426e88aa3ac44400bc",
+  "device": "NVIDIA H200",
+  "reference": "FSL FLIRT -nosearch -dof 6 and fslcc -t -1 -p 10, same-host archived independent reference",
+  "hashes": {
+    "src/fnit/topup/ukb.py": "d5c18ef744a3579830e8a3b6d0eb5175305456a9f8e64b5cae6b9151fdfe1dbd",
+    "src/fnit/eddy/ukb.py": "8c9018ba21b8b7c9481b99de46ed0d50206032c82c895df219e2ed653522ec83",
+    "src/fnit/flirt/core.py": "399c52c2f2c173e8e2ba6b1fbab86b33b256f63620833d852e84e1c62e2b5b50",
+    "src/fnit/eddy/fsl2111_strict/pipeline.py": "11b065717a2c0381e55ca6febe6ae7dba29ccb384d389a9f76f8096e21362e26",
+    "validation/topup/verify_b0.py": "879cc680cc998f8d58230171c34ea3f9c5e3579c0c5a3eca3bfd060b0874f583"
+  },
+  "n": 10,
+  "ap_pa_both_match": 10,
+  "unequal_voxels": 0,
+  "summary": {
+    "reference_s": 15.255149250850081,
+    "fnit_s": 2.6483749714680016,
+    "ratio": 5.802409906435571
+  },
+  "peak_allocated_bytes": 346464256,
+  "mean_abs_score_error": 2.024186999998919e-05,
+  "max_abs_score_error": 0.00018588875000002947,
+  "records": [
+    {
+      "case": 1,
+      "reference_s": 14.948699791915715,
+      "fnit_s": 2.6912062992341816,
+      "ratio": 5.554646552428762,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.9845350354,
+          0.98832906895,
+          0.98501062045
+        ],
+        "target": [
+          0.9845344536,
+          0.9883287128,
+          0.9850106733
+        ],
+        "max_error": 5.817999999546686e-07
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 346459648
+    },
+    {
+      "case": 2,
+      "reference_s": 15.199331815820187,
+      "fnit_s": 4.330972238909453,
+      "ratio": 3.5094502983116342,
+      "unequal": 0,
+      "ap": {
+        "selected": 21,
+        "expected": 21,
+        "scores": [
+          0.9793273884,
+          0.9833012985,
+          0.9784797148
+        ],
+        "target": [
+          0.9791453183500001,
+          0.98311540975,
+          0.9784760974
+        ],
+        "max_error": 0.00018588875000002947
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 346464256,
+      "follow_up": {
+        "after": {
+          "seconds": {
+            "topup_with_prepare": 7.023864937014878,
+            "eddy_with_prepare": 113.45427689421922
+          },
+          "peak_allocated": 6954908672,
+          "field": {
+            "n": 218247,
+            "mae": 0.3402953280328471,
+            "r": 0.9996992985191568,
+            "rmse": 0.5206267879070008
+          },
+          "corrected": {
+            "n": 436494,
+            "mae": 4.78016715429287,
+            "r": 0.9954783503098816,
+            "rmse": 7.587634193263531
+          },
+          "eddy": {
+            "n": 25534899,
+            "mae": 0.7255793561555115,
+            "r": 0.999123928452525,
+            "rmse": 1.218193072440554
+          },
+          "ap_index": 21
+        },
+        "before": {
+          "seconds": {
+            "topup_with_prepare": 22.69664806406945,
+            "eddy_with_prepare": 263.0254490468651
+          },
+          "peak_allocated": 6991785472,
+          "field": {
+            "n": 218247,
+            "mae": 1.548721624261756,
+            "r": 0.9976386166807383,
+            "rmse": 1.9669199533786939
+          },
+          "corrected": {
+            "n": 436494,
+            "mae": 13.129026183673343,
+            "r": 0.9770281232288908,
+            "rmse": 18.664096748839334
+          },
+          "eddy": {
+            "n": 25534899,
+            "mae": 2.1411677031234766,
+            "r": 0.9914043399930301,
+            "rmse": 3.823085181652806
+          },
+          "ap_index": 0
+        },
+        "reference_s": {
+          "raw_preparation_and_b0_selection": 15.199331815820187,
+          "topup": 281.4662201208994,
+          "independent_SynthStrip_mask": 8.466127580963075,
+          "eddy": 2483.3732838551514
+        },
+        "archived_9b02ad2e": {
+          "field": {
+            "r": 0.9976386166807346,
+            "mae": 1.548721624261756,
+            "rmse": 1.9669199533786648
+          },
+          "corrected": {
+            "r": 0.9770281232288902,
+            "mae": 13.129026183673343,
+            "rmse": 18.664096748838457
+          },
+          "eddy": {
+            "r": 0.9913279707916022,
+            "mae": 2.154014142009092,
+            "rmse": 3.839880109722901
+          }
+        }
+      }
+    },
+    {
+      "case": 3,
+      "reference_s": 15.16551691107452,
+      "fnit_s": 2.6536542740650475,
+      "ratio": 5.714955809915265,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.98512200725,
+          0.9886897668000001,
+          0.98405105135
+        ],
+        "target": [
+          0.9851724123,
+          0.9886898236999999,
+          0.9841012619
+        ],
+        "max_error": 5.0405049999979745e-05
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 337070080
+    },
+    {
+      "case": 4,
+      "reference_s": 15.023233409039676,
+      "fnit_s": 2.6430956688709557,
+      "ratio": 5.68395370094837,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.9869611403,
+          0.9879930993,
+          0.9851492414
+        ],
+        "target": [
+          0.9869595921000001,
+          0.98799290795,
+          0.98514783625
+        ],
+        "max_error": 1.5481999999789053e-06
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 321371648
+    },
+    {
+      "case": 5,
+      "reference_s": 15.024425488896668,
+      "fnit_s": 2.7581481500528753,
+      "ratio": 5.447287336109426,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.9816329429499999,
+          0.9873488421000001,
+          0.98127249475
+        ],
+        "target": [
+          0.9816328569999999,
+          0.9873485825999999,
+          0.9812718703
+        ],
+        "max_error": 6.24450000041854e-07
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 329222144
+    },
+    {
+      "case": 6,
+      "reference_s": 15.632560587022454,
+      "fnit_s": 2.6238093259744346,
+      "ratio": 5.957963649365721,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.98571815775,
+          0.99014113005,
+          0.9847930408
+        ],
+        "target": [
+          0.985718768,
+          0.99014187445,
+          0.98479228705
+        ],
+        "max_error": 7.537499999710207e-07
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 329223680
+    },
+    {
+      "case": 7,
+      "reference_s": 17.08840987086296,
+      "fnit_s": 2.625372222624719,
+      "ratio": 6.508947464134743,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.9865795284,
+          0.99139213945,
+          0.98585172475
+        ],
+        "target": [
+          0.98657991995,
+          0.9913918080999999,
+          0.98585230685
+        ],
+        "max_error": 5.820999999794907e-07
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 337073664
+    },
+    {
+      "case": 8,
+      "reference_s": 16.3557341969572,
+      "fnit_s": 2.588207175023854,
+      "ratio": 6.319329594164524,
+      "unequal": 0,
+      "ap": {
+        "selected": 21,
+        "expected": 21,
+        "scores": [
+          0.97673606435,
+          0.981104922,
+          0.9778641343500001
+        ],
+        "target": [
+          0.9767388611500001,
+          0.9811057693,
+          0.97786613785
+        ],
+        "max_error": 2.7968000000377913e-06
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 321372160,
+      "follow_up": {
+        "after": {
+          "seconds": {
+            "topup_with_prepare": 7.041875040624291,
+            "eddy_with_prepare": 117.00783734302968
+          },
+          "peak_allocated": 6954013696,
+          "field": {
+            "n": 169301,
+            "mae": 0.39623960633806193,
+            "r": 0.9995141557537244,
+            "rmse": 0.7015929449007943
+          },
+          "corrected": {
+            "n": 338602,
+            "mae": 5.125337778321375,
+            "r": 0.9941032014023924,
+            "rmse": 8.09940412276335
+          },
+          "eddy": {
+            "n": 19808217,
+            "mae": 1.138097124531089,
+            "r": 0.9981760104446704,
+            "rmse": 1.8095801650549974
+          },
+          "ap_index": 21
+        },
+        "before": {
+          "seconds": {
+            "topup_with_prepare": 7.126310717780143,
+            "eddy_with_prepare": 115.19640365894884
+          },
+          "peak_allocated": 6991785472,
+          "field": {
+            "n": 169301,
+            "mae": 2.481152597751276,
+            "r": 0.997016537907846,
+            "rmse": 2.9192032516022444
+          },
+          "corrected": {
+            "n": 338602,
+            "mae": 16.531288674069618,
+            "r": 0.9526029119886149,
+            "rmse": 24.128585744812604
+          },
+          "eddy": {
+            "n": 19808217,
+            "mae": 3.0215704530309453,
+            "r": 0.9834060166409077,
+            "rmse": 5.466201042566016
+          },
+          "ap_index": 0
+        },
+        "reference_s": {
+          "raw_preparation_and_b0_selection": 16.3557341969572,
+          "topup": 289.2330544842407,
+          "independent_SynthStrip_mask": 10.182333874516189,
+          "eddy": 5253.098751639016
+        },
+        "archived_9b02ad2e": {
+          "field": {
+            "r": 0.9970165379078452,
+            "mae": 2.481152597751276,
+            "rmse": 2.919203251602204
+          },
+          "corrected": {
+            "r": 0.9526029119886167,
+            "mae": 16.531288674069618,
+            "rmse": 24.12858574481141
+          },
+          "eddy": {
+            "r": 0.9833236430364773,
+            "mae": 3.0333602116736125,
+            "rmse": 5.479836387802489
+          }
+        }
+      }
+    },
+    {
+      "case": 9,
+      "reference_s": 15.669145931024104,
+      "fnit_s": 2.6603578492067754,
+      "ratio": 5.889864002955877,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.9816773992,
+          0.9853444219,
+          0.9792016436
+        ],
+        "target": [
+          0.9816774835,
+          0.98534448525,
+          0.97920164245
+        ],
+        "max_error": 8.429999998060822e-08
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 346462720
+    },
+    {
+      "case": 10,
+      "reference_s": 15.310966685879976,
+      "fnit_s": 2.518636194989085,
+      "ratio": 6.079070377985388,
+      "unequal": 0,
+      "ap": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          0.98407784205,
+          0.9862576555,
+          0.98091929915
+        ],
+        "target": [
+          0.98413829615,
+          0.98631779,
+          0.9809191955500001
+        ],
+        "max_error": 6.045409999999585e-05
+      },
+      "pa": {
+        "selected": 0,
+        "expected": 0,
+        "scores": [
+          1.0
+        ],
+        "target": [
+          1.0
+        ],
+        "max_error": 0.0
+      },
+      "peak_allocated_bytes": 346460672
+    }
+  ],
+  "measurement_script_sha256": "00cdcf565bbe6fb57f8074fd7fc14a9f841cb4d93c2a4e1c1b953bfd87c7dea8",
+  "measurement_script_note": "The measured script had one additional blank line at EOF."
+}

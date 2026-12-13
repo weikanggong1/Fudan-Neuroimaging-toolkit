@@ -187,7 +187,7 @@ def prepare_ukb_eddy(raw_dir, topup_dir, output_dir, *, device=None, overwrite=F
         ap_image, candidates, indices = _load_b0_candidates(raw_dir, "AP")
         voxel_sizes = tuple(float(v) for v in ap_image.header.get_zooms()[:3])
         selected_device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        best, _ = _best_b0(candidates, voxel_sizes, selected_device)
+        best, _ = _best_b0(candidates, voxel_sizes, selected_device, ap_image.affine)
         ref_scan_no = int(indices[best])
     return {
         "imain": raw_dir / "AP.nii.gz",

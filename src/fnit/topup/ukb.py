@@ -9,9 +9,8 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 import torch
-import torch.nn.functional as F
 
-from .core import TorchTOPUP, _grid, _rigid_coordinates, _sample
+from .core import TorchTOPUP
 
 
 _PE_VECTORS = {
@@ -37,55 +36,42 @@ def _load_b0_candidates(raw_dir, stem):
     return image, data[..., indices], indices
 
 
-def _registered_correlation(moving, fixed, voxel_sizes, device):
-    moving = torch.as_tensor(moving.copy(), dtype=torch.float32, device=device)
-    fixed = torch.as_tensor(fixed.copy(), dtype=torch.float32, device=device)
-    factor = 2 if min(moving.shape) >= 16 else 1
-    if factor > 1:
-        def pool(value):
-            value = value[None, None].permute(0, 1, 4, 3, 2)
-            return F.avg_pool3d(value, factor, factor)[0, 0].permute(2, 1, 0)
-        moving, fixed = pool(moving), pool(fixed)
-    sizes = tuple(float(value) * factor for value in voxel_sizes)
-    grid = _grid(fixed.shape, device=device, dtype=torch.float32)
-    parameters = torch.zeros(6, device=device, dtype=torch.float32, requires_grad=True)
-    optimizer = torch.optim.LBFGS(
-        [parameters],
-        lr=0.5,
-        max_iter=20,
-        history_size=8,
-        line_search_fn="strong_wolfe",
-        tolerance_grad=1e-6,
-        tolerance_change=1e-7,
+def _registered_correlation(moving, fixed, voxel_sizes, device, affine):
+    """Score the final six-DOF CorRatio alignment on the entire fixed grid."""
+    from ..flirt.coordinates import voxel_to_fsl_scaled_mm
+    from ..flirt.core import _DefaultFLIRTEngine, _resample_output
+
+    # Both frames belong to one acquisition. The shared header fixes the
+    # scaled-mm handedness and the initial world transform is the identity.
+    scaled = voxel_to_fsl_scaled_mm(affine, fixed.shape, voxel_sizes)
+    engine = _DefaultFLIRTEngine(
+        moving, fixed, affine, affine, voxel_sizes, voxel_sizes,
+        device=device, angular_search=False,
     )
-    def correlation_at_parameters():
-        coordinates = _rigid_coordinates(grid, parameters, sizes)
-        sampled, valid = _sample(moving, coordinates)
-        mask = valid & (fixed != 0) & (sampled != 0)
-        left = sampled[mask] - sampled[mask].mean()
-        right = fixed[mask] - fixed[mask].mean()
-        return torch.dot(left, right) / (
-            torch.linalg.vector_norm(left) * torch.linalg.vector_norm(right)
-        ).clamp_min(torch.finfo(torch.float32).eps)
-
-    def closure():
-        optimizer.zero_grad(set_to_none=True)
-        correlation = correlation_at_parameters()
-        (1 - correlation).backward()
-        return 1 - correlation
-
-    optimizer.step(closure)
-    # Strong Wolfe can accept an earlier trial than the last closure evaluation.
-    # Score the accepted transform rather than a rejected line-search trial.
-    with torch.no_grad():
-        return float(correlation_at_parameters())
+    _, matrix = engine.run(np.eye(4), dof=6)
+    registered = _resample_output(
+        moving, fixed.shape, scaled, scaled, matrix, voxel_sizes, voxel_sizes, device
+    )
+    # fslcc without a mask demeans both complete images, including zeros.
+    left = registered.flatten().double()
+    right = torch.as_tensor(fixed, dtype=torch.float64, device=device).flatten()
+    left = left - left.mean()
+    right = right - right.mean()
+    score = float(torch.dot(left, right) / (left.norm() * right.norm()))
+    if not math.isfinite(score):
+        raise ValueError("undefined correlation between registered b0 frames")
+    return round(score, 10)
 
 
-def _best_b0(candidates, voxel_sizes, device):
+def _best_b0(candidates, voxel_sizes, device, affine):
     """Apply UKB's pairwise-rigid first-if-0.98-else-best rule."""
     count = candidates.shape[3]
+    if not np.isfinite(candidates).all():
+        raise ValueError("b0 frames must contain finite values")
     if count == 1:
         return 0, np.ones(1, dtype=np.float64)
+    if any(np.ptp(candidates[..., i]) == 0 for i in range(count)):
+        raise ValueError("cannot correlate a constant b0 frame")
     scores = np.zeros(count, dtype=np.float64)
     for left in range(count):
         for right in range(left + 1, count):
@@ -94,6 +80,7 @@ def _best_b0(candidates, voxel_sizes, device):
                 candidates[..., right],
                 voxel_sizes,
                 device,
+                affine,
             )
             scores[left] += correlation
             scores[right] += correlation
@@ -159,10 +146,10 @@ def prepare_ukb_topup(raw_dir, output_dir, *, device=None, overwrite=False,
         torch.backends.cudnn.allow_tf32 = True
     voxel_sizes = tuple(float(value) for value in ap_image.header.get_zooms()[:3])
     ap_best, ap_scores = _best_b0(
-        ap_candidates, voxel_sizes, device
+        ap_candidates, voxel_sizes, device, ap_image.affine
     )
     pa_best, pa_scores = _best_b0(
-        pa_candidates, voxel_sizes, device
+        pa_candidates, pa_image.header.get_zooms()[:3], device, pa_image.affine
     )
     selected = np.stack(
         (ap_candidates[..., ap_best], pa_candidates[..., pa_best]), axis=3
@@ -193,6 +180,14 @@ def prepare_ukb_topup(raw_dir, output_dir, *, device=None, overwrite=False,
         "PA": {"affine": pa_image.affine.tolist(),
                "header_binary_hex": pa_image.header.binaryblock.hex()},
         "packed_header_source": "AP",
+        "b0_selection": {
+            "registration": "rigid_6dof_corratio_nosearch",
+            "score": "whole_grid_pearson",
+            "AP": {"indices": ap_indices.tolist(), "means": ap_scores.tolist(),
+                   "selected": int(ap_indices[ap_best])},
+            "PA": {"indices": pa_indices.tolist(), "means": pa_scores.tolist(),
+                   "selected": int(pa_indices[pa_best])},
+        },
     }
     (output_dir / "pair_geometry.json").write_text(
         json.dumps(geometry_report, indent=2) + "\n")
