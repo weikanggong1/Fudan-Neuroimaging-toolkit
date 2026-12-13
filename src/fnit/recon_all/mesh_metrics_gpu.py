@@ -151,7 +151,26 @@ def _stats(labels, names, faces, thickness, area, white_tri, pial_tri, principal
 
 
 @torch.inference_mode()
-def metrics(white, pial, faces, labels, names, directory, hemi):
+def measure_surfaces(white, pial, faces):
+    """Measure geometry once, before registered DK region assignments are available."""
+    n = len(white)
+    torch.cuda.synchronize(white.device)
+    begin = perf_counter()
+    adj = _adjacency(faces, n)
+    normal = _normals(pial, faces)
+    thickness, two, mask = _thickness(white, pial, normal, adj)
+    torch.cuda.synchronize(white.device)
+    duration = perf_counter() - begin
+    curv, principal = _curvature(white, _normals(white, faces), adj, two, mask)
+    pcurv, _ = _curvature(pial, normal, adj, two, mask)
+    wt, area = _areas(white, faces)
+    pt, parea = _areas(pial, faces)
+    return dict(adj=adj, two=two, mask=mask, thickness=thickness, principal=principal,
+                wt=wt, pt=pt, area=area, parea=parea, curv=curv, pcurv=pcurv, duration=duration)
+
+
+@torch.inference_mode()
+def metrics(white, pial, faces, labels, names, directory, hemi, *, measured=None):
     """Write seven morph maps and a DK table for one paired ico7 hemisphere.
 
     Coordinates are CUDA float32 [163842,3] tkRAS mm. The common oriented
@@ -179,15 +198,9 @@ def metrics(white, pial, faces, labels, names, directory, hemi):
     cortex = torch.tensor(valid, device=white.device)[labels]
     torch.cuda.synchronize(white.device)
     begin = perf_counter()
-    adj = _adjacency(faces, n)
-    normal = _normals(pial, faces)
-    thickness, two, mask = _thickness(white, pial, normal, adj)
-    torch.cuda.synchronize(white.device)
-    duration = perf_counter() - begin
-    curv, principal = _curvature(white, _normals(white, faces), adj, two, mask)
-    pcurv, _ = _curvature(pial, normal, adj, two, mask)
-    wt, area = _areas(white, faces)
-    pt, parea = _areas(pial, faces)
+    geo = measure_surfaces(white, pial, faces) if measured is None else measured
+    thickness, principal, duration = (geo[k] for k in ("thickness", "principal", "duration"))
+    wt, pt, area, parea, curv, pcurv = (geo[k] for k in ("wt", "pt", "area", "parea", "curv", "pcurv"))
     maps = {"thickness": thickness, "area": area, "area.pial": parea,
             "area.mid": (area + parea) * 0.5, "volume": _th3(white, pial, faces) * cortex,
             "curv": curv, "curv.pial": pcurv}

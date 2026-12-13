@@ -1,6 +1,6 @@
 # GPU 结构像预处理与白质强度归一化
 
-[扩展重建](MESH_EXTENDED.md)使用 `use_gca=True`。独立调用默认保留原有的纯组织控制点路径，下文的双例早期对照对应这个默认值。
+[扩展重建](MESH_EXTENDED.md)使用 `use_gca=True`。v17 起扩展模式内部使用 `_run_anatomy(..., create_presurf=True)`。从构像 T1 和 SynthSeg 组织图生成 `norm` 后才计算[胼胝体](MESH_CC_GPU.md)，写出 `aseg.auto` 和 `aseg.presurf`，再提取白质脊线。扩展入口的 `seconds.anatomy` 已扣除单列的 `seconds.callosum`。独立调用默认保留原有的纯组织控制点路径，下文的双例早期对照对应这个默认值。
 
 ## 1. 功能
 
@@ -41,7 +41,8 @@ flowchart LR
     B --> C[筛选高先验组织及均匀邻域]
     C --> D[三轮区域强度校正]
     D --> E[norm 与六帧 ctrl_pts]
-    E --> F[沿白质距离梯度寻找局部极大值]
+    E --> CC[扩展模式完成胼胝体五分区]
+    CC --> F[沿白质距离梯度寻找局部极大值]
     F --> G[白质偏场修正和去噪]
 ```
 
@@ -133,6 +134,10 @@ recon-all -s sub-06 -i /data/sub-06_ses-test_T1w.nii.gz -all -openmp 4 -seed 123
 ```
 
 ## 5. 真实数据
+
+### v18 三例端到端
+
+sub-06、07、08 的结构预处理用时 17.567 / 16.761 / 16.190 秒。相对原版，参考非零区 `brain.mgz` 的强度 MAE 为 0.85131 / 0.64308 / 0.69758。原版相关命令、胼胝体与各子步骤分别列于[整例比较](MESH_EXTENDED.md)。
 
 [三例扩展流程](MESH_EXTENDED.md)列出 GCA 配准和归一化的分步时间、脑组织与控制点误差、相关原版命令时间及图像。固定输入下的仿射检查见[变换对照](MESH_TRANSFORMS_GPU.md)。
 

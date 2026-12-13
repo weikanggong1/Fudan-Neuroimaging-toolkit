@@ -74,8 +74,14 @@ def voxel_tkr(points):
 def label_wm(aparc, white, faces, annotations):
     """Return int32 wmparc on a unit LIA grid. Surface coordinates use tkReg RAS."""
     output = aparc.clone()
+    # Match FNIT's independent surf2volseg WM rule for hypointensities.
+    # tkReg RAS x is 128 - voxel_i on the conformed grid. Midline ties go left.
+    side = torch.arange(256, device=aparc.device)[:, None, None] >= 128
+    output[(aparc >= 87) & (aparc <= 89) & side] = 5001
+    output[(aparc >= 87) & (aparc <= 89) & ~side] = 5002
     for i, wm in enumerate((2, 41)):
-        points = torch.nonzero(aparc == wm)
+        eligible = (aparc == wm) | (aparc == 78+i) | ((aparc == 77) & (side if i == 0 else ~side))
+        points = torch.nonzero(eligible)
         xyz = white[i]
         annotation = annotations[i]
         _, indices = closest(voxel_tkr(points), xyz, _normals(xyz, faces),

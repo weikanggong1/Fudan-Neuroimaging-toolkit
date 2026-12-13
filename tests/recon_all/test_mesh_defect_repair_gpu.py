@@ -10,7 +10,9 @@ import pytest
 import torch
 
 from fnit.recon_all.ca_register_inverse_output import _write_parallel_gzip
-from fnit.recon_all.mesh_defect_repair_gpu import _embedded, _near_defect, _relax
+from fnit.recon_all.mesh_defect_repair_gpu import (
+    _edge_offsets, _embedded, _near_defect, _relax, repair_embedded,
+)
 
 
 @pytest.mark.parametrize("size", [1, 512, 513, 1536, 2113])
@@ -27,6 +29,39 @@ def test_parallel_gzip_is_one_member(size):
 def test_no_empty_member():
     with pytest.raises(ValueError):
         _write_parallel_gzip(BytesIO(), b"")
+
+
+def test_edge_offsets_require_an_outward_intensity_drop():
+    distance = torch.linspace(-2.5, 2.5, 21)
+    profiles = torch.stack((80+12*distance, torch.full_like(distance, 80.),
+                            125-4*distance, 20-3*distance))
+    assert torch.equal(_edge_offsets(profiles, 80.), torch.zeros(4))
+
+
+def test_edge_offsets_respect_column_orientation_and_bounds():
+    distance = torch.linspace(-2.5, 2.5, 21)
+    positions = torch.tensor([-2., -1., 1., 2.])
+    profiles = 80-16*(distance[None, :]-positions[:, None])
+    offsets = _edge_offsets(profiles, 80.)
+    assert torch.all((offsets-positions).abs() <= .5)
+    assert torch.all(offsets.abs() <= 2.)
+    torch.testing.assert_close(offsets, _edge_offsets(profiles+8., 88.))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_repair_ignores_empty_defects_and_checks_placement_grid():
+    labels = torch.zeros((256,)*3, dtype=torch.int32, device="cuda")
+    volume = torch.ones_like(labels, dtype=torch.uint8)
+    white = torch.zeros((2, 8, 3), device="cuda")
+    pial = white+1.
+    for placement in (None, volume):
+        (w, p), report, qc = repair_embedded(white, pial, None, labels, volume,
+                                             volume=placement)
+        assert w is white and p is pial and qc is None
+        assert all(row["proposed_vertices"] == 0 for row in report.values())
+    for invalid in (volume[:8], labels):
+        with pytest.raises(ValueError, match="placement"):
+            repair_embedded(white, pial, None, labels, volume, volume=invalid)
 
 
 def test_only_embedded_same_hemisphere_defects():

@@ -2,6 +2,8 @@
 
 ## 1. 功能与范围
 
+v17 起扩展入口用[解剖约束的 DK 分类](MESH_DK_GPU.md)写出双侧 `cortex.label`。v18 在内部函数 `_cortex` 增加关键字 `largest_only`。默认 True 保持现有标签与最终皮层掩膜只保留最大连通区的规则。只有[修复前的缺陷图投射](MESH_TOPOLOGY_GPU.md)使用 False，避免把被缺陷分隔开的异常区域提前剔除。
+
 [mesh_labels_gpu](../../src/fnit/recon_all/mesh_labels_gpu.py) 为每个被试生成 76 份 ASCII 表面标签和 5 份颜色表。两例公开数据上，固定与 FreeSurfer 8.2 相同的输入表面和分割后，152 份标签及 10 份颜色表均与参考逐字节一致。这个实验检验标签生成与文件格式。独立重建的球面配准和皮层边界仍会影响最终分区，见[重建对照](MESH_EXTENDED.md)。
 
 ```mermaid

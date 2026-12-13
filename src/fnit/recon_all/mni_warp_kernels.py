@@ -19,7 +19,7 @@ def _expand(F, M, OUT, W: tl.constexpr, H: tl.constexpr, D: tl.constexpr,
     sy = tl.full((BLOCK,), 0, tl.float32)
     sz = tl.full((BLOCK,), 0, tl.float32)
     count = tl.full((BLOCK,), 0, tl.int32)
-    for dz in tl.static_range(-1, 2):
+    for dz in range(-1, 2):
         for dy in tl.static_range(-1, 2):
             for dx in tl.static_range(-1, 2):
                 j = ((tl.minimum(tl.maximum(x + dx, 0), W - 1) * H +
@@ -38,7 +38,8 @@ def _expand(F, M, OUT, W: tl.constexpr, H: tl.constexpr, D: tl.constexpr,
     tl.store(OUT + i, marked | new, ok)
 
 
-@triton.jit
+# The expanding box is runtime data. Its alignment changes across iterations.
+@triton.jit(do_not_specialize=["X1", "X2", "Y1", "Y2", "Z1", "Z2"])
 def _soap(F, T, C, CHANGE, W: tl.constexpr, H: tl.constexpr, D: tl.constexpr,
           X1, X2, Y1, Y2, Z1, Z2, SEED: tl.constexpr,
           BLOCK: tl.constexpr):
@@ -50,7 +51,9 @@ def _soap(F, T, C, CHANGE, W: tl.constexpr, H: tl.constexpr, D: tl.constexpr,
     total = tl.full((BLOCK,), 0, tl.float32)
     count = tl.full((BLOCK,), 0, tl.int32)
     radius: tl.constexpr = 2 if SEED else 1
-    for dz in tl.static_range(-radius, radius + 1):
+    # Keep dz sequential. Unrolling the entire 5x5x5 seed stencil causes
+    # a large compilation on the first subject without changing the order.
+    for dz in range(-radius, radius + 1):
         for dy in tl.static_range(-radius, radius + 1):
             for dx in tl.static_range(-radius, radius + 1):
                 j = ((tl.minimum(tl.maximum(x + dx, 0), W - 1) * H +

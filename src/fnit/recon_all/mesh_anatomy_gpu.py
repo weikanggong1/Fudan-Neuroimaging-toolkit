@@ -380,7 +380,7 @@ def _brain(norm, brainmask, wm, *, medial=False):
     return _normalize(initial)
 
 
-def _inputs(root, weights, device):
+def _inputs(root, weights, device, *, need_presurf=True):
     verified = {}
     for name in ("synthstrip.1.pt", "synthmorph.affine.2.h5", "average/mni305.cor.stripped.mgz"):
         if name in WEIGHT_FILES:
@@ -390,23 +390,31 @@ def _inputs(root, weights, device):
         if not verify_file(weights / name, size, sha):
             raise ValueError(f"missing or incorrect anatomy asset {name}")
         verified[name] = sha
-    orig, tissue, presurf = [nib.load(root / "mri" / (name + ".mgz"))
-                             for name in ("orig", "synthseg.rca", "aseg.presurf")]
+    orig, tissue = [nib.load(root / "mri" / (name + ".mgz"))
+                    for name in ("orig", "synthseg.rca")]
+    presurf = nib.load(root/"mri/aseg.presurf.mgz") if need_presurf else None
     if (orig.shape != (256,) * 3 or orig.get_data_dtype() != np.uint8
             or nib.aff2axcodes(orig.affine) != ("L", "I", "A")
             or tuple(orig.header.get_zooms()[:3]) != (1, 1, 1)):
         raise ValueError("expected uint8 1-mm conformed LIA orig.mgz")
-    for image in (tissue, presurf):
+    for image in ((tissue, presurf) if need_presurf else (tissue,)):
         if image.shape != orig.shape or not np.allclose(image.affine, orig.affine, rtol=0, atol=1e-4):
             raise ValueError("inconsistent label grid")
     return (orig, torch.as_tensor(np.array(orig.dataobj), device=device),
             torch.as_tensor(np.array(tissue.dataobj, dtype=np.int32), device=device),
-            torch.as_tensor(np.array(presurf.dataobj, dtype=np.int32), device=device), verified)
+            torch.as_tensor(np.array(presurf.dataobj, dtype=np.int32), device=device)
+            if need_presurf else None, verified)
 
 
 @torch.inference_mode()
 def run_anatomy(root, weights_dir, device, *, use_gca=False):
     """Write conformed MRI derivatives. Requires orig, synthseg.rca and aseg.presurf."""
+    return _run_anatomy(root, weights_dir, device, use_gca=use_gca, create_presurf=False)[0]
+
+
+@torch.inference_mode()
+def _run_anatomy(root, weights_dir, device, *, use_gca, create_presurf):
+    """Run the normalized callosal stage before the final WM bias correction."""
     from .ants_denoise_triton import denoise_tensor
     root, weights, target = Path(root), Path(weights_dir), torch.device(device)
     if target.type != "cuda" or target.index is None:
@@ -419,12 +427,15 @@ def run_anatomy(root, weights_dir, device, *, use_gca=False):
     destinations = [*paths, tal, lta, vox]
     if use_gca:
         destinations.append(transforms / "talairach.lta")
+    if create_presurf:
+        destinations.extend((mri/"aseg.auto.mgz", mri/"aseg.presurf.mgz"))
     if any(p.exists() or p.is_symlink() for p in destinations):
         raise FileExistsError("refusing to overwrite anatomy outputs")
     begin = tick = perf_counter()
     results = {"device": str(device), "seconds": {}, "normalization": "experimental tissue controls",
                "gca_registration": False, "denoise": "FNIT Triton"}
-    original, raw, tissue, presurf, results["asset_sha256"] = _inputs(root, weights, target)
+    original, raw, tissue, presurf, results["asset_sha256"] = _inputs(
+        root, weights, target, need_presurf=not create_presurf)
 
     def stage(name):
         nonlocal tick
@@ -483,6 +494,13 @@ def run_anatomy(root, weights_dir, device, *, use_gca=False):
         save(5, controls)
         del controls
         stage("norm_and_controls")
+        if create_presurf:
+            from .mesh_cc_gpu import segment_cc
+            presurf, results["callosum"] = segment_cc(tissue, norm, normalized=True)
+            callosal_image = nib.MGHImage(presurf.cpu().numpy(), original.affine)
+            for path in (mri/"aseg.auto.mgz", mri/"aseg.presurf.mgz"):
+                nib.save(callosal_image, path)
+            stage("callosum")
         brain, results["brain_controls"] = _brain(
             norm, brainmask, (presurf == 2) | (presurf == 41), medial=use_gca)
         save(6, brain)
@@ -490,7 +508,7 @@ def run_anatomy(root, weights_dir, device, *, use_gca=False):
         save(7, _u8(denoise_tensor(brain)))
         stage("denoise")
     results["total_seconds"] = perf_counter() - begin
-    return results
+    return results, presurf
 
 
 def main():

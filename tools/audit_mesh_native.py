@@ -11,9 +11,9 @@ import posixpath as pp
 import re
 
 MANIFEST = (Path(__file__).resolve().parents[1] /
-            "validation/recon_all/optimizations/20261213_h200_compat/asset-sha256.json")
+            "validation/recon_all/optimizations/20261213_h200_dice/asset-sha256.json")
 # Pin the logical catalogue independently of line endings and JSON whitespace.
-CATALOGUE_SHA256 = "eb40e0ab9caadc9d3ce04c288a4ad63af3b6b0bcb3bca98e76e54735da7eabfb"
+CATALOGUE_SHA256 = "29bf8150e207a2cf776977db2fa781d0e9d64bfb37f511ab6fd8e6a0d986f740"
 MESH = {"transunet3d.safetensors", "meshnet.safetensors", "fsaverage_ico.npz",
         "fsaverage_label_centroids.npz"}
 SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/proc", "/dev",

@@ -48,7 +48,137 @@ def _count27(mask):
     return x
 
 
-def _segment(image):
+def _median_planes(image, labels, low, high):
+    """Resolve ambiguous labels from the FNIT 22-plane median profiles."""
+    from .mri_segment import _plane_bases
+
+    device = image.device
+    normals, first, second = [torch.as_tensor(v, device=device) for v in _plane_bases()]
+    normals = F.normalize(normals, dim=1)
+    offset = torch.arange(-2, 3, device=device, dtype=torch.float32)
+    ray = torch.arange(-12, 13, device=device, dtype=torch.float32) * .25
+    source = image[None, None].double()
+    result = labels.clone()
+    bounds = normals.new_tensor(image.shape, dtype=torch.float64) - 1
+    for xyz in torch.nonzero(labels == 128).split(8192):
+        if not len(xyz):
+            continue
+        center = xyz.float()
+        base = center[:, None, None] + second[None, :, None, :] * offset[:, None]
+        grid = base[:, :, :, None] + first[None, :, None, None, :] * offset[:, None]
+        ijk = (grid.double()+.5).floor().clamp_min_(0).minimum(bounds).long()
+        values = image[tuple(ijk.unbind(4))].flatten(2).int()
+        mean = (values.sum(-1).double()/25).float()
+        variance = (values.square().sum(-1).double()/25).float()-mean.square()
+        best = variance.argmin(1)
+        mid = center[:, None] + normals[best, None, :] * ray[:, None]
+        base = mid[:, :, None] + second[best, None, None, :] * offset[:, None]
+        coords = base[:, :, :, None] + first[best, None, None, None, :] * offset[:, None]
+        sample = (coords.flatten(2, 3).double() * (2/bounds)-1).flip(-1)
+        data = F.grid_sample(source, sample[None], mode="bilinear", padding_mode="border",
+                             align_corners=True)[0, 0].float()
+        # CUDA median(dim) also emits a non-deterministic tie index.
+        med = data.sort(dim=-1, stable=True).values[..., 12]
+        center_value = med[:, 12]
+        row = torch.arange(len(med), device=device)
+        def nearest(condition, fallback):
+            idx = torch.where(condition, ray.abs(), 1000.).argmin(1)
+            idx = torch.where(condition.any(1), idx, fallback)
+            return ray[idx].abs(), med[row, idx]
+        dw, iw = nearest(med >= high, med.argmax(1))
+        dg, ig = nearest(med <= low, med.argmin(1))
+        white = ((dw < dg-.75) | ((dg >= dw-.75) & (dw <= 2.)
+                 & ((iw-center_value).abs() <= (ig-center_value).abs())))
+        white = (center_value >= high) | ((center_value > low) & white)
+        result[tuple(xyz.T)] = torch.where(white, 255, 1).byte()
+    return result
+
+
+def _border_refine(image, labels, low, high):
+    """Multiscale FNIT border likelihood, with integral volumes on CUDA."""
+    clear = labels == 255
+    gray = labels == 1
+    w, g = clear & _dilate(gray), gray & _dilate(clear)
+    points = torch.nonzero((image.float() > low) & (image.float() < high))
+    intensity = image.int()
+    values = intensity[tuple(points.T)].float()
+    corners = points.new_tensor([[1,1,1], [0,1,1], [1,0,1], [1,1,0],
+                                 [0,0,1], [0,1,0], [1,0,0], [0,0,0]])
+    coeff = points.new_tensor([1,-1,-1,-1,1,1,1,-1])
+    prefix, center = [], []
+    for a in (w, w*intensity, w*intensity.square(), g, g*intensity):
+        center.append(a[tuple(points.T)].long())
+        prefix.append(F.pad(a.long(), (1,0,1,0,1,0)).cumsum(0).cumsum(1).cumsum(2))
+    def classify(rows, window):
+        idx = points[rows, None, :] - window//2 + corners * window
+        idx = idx.clamp_min_(0).minimum(points.new_tensor(image.shape))
+        count, total, square, gc, gs = [
+            (table[tuple(idx.unbind(2))]*coeff).sum(1)-seed[rows]
+            for table, seed in zip(prefix, center)]
+        mw = torch.where(count > 0, (total.double()/count).float(), 1.)
+        mg = torch.where(gc > 0, (gs.double()/gc).float(), 1.)
+        var = torch.where(count > 0, (square.double()/count).float()-mw.square(), 1.)
+        # The source uses the white variance for both conditional densities.
+        pw = (-(values[rows]-mw).square()/(2*var)).double().exp().float()
+        pg = (-(values[rows]-mg).square()/(2*var)).double().exp().float()
+        mass = pw+pg
+        return pw/mass, torch.where(mass.abs() >= torch.finfo(torch.float32).eps, pg/mass, pg)
+    pw, pg = classify(slice(None), 13)
+    chosen = pg > pw
+    multi = torch.where(torch.where(pw >= pg, pw, pg) < .7)[0]
+    if len(multi):
+        probs = [classify(multi, size) for size in (5, 9, 13, 17)]
+        chosen[multi] = sum(pair[1] for pair in probs) > sum(pair[0] for pair in probs)
+    result = labels.clone()
+    result[tuple(points.T)] = torch.where(chosen, 1, 255).byte()
+    return result
+
+
+def _direction_filter(masked, low, high):
+    """Apply the FNIT signed gradient consistency test in its original order."""
+    image = F.pad(masked[None, None].float(), (1,)*6, mode="replicate")[0, 0]
+    def grad(points, axis):
+        a = points + points.new_tensor(axis)
+        b = points - points.new_tensor(axis)
+        def at(coords):
+            return image[tuple(coords.unbind(-1))]
+        side = points.new_tensor((0,1,0) if axis[0] else (1,0,0))
+        first = (2*at(a)+at(a-side)) if axis[0] else (2*at(a-side)+at(a))
+        last = (2*at(b)+at(b-side)) if axis[0] else (2*at(b-side)+at(b))
+        return (first+at(a+side)-last-at(b+side))*.125
+    delta = torch.tensor([(x,y,z) for z in (-1,0,1) for y in (-1,0,1)
+                          for x in (-1,0,1)], device=masked.device)
+    result = masked.clone()
+    for xyz in torch.nonzero((masked.float() >= low) & (masked.float() <= high)).split(32768):
+        if not len(xyz):
+            continue
+        p = (xyz[:, None]+delta).clamp_min_(0).minimum(xyz.new_tensor(masked.shape)-1)+1
+        gx, gy, gz = (grad(p, axis) for axis in ((1,0,0),(0,1,0),(0,0,1)))
+        u, v, w = gx[:, 13:14], gy[:, 13:14], gz[:, 13:14]
+        dot = delta[:, 0]*u + delta[:, 1]*v + delta[:, 2]*w
+        products = dot * (gx*u + gy*v + gz*w)
+        direction = sum(products.unbind(1))
+        result[tuple(xyz[direction > 0].T)] = 0
+    return result
+
+
+def _prune_strands(mask):
+    """Prune until every remaining voxel has at least two face neighbors."""
+    for iteration in range(256):
+        drop = mask & (_neighbors6(mask) < 2)
+        if not drop.any():
+            return mask, iteration
+        mask &= ~drop
+    raise RuntimeError("WM strand pruning did not converge")
+
+
+def _suppress_bright(image, mask):
+    nonwhite = (~mask) & (image > 125) & (_count27(mask) < 13)
+    close = ~_dilate(~_dilate(nonwhite))
+    return mask & ~(close | (_dilate(close) & (image >= 100)))
+
+
+def _segment(image, aseg=None):
     def classify(lower, upper):
         options = dict(wm_low=lower, wm_hi=125, gray_hi=upper)
         labels = intensity_segmentation(image, **options)
@@ -65,28 +195,27 @@ def _segment(image):
     low = float(gm+sg)
     high = float(torch.minimum(gm+2*sg, wm-1))
     labels = classify(low, high)
-    # 对未决点做局部强度与邻域判断，替代原生逐条射线和细束顺序扫描。
-    strong = labels == 255
-    support = _count27(strong)
-    decision = (image.float() >= (low+high)*.5) | (support >= 9)
-    labels = torch.where(labels == 128, torch.where(decision, 255, 1).byte(), labels)
-    result = mask_white_labels(image, labels)
     bright = (image > 125) & (image <= 125+sw)
     restore = bright & (_count27((image >= low) & (image <= 125)) >= 9)
+    if aseg is not None:
+        # Keep the v16 local rule in unassigned space and CSF. A border
+        # likelihood there can join bright peripheral tissue to cortex.
+        decision = (image.float() >= (low+high)*.5) | (_count27(labels == 255) >= 9)
+        local_labels = torch.where(labels == 128, torch.where(decision, 255, 1).byte(), labels)
+        local = mask_white_labels(image, local_labels)
+        local[restore] = image[restore]
+        support, _ = _prune_strands(_suppress_bright(image, local >= 5))
+        local.masked_fill_(~support, 0)
+    labels = _median_planes(image, labels, low, high)
+    labels = _border_refine(image, labels, low-5, high)
+    result = mask_white_labels(image, labels)
     result[restore] = image[restore]
-    mask = result >= 5
-    nonwhite = (~mask) & (image > 125) & (_count27(mask) < 13)
-    close = ~_dilate(~_dilate(nonwhite))
-    mask &= ~(close | (_dilate(close) & (image >= 100)))
-    # 至少两个面邻点，单调剥离直至固定点。
-    for i in range(256):
-        drop = mask & (_neighbors6(mask) < 2)
-        if not drop.any():
-            break
-        mask &= ~drop
-    else:
-        raise RuntimeError("WM strand pruning did not converge")
-    return result.masked_fill(~mask, 0), {
+    result = _direction_filter(result, low-5, high)
+    mask, i = _prune_strands(result >= 5)
+    result.masked_fill_(~_suppress_bright(image, mask), 0)
+    if aseg is not None:
+        result = torch.where((aseg == 0) | (aseg == 24), local, result)
+    return result, {
         "wm_low": low, "gray_hi": high, "prune_passes": i,
         "wm_mean": float(wm), "wm_std": float(sw), "gm_mean": float(gm), "gm_std": float(sg)}
 
@@ -249,7 +378,7 @@ def _restore_boundary(edited, image, aseg, ribbon, norm, low):
 def run_wm(root, device, *, restore_boundary=True):
     """由本例 T1 衍生图生成 WM 和双侧 filled。root 为被试目录，device 为 cuda:N。
 
-    restore_boundary 为 True 时复核连续高信号边界，False 保留 v14 的编辑流程。
+    restore_boundary 为 True 时复核连续高信号边界，False 跳过本项复核。
     """
     start = perf_counter()
     base, target = Path(root)/"mri", torch.device(device)
@@ -286,7 +415,7 @@ def run_wm(root, device, *, restore_boundary=True):
         image, brain, norm = (read(name) for name in ("antsdn.brain", "brain", "norm"))
         aseg, ento, ribbon = (read(name, True) for name in ("aseg.presurf", "entowm", "ribbon"))
         stage("input")
-        initial, thresholds = _segment(image)
+        initial, thresholds = _segment(image, aseg)
         stage("segmentation")
         edited = _edit(initial, aseg, ento, ribbon, brain, thresholds["wm_low"])
         stage("edit")
@@ -307,7 +436,8 @@ def run_wm(root, device, *, restore_boundary=True):
     return {"outputs": [f"mri/{name}.mgz" for name in outputs], "device": str(target), "seconds": seconds,
             "total_seconds": perf_counter()-start, "thresholds": thresholds, "repair": repair, "fill": fill,
             "boundary": boundary,
-            "automatic_fill_only": True, "algorithm": "two FNIT histograms; local ambiguous voxels; "
+            "automatic_fill_only": True, "algorithm": "two FNIT histograms; 22-plane median; "
+            "multiscale border likelihood and signed gradient direction; local rule in CSF/background; "
             "ribbon-assisted edits; parallel pretess; label voting; 18-connected largest, 6-connected holes"}
 
 

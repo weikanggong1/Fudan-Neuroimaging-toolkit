@@ -215,7 +215,7 @@ def _white(values):
     return torch.isin(values, ids) | ((values >= 251) & (values <= 255))
 
 
-def _cortex(xyz, faces, seg, gray, keep_hip_amyg):
+def _cortex(xyz, faces, seg, gray, keep_hip_amyg, *, largest_only=True):
     """FNIT cortex_label_mask with outward samples and graph morphology on CUDA."""
     normals, adj = _topology(xyz, faces)
     xyz = xyz.double()
@@ -255,7 +255,9 @@ def _cortex(xyz, faces, seg, gray, keep_hip_amyg):
         mask &= mask[adj].all(1)
     for _ in range(4):
         mask |= mask[adj].any(1)
-    return _largest(mask, faces)
+    # A topological defect can disconnect an otherwise valid cortical
+    # patch. Retain such patches only for pre-repair defect projection.
+    return _largest(mask, faces) if largest_only else mask
 
 
 @torch.inference_mode()

@@ -379,8 +379,9 @@ def run_topology(root, device, *, defer_sphere_alias=False, sphere_passes=1100):
                 raise RuntimeError("sphere did not localize any defects on nonzero-genus mesh")
             for key, data in zip(names[5:8], (labels, border, hull)):
                 fs.write_morph_data(surf/f"{hemi}.{key}", data.float().cpu().numpy(), fnum=len(faces))
-            cortex = _cortex(xyz, faces, seg, gray, keep_hip_amyg=False)
+            cortex = _cortex(xyz, faces, seg, gray, keep_hip_amyg=False, largest_only=False)
             filtered = torch.where(cortex, labels, 0)
+            details["projected_defect_vertices"] = int((filtered != 0).sum())
             points = _pointset(xyz, filtered, original.affine, affine, details["regions"])
             (surf/f"{hemi}.defects.pointset").write_text(json.dumps(points, indent=4, allow_nan=False)+"\n")
             details["cortical_regions"] = len(points["points"])

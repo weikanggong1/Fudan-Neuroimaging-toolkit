@@ -1,6 +1,6 @@
 """CUDA 胼胝体五分区候选，复用 FNIT mri_cc_*_python.py 的解剖规则。
 
-输入的 T1 是配准后的 uint8 影像，不能视作 norm.mgz。切面主轴采用并行
+扩展模式用本次归一化的 uint8 norm，默认快速模式用构像后的 T1。切面主轴采用并行
 协方差归约，角度搜索以四分之一度整数步数控制。无磁盘访问和原程序调用。
 """
 import math
@@ -276,11 +276,11 @@ def _finalize(out):
 
 
 @torch.no_grad()
-def segment_cc(labels, t1):
-    """输入同卡 CUDA (256,256,256) LIA int32 SynthSeg、uint8 构像 T1。
+def segment_cc(labels, t1, *, normalized=False):
+    """输入同卡 CUDA (256,256,256) LIA int32 SynthSeg、uint8 强度图。
 
     返回新的 int32 CUDA 组织图及 JSON 可序列化的候选诊断。
-    沿用强度阈值 40，但 T1 并非 norm。空种子或缺少双侧标记直接报错。
+    沿用强度阈值 40。normalized 标明输入是否为当次的 norm，供诊断使用。空种子或缺少双侧标记直接报错。
     """
     if (labels.shape != (256, 256, 256) or t1.shape != labels.shape
             or labels.dtype != torch.int32 or t1.dtype != torch.uint8
@@ -318,7 +318,8 @@ def segment_cc(labels, t1):
                   voxel_rotation=rot.tolist(), voxel_translation=trans.tolist(),
                   label_voxels={str(i): int(v) for i, v in enumerate(counts, 251)},
                   device=str(labels.device), status="experimental",
-                  differences=["threshold applied to conformed T1 instead of norm",
-                               "parallel PCA reduction, CUDA eigensolver and integer angular steps"],
+                  intensity_source="norm" if normalized else "orig",
+                  differences=([] if normalized else ["threshold applied to conformed T1 instead of norm"])
+                  + ["parallel PCA reduction, CUDA eigensolver and integer angular steps"],
                   total_seconds=time.perf_counter()-start)
     return out, report

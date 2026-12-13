@@ -132,7 +132,8 @@ def _fit(unit, parents, faces, subject, target=None):
             coarse = _chart(target, max(1, radius // 2))[0, :, :-1].permute(1, 2, 0)
             chart = _chart(coarse, radius)
             features = torch.cat((_standard(source[:, :2]), source[:, 2:]), 1)
-            weight = 0.10 if k < 4 else (.22 if k == 4 else .8)
+            weight = 0.10 if k < 4 else (.22 if k == 4 else 1.3)
+            inflated_weight = min(1., 2.**(3-k))
         else:
             # Intrinsic expansion of the inflated subject. The directions
             # orient the unregistered sphere in native surface RAS.
@@ -150,13 +151,19 @@ def _fit(unit, parents, faces, subject, target=None):
             barrier = F.relu(.36 - ratio).square().mean()
             if target is not None:
                 samples = _sample(y, chart)
-                diff = samples - features
-                data = (diff[:, 0].square().mean() + weight*diff[:, 1].square().mean()
-                        + 1.5*diff[:, 2:].square().sum(1).mean())
+                # Use the local variance of the folding atlas to weight each
+                # feature. Hold the weights fixed during differentiation so
+                # moving towards a high-variance region cannot reduce loss.
+                diff = samples[:, :-3] - features
+                confidence = (2 / (1 + samples[:, -3:].detach())).clamp(.3, 2.)
+                data = ((diff[:, 0].square() * confidence[:, 0]).mean()
+                        + weight * (diff[:, 1].square() * confidence[:, 1]).mean()
+                        + 1.5 * diff[:, 2:-1].square().sum(1).mean()
+                        + inflated_weight * (diff[:, -1].square() * confidence[:, 2]).mean())
                 # Penalize local stretch and changes of area more strongly than
                 # the absolute template position, especially around small parcels.
-                loss = (data + 4.5*strain.square().mean() + 2*(ratio-1).square().mean()
-                        + 32*barrier + 3*(y-ref).square().sum(1).mean())
+                loss = (data + 8*strain.square().mean() + 4*(ratio-1).square().mean()
+                        + 32*barrier + .5*(y-ref).square().sum(1).mean())
             else:
                 loss = (strain.square().mean() + .12*(ratio-1).square().mean()
                         + 16*barrier + 1.8*(y-directions).square().sum(1).mean())
@@ -176,7 +183,7 @@ def _write_sphere(path, positions, faces, info):
 
 
 @torch.inference_mode(False)
-def register_spheres(root, assets, weights, device):
+def register_spheres(root, assets, weights, device, *, initial_labels=None, curvatures=None):
     """Register from the subject's own folding, sulc and volumetric DK votes."""
     folder = root / "surf"
     unit, parents, faces, parcels = _ico(assets, device)
@@ -190,16 +197,37 @@ def register_spheres(root, assets, weights, device):
         inflated = fs.read_geometry(folder / f"{hemi}.inflated")[0]
         x = torch.as_tensor(inflated, dtype=torch.float32, device=device)
         sphere = _fit(unit, parents, faces, _pyramid(x, parents))
-        sulc, curv = [torch.as_tensor(fs.read_morph_data(folder / f"{hemi}.{key}").astype("f"),
-                                      device=device) for key in ("sulc", "curv")]
-        labels = fs.read_annot(root / "label" / f"{hemi}.aparc.annot")[0]
-        ids = torch.as_tensor(labels.astype("int64"), device=device).clamp_min(0)
-        subject = torch.cat((sulc[:, None], curv[:, None], F.one_hot(ids, 36).float()), 1)
+        def morph(key):
+            data = fs.read_morph_data(folder / f"{hemi}.{key}").astype("f")
+            return torch.as_tensor(data, device=device)
+        sulc = morph("sulc")
+        curv = morph("curv") if curvatures is None else curvatures[index]
+        if initial_labels is None:
+            labels = fs.read_annot(root / "label" / f"{hemi}.aparc.annot")[0]
+            ids = torch.as_tensor(labels.astype("int64"), device=device).clamp_min(0)
+        else:
+            ids = initial_labels[index]
+        if (ids.shape != sulc.shape or curv.shape != sulc.shape or ids.dtype != torch.long
+                or ids.device != sulc.device or curv.device != sulc.device):
+            raise ValueError("registration inputs must match the ordered hemisphere")
+        if (folder / f"{hemi}.inflated.H").is_file():
+            inflated_h = morph("inflated.H")
+        else:
+            # Earlier standalone inputs contained only the inflated mesh.
+            from .mesh_folding_gpu import _Context
+            inflated_h = _Context(faces[7], len(x)).continuous(x)["H"]
+        subject = torch.cat((sulc[:, None], curv[:, None], F.one_hot(ids, 36).float(),
+                             _standard(inflated_h)[:, None]), 1)
         path = weights / "average" / f"{hemi}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
         frames = torch.as_tensor(tifffile.imread(path).view("f"), device=device)
+        # Each atlas feature is stored as a mean, variance, and count frame.
+        variance = frames[[4, 7, 1]]
+        relative = variance / variance.mean((1, 2), keepdim=True).clamp_min(1e-8)
         target = torch.cat((_standard(frames[3].flatten()).view(512, 256, 1),
                             _standard(frames[6].flatten()).view(512, 256, 1),
-                            F.one_hot(parcels[index][grid], 36).float()), 2)
+                            F.one_hot(parcels[index][grid], 36).float(),
+                            _standard(frames[0].flatten()).view(512, 256, 1),
+                            relative.permute(1, 2, 0)), 2)
         reg = _fit(unit, parents, faces, _pyramid(subject, parents), target)
         if not torch.isfinite(sphere).all() or not torch.isfinite(reg).all():
             raise ValueError("invalid spherical fit")

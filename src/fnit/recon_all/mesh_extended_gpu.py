@@ -15,6 +15,7 @@ ATLAS = tuple(k for k in ASSET_FILES if k.startswith((
     "subjects/fsaverage/", "average/mni_icbm152_nlin_asym_09c/reg-targets/",
     "average/mca-dura.prior.", "average/vsinus.", "average/colortable_",
     "average/mni305.cor.stripped.", "average/lh.folding.", "average/rh.folding.",
+    "average/lh.DKaparc.", "average/rh.DKaparc.",
     "average/lh.DKT", "average/rh.DKT", "average/lh.CD", "average/rh.CD",
     "lib/bem/ic4.tri", "lib/bem/ic7.tri")) or k in (
         "average/RB_all_2020-01-02.gca",

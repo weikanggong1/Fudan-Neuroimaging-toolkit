@@ -32,13 +32,13 @@ with (working_directory / "private/sub-06.trace").open(
         t1="data/sub-06_ses-test_T1w.nii.gz",  # 唯一允许的个体输入
         subject_dir="runs/check/sub-06",       # 本次独立输出目录
         assets_dir="assets/mesh",              # 两个网格模板和两个网络文件
-        weights_dir="assets/weights",          # 另外 110 项固定资源
+        weights_dir="assets/weights",          # 另外 112 项固定资源
         runtime_root=["/opt/python"],          # 按需附加受信的运行库目录
     )
 print(audit_report["passed"], audit_report["violations"])
 ```
 
-`audit` 接受文本行迭代器。相对参数以 `cwd` 为准。`runtime_root` 缺省为空，工具默认识别工作目录中的 `envs`、`workspaces/recon_gpu/src`，以及常用 Linux、NVIDIA 和编译缓存目录。附加目录只能指向可信运行库或源码，切勿指向数据集、工作目录或其上级。可选 `manifest` 指向[固定的 114 项 SHA-256 清单](../../validation/recon_all/optimizations/20261213_h200_compat/asset-sha256.json)副本。审计器核验清单内容摘要和重建时逐项打开记录，实际模型文件哈希由重建入口校验。
+`audit` 接受文本行迭代器。相对参数以 `cwd` 为准。`runtime_root` 缺省为空，工具默认识别工作目录中的 `envs`、`workspaces/recon_gpu/src`，以及常用 Linux、NVIDIA 和编译缓存目录。附加目录只能指向可信运行库或源码，切勿指向数据集、工作目录或其上级。可选 `manifest` 指向[固定的 116 项 SHA-256 清单](../../validation/recon_all/optimizations/20261213_h200_dice/asset-sha256.json)副本。审计器核验清单内容摘要和重建时逐项打开记录，实际模型文件哈希由重建入口校验。
 
 ## 3. 命令行复核
 
@@ -67,7 +67,7 @@ python workspaces/recon_gpu/tools/audit_mesh_native.py "$trace_directory/sub-06.
   --output "$trace_directory/sub-06-audit.json"
 ```
 
-位置参数为 trace，`--output` 写入一个新 JSON 文件，已存在时拒绝覆盖。其他选项与 Python 参数同义。`--runtime-root` 可重复。退出码 0 表示本次策略检查通过，2 表示有违规或调用参数无效。另核对重建本身的成功退出状态和 `mesh_report.json`。记录耗时时需注明是否开启跟踪。v16 的三个正式计时都包含跟踪开销，另列的空缓存复跑关闭了跟踪。
+位置参数为 trace，`--output` 写入一个新 JSON 文件，已存在时拒绝覆盖。其他选项与 Python 参数同义。`--runtime-root` 可重复。退出码 0 表示本次策略检查通过，2 表示有违规或调用参数无效。另核对重建本身的成功退出状态和 `mesh_report.json`。记录耗时时需注明是否开启跟踪。v18 的三个正式计时都包含跟踪开销，另列的空缓存复跑关闭了跟踪。
 
 ## 4. 审计规则和边界
 
@@ -78,7 +78,7 @@ python workspaces/recon_gpu/tools/audit_mesh_native.py "$trace_directory/sub-06.
 
 ## 5. 三例实测与测试
 
-三例 `strace` 记录均在重建命令启动前开始，随命令退出而结束。v16 运行环境额外显式允许 HPC-X 动态库目录。每例读取 114 项固定资源以及一份原始扫描，成功启动的程序名包括 Python、CUDA 汇编器和系统运行环境查询工具。跟踪未发现启动外部影像软件、读取历史被试目录或原版分析文件。完整日志保留在运行机器，公开报告仅含[汇总和违规计数](../../validation/recon_all/optimizations/20261213_h200_native/native-audit.json)及[日志哈希](../../validation/recon_all/optimizations/20261213_h200_native/changes.json)。
+三例 `strace` 记录均在重建命令启动前开始，随命令退出而结束。v18 运行环境额外显式允许 HPC-X 动态库目录。每例读取 116 项固定资源以及一份原始扫描，成功启动的程序名包括 Python、CUDA 汇编器和系统运行环境查询工具。跟踪未发现启动外部影像软件、读取历史被试目录或原版分析文件。完整日志保留在运行机器，公开报告仅含[汇总和违规计数](../../validation/recon_all/optimizations/20261213_h200_dice/native-audit.json)及[日志哈希](../../validation/recon_all/optimizations/20261213_h200_dice/changes.json)。
 
 ### 解析器测试
 

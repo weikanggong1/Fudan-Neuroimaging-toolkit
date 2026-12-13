@@ -128,7 +128,7 @@ def refine_subject(root, image, solver, orig, white, pial, volume, *, prepared=N
                 raise ValueError("inconsistent defect grid")
             return torch.as_tensor(np.array(img.dataobj, dtype=np.int32, order="C"), device=white.device)
         corrected, repair, screen = repair_embedded(
-            *corrected, solver, volume_data("surface.defects"), volume_data("filled"))
+            *corrected, solver, volume_data("surface.defects"), volume_data("filled"), volume=volume)
         report["embedded_repair"] = repair
         if screen is not None:
             report["before_repair"] = qc

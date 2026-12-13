@@ -47,7 +47,7 @@ class TestNativeTrace(unittest.TestCase):
         ]
         report = native.audit(rows, **KW)
         self.assertTrue(report["passed"], report)
-        self.assertEqual(report["assets_read"], 114)
+        self.assertEqual(report["assets_read"], 116)
         self.assertEqual(report["executables"], {"python3": 1, "gcc-13": 1, "ptxas": 1, "ld": 1})
         self.assertNotIn(ROOT, json.dumps(report))
 

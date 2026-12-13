@@ -90,6 +90,10 @@ mri_ca_register -invert-and-save /data/forward.nii.gz /data/inverse.fs.nii.gz
 
 ## 5. 真实数据、精度和耗时
 
+### v18 三例端到端
+
+三例相对 v16 的逆场解压 SHA-256 全部相同，见[逐例哈希](../../validation/recon_all/optimizations/20261213_h200_dice/changes.json)。既有编译缓存下，逆场含写盘分别用 3.719 / 3.833 / 5.334 秒。sub-06 单独建立空 Triton 缓存，填充与平滑由 v17 的 15.922 秒降到 2.585 秒，整例由 124.003 秒变为 119.449 秒。原版计时与位移误差见[端到端记录](MESH_EXTENDED.md)。
+
 ### v16 的无损并行写盘
 
 `run_mni_nonlinear_chain` 和 `invert_mni_warp` 新增可选参数 `parallel_write=False`。扩展模式启用该选项。按 NIfTI 的 X 最快、分量最慢顺序将数据分成 4 MiB 的块，用 Python 标准库的四个压缩线程计算独立 DEFLATE 块，按序写入同一 gzip 成员，并核验解压流。压缩级别为 1，输出占用可能略增。其他入口维持原有单线程写法。
@@ -131,6 +135,8 @@ mri_ca_register -invert-and-save /data/forward.nii.gz /data/inverse.fs.nii.gz
 本次对照核验了更换计算设备后对 FNIT 结果的影响。没有对这两个正场重新运行 FreeSurfer 原命令。已有原软件对照见 [MNI 后处理说明](MNI_WARP_GPU.md)，从原始 T1w 开始的重建结果、脑图与计时见[网格重建说明](MESH_GPU.md)。
 
 ## 6. 更新记录
+
+v18 的 [Triton 内核](../../src/fnit/recon_all/mni_warp_kernels.py)按原顺序循环最外层 z，内层 y 和 x 静态展开。六个动态边界参数不按数值或对齐方式生成新版本，减少首次编译。停止条件、浮点精度和邻点顺序不变。[单卡回归](../../tests/recon_all/test_mesh_inverse_fill_gpu.py)检查控制点不变、部分分块、非连续张量、边界和错误输入。
 
 | 版本 | 实现和测量 |
 | --- | --- |

@@ -18,11 +18,11 @@ def plot(baseline, candidate, reference, output):
              color="white", size=18, weight="bold")
     fig.text(.045, .929, "OpenNeuro  ds000114   •   ses-test   /   Identical field of view within each row",
              color="#b7cce3", size=11)
-    for col, name in enumerate(("FreeSurfer 8.2", "FNIT v14", "FNIT v16")):
+    for col, name in enumerate(("FreeSurfer 8.2", "FNIT " + baseline.name, "FNIT " + candidate.name)):
         axes[0, col].set_title(name, color="white", pad=13, size=12, weight="bold")
     rows = (("08", "aseg", "White matter hypointensities  /  label 77", 77),
-            ("07", "surface.defects", "Topology defects  /  nonzero mask", None),
-            ("06", "aparc.a2009s+aseg", "Destrieux  /  cortical parcels", None))
+            ("06", "surface.defects", "Topology defects  /  nonzero mask", None),
+            ("07", "aparc.a2009s+aseg", "Destrieux  /  cortical parcels", None))
     for i, (case, key, title, code) in enumerate(rows):
         folders = [reference / ("holdout08" if case == "08" else "subjects/ds000114_sub-"+case),
                    baseline / ("sub-"+case), candidate / ("sub-"+case)]

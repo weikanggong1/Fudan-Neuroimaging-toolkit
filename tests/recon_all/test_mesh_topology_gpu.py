@@ -149,6 +149,7 @@ def test_real_upstream(tmp_path, defer_alias):
             np.testing.assert_array_equal(faces, tri)
         np.testing.assert_allclose(np.linalg.norm(xyz, axis=1), 100., atol=1e-4)
         labels = fs.read_morph_data(surf/f"{hemi}.defect_labels").astype(np.int32)
+        assert 0 <= report[hemi]["projected_defect_vertices"] <= np.count_nonzero(labels)
         for suffix, func in (("defect_borders", defect_border_labels), ("defect_chull", defect_hull_labels)):
             np.testing.assert_array_equal(fs.read_morph_data(surf/f"{hemi}.{suffix}"), func(labels, faces))
         assert surface_holes(surf/f"{hemi}.orig.premesh", "cuda:0") == 0

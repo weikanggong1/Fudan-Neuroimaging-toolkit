@@ -49,25 +49,26 @@ def _lookup(atlas, device):
     return prior, model, [table[i][0] for i in range(n)], [table[i][1:] for i in range(n)]
 
 
-def _regularize(labels, adj, cortex, nclasses):
-    """Only move small islands or corners surrounded by another class."""
-    for _ in range(4):
-        neighbors = labels[adj]
-        votes = torch.zeros((len(labels), nclasses), device=labels.device)
-        votes.scatter_add_(1, neighbors, (neighbors > 0).float())
-        current = votes.gather(1, labels[:, None]).flatten()
-        peak, winner = votes.max(1)
-        isolated = (current <= 1) & (winner > 0)
-        corner = (peak >= 4) & (current <= 2)
-        labels = torch.where(cortex & (isolated | corner), winner, labels)
+def mode_filter(labels, second, mask, nclasses, iterations=10):
+    """FNIT two-ring synchronous mode filter. Include the center, retain ties."""
+    valid = mask.float()
+    votes = valid.new_empty(len(labels), nclasses)
+    center = valid.new_ones(len(labels), 1)
+    for _ in range(iterations):
+        votes.zero_()
+        votes.scatter_add_(1, labels[second], valid)
+        votes.scatter_add_(1, labels[:, None], center)
+        keep = votes.gather(1, labels[:, None]).flatten() == votes.amax(1)
+        winner = votes[:, 1:].argmax(1) + 1
+        labels = torch.where(keep, labels, winner)
     return labels
 
 
-def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj, dk):
+def _classify(path, prior_ids, classifier_ids, curvature, cortex, second, mask, dk):
     atlas = read_initial_atlas(path)
     prior, model, names, colors = _lookup(atlas, curvature.device)
-    # Weighted log-likelihood and a synchronous neighborhood prior. The
-    # historical serial Gibbs sampler is intentionally not used here.
+    # Smooth full atlas labels first. Medial-wall votes at the boundary
+    # are removed only after filtering, as in FNIT's GCSA finalization.
     prob = prior[prior_ids]
     mu, var = model[classifier_ids].unbind(-1)
     valid = (var > 0) & (prob > 0)
@@ -78,30 +79,30 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj, dk):
     weight = .5 if dkt else .25
     residual = mu - .9 * curvature[:, None]
     score = prob.clamp_min(1e-8).log() - weight * (residual.square()/var + var.log())
-    score.masked_fill_(~valid, -30.)
-    allowed = prob.sum(0) > 0
-    allowed[0] = False
-    for i, name in enumerate(names):
-        if (name.lower() in ("unknown", "medial_wall", "corpuscallosum")
-                or ("DKTaparc" in path.name and name in ("bankssts", "frontalpole", "temporalpole"))):
-            allowed[i] = False
-    score[:, ~allowed] = -torch.inf
     if dkt:
-        # Weak agreement with the subject's independent T1-derived DK
-        # label. Unsupported DKT classes remain excluded by the atlas.
+        # DK and DKT share the same 36 LUT indices.
         score += .15 * F.one_hot(dk, len(names))
-    labels = score.argmax(1)
-    labels = torch.where(cortex & (score.amax(1) > -30), labels, 0)
-    for _ in range(8):
-        neighbors = labels[adj]
-        votes = torch.zeros_like(score).scatter_add_(1, neighbors, (neighbors > 0).float())
-        update = (score + (.6 if "CDaparc" in path.name else .9)*votes).argmax(1)
-        vote = votes.argmax(1)
-        update = torch.where((votes.amax(1) >= 5) | (labels == 0), vote, update)
-        labels = torch.where(cortex, update, 0)
-    # Interior holes with no non-medial GCS mass receive the nearest
-    # classified cortical vertex on this subject's sphere in the caller.
-    return _regularize(labels, adj, cortex, len(names)), names, colors
+    else:
+        # The cortex mask can truncate a substantial fraction of a small
+        # parcel's spatial prior. Use the same bounded correction for all
+        # Destrieux classes without introducing new spatial support.
+        mass = prob.sum(0).clamp_min(1.)
+        visible = (prob * cortex[:, None]).sum(0).clamp_min(1.)
+        score += 2 * (mass / visible).log().clamp(0., 2.)
+    score.masked_fill_(~valid, -torch.inf)
+    wall = names.index("corpuscallosum" if dkt else "Medial_wall")
+    skip = [i for i, name in enumerate(names) if name.lower() == "unknown"
+            or (dkt and name in ("bankssts", "frontalpole", "temporalpole"))]
+    score[:, skip] = -torch.inf
+    peak, labels = score.max(1)
+    labels = mode_filter(torch.where(peak > -30, labels, 0), second, mask, len(names))
+    score[:, wall] = -torch.inf
+    peak, candidates = score.max(1)
+    pending = (labels == wall) | (labels == 0)
+    labels = torch.where(pending, torch.where(peak > -30, candidates, 0), labels)
+    # Any cortical holes with no valid GCS candidate are filled by nearest
+    # labelled vertices on the same subject's sphere in run_atlases.
+    return labels.masked_fill(~cortex, 0), names, colors
 
 
 def _regions(path, labels, names, faces, thickness, area, wt, pt, principal):
@@ -158,7 +159,6 @@ def run_atlases(root, weights, device):
         cortex[torch.as_tensor(fs.read_label(root/"label"/f"{hemi}.cortex.label").astype("int64"), device=device)] = True
         adj = _adjacency(faces, len(white))
         center = torch.arange(len(white), device=device)[:, None]
-        valid = adj != center
         candidates = torch.cat((adj, adj[adj].flatten(1)), dim=1).sort(1).values
         unique = (candidates != center) & (candidates != candidates.roll(1, 1))
         second = candidates.masked_fill(~unique, len(white)).sort(1).values[:, :18]
@@ -170,6 +170,7 @@ def run_atlases(root, weights, device):
         smooth, _ = _surface(root, hemi, "smoothwm", device)
         curvature = _principal_curvatures_tensor(
             smooth, _normals(smooth, faces), second, mask).mean(1)
+        valid = adj != center
         for _ in range(5):
             curvature = (curvature + (curvature[adj]*valid).sum(1)) / (1+valid.sum(1))
         wt, area = _areas(white, faces)
@@ -182,7 +183,7 @@ def run_atlases(root, weights, device):
             if name in volumes:
                 path = weights/"average"/f"{hemi}.{tag}aparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
                 labels, names, colors = _classify(path, prior_ids, classifier[prior_ids],
-                                                  curvature, cortex, adj, dk)
+                                                  curvature, cortex, second, mask, dk)
                 holes = cortex & (labels == 0)
                 if holes.any():
                     keep = torch.where(labels > 0)[0]

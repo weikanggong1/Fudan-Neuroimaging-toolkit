@@ -11,20 +11,29 @@ import torch
 pytest.importorskip("triton")
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 
-from fnit.recon_all.mesh_atlas_gpu import _regularize, run_atlases
+from fnit.recon_all.mesh_atlas_gpu import mode_filter, run_atlases
 from fnit.recon_all.mesh_labels_gpu import run_labels
 from fnit.recon_all.mesh_sphere_gpu import _chart, _sample, register_spheres
 
 
-def test_weak_vertex_is_relabelled_only_in_cortex():
-    # A six-member ring of label 2 surrounds one isolated vertex of label 1.
-    # Two extra rows check the cortex exclusion and a supported boundary.
-    labels = torch.tensor([1, 2, 2, 2, 2, 2, 2, 0, 3], device="cuda")
-    outer = [1, 2, 3, 4, 5, 6]
-    adjacency = torch.tensor([outer] * 8 + [[1, 2, 3, 8, 8, 8]], device="cuda")
-    result = _regularize(labels, adjacency, labels > 0, 4)
-    assert result.tolist() == [2, 2, 2, 2, 2, 2, 2, 0, 3]
-    assert labels[0] == 1
+def test_mode_filter_vertex_ties_and_padding():
+    # Include the central vertex, exclude padded entries, preserve its label
+    # on a tie, and prefer the first positive mode on a three-way boundary.
+    labels = torch.tensor([1, 2, 2, 1, 3, 0], device="cuda")
+    second = torch.tensor([[1, 2, 5, 5], [0, 2, 3, 5], [0, 1, 3, 5],
+                           [1, 2, 0, 5], [0, 1, 2, 3], [0, 1, 2, 3]], device="cuda")
+    mask = second != 5
+    result = mode_filter(labels, second, mask, 4, iterations=1)
+    assert result.tolist() == [2, 2, 2, 1, 1, 1]
+    assert labels.tolist() == [1, 2, 2, 1, 3, 0]
+
+
+def test_mode_filter_synchronous_updates():
+    labels = torch.tensor([1, 1, 2, 2], device="cuda")
+    second = torch.tensor([[2, 3], [2, 3], [0, 1], [0, 1]], device="cuda")
+    mask = torch.ones_like(second, dtype=torch.bool)
+    assert mode_filter(labels, second, mask, 3, iterations=1).tolist() == [2, 2, 1, 1]
+    torch.testing.assert_close(mode_filter(labels, second, mask, 3), labels)
 
 
 def test_periodic_chart_seam_and_finite_gradients():
@@ -59,6 +68,8 @@ def test_real_atlas_replay(tmp_path):
     for name in inputs:
         (root / name).symlink_to((source / name).resolve(strict=True))
     with torch.inference_mode():
+        # Older standalone inputs omit inflated.H. This call recomputes
+        # curvature on the same inflated mesh without changing the source.
         registration = register_spheres(root, assets, weights, "cuda:0")
         run_labels(root, weights, "cuda:0")
         atlas = run_atlases(root, weights, "cuda:0")

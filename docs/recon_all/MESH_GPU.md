@@ -31,6 +31,10 @@ flowchart TD
 
 推理、变形、相交查询、形态测量和标签融合主要在 CUDA 上完成。CPU 管理文件、头信息、小矩阵、部分标量计算和调度，离线质量评估单独运行。运行时不启动 FreeSurfer 或其他影像软件，不调用 ScaleSurfer 软件包。启用 TF32，SynthSeg 卷积保留 FP32，质心拟合和部分几何归约使用 FP64。未使用 FP16 或 BF16。
 
+### 白质分区的低信号修正
+
+此前 [GPU 白质投射](../../src/fnit/recon_all/mesh_wm_labels_gpu.py)只处理白质标签 2 和 41，会把 77 等原标签直接带入 `wmparc`。v17 起与 [FNIT 的独立白质分区实现](../../src/fnit/recon_all/surf2volseg_wm_python.py)一致。77 按 tkReg RAS 的 x 坐标分侧，x ≤ 0 属左侧，78、79 分属左、右侧。在距白质面 5 mm 内查找满足法向条件的同侧标注顶点。无合适顶点时用 5001 或 5002，87 至 89 直接归为所在侧的未知区。此修正只改变 `wmparc`，低信号评价仍以 `aseg` 的 77 为准。详见[三例实测](MESH_EXTENDED.md)。
+
 ## 2. Python 调用、资源和文件
 
 按[主页](../../README.md)安装或更新 Conda 环境及 FNIT，新增依赖为 `safetensors>=0.4`。需要 Linux、支持 CUDA 的 PyTorch 和对应的 Triton。实测环境见第 5 节。先阅读两张模型卡和 [FreeSurfer 许可](../../licenses/FreeSurfer.txt)，再按用途获取外部资源。

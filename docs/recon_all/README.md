@@ -1,6 +1,6 @@
 # FNIT_recon_all
 
-**2026-12-13** 实验入口 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md) 更新了白质低信号、皮层细分区、拓扑缺陷和逆场写盘。三例各读回 261 项科研文件，单张 H200 含跟踪墙钟为 98.606 / 92.748 / 103.713 秒。三例[运行时审计](MESH_NATIVE_AUDIT.md)通过。原有完整路线保持原配置。
+**2026-12-13** 实验入口 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md) 已更新[胼胝体](MESH_CC_GPU.md)、[DK 分区](MESH_DK_GPU.md)、白质低信号、拓扑缺陷投射和逆场编译。三例各读回 261 项科研文件，单张 H200 含跟踪墙钟为 108.161 / 105.498 / 114.196 秒。三例[运行时审计](MESH_NATIVE_AUDIT.md)通过。原有完整路线保持原配置。
 
 **2026-12-12** [默认网格模式](MESH_GPU.md)生成 61/138 项。原有完整流程可单独启用 [Triton 去噪](ANTS_DENOISE_CUDA.md)。另修复了 [Triton 3.6 编译器检查](TRITON_RUNTIME.md)。
 

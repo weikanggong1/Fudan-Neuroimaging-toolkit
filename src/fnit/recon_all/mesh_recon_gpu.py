@@ -15,7 +15,7 @@ from .expected_outputs import paths
 from .input_chain import run_input_chain
 from .mesh_assets import verify_assets
 from .mesh_deform_gpu import Ico, deform, ras
-from .mesh_metrics_gpu import metrics
+from .mesh_metrics_gpu import measure_surfaces, metrics
 from .mesh_volume_gpu import predict_volume
 
 
@@ -43,7 +43,7 @@ def _annotation(white, pial, seg, graph, hemi):
     return labels
 
 
-def _write_hemi(root, hemi, graph, white, pial, labels, header):
+def _write_geometry(root, hemi, graph, white, pial, header):
     info = dict(head=np.array([2, 0, 20], dtype=np.int32), valid="1", filename="orig.mgz",
                 volume=np.array([256]*3), voxelsize=np.ones(3),
                 xras=header["Mdc"][0], yras=header["Mdc"][1], zras=header["Mdc"][2],
@@ -53,6 +53,9 @@ def _write_hemi(root, hemi, graph, white, pial, labels, header):
         nib.freesurfer.write_geometry(str(root / "surf" / f"{hemi}.{name}"),
                                       tensor.cpu().numpy(), faces,
                                       create_stamp="FNIT CUDA research mesh", volume_info=info)
+
+
+def _write_annotation(root, hemi, graph, white, labels):
     prefix = root / "label" / hemi
     nib.freesurfer.write_annot(str(prefix) + ".aparc.annot", labels.cpu().numpy(),
                               graph.colors, graph.names)
@@ -88,12 +91,13 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
     weights = Path(weights_dir) if weights_dir is not None else assets
     if extended:
         from .mesh_extended_gpu import extended_assets, run_auxiliary
-        from .mesh_anatomy_gpu import run_anatomy
+        from .mesh_anatomy_gpu import _run_anatomy
         from .mesh_wm_gpu import run_wm
         from .mesh_placement_gpu import run_placement_images
         from .mesh_refinement_gpu import prepare_surfaces, refine_subject
         from .mesh_hypos_gpu import relabel_hypos
         from .mesh_sphere_gpu import register_spheres
+        from .mesh_dk_gpu import classify_subject
         from .mesh_atlas_gpu import run_atlases
         from .mesh_stats_gpu import run_stats
         from .mesh_more_metrics_gpu import run_more_metrics
@@ -142,18 +146,21 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             tissue, report["synthseg"] = synthseg(t, weights, root)
             stage("synthseg")
             torch.cuda.empty_cache()
-            presurf, report["callosum"] = segment_cc(tissue, t)
             if extended:
-                for name, labels in (("aseg.auto_noCCseg", tissue), ("aseg.auto", presurf)):
-                    nib.save(nib.MGHImage(labels.cpu().numpy(), image.affine), root/f"mri/{name}.mgz")
-            nib.save(nib.MGHImage(presurf.cpu().numpy(), image.affine), root / "mri/aseg.presurf.mgz")
-            stage("callosum")
-            if extended:
-                report["anatomy"] = run_anatomy(root, weights, device, use_gca=True)
+                nib.save(nib.MGHImage(tissue.cpu().numpy(), image.affine), root/"mri/aseg.auto_noCCseg.mgz")
+                report["anatomy"], presurf = _run_anatomy(
+                    root, weights, device, use_gca=True, create_presurf=True)
+                report["callosum"] = report["anatomy"].pop("callosum")
                 stage("anatomy")
+                report["seconds"]["callosum"] = report["anatomy"]["seconds"].pop("callosum")
+                report["seconds"]["anatomy"] -= report["seconds"]["callosum"]
                 report["auxiliary"] = run_auxiliary(root, weights, target)
                 stage("auxiliary")
                 torch.cuda.empty_cache()
+            else:
+                presurf, report["callosum"] = segment_cc(tissue, t)
+                nib.save(nib.MGHImage(presurf.cpu().numpy(), image.affine), root / "mri/aseg.presurf.mgz")
+                stage("callosum")
             segmentation = predict_volume(t, load_file(str(assets / "transunet3d.safetensors"),
                                                        device=str(target)))
             # Keep the volume network's raw IDs for template placement and DK votes.
@@ -202,19 +209,37 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             report["intersection_screen"] = qc
             report["screen_pass"] = all(not any(qc[h + ".between"]["final"]) for h in ("lh", "rh"))
             report["folding"] = {}
-            annotations = []
+            annotations, measured = [], []
             for i, hemi in enumerate(("lh", "rh")):
-                annotation = _annotation(white[i], pial[i], labels, graph, hemi)
-                annotations.append(annotation)
+                annotations.append(_annotation(white[i], pial[i], labels, graph, hemi))
                 w, p = white_tkr[i], pial_tkr[i]
-                _write_hemi(root, hemi, graph, w, p, annotation, image.header)
+                _write_geometry(root, hemi, graph, w, p, image.header)
                 stage(hemi + "_annotation_and_surfaces")
-                report["metrics"][hemi] = metrics(w, p, graph.faces, annotation, graph.names, root, hemi)
+                measured.append(measure_surfaces(w, p, graph.faces))
                 stage(hemi + "_morphometry")
                 report["folding"][hemi] = folding(preaparc[i], graph.faces, root, hemi)
                 if extended:
                     report["folding"][hemi]["smoothwm"] = "three passes on white.preaparc"
                 stage(hemi + "_folding")
+            if extended:
+                report["registration"] = register_spheres(
+                    root, assets, weights, target, initial_labels=annotations,
+                    curvatures=[m["curv"] for m in measured])
+                for hemi in ("lh", "rh"):
+                    alias = root / "surf" / f"{hemi}.fsaverage.sphere.reg"
+                    alias.symlink_to(f"{hemi}.sphere.reg")
+                    report["topology"]["outputs"].append(str(alias.relative_to(root)))
+                stage("registration")
+                annotations, report["dk"] = classify_subject(
+                    root, weights, annotations, measured, graph.names)
+                stage("dk_parcellation")
+            for i, hemi in enumerate(("lh", "rh")):
+                w, p = white_tkr[i], pial_tkr[i]
+                _write_annotation(root, hemi, graph, w, annotations[i])
+                report["metrics"][hemi] = metrics(
+                    w, p, graph.faces, annotations[i], graph.names, root, hemi, measured=measured[i])
+            del measured
+            stage("dk_export")
             report["ribbon"], tissue = ribbon(white_tkr, pial_tkr, graph.faces, presurf,
                                                root, return_tensor=True)
             if extended:
@@ -228,12 +253,6 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             nib.save(nib.MGHImage(wmparc.cpu().numpy(), image.affine), root / "mri/wmparc.mgz")
             stage("wmparc")
             if extended:
-                report["registration"] = register_spheres(root, assets, weights, target)
-                for hemi in ("lh", "rh"):
-                    alias = root / "surf" / f"{hemi}.fsaverage.sphere.reg"
-                    alias.symlink_to(f"{hemi}.sphere.reg")
-                    report["topology"]["outputs"].append(str(alias.relative_to(root)))
-                stage("registration")
                 torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
                 report["labels"] = run_labels(root, weights, target)
                 stage("label_projection")
