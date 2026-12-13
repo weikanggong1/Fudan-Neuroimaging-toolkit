@@ -27,7 +27,7 @@ from .outlier import detect_slice_outliers
 from .registration import parameter_update
 from .shell_alignment import register_shell_mean, update_shell_movements
 from .spline import fsl_cubic_coefficients, _pad_cubic_coefficients
-from .warp import model_to_scan, sample_linear_mask, unwarp_scan_to_model
+from .warp import _rigid_constants, model_to_scan, sample_linear_mask, unwarp_scan_to_model
 
 # Reuse only the already validated FNIT TOPUP coefficient decoder and gradient IO.
 from ..topup_field import _load_topup_field
@@ -115,6 +115,25 @@ def _unwarp_many(work, params, susceptibility, phase, readout, voxel_sizes, prec
     return torch.stack(imgs), torch.stack(masks)
 
 
+def _replace_outliers(outliers, frames, work, gp, params, susceptibility,
+                      phase, readout, voxel_sizes, precision, common_mask,
+                      model_constants, threshold):
+    # One transfer for the entire slice list. Prediction and interpolation
+    # masks depend on the scan, not on the particular rejected slice.
+    slices = {}
+    for local, z in outliers.nonzero().tolist():
+        slices.setdefault(local, []).append(z)
+    for local, planes in slices.items():
+        i = frames[local]
+        estimated, valid, _, coords = model_to_scan(
+            gp.predict(local, True), params[i, :6], params[i, 6:], susceptibility,
+            phase[i], readout[i], voxel_sizes, precision, True, **model_constants)
+        valid &= sample_linear_mask(common_mask, coords, threshold=threshold)
+        for z in planes:
+            work[i, :, :, z] = torch.where(valid[:, :, z], estimated[:, :, z], work[i, :, :, z])
+    return slices
+
+
 def _movement_displacement_rms(movement, mask, shape, voxel_sizes, pe_axis=None):
     # FSL's RMS is mean voxel displacement in the actual brain mask.
     device=movement.device; dtype=movement.dtype
@@ -192,12 +211,20 @@ class TorchEDDYFSL2111:
             # float32 1e-8. Retain its fallback for noncanonical accepted rows.
             'pe_axis':_shared_transform_pe_axis(phase_np,pe_axis),
         }
-        susceptibility_coeff=fsl_cubic_coefficients(susceptibility,cfg.spline_precision)
         model_constants={
             **warp_geometry,
-            'susc_coeff':susceptibility_coeff,
-            'susc_padded_coeff':_pad_cubic_coefficients(susceptibility_coeff[None],'mirror'),
+            'zero_susceptibility':topup is None,
+            'rigid_constants':_rigid_constants(warp_geometry['grid'],voxel_sizes),
         }
+        if topup is not None:
+            susceptibility_coeff=fsl_cubic_coefficients(susceptibility,cfg.spline_precision)
+            model_constants.update(
+                susc_coeff=susceptibility_coeff,
+                susc_padded_coeff=_pad_cubic_coefficients(susceptibility_coeff[None],'mirror'))
+        # Avoid persistent graph allocations on unusually large grids. A
+        # CPU-known PE axis is required to avoid dynamic indexing in capture.
+        derivative_cache = ({} if device.type == 'cuda' and susceptibility.numel() <= 2**21
+                            and model_constants['pe_axis'] is not None else None)
         # Match ECScanManager's internal intensity scaling.
         b0_global=np.flatnonzero(bv < cfg.b0_threshold).tolist(); dwi_global=np.flatnonzero(bv >= cfg.b0_threshold).tolist()
         if not b0_global or not dwi_global: raise ValueError('strict eddy path requires both b0 and DWI scans')
@@ -218,7 +245,8 @@ class TorchEDDYFSL2111:
                 b0log=[]
                 for gi in b0_global:
                     pnew,diag=parameter_update(b0pred,work[gi],params[gi],susceptibility,phase[gi],readout[gi],
-                                               voxel_sizes,float(fwhm),b0_fov,cfg.spline_precision,active_indices=range(6),**model_constants)
+                                               voxel_sizes,float(fwhm),b0_fov,cfg.spline_precision,active_indices=range(6),
+                                               derivative_cache=derivative_cache,**model_constants)
                     params[gi]=pnew; b0log.append(diag)
                 iter_log.append({'stage':'b0','iteration':it,'fwhm_mm':float(fwhm),
                                  'mean_update_mss':float(np.mean([x['mss'] for x in b0log]))})
@@ -250,24 +278,29 @@ class TorchEDDYFSL2111:
                                      cfg.ol_nstd,cfg.ol_nvox,1,False,False)
             old_outliers=ol.outlier_map.clone(); nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
             # Register() replaces only from the second DWI iteration onward and then reloads GP.
-            if it>0 and old_outliers.any():
-                for li,gi in enumerate(dwi_global):
-                    if not old_outliers[li].any(): continue
-                    po,pm,_,coords=model_to_scan(gp.predict(li,True),params[gi,:6],params[gi,6:],susceptibility,
-                                            phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
-                    for z in torch.nonzero(old_outliers[li],as_tuple=False).flatten().tolist():
-                        mm=(pm & sample_linear_mask(common_mask,coords,threshold=0.9))[:,:,z]
-                        work[gi,:,:,z]=torch.where(mm,po[:,:,z],work[gi,:,:,z])
-                udwi,vmasks=_unwarp_many(work,params,susceptibility,phase,readout,voxel_sizes,cfg.spline_precision,dwi_global,**warp_geometry)
-                common_fov=vmasks.all(0)
-                common_mask=mask_t & common_fov
+            replaced = {}
+            if it > 0:
+                replaced = _replace_outliers(
+                    old_outliers, dwi_global, work, gp, params, susceptibility, phase,
+                    readout, voxel_sizes, cfg.spline_precision, common_mask, model_constants, 0.9)
+            if replaced:
+                # Movement/EC parameters have not changed yet. Recompute the
+                # modified images, retain their geometry-only validity masks,
+                # then refit the GP on the complete updated series.
+                for li in replaced:
+                    gi = dwi_global[li]
+                    udwi[li] = unwarp_scan_to_model(
+                        work[gi], params[gi, :6], params[gi, 6:], susceptibility,
+                        phase[gi], readout[gi], voxel_sizes, cfg.spline_precision,
+                        True, **warp_geometry)[0]
                 gp=NewSphericalGP(dwi_local_b,dwi_local_g,cfg.shell_tolerance,cfg.ff,cfg.gp_nm_maxiter)
                 gp.fit(udwi,common_mask,cfg.nvoxhp,seed_for_iter,float(fwhm),voxel_sizes)
             update_log=[]
             # Predictor is held fixed within this official iteration; each scan receives one GN update.
             for li,gi in enumerate(dwi_global):
                 pnew,diag=parameter_update(gp.predict(li,False),work[gi],params[gi],susceptibility,phase[gi],readout[gi],
-                                           voxel_sizes,float(fwhm),common_fov,cfg.spline_precision,active_indices=range(16),**model_constants)
+                                           voxel_sizes,float(fwhm),common_fov,cfg.spline_precision,active_indices=range(16),
+                                           derivative_cache=derivative_cache,**model_constants)
                 params[gi]=pnew; update_log.append(diag)
             params[dwi_global,6:]=apply_slm_linear(params[dwi_global,6:],dwi_local_b,dwi_local_g)
             m,e=separate_offset_from_movement(params[dwi_global,:6],params[dwi_global,6:],dwi_local_b,dwi_local_g,
@@ -280,6 +313,7 @@ class TorchEDDYFSL2111:
             iter_log.append({'stage':'dwi','iteration':it,'fwhm_mm':float(fwhm),'gp_seed':getattr(gp,'data_selector_seed',None),
                              'outliers':int(old_outliers.sum().item()),'mean_update_mss':float(np.mean([x['mss'] for x in update_log]))})
             print(f'EDDY DWI iteration {it + 1}/{cfg.niter}: {time.perf_counter() - started:.1f}s',flush=True)
+        del derivative_cache
         # ApplyDWILocationReference, followed by the overall requested location reference.
         params[dwi_global,:6]=rereference_movement(params[dwi_global,:6],0,raw_np.shape[:3],voxel_sizes)
         params[:,:6]=rereference_movement(params[:,:6],ref_scan_no,raw_np.shape[:3],voxel_sizes)
@@ -309,19 +343,17 @@ class TorchEDDYFSL2111:
             pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
         ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,cfg.ol_nstd,cfg.ol_nvox)
         old_outliers=ol.outlier_map; nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
-        for li,gi in enumerate(dwi_global):
-            if not old_outliers[li].any(): continue
-            po,pm,_,coords=model_to_scan(gp.predict(li,True),params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
-            for z in torch.nonzero(old_outliers[li],as_tuple=False).flatten().tolist():
-                mm=(pm & sample_linear_mask(common_mask,coords))[:,:,z]
-                work[gi,:,:,z]=torch.where(mm,po[:,:,z],work[gi,:,:,z])
+        final_slices = _replace_outliers(
+            old_outliers, dwi_global, work, gp, params, susceptibility, phase, readout,
+            voxel_sizes, cfg.spline_precision, common_mask, model_constants, 0.99)
         # Final Jacobian resampling, and intersection output mask as FSL default.
-        outs=[]; oms=[]
+        outs=[]; om=None
         for gi in range(len(bv)):
             y,m,_,_=unwarp_scan_to_model(work[gi],params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,
-                                         pe_extrapolation_valid=True,**warp_geometry)
-            outs.append(y/scale); oms.append(m)
-        out=torch.stack(outs); om=torch.stack(oms).all(0); out=out*om
+                                         pe_extrapolation_valid=True,output_fov=cfg.output_fov,**warp_geometry)
+            outs.append(y/scale)
+            om=m if om is None else om.logical_and_(m)
+        out=torch.stack(outs); out=out*om
         # Rotated b-vectors use inverse movement rotation.
         R=fsl_rotation_matrix(params[:,:6][:,3:6]); Rin=R.transpose(1,2)
         rg=torch.bmm(Rin,bvec_t[:,:,None]).squeeze(-1); rg=rg/rg.norm(dim=1,keepdim=True).clamp_min(1e-12)
@@ -331,13 +363,15 @@ class TorchEDDYFSL2111:
         nsq=torch.zeros_like(nsv)
         outmap[dwi_global]=old_outliers.int(); nsv[dwi_global]=nsv_final; nsq[dwi_global]=nsq_final
         report=[]
-        for li,gi in enumerate(dwi_global):
-            for z in torch.nonzero(old_outliers[li],as_tuple=False).flatten().tolist():
+        for li, planes in final_slices.items():
+            gi = dwi_global[li]
+            for z in planes:
                 report.append(f'Slice {z} in scan {gi} is an outlier with mean {float(nsv_final[li,z]):.10g} standard deviations off, and mean squared {float(nsq_final[li,z]):.10g} standard deviations off.')
         rms=_movement_displacement_rms(params[:,:6],mask_t,raw_np.shape[:3],voxel_sizes,None)
         rrms=_movement_displacement_rms(params[:,:6],mask_t,raw_np.shape[:3],voxel_sizes,pe_axis)
         elapsed=time.perf_counter()-started
         qc={'backend':'fsl2111_strict','fsl_eddy_version':FSL_EDDY_VERSION,'fsl_eddy_commit':FSL_EDDY_COMMIT,
+            'output_fov':cfg.output_fov,
             'device':str(device),'tf32':cfg.use_tf32,'elapsed_seconds':elapsed,'iterations':iter_log,
             'gp_seed_override':gp_seed,'peak_cuda_memory_bytes':(torch.cuda.max_memory_allocated(device) if device.type=='cuda' else None)}
         return StrictEDDYResult(image_like(np.moveaxis(out.detach().cpu().numpy(),0,-1),nim),rg.T.detach().cpu().numpy(),

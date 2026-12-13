@@ -1,0 +1,62 @@
+{
+  "scope": "Fixed parameters on raw frames, no outlier replacement; CPU diagnostic",
+  "inputs": {
+    "mask.nii": "386b1f2b72d10ad596b5eb18a803ad359d1bbbfd31dafab2bc84e464044ee737",
+    "bvec": "5a797896d3f16e10ae47f0972af50fcd0faa1c820151f184aee0c12a325239d9",
+    "bval": "43676b6d9685198eb02229e3fb51adcda70618ea96a6c8eeccf8e5f837e05c25",
+    "dwi.nii": "106574d46ef1ac52b3884f1c3cf791cff54201521507e29e06b35818343fa624",
+    "index.txt": "e697135a5af58cd8a52a03c68e2bc7ab7cb7f69ceaaf7d71f2b04dd3802694cc",
+    "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340"
+  },
+  "native_sha256": "9883aa757e3976c018d508148f36c017d3bafb394e2a518559b482698a53df8e",
+  "parameter_sha256": {
+    "candidate": "3497d50acbf1b856e45396c41f4733e492faa3c1bc9be4d9cbeb82ab4cec7d6b",
+    "reference": "4380d248ec40e38eacb653c845ea9ee794e4e3ef0e1a1b38cc99e517ab4005fd"
+  },
+  "results": {
+    "candidate": {
+      "fsl_cuda": {
+        "kept": 69199,
+        "native_positive": 69896,
+        "missed": 697,
+        "extra": 0,
+        "mae": 0.7375561096865744,
+        "edge_mae": 4.211758451595021,
+        "inner_mae": 0.3493134080582558,
+        "r": 0.9885616068968031
+      },
+      "fsl_cpu": {
+        "kept": 69877,
+        "native_positive": 69896,
+        "missed": 51,
+        "extra": 32,
+        "mae": 0.3632719241797963,
+        "edge_mae": 0.48818015605545695,
+        "inner_mae": 0.3493134080582558,
+        "r": 0.9987526834626498
+      }
+    },
+    "reference": {
+      "fsl_cuda": {
+        "kept": 69199,
+        "native_positive": 69896,
+        "missed": 697,
+        "extra": 0,
+        "mae": 0.43370087687685893,
+        "edge_mae": 4.211758451595021,
+        "inner_mae": 0.011502301387393138,
+        "r": 0.9886376921010975
+      },
+      "fsl_cpu": {
+        "kept": 69896,
+        "native_positive": 69896,
+        "missed": 0,
+        "extra": 0,
+        "mae": 0.010372537439896872,
+        "edge_mae": 0.00026280830465904014,
+        "inner_mae": 0.011502301387393138,
+        "r": 0.9999688305150063
+      }
+    }
+  }
+}

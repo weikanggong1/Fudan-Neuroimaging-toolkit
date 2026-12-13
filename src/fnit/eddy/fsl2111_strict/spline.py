@@ -9,6 +9,22 @@ _CUBIC_POLE = math.sqrt(3.0) - 2.0
 
 def _periodic_prefilter_axis(x: torch.Tensor, axis: int, precision: float = 1e-8) -> torch.Tensor:
     """Port of Splinterpolator<T>::SplineColumn::Deconv(order=3, Periodic)."""
+    if (x.is_cuda and torch.version.cuda is not None and x.dtype == torch.float32
+            and not x.requires_grad and 0 < x.numel() < 2**31 and x.shape[axis] > 1):
+        taps = min(int(math.log(precision) / math.log(abs(_CUBIC_POLE)) + 1.5), x.shape[axis])
+        # Keep unusually long initializations out of the unrolled kernel.
+        if 1 <= taps <= 32:
+            try:
+                from ._spline_cuda import prefilter_cuda
+            except ImportError:
+                pass  # CPU-only installations and CUDA without Triton.
+            else:
+                return prefilter_cuda(x, axis, _CUBIC_POLE, taps)
+    return _periodic_prefilter_axis_torch(x, axis, precision)
+
+
+def _periodic_prefilter_axis_torch(x: torch.Tensor, axis: int, precision: float) -> torch.Tensor:
+    """Original ordered tensor recurrence for CPU, gradients and other dtypes."""
     orig_dtype = x.dtype
     x = x.movedim(axis, -1).to(torch.float64).clone()
     nsz = x.shape[-1]
@@ -172,21 +188,24 @@ def sample_cubic_periodic_fast(coeff: torch.Tensor, coordinates: torch.Tensor,
     elif (padded.shape != (coeff.shape[0], 1, X+4, Y+4, Z+4)
           or padded.dtype != coeff.dtype or padded.device != coeff.device):
         raise ValueError('padded_coeff must match the coefficient batch, dtype, device and two-voxel pad')
+    # Each axis contributes just two normalized coordinates. The eight
+    # trilinear samples reuse each of those four times.
+    normalized=[]
+    for pair,n in zip(positions,(X,Y,Z)):
+        axis_positions=[]
+        for value in pair:
+            if boundary == 'mirror' and n == 1:
+                pos = torch.zeros_like(value)
+            else:
+                pos=torch.remainder(value,2*n-2 if boundary=='mirror' else n)
+                if boundary=='mirror': pos=torch.minimum(pos,2*n-2-pos)
+            axis_positions.append(2*(pos+2)/(n+3)-1)
+        normalized.append(axis_positions)
     grids=[]; products=[]
     for ix in range(2):
         for iy in range(2):
             for iz in range(2):
-                xyz=[positions[0][ix],positions[1][iy],positions[2][iz]]
-                folded=[]
-                for d,n in enumerate((X,Y,Z)):
-                    if boundary == 'mirror' and n == 1:
-                        pos = torch.zeros_like(xyz[d])
-                    else:
-                        pos=torch.remainder(xyz[d],2*n-2 if boundary=='mirror' else n)
-                        if boundary=='mirror': pos=torch.minimum(pos,2*n-2-pos)
-                    folded.append(2*(pos+2)/(n+3)-1)
-                normalized=folded
-                grids.append(torch.stack((normalized[2],normalized[1],normalized[0]),-1))
+                grids.append(torch.stack((normalized[2][iz],normalized[1][iy],normalized[0][ix]),-1))
                 products.append(sums[0][ix]*sums[1][iy]*sums[2][iz])
     width=coordinates.shape[-1]
     sampled=F.grid_sample(padded,torch.cat(grids,dim=3),mode='bilinear',

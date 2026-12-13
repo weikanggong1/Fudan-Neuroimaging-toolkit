@@ -1,5 +1,7 @@
 # TorchEDDY 真实数据验证
 
+2026-12-13 的 [H200 复测](optimizations/20261213_h200/README.md)提供新版与旧版的逐文件核验、独立 FSL CPU 对照、脑图与复现脚本。下文保留原 FSL CUDA 协议。
+
 [功能与用法](../../docs/eddy/README.md) · [机器报告](report.public.json) · [比较脚本](../../tools/validate_fsl2111_strict.py) · [源码对照](source_audit.md)
 
 2026 年 9 月 29 日在 accelerator-a-1 用一例真实 UKB 格式 AP/PA DWI 验证公开 `TorchEDDY` 的数值路径。AP 图像为 104×104×72×105，包含 5 个 b0、50 个 b≈1000、50 个 b≈2000；共同脑掩膜含 242,316 个体素。两次运行固定相同的 AP、bval、bvec、掩膜、FNIT TOPUP 系数与运动文件、acqparams、index、参考帧及 GP 种子 12345。输入及两份校正图的 SHA-256 见[机器报告](report.public.json)。不发布原始 DWI。

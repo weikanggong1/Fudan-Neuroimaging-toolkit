@@ -1,0 +1,141 @@
+"""Verify matched EDDY runs and report medians, hashes and optional FSL scores."""
+import argparse
+import json
+import statistics
+from pathlib import Path
+
+import numpy as np
+
+from validation.standard.anatomy import digest
+from validation.standard.metrics import compare
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def measurement(root):
+    meta = read(root / "metadata.json")
+    folder = root / "1"
+    row = read(folder / "timing.json")
+    check(row["seconds"] > 0, "invalid time")
+    names = {x.name for x in folder.glob("fnit*") if x.is_file()}
+    check(names == set(row["outputs"]), "different output inventory")
+    for name, sha in row["outputs"].items():
+        check(digest(folder / name) == sha, f"modified {name}")
+    row["outputs"].pop("fnit.eddy_qc.json")
+    check(len(row["outputs"]) == 9, "expected nine scientific outputs")
+    return meta, row
+
+
+def summary(rows):
+    med = statistics.median
+    return dict(seconds=[r["seconds"] for r in rows],
+                median_s=med(r["seconds"] for r in rows),
+                peak_allocated=max(r["allocated"] for r in rows),
+                peak_reserved=max(r["reserved"] for r in rows),
+                stages_s={k: med(r["stages_s"][k] for r in rows) for k in rows[0]["stages_s"]})
+
+
+def score(folder, ref, mask):
+    image = folder / "fnit.nii.gz"
+    if not image.exists():
+        image = folder / "fnit.nii"
+    outputs = {"image": compare(image, ref / "native.nii", "image", mask),
+               "motion": compare(folder / "fnit.eddy_parameters", ref / "native.eddy_parameters",
+                                 "eddy_motion"),
+               "bvecs": compare(folder / "fnit.eddy_rotated_bvecs", ref / "native.eddy_rotated_bvecs",
+                                "matrix")}
+    a, b = (np.loadtxt(path, skiprows=1) for path in
+            (folder / "fnit.eddy_outlier_map", ref / "native.eddy_outlier_map"))
+    check(a.shape == b.shape and np.isin(a, [0, 1]).all() and np.isin(b, [0, 1]).all(),
+          "invalid slice outlier map")
+    outputs["outliers"] = dict(n=int(a.size), fnit=int(a.sum()), fsl=int(b.sum()),
+                               differing=int((a != b).sum()))
+    return outputs
+
+
+def verify_reference(folder, meta):
+    # Accept a frozen standard-suite run or an isolated full-FOV run.
+    if (folder / "reference.json").exists():
+        doc = read(folder / "reference.json")
+        check(doc["inputs"] == meta["inputs"], "mismatched native inputs")
+        hashes = doc["outputs"]
+        seconds = doc["seconds"]
+    else:
+        receipt = folder / "rescored.json"
+        doc = read(receipt if receipt.exists() else folder / "record.json")
+        hashes = {row["reference_file"]: row["reference_sha256"] for row in doc["metrics"].values()}
+        seconds = doc["reference_s"]
+        for option, name in [("imain", "dwi.nii"), ("mask", "mask.nii"), ("acqp", "acqparams.txt"),
+                             ("index", "index.txt"), ("bvecs", "bvec"), ("bvals", "bval")]:
+            path = next(arg.split("=", 1)[1] for arg in doc["command"] if arg.startswith("--"+option+"="))
+            check(digest(path) == meta["inputs"][name], "different reference inputs")
+    for name in ("native.nii", "native.eddy_parameters", "native.eddy_rotated_bvecs"):
+        check(digest(folder / name) == hashes[name], f"modified {name}")
+    hashes["native.eddy_outlier_map"] = digest(folder / "native.eddy_outlier_map")
+    check(meta["iterations"] == 2 and not meta["topup"] and doc["reference"] == "eddy_cpu",
+          "reference must use the two-iteration EDDY protocol")
+    options = [arg for arg in doc["command"] if arg.startswith("--") and "/" not in arg]
+    check({"--niter=2", "--fwhm=4,0", "--initrand=12345", "--repol"}.issubset(options),
+          "mismatched FSL settings")
+    return dict(seconds=seconds, executable=doc["executable"], options=options, outputs=hashes)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--pair", nargs=2, type=Path, action="append", required=True,
+                        metavar=("BASE", "NEW"))
+    parser.add_argument("--native", type=Path)
+    parser.add_argument("--cpu-fov", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    metadata = {}
+    rows = {"before": [], "after": []}
+    outputs = None
+    for pair in args.pair:
+        for label, folder in zip(rows, pair):
+            meta, row = measurement(folder)
+            check(metadata.setdefault(label, meta) == meta, "source or protocol changed between pairs")
+            if outputs is None:
+                outputs = row["outputs"]
+            check(outputs == row["outputs"], "scientific outputs differ")
+            rows[label].append(row)
+    sources = {k: v.pop("source") for k, v in metadata.items()}
+    meta = metadata["after"]
+    check(metadata["before"] == meta and meta["output_fov"] == "fsl_cuda", "different protocols")
+    for name, sha in meta["inputs"].items():
+        if not name.startswith("topup"):
+            check(digest(args.data / name) == sha, "different diffusion inputs")
+    ratios = [a["seconds"]/b["seconds"] for a, b in zip(*rows.values())]
+    report = dict(meta=meta, source=sources, before=summary(rows["before"]), after=summary(rows["after"]),
+                  paired_speedup=ratios, median_speedup=statistics.median(ratios),
+                  identical_files=len(outputs)*len(ratios), outputs=outputs)
+    if args.native:
+        mask = args.data / "mask.nii"
+        report["fsl"] = verify_reference(args.native, meta)
+        report["default"] = score(args.pair[0][1] / "1", args.native, mask)
+        report["native_over_new"] = report["fsl"]["seconds"]/report["after"]["median_s"]
+    if args.cpu_fov:
+        check(args.native is not None, "--cpu-fov requires --native")
+        alternate, row = measurement(args.cpu_fov)
+        check(alternate == dict(meta, source=sources["after"], output_fov="fsl_cpu"),
+              "more than the FOV changed")
+        check(all(row["outputs"][k] == v for k, v in outputs.items() if not k.startswith("fnit.nii")),
+              "unexpected non-image change")
+        report["cpu_fov"] = dict(**score(args.cpu_fov / "1", args.native, mask),
+                                 seconds=row["seconds"], outputs=row["outputs"])
+    with args.out.open("x") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+    print(report["before"]["median_s"], report["after"]["median_s"], report["median_speedup"])
+
+
+if __name__ == "__main__":
+    main()

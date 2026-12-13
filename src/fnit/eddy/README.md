@@ -1,5 +1,9 @@
 # TorchEDDY 源码目录
 
+2026-12-13 的实现按线并行计算周期样条系数，在单次运行内复用 CUDA 图和固定几何信息，只对已替换离群切片的帧重新去畸变。默认视野保持 `fsl_cuda`。需要匹配 FSL CPU 端点时，用 `EDDYConfig(output_fov="fsl_cpu")` 或 `--output-fov fsl_cpu`。[参数说明](../../../docs/eddy/README.md) · [实测与逐文件核验](../../../validation/eddy/optimizations/20261213_h200/README.md)
+
+## 历史版本 · 2026-10-02 的独立上游整链
+
 `TorchEDDY` 的公开接口位于 `fnit.eddy`；数值实现位于 `fsl2111_strict/`。该路径使用 PyTorch 计算 FSL EDDY 2111.0 对应 UKB 配置的 b0/DWI 配准、Gaussian-process 预测、离群切片替换及 Jacobian 重采样。`topup_field.py` 读取 TOPUP 的 B-spline 系数，`ukb.py` 为单个 UKB 风格病例准备输入。运行时不调用 FSL。
 
 `prepare_ukb_eddy` / `run_ukb_eddy` 现在用项目 PyTorch SynthStrip 提取 TOPUP 校正 b0 均值的脑 mask，标准权重由 `synthstrip_weights=` 或本地解析提供，首次加载校验大小和 SHA-256。独立 UKB CLI 提供 `--synthstrip-weights`；直接 `TorchEDDY.run(mask=...)` 使用外部给定掩膜。缺少 iout 的 fallback 只平均原 AP 的 `b<100`，修复旧版平均完整 DWI 的输入准备错误。输出增加 `nodif_brain_mask_report.json`；来源、灰度、原网格、复用、计时及显存范围和完整示例见[UKB 准备说明](../../../docs/eddy/README.md#ukb-输入准备与-synthstrip-脑掩膜)。

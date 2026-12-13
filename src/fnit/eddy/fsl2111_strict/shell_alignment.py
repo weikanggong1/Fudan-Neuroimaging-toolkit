@@ -7,8 +7,9 @@ import torch.nn.functional as F
 from scipy.optimize import minimize
 
 from .geometry import movepar_to_matrix, matrix_to_movepar
-from .spline import fsl_cubic_coefficients, sample_cubic_periodic_fast, valid_mask
-from .warp import _rigid_inverse_grid, _rigid_forward_grid
+from .spline import _pad_cubic_coefficients, fsl_cubic_coefficients, sample_cubic_periodic_fast, valid_mask
+from .warp import _rigid_constants, _rigid_inverse_grid, _rigid_forward_grid
+from ._replay import Replay
 
 
 def _linear_sample(volume: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
@@ -20,10 +21,12 @@ def _linear_sample(volume: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
 
 def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
              arange: tuple[float,float], brange: tuple[float,float], bins: int = 256) -> float:
-    valid=weights>0
-    if int(valid.sum())<1000:
+    # Compact once in C order. Three independent boolean gathers used to
+    # synchronise the GPU three times at every simplex evaluation.
+    valid = (weights > 0).flatten().nonzero().flatten()
+    if valid.numel() < 1000:
         return 0.0
-    x=a[valid]; y=b[valid]; w=weights[valid]
+    x, y, w = (t.flatten().index_select(0, valid) for t in (a, b, weights))
     def soft_index(v, bounds):
         t=(v-bounds[0])*(bins/(bounds[1]-bounds[0]))
         low=t<=0.5; high=t>=bins-0.5
@@ -40,7 +43,8 @@ def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
     joint=hist.reshape(bins,bins)/w.sum()
     px=joint.sum(0); py=joint.sum(1)
     def entropy(p):
-        q=p[p>0]
+        # Preserve the reduction order used by the simplex objective.
+        q = p[p > 0]
         return -(q*torch.log(q)).sum()
     return float((entropy(px)+entropy(py)-entropy(joint)).item())
 
@@ -57,14 +61,28 @@ def register_shell_mean(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Ten
         lo,hi=torch.quantile(x.flatten(),torch.tensor([0.02,0.98],device=x.device))
         return float(lo),float(hi)
     rr=robust_range(ref); mr=robust_range(moving)
+    constants = _rigid_constants(grid, voxel_sizes)
+    ref_pad = _pad_cubic_coefficients(ref_coeff[None], "periodic")
+    moving_pad = _pad_cubic_coefficients(moving_coeff[None], "periodic")
+
+    def sample(mp):
+        fwd_coords=_rigid_inverse_grid(grid,mp,voxel_sizes,constants)
+        fwd=sample_cubic_periodic_fast(moving_coeff[None],fwd_coords[None],padded_coeff=moving_pad)[0]
+        fwd_w=_linear_sample(soft_mask,fwd_coords)*valid_mask(fwd_coords[None],ref.shape)[0]
+        back_coords=_rigid_forward_grid(grid,mp,voxel_sizes,constants)
+        back=sample_cubic_periodic_fast(ref_coeff[None],back_coords[None],padded_coeff=ref_pad)[0]
+        back_w=_linear_sample(soft_mask,back_coords)*valid_mask(back_coords[None],ref.shape)[0]
+        return fwd, fwd_w, back, back_w
+
+    # Only six rigid parameters change during this optimisation. Keep the
+    # dynamic histogram and SciPy stopping/acceptance decisions outside capture.
+    render = sample
+    if ref.is_cuda and ref.numel() <= 2**21 and not ref.requires_grad and not moving.requires_grad:
+        render = Replay(sample, ref.new_zeros(6))
+
     def cost(p):
         mp=torch.as_tensor(p,dtype=ref.dtype,device=ref.device)
-        fwd_coords=_rigid_inverse_grid(grid,mp,voxel_sizes)
-        fwd=sample_cubic_periodic_fast(moving_coeff[None],fwd_coords[None])[0]
-        fwd_w=_linear_sample(soft_mask,fwd_coords)*valid_mask(fwd_coords[None],ref.shape)[0]
-        back_coords=_rigid_forward_grid(grid,mp,voxel_sizes)
-        back=sample_cubic_periodic_fast(ref_coeff[None],back_coords[None])[0]
-        back_w=_linear_sample(soft_mask,back_coords)*valid_mask(back_coords[None],ref.shape)[0]
+        fwd, fwd_w, back, back_w = render(mp)
         return -0.5*(_soft_mi(ref,fwd,fwd_w,rr,mr)+_soft_mi(moving,back,back_w,mr,rr))
     x0=np.zeros(6,dtype=np.float64)
     simplex=np.vstack((x0,x0+np.diag([1.,1.,1.,math.pi/180,math.pi/180,math.pi/180])))

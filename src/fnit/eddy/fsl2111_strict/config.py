@@ -24,6 +24,8 @@ class FSL2111Config:
     use_tf32: bool = True
     spline_precision: float = 1e-8
     enable_post_eddy_shell_alignment: bool = True
+    # A reference convention for the final mask, independent of the torch device.
+    output_fov: str = "fsl_cuda"
 
     def __post_init__(self):
         if self.niter != len(self.fwhm_mm):
@@ -36,6 +38,8 @@ class FSL2111Config:
             raise ValueError("ol_nvox must be positive")
         if self.ff < 1.0:
             raise ValueError("ff must be >= 1")
+        if self.output_fov not in ("fsl_cuda", "fsl_cpu"):
+            raise ValueError("output_fov must be 'fsl_cuda' or 'fsl_cpu'")
 
 
 FSL_EDDY_VERSION = "2111.0"

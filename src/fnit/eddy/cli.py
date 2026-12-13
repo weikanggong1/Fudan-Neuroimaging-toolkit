@@ -1,7 +1,7 @@
 """Command-line interface for TorchEDDY."""
 
 import argparse
-from . import TorchEDDY
+from . import EDDYConfig, TorchEDDY
 from .ukb import run_ukb_eddy
 
 
@@ -21,11 +21,14 @@ def _arguments(parser):
     parser.add_argument("--ref-scan-no", type=int,
                         help="0-based reference volume; default direct mode 0, UKB mode automatic b0 selection")
     parser.add_argument("--gp-seed", type=int)
+    parser.add_argument("--output-fov", choices=("fsl_cuda", "fsl_cpu"),
+                        help="Final mask convention: exclude (default fsl_cuda) or include (fsl_cpu) edge voxel centres")
     parser.add_argument("--device")
     parser.add_argument("--overwrite", action="store_true")
 
 
 def run(args):
+    settings = {"config": EDDYConfig(output_fov=args.output_fov)} if args.output_fov else {}
     if args.raw_dir:
         if not args.topup_dir or not args.output_dir:
             raise ValueError("--raw-dir requires --topup-dir and --output-dir")
@@ -38,6 +41,7 @@ def run(args):
             synthstrip_weights=args.synthstrip_weights,
             ref_scan_no=args.ref_scan_no,
             gp_seed=args.gp_seed,
+            **settings,
         )
     else:
         required = (
@@ -53,7 +57,7 @@ def run(args):
             raise ValueError(
                 "direct mode requires --imain --mask --acqp --index --bvecs --bvals --out"
             )
-        result = TorchEDDY(args.device).run(
+        result = TorchEDDY(args.device, **settings).run(
             args.imain,
             args.mask,
             args.acqp,

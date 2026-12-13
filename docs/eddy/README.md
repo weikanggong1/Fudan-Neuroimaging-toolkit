@@ -20,6 +20,7 @@
 
 ```python
 from fnit import FNIT_eddy
+from fnit.eddy import EDDYConfig
 
 input_diffusion_path = "/data/AP.nii.gz"  # 完整4D DWI
 brain_mask_path = "/data/nodif_brain_mask.nii.gz"  # 同DWI网格3D脑mask
@@ -28,7 +29,8 @@ volume_acquisition_index_path = "/data/eddy_index.txt"  # N个一开始的acqp�
 gradient_directions_path = "/data/AP.bvec"  # FSL 3×N梯度方向
 b_values_path = "/data/AP.bval"  # N个b值，s/mm²
 corrected_output_prefix = "/data/eddy/data"  # 文件根名
-eddy_result = FNIT_eddy(device="cuda:0").run(
+eddy_config = EDDYConfig(output_fov="fsl_cuda")  # 对照 eddy_cpu 时可改为 "fsl_cpu"
+eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
     imain=input_diffusion_path, mask=brain_mask_path,
     acqp=acquisition_parameters_path, index=volume_acquisition_index_path,
     bvecs=gradient_directions_path, bvals=b_values_path,
@@ -86,6 +88,9 @@ eddy_result = FNIT_eddy(device="cuda:0").run(
 | `use_tf32` | 否 | bool | `True` | CUDA默认允许TF32。 |
 | `spline_precision` | 否 | float | `1e-08` | 样条预滤收敛阈值。 |
 | `enable_post_eddy_shell_alignment` | 否 | bool | `True` | 开启EDDY后shell对齐。 |
+| `output_fov` | 否 | str | `"fsl_cuda"` | 最终重采样的视野规则。`fsl_cuda` 排除恰好落在首末体素中心的坐标，`fsl_cpu` 保留端点，容差为 10⁻⁸ 体素。两种规则都可在 CPU 或 GPU 上执行。 |
+
+最终视野由所有帧的有效区域取交集。裁切数据时，首尾体素可能包含较强的脑信号。匹配 FSL CPU 结果时可选择 `output_fov="fsl_cpu"`。该选项只改变最终掩膜，运动估计、梯度旋转和离群检测保持不变。输出的 `.eddy_qc.json` 会记录所选规则。[边界判定和固定参数复核](../../validation/eddy/optimizations/20261213_h200/fov/README.md)
 
 ### 原始输入和脑掩膜准备
 
@@ -148,6 +153,7 @@ fnit eddy \
   --out eddy/data \
   --ref-scan-no 0 \
   --gp-seed 12345 \
+  --output-fov fsl_cuda \
   --device cuda:0
 ```
 
@@ -157,13 +163,14 @@ fnit eddy \
 | `--acqp / --index / --bvecs / --bvals` | `acqp / index / bvecs / bvals` | 采集与梯度 |
 | `--topup / --out` | `topup / out` | 上游场前缀和输出前缀 |
 | `--ref-scan-no / --gp-seed` | `ref_scan_no / gp_seed` | 参考帧和种子 |
+| `--output-fov` | `config.output_fov` | 最终视野的边界规则。直接输入和 `--raw-dir` 模式均可指定。 |
 | `--raw-dir / --topup-dir / --output-dir` | `raw_dir / topup_dir / output_dir` | 原始输入helper模式 |
 | `--synthstrip-weights` | `synthstrip_weights` | helper权重 |
 | `--device / --overwrite` | `device / overwrite` | 设备与覆盖 |
 
 ## 4. 原软件调用
 
-与本页实测配对的原软件命令为：
+历史八轮对照使用下面的 FSL CUDA 命令。本次 H200 的[两轮原软件命令](../../validation/eddy/optimizations/20261213_h200/README.md)使用独立的 `eddy_cpu`。
 
 ```bash
 eddy_cuda10.2 \
@@ -180,7 +187,9 @@ eddy_cuda10.2 \
 
 ## 5. 最新精度和运行时间
 
-最新独立官方上游的完整EDDY对照绑定2026-10-02集成提交b3ccafe0a48f4c1c396ae6285d0bdbe07a7664c9，一例104×104×72×105 DWI，5个b0及两组各50个非b0。FSL6.0.7.4/EDDY2111.0，Python3.11.16/Torch2.5.1，H100 GPU1、双方8CPU线程、固定种子12345；FNIT默认TF32/FP32、20GB上限。双方各自生成TOPUP和SynthStrip上游输入，因此误差包含完整上游差异。
+### 2026-10-02 · 独立上游与八轮 EDDY
+
+历史对照绑定集成提交 b3ccafe0，一例 104×104×72×105 DWI，5 个 b0 及两组各 50 个非 b0。FSL 6.0.7.4 / EDDY 2111.0，Python 3.11.16 / Torch 2.5.1，H100，双方 8 CPU 线程，固定种子 12345。FNIT 使用 TF32 / FP32，分配上限 20 GB。双方各自生成 TOPUP 和 SynthStrip 上游输入，误差包含完整上游差异。
 
 | 本轮指标 | 独立官方 SynthStrip 上游参考 |
 |---|---:|
@@ -194,19 +203,20 @@ eddy_cuda10.2 \
 | EDDY 读取、计算与保存，b3ccafe0 FNIT／参考 | 331.41／645.88 s |
 | FNIT EDDY 阶段 allocator 已分配／保留峰值 | 4.92910／11.32672 GB |
 
-### 分步骤 benchmark
+#### 历史分步骤 benchmark
 
 | 范围 | FNIT | 原软件 |
 |---|---:|---:|
 | EDDY读取、求解、D2H与保存 | 331.41s | 645.88s |
 | GP/离群/运动更新各子步 | 最新上游配对未单列；[旧固定输入阶段记录](../../validation/eddy/report.public.json) | 未单列 |
 
-共享节点各一次观察；[实际源码/完整上游报告](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json)与[端到端整链报告](../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)保留来源。本次文档未重跑当前main，原版和FNIT仍非逐值一致。新版脑图见整链报告；本页不把旧mask固定输入图重标为最新。
+共享节点各一次观察。[实际源码和完整上游报告](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json)与[端到端整链报告](../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)记录了当时的输入和脑图。
 
 ## 6. 最近版本和 benchmark
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | H200 | 样条预滤波、重复配准和离群重算加速，新增最终视野选项 | [真实双壳对照](../../validation/eddy/optimizations/20261213_h200/README.md) |
 | 2026-10-02 | b3ccafe0 | SynthStrip及匹配TOPUP上游重新配对 | [一例完整105帧](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json) |
 | 2026-10-02 | 参数转发修复 | 原始输入CLI正确转发ref_scan_no/gp_seed，接口兼容 | CLI/wrapper回归，未改写已有整链时钟 |
 | 2026-10-02 | 无损执行优化 | 融合采样/缓存并保留八轮算法 | [固定输入记录](../../validation/dmri_pipeline/lossless_20261002.md) |

@@ -6,6 +6,7 @@ import torch
 from .geometry import identity_grid, quadratic_ec_basis
 from .warp import model_to_scan, sample_linear_mask
 from .spline import fsl_cubic_coefficients, _pad_cubic_coefficients
+from ._replay import Replay
 
 
 # FSL derivative scales are implementation-specific; these starting steps are
@@ -62,7 +63,9 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
                      voxel_sizes, fwhm_mm: float, base_mask: torch.Tensor,
                      precision: float = 1e-8, active_indices=None, *,
                      grid=None, basis=None, pe_axis=None,
-                     susc_coeff=None, susc_padded_coeff=None):
+                     susc_coeff=None, susc_padded_coeff=None,
+                     rigid_constants=None, zero_susceptibility=False,
+                     derivative_cache=None):
     """One FSL-2111-style all-parameter Gauss-Newton update for one volume.
 
     Image derivatives are one-sided numerical derivatives of the exact same
@@ -78,21 +81,23 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
     if basis is None:
         basis=quadratic_ec_basis(pred_model.shape,voxel_sizes,pred_model.device,pred_model.dtype)
     pred_coeff=fsl_cubic_coefficients(pred_model,precision)
-    if susc_coeff is None:
+    if not zero_susceptibility and susc_coeff is None:
         susc_coeff=fsl_cubic_coefficients(susceptibility,precision)
     # Prediction coefficients belong only to this update. Susceptibility and
     # its mirror pad may be shared by the run, including after slice replacement.
     pred_padded_coeff=_pad_cubic_coefficients(pred_coeff[None], 'periodic')
-    if susc_padded_coeff is None:
+    if not zero_susceptibility and susc_padded_coeff is None:
         susc_padded_coeff=_pad_cubic_coefficients(susc_coeff[None], 'mirror')
-    def render(p, inverse_template=None, masked_jacobian=True):
+    def render(p, masked_jacobian=True):
         out, vm, _, coords, inverse, inverse_mask = model_to_scan(pred_model, p[:6], p[6:], susceptibility,
                                       pe_vector, readout, voxel_sizes, precision, True,
-                                      pred_coeff, susc_coeff, inverse_template,
+                                      pred_coeff, susc_coeff, None,
                                       return_inverse=True,
                                       masked_jacobian=masked_jacobian,grid=grid,basis=basis,
                                       pe_axis=pe_axis,pred_padded_coeff=pred_padded_coeff,
-                                      susc_padded_coeff=susc_padded_coeff)
+                                      susc_padded_coeff=susc_padded_coeff,
+                                      zero_susceptibility=zero_susceptibility,
+                                      rigid_constants=rigid_constants)
         return out, vm & sample_linear_mask(base_mask,coords), (inverse,inverse_mask)
     base, vm, inverse_template = render(params16)
     mask = vm
@@ -100,11 +105,32 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
     dima = base - observed_scan
     dima_s = smooth(dima)
     derivs = []
-    # Reuse the unchanged voxel grid and EC basis across parameter derivatives.
-    for j in active_indices:
+    def perturb(p, padded, pe, ro, inverse, valid):
+        # Only the image participates in the finite difference. The base
+        # render supplies its mask and the common inverse-field brackets.
+        coeff = padded[0, 0, 2:-2, 2:-2, 2:-2]
+        return model_to_scan(coeff, p[:6], p[6:], susceptibility, pe, ro, voxel_sizes,
+                             precision, True, coeff, susc_coeff, (inverse, valid),
+                             masked_jacobian=True, grid=grid, basis=basis, pe_axis=pe_axis,
+                             pred_padded_coeff=padded, susc_padded_coeff=susc_padded_coeff,
+                             rigid_constants=rigid_constants,
+                             zero_susceptibility=zero_susceptibility)[0]
+
+    constants = (pred_padded_coeff, pe_vector, readout, *inverse_template)
+    replay = None
+    if derivative_cache is not None:
+        # One replay object per run. The physical grid, TOPUP field and PE
+        # axis are fixed, while every scan supplies its own prediction.
+        if "render" not in derivative_cache:
+            derivative_cache["render"] = Replay(perturb, params16, *constants)
+        replay = derivative_cache["render"]
+    for i, j in enumerate(active_indices):
         step = steps[j]
         pp = params16.clone(); pp[j] += step
-        yp, _, _ = render(pp, inverse_template)
+        if replay is None:
+            yp = perturb(pp, *constants)
+        else:
+            yp = replay(pp, *(constants if i == 0 else (None,) * len(constants)))
         # DerivativeCalculator 2111 uses a one-sided p+GetDerivScale finite difference.
         der = (yp - base) / step
         der = smooth(der)
