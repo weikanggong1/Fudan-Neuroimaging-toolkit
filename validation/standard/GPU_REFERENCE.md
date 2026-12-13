@@ -103,6 +103,7 @@ python -m validation.standard.expanded.vbm_native \
 | [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 独立 4/4 | 682.183 | 21.447 | 28.23× | 脑内 MAE 1.067492，r 0.998323，异常切片 Dice 0.6916 |
 | [BEDPOSTX 全脑短链](expanded/bedpostx-gpu.csv) | 标准 10/10 | 27.645 | 22.179 | 1.18× | 2,434,733 个脑内体素，逐人 f1、f2 相关系数中位数分别为 0.9561 和 0.5658 |
 | [SynthSeg](../fsgpu_1213/README.md) | 标准 10/10 | 36.219 | 3.923 | 10.15× | 标签 Dice 0.99993767 |
+| [SynthSegPlus](../fsgpu_1213/README.md) | 标准 10/10 | 43.826 | 3.515 | 12.45× | 联合标签 Dice 0.99965909 |
 | [SynthStrip](../fsgpu_1213/README.md) | 标准 10/10 | 9.252 | 1.567 | 5.95× | 脑掩膜 Dice 0.99999168 |
 | [SynthMorph](../fsgpu_1213/README.md) | 标准 10/10 | 12.882 | 1.863 | 6.73× | 仿射后影像 r 0.99878641 |
 | [SynthSR](../fsgpu_1213/README.md) | 标准 10/10 | 18.142 | 6.398 | 2.80× | 强度 MAE 0.00306317 |

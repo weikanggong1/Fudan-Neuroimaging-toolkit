@@ -95,6 +95,7 @@ print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 | 方法 | 原版秒 | FNIT 秒 | 逐人耗时比 | 精度 | FNIT 更快人数 | 原版峰值 GB |
 |---|---:|---:|---:|---|---:|---:|
 | SynthSeg | 36.219 | 3.923 | 10.15× | 标签 Dice 0.99993767 | 10/10 | 15.988 |
+| SynthSegPlus | 43.826 | 3.515 | 12.45× | 联合标签 Dice 0.99965909 | 10/10 | 18.046 |
 | SynthStrip | 9.252 | 1.567 | 5.95× | 脑掩膜 Dice 0.99999168 | 10/10 | 16.216 |
 | SynthMorph | 12.882 | 1.863 | 6.73× | 仿射后影像 r 0.99878641 | 10/10 | 6.711 |
 | SynthSR | 18.142 | 6.398 | 2.80× | 强度 MAE 0.00306317 | 10/10 | 16.286 |
@@ -105,7 +106,7 @@ print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 
 首例保留原版 17,200 MiB 分配池的测量。其后在导入 TensorFlow 前将 `mri_synthseg` 的 `TF_CUDNN_WORKSPACE_LIMIT_IN_MB` 设为 256。普通分割的分配池为 18,432 MiB，带 `--parc` 的分区为 18,880 MiB。其他 TensorFlow 方法维持 17,200 MiB。回执的 `pool_limit_mib` 记录分配池上限，`cudnn_workspace_limit_mib` 记录卷积工作区上限。官方模型、输入、视野、精度和线程数保持一致。
 
-第 9 人首次运行 SynthSegPlus 时，TensorFlow 的空闲显存分散在多个小块中，无法为 Softmax 连续分配 5.13 GB。该项待复验，未进入十人汇总。
+第 9 人首次运行 SynthSegPlus 时，TensorFlow 的空闲显存分散在多个小块中，无法为 Softmax 连续分配 5.13 GB。相同设置的新进程复验通过。失败尝试单独保留。
 
 ## 全视野 WMH 的显存限制
 
