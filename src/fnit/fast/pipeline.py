@@ -1,6 +1,9 @@
 """Image-facing API for PyTorch T1 tissue segmentation."""
 
 from dataclasses import dataclass
+import os
+
+import nibabel as nib
 import numpy as np
 import torch
 
@@ -24,7 +27,13 @@ class FASTResult:
     tissue_variances: tuple[float, float, float]
 
 
-def _load_volume(value, name):
+def _load_volume(value, name, *, sequential=False):
+    # FAST consumes the entire frame once. Avoid per-page faults on network
+    # storage for small, uncompressed NIfTI images. Keep lazy loading elsewhere.
+    if (sequential and isinstance(value, (str, os.PathLike))
+            and str(value).lower().endswith(".nii") and os.path.isfile(value)
+            and os.path.getsize(value) <= 128 * 1024**2):
+        return nib.load(str(value), mmap=False)
     return load_image(value, name)
 
 
@@ -87,7 +96,8 @@ class TorchFAST:
 
     @torch.inference_mode()
     def __call__(self, image, mask=None):
-        image = _load_volume(image, "image")
+        compact = self.config.execution == "auto"
+        image = _load_volume(image, "image", sequential=compact)
         data = _single_frame(image, "image")
         affine = np.asarray(image.affine, dtype=float)
         voxel_size = (tuple(image.header.get_zooms()[:3]) if self.config.execution in ("auto", "fsl")
@@ -95,15 +105,19 @@ class TorchFAST:
 
         mask_data = None
         if mask is not None:
-            mask = _load_volume(mask, "mask")
+            mask = _load_volume(mask, "mask", sequential=compact)
             mask_data = _single_frame(mask, "mask")
             mask_affine = np.asarray(mask.affine, dtype=float)
             if mask_data.shape != data.shape or not np.allclose(mask_affine, affine,
                                                                  atol=1e-5, rtol=0):
                 raise ValueError("mask must use the same shape and geometry as image")
 
-        order = "K" if self.config.execution == "auto" else "C"
-        array = np.array(data, dtype=np.float32, order=order, copy=True)
+        if compact and (data.flags.f_contiguous or data.flags.c_contiguous) and all(
+                stride >= 0 for stride in data.strides):
+            # The CUDA copy owns the device storage. The host array is never modified.
+            array = np.require(data, dtype=np.float32, requirements=("A", "W"))
+        else:
+            array = np.array(data, dtype=np.float32, order="C", copy=True)
         tensor = torch.from_numpy(array).to(self.device)
         mask_tensor = None
         if mask_data is not None:
@@ -118,34 +132,32 @@ class TorchFAST:
                 mask_tensor = mask_tensor.flip(0)
         result = segment_t1(tensor, mask_tensor, voxel_size, self.config)
 
-        def volume(value, dtype):
+        def stage(value, dtype):
             if internal_x_flip:
                 value = value.flip(-3)
-            if self.config.execution == "auto":
-                if dtype == np.int32:
-                    value = value.int()
-                # Stage x-fast arrays directly for nibabel's Fortran-order writer.
-                packed = value.permute(2, 1, 0).contiguous()
-                # Reuse PyTorch's pinned host buffers, completing the copy
-                # before handing the underlying storage to NumPy.
-                value = packed.to("cpu", non_blocking=True).permute(2, 1, 0)
-                torch.cuda.current_stream(self.device).synchronize()
-            array = value.detach().cpu().numpy().astype(dtype, copy=False)
-            return new_image(array, image)
+            if compact:
+                # Queue x-fast NIfTI transfers together before waiting for the
+                # stream. No NumPy view may read a buffer while it is in flight.
+                packed = value.to(dtype).permute(2, 1, 0).contiguous()
+                return packed.to("cpu", non_blocking=True).permute(2, 1, 0)
+            return value.to(device="cpu", dtype=dtype)
 
-        means = tuple(float(value) for value in result.tissue_means.cpu())
-        variances = tuple(float(value) for value in result.tissue_variances.cpu())
+        maps = {
+            "pve_csf": stage(result.pve[0], torch.float32),
+            "pve_gm": stage(result.pve[1], torch.float32),
+            "pve_wm": stage(result.pve[2], torch.float32),
+            "hard_segmentation": stage(result.hard_segmentation, torch.int32),
+            "pve_segmentation": stage(result.pve_segmentation, torch.int32),
+            "mixel_type": stage(result.mixel_type, torch.int32),
+            "bias_field": stage(result.bias_field, torch.float32),
+            "restored": stage(result.restored, torch.float32),
+        }
+        if compact:
+            torch.cuda.current_stream(self.device).synchronize()
         return FASTResult(
-            pve_csf=volume(result.pve[0], np.float32),
-            pve_gm=volume(result.pve[1], np.float32),
-            pve_wm=volume(result.pve[2], np.float32),
-            hard_segmentation=volume(result.hard_segmentation, np.int32),
-            pve_segmentation=volume(result.pve_segmentation, np.int32),
-            mixel_type=volume(result.mixel_type, np.int32),
-            bias_field=volume(result.bias_field, np.float32),
-            restored=volume(result.restored, np.float32),
-            tissue_means=means,
-            tissue_variances=variances,
+            **{name: new_image(value.detach().numpy(), image) for name, value in maps.items()},
+            tissue_means=tuple(float(v) for v in result.tissue_means.cpu()),
+            tissue_variances=tuple(float(v) for v in result.tissue_variances.cpu()),
         )
 
 

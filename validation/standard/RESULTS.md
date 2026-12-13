@@ -2,7 +2,9 @@
 
 [运行与复核方法](README.md) · [39 项覆盖清单](coverage.csv) · [汇总 CSV](results.csv) · [230 组计时](timings.csv) · [2,720 个逐输出指标](scores.csv) · [补充扩散](advanced_dwi.md) · [全部扩展条件](extensions.md)
 
-> [FAST 与 InvWarp 优化后复测](../fast_invwarp_20261213/README.md)沿用本队列的输入。下表保留初测版本与计时，后续复测单列，避免重复计算样本。
+[FAST 逐体素复测](../fast_precision_1213/README.md) · [InvWarp 非线性反场](../invwarp_precision_1213/README.md) · [ApplyWarp 三线性插值](../applywarp_precision_1213/README.md) · [BEDPOSTX 第二纤维重复性](../bedpostx_precision_1213/README.md)
+
+> 上述复测和[上一轮 FAST 与 InvWarp 对照](../fast_invwarp_20261213/README.md)使用同一标准队列。下表保留初测版本和时钟，复测不重复计入人数或组数。
 
 **主队列 10 人，23 项各 10/10，共 230 组。** 每人同一次访视有 T1w、71 帧 DWI 和 184 帧任务态 BOLD。逐组检查两个独立输出的 SHA-256 后重算指标，未缺失配对。每项以一轮有效测量为准，未挑选最快轮次。
 

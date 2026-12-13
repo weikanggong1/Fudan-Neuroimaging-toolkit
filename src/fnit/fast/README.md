@@ -38,6 +38,6 @@ fast -t 1 -n 3 -b -B -o results/T1_brain T1_brain.nii.gz
 | `_cuda_icm.py` | 固定后继值，按原顺序依赖更新混合标签 |
 | `_cuda_pve.py` | 部分体积似然积分和组织比例选择 |
 
-[10 人 H200 对照](../../../validation/fast_invwarp_20261213/README.md)中，混合标签 Dice 为 0.999959，最大 PVE 分类 Dice 为 0.999989。偏置场和校正图 MAE 略高于旧版。输出回传使用 PyTorch 可复用的锁页内存。
+[10 人 H200 复测](../../../validation/fast_precision_1213/README.md)在相同输入及参考下，八幅图共 80 个输出的体素值与 FSL 完全一致。初始化使用实际强度的精确计数，单精度指数和对数复用 Numba 编译的系统标量数学。GPU 继续承担空间计算和 PVE 积分。未压缩小文件可顺序读取，八幅图的异步回传共同等待一次同步。
 
 全部参数、输出合同、当前模板空间图、原命令及文献见[专属说明](../../../docs/fast/README.md)。已有上游参考和改写受 [FSL 6.0 非商业许可](../../../licenses/FSL-6.0.txt)约束。

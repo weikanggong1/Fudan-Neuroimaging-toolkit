@@ -1,5 +1,7 @@
 # FAST 与 InvWarp · 10 人配对复测
 
+> 本页保留 d1b40d2f 的首次优化结果。后续[FAST 标量精度](../fast_precision_1213/README.md)、[非线性 InvWarp](../invwarp_precision_1213/README.md)和[ApplyWarp 插值回归](../applywarp_precision_1213/README.md)均已有新测量。
+
 [复现命令和统计口径](REPRODUCE.md) · [逐人对照 CSV](paired.csv) · [FAST 参数及脑图](../../docs/fast/README.md) · [InvWarp 参数及脑图](../../docs/invwarp/README.md) · [标准队列初测](../standard/RESULTS.md)
 
 2026-12-13，在 [OpenNeuro ds000114 v1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 同一次访视的 10 人上复测。每人有固定的脱颅 T1w、由 BOLD 和 b0 影像头生成的仿射稠密场，以及 FSL FNIRT 从真实 BOLD 估计的非线性系数场。三个条件各 10 例，共同来自这 10 人。精度衡量与原软件的一致性。

@@ -45,6 +45,7 @@ _DTYPES = {
 _CUDA_MEMORY_LIMIT_BYTES = 20_000_000_000
 _CUDA_MEMORY_HEADROOM_BYTES = 512 * 1024 * 1024
 _FRAME_BUFFER_BUDGET_BYTES = 8 * 1024 * 1024 * 1024
+_SEQUENTIAL_READ_LIMIT_BYTES = 128 * 1024 * 1024
 
 
 def _check_frame_chunk_size(value):
@@ -73,6 +74,15 @@ def _load_nifti(value, name):
     if len(image.shape) < 3 or any(size < 1 for size in image.shape[:3]):
         raise ValueError(f"{name} must have three nonempty spatial dimensions")
     return image
+
+
+def _sampling_input(value):
+    # All source values are read and checked. Avoid repeated page faults on
+    # small uncompressed volumes, but retain mmap for large time series.
+    if (isinstance(value, (str, os.PathLike)) and str(value).endswith(".nii")
+            and os.path.getsize(value) <= _SEQUENTIAL_READ_LIMIT_BYTES):
+        value = nib.load(str(value), mmap=False)
+    return _load_nifti(value, "input")
 
 
 def _input_data(image):
@@ -423,6 +433,57 @@ def _load_dense_warp(value, requested_convention):
     return image, field, warp_fsl, convention, convention_source
 
 
+def _aligned_relative_queries(field, output_mm, reference_fsl, input_fsl,
+                              input_shape, premat_inverse, intent):
+    """Reproduce FSL's single-precision sampling coordinates on a shared grid.
+
+    Only ApplyWarp's final trilinear grid uses these queries. Bounds and
+    nearest-neighbour rounding still use the double-precision geometry.
+    """
+    def transform(matrix, x, y, z):
+        # Separate pointwise operations preserve the float32 rounding order
+        # and avoid TF32 matrix multiplication for sampling coordinates.
+        a, b, c, offset = matrix.reshape(3, 4, 1, 1, 1).unbind(1)
+        return a * x + b * y + c * z + offset
+
+    shape = field.shape[1:]
+    if intent == FSL_FNIRT_DISPLACEMENT_FIELD and min(shape) > 1:
+        # Intent 2006 stores the complete relative field. FSL splits it into
+        # an affine and a residual before evaluating either in float32.
+        # On a rectangular grid the centred axes are orthogonal, so each
+        # least-squares slope needs only a one-dimensional mean profile.
+        axes, slopes = [], []
+        for i, size in enumerate(shape):
+            axis = torch.arange(size, device=field.device, dtype=torch.float64)
+            if i == 0 and reference_fsl[0, 0] < 0:
+                axis = axis.flip(0)
+            axes.append(axis.reshape(*(size if j == i else 1 for j in range(3))))
+            other = tuple(j + 1 for j in range(3) if j != i)
+            profile = field.mean(other, dtype=torch.float64)
+            weights = (axis - (size - 1) / 2) * (12 / (size * (size**2 - 1)))
+            slopes.append((profile * weights).sum(1))
+        offset = field.mean((1, 2, 3), dtype=torch.float64)
+        for slope, size in zip(slopes, shape):
+            offset -= slope * ((size - 1) / 2)
+        affine = torch.stack((*slopes, offset), dim=1)
+        residual = (field - transform(affine, *axes)).float()
+        spacing = np.diag(np.abs(np.diag(reference_fsl)))[:3]
+        affine += torch.as_tensor(spacing, device=field.device)
+        source = transform(affine.float(), *(axis.float() for axis in axes)) + residual
+    else:
+        source = output_mm.reshape_as(field).float() + field
+
+    # FSL samples neurological images in reversed x order. Undo the storage
+    # change after the float32 matrix operation, before grid normalisation.
+    scale = np.diag(1.0 / np.abs(np.diag(input_fsl)))
+    inverse = (scale @ premat_inverse)[:3]
+    matrix = torch.as_tensor(inverse, dtype=torch.float32, device=field.device)
+    query = transform(matrix, *source).double()
+    if input_fsl[0, 0] < 0:
+        query[0] = (input_shape[0] - 1) - query[0]
+    return query
+
+
 def _resolve_dtype(input_image, result, output_dtype):
     if output_dtype is not None:
         if isinstance(output_dtype, str) and output_dtype in _DTYPES:
@@ -527,7 +588,7 @@ class ApplyWarpPlan:
         reserved for other temporary allocations. All frames use one call
         when their conservative buffer estimate fits these budgets.
         """
-        input_image = _load_nifti(input, "input")
+        input_image = _sampling_input(input)
         reference_image = self._reference if reference is None else _load_nifti(reference, "reference")
         self.input_geometry.require(input_image, "input")
         self.reference_geometry.require(reference_image, "reference")
@@ -591,7 +652,10 @@ class ApplyWarpPlan:
         valid_weights = self._valid.to(torch.float32)
         if chunk_size == frame_count:
             host_frames = np.moveaxis(input_data, -1, 0)
-            if (self.device.type != "cpu" or self.interpolation != "trilinear"
+            # A single NIfTI volume is usually Fortran contiguous. CUDA can
+            # copy its dense storage directly and grid_sample honours strides.
+            if (self.interpolation != "trilinear"
+                    or (self.device.type != "cpu" and not host_frames.flags.f_contiguous)
                     or any(stride < 0 for stride in host_frames.strides)):
                 host_frames = np.ascontiguousarray(host_frames)
             frames = torch.as_tensor(
@@ -688,7 +752,7 @@ class TorchApplyWarp:
         warp_convention="auto",
         output_dtype=None,
     ):
-        input_image = _load_nifti(input, "input")
+        input_image = _sampling_input(input)
         input_data = _input_data(input_image)
         plan = self.prepare(
             input_image, reference, warp=warp, premat=premat, postmat=postmat,
@@ -733,6 +797,7 @@ class TorchApplyWarp:
         convention = None
         convention_source = None
         intent = None
+        aligned_relative = False
         if warp is None:
             source_mm = warp_query_mm
             warp_representation = "none"
@@ -764,15 +829,25 @@ class TorchApplyWarp:
                     device=self.device,
                 )
                 warp_representation = "FSL dense field"
-            warp_world_to_voxel = torch.as_tensor(
-                np.linalg.inv(warp_fsl), dtype=torch.float64, device=self.device
+            aligned_relative = (
+                interpolation == "trilinear" and embedded_affine is None
+                and convention == "relative" and warp_tensor.shape[1:] == reference_shape
+                and np.array_equal(warp_fsl, reference_fsl)
+                and np.array_equal(postmat_array, np.eye(4))
             )
-            flat_query = warp_query_mm.reshape(3, -1)
-            warp_voxels = (
-                warp_world_to_voxel[:3, :3] @ flat_query
-                + warp_world_to_voxel[:3, 3:4]
-            ).reshape(3, *reference_shape)
-            displacement, warp_valid = _sample_linear(warp_tensor, warp_voxels)
+            if aligned_relative:
+                # The displacement is already recorded at each output voxel.
+                displacement = warp_tensor
+            else:
+                warp_world_to_voxel = torch.as_tensor(
+                    np.linalg.inv(warp_fsl), dtype=torch.float64, device=self.device
+                )
+                flat_query = warp_query_mm.reshape(3, -1)
+                warp_voxels = (
+                    warp_world_to_voxel[:3, :3] @ flat_query
+                    + warp_world_to_voxel[:3, 3:4]
+                ).reshape(3, *reference_shape)
+                displacement, warp_valid = _sample_linear(warp_tensor, warp_voxels)
             if embedded_affine is not None:
                 affine_inverse = torch.as_tensor(
                     np.linalg.inv(embedded_affine),
@@ -792,9 +867,8 @@ class TorchApplyWarp:
                     else warp_query_mm + displacement
                 )
 
-        premat_inverse = torch.as_tensor(
-            np.linalg.inv(premat_array), dtype=torch.float64, device=self.device
-        )
+        inverse_array = np.linalg.inv(premat_array)
+        premat_inverse = torch.as_tensor(inverse_array, dtype=torch.float64, device=self.device)
         source_mm = source_mm.reshape(3, -1).to(torch.float64)
         input_mm = (
             premat_inverse[:3, :3] @ source_mm + premat_inverse[:3, 3:4]
@@ -811,9 +885,15 @@ class TorchApplyWarp:
         valid = warp_valid & input_valid
         grid = None
         if interpolation == "trilinear":
-            grid = (_to_float32_grid_cpu(input_voxels, input_image.shape[:3])
+            queries = input_voxels
+            if aligned_relative:
+                queries = _aligned_relative_queries(
+                    displacement, output_mm, reference_fsl, input_fsl,
+                    input_image.shape[:3], inverse_array, intent,
+                )
+            grid = (_to_float32_grid_cpu(queries, input_image.shape[:3])
                     if self.device.type == "cpu"
-                    else _to_grid(input_voxels, input_image.shape[:3]).to(torch.float32))
+                    else _to_grid(queries, input_image.shape[:3]).to(torch.float32))
         return ApplyWarpPlan(
             device=self.device,
             input_geometry=SamplingGeometry.capture(input_image),

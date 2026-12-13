@@ -5,6 +5,7 @@ import math
 import numpy as np
 import torch
 
+from ._fsl_math import ordered_logf
 from ._fsl_scan import libdevice, tl, triton
 
 if triton is not None:
@@ -95,7 +96,7 @@ def partial_volumes(values, means, variances, mixel, fractions):
             fractions.contiguous(),
             mu,
             var,
-            torch.log(var),
+            ordered_logf(var),
             out,
             values.numel(),
             fractions.numel(),

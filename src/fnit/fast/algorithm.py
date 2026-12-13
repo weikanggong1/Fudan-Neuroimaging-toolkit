@@ -13,7 +13,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from ._fsl_math import exp as _fsl_exp, log as _fsl_log
+from ._fsl_math import exp as _fsl_exp, log as _fsl_log, ordered_expf, ordered_logf
 
 
 @dataclass(frozen=True)
@@ -273,10 +273,43 @@ def _fsl_energy(values, means, variances):
     return scale + quadratic
 
 
-def _fsl_initial_probabilities(values, means, variances, mask):
-    probability = _fsl_exp(-_fsl_energy(values, means, variances).double()).float()
-    total = (probability[0] + probability[1]) + probability[2]
-    return torch.where((mask & (total > 0))[None], probability / total[None], 0)
+def _ordered_initial(values, iterations):
+    """Fit FAST's initial mixture to the exact histogram of log intensities.
+
+    Before the first bias estimate all voxels of the same intensity have
+    identical posteriors. Do not bin or round the intensities. Count a
+    repeated FP32 product in FP64 only *after* multiplying by the sample.
+    """
+    ordered, permutation = values.sort()
+    means = torch.stack([ordered[int(values.numel() * f)] for f in (0.25, 0.5, 0.75)])
+    if not (means[1:] > means[:-1]).all():
+        raise ValueError("input does not contain three separable intensity ranges")
+    levels, inverse, counts = torch.unique_consecutive(
+        ordered, return_inverse=True, return_counts=True)
+    # Move small histograms once instead of synchronising the GPU for
+    # every scalar expf call. No threshold is applied to tissue intensities.
+    if values.is_cuda and levels.numel() <= 16384:
+        levels, counts, means = levels.cpu(), counts.cpu(), means.cpu()
+    counts = counts.double()
+    labels = (levels - means[:, None]).square().argmin(0)
+    weights = (labels[None] == torch.arange(3, device=levels.device)[:, None]).float()
+    for step in range(max(1, iterations)):
+        total = (weights * counts).sum(1)
+        first = weights * levels
+        means = ((first * counts).sum(1) / total).float()
+        second = ((first * levels) * counts).sum(1)
+        variances = (second / total - (means * means).double()).float()
+        if not (torch.isfinite(means) & torch.isfinite(variances) & (variances > 0)).all():
+            raise RuntimeError("FAST encountered a non-positive class variance")
+        if step < iterations:
+            energy = _fsl_energy(levels.view(-1, 1, 1), means, variances).reshape(3, -1)
+            likelihood = ordered_expf(-energy)
+            norm = likelihood[0] + likelihood[1] + likelihood[2]
+            weights = torch.where(norm > 0, likelihood / norm, 0.)
+    index = torch.empty_like(inverse)
+    index[permutation] = inverse
+    weights = weights.to(values.device)
+    return means.to(values.device), variances.to(values.device), weights[:, index].contiguous()
 
 
 def _fsl_bias_kernels(config, voxel_size, device):
@@ -371,7 +404,7 @@ def _fsl_partial_volumes(values, means, variances, mask, mixel, fractions, chunk
             mean = fraction * means[a] + (1 - fraction) * means[b]
             variance = fraction * fraction * variances[a] + (1 - fraction) * (1 - fraction) * variances[b]
             delta = selected_values[None] - mean
-            energy = (delta * delta / variance + _fsl_log(variance)) / 2
+            energy = (delta * delta / variance + ordered_logf(variance)) / 2
             chunk_energy, chunk_index = energy.min(dim=0)
             improved = chunk_energy < minimum
             minimum[improved] = chunk_energy[improved]
@@ -387,18 +420,11 @@ def _segment_t1_fsl(original, mask, voxel_size, config):
     from ._fsl_scan import GlibcRandom, icm, random_posteriors, schedule, tanaka
 
     log_input = torch.where(mask, _fsl_log(original.double() + 1).float(), 0)
-    samples = torch.sort(log_input[mask]).values
-    means = torch.stack([samples[min(int(math.floor(samples.numel() * fraction)), samples.numel() - 1)]
-                         for fraction in (0.25, 0.5, 0.75)])
-    if not torch.all(means[1:] > means[:-1]):
-        raise ValueError("input does not contain three separable intensity ranges")
-    nearest = (log_input[None] - means[:, None, None, None]).square().argmin(dim=0)
-    probabilities = F.one_hot(nearest, num_classes=3).movedim(-1, 0).float() * mask[None]
-    for _ in range(config.init_iterations + config.fixed_iterations):
-        means, variances = _fsl_moments(log_input, probabilities, mask)
-        probabilities = _fsl_initial_probabilities(log_input, means, variances, mask)
-    if config.init_iterations + config.fixed_iterations == 0:
-        means, variances = _fsl_moments(log_input, probabilities, mask)
+    means, variances, initial = _ordered_initial(
+        log_input[mask], config.init_iterations + config.fixed_iterations)
+    probabilities = original.new_zeros((3, *original.shape))
+    probabilities[:, mask] = initial
+    del initial
     scan = schedule(mask, voxel_size)
     random = GlibcRandom(-1, compiled=not original.is_cuda)
     kernels = _fsl_bias_kernels(config, voxel_size, original.device)
@@ -423,14 +449,14 @@ def _segment_t1_fsl(original, mask, voxel_size, config):
     order = torch.argsort(means, stable=True)
     probabilities, means, variances = probabilities[order], means[order], variances[order]
     hard = torch.where(mask, probabilities.argmax(dim=0) + 1, 0)
-    corrected_linear = torch.where(mask, _fsl_exp(corrected_log), 0)
+    corrected_linear = torch.where(mask, ordered_expf(corrected_log), 0)
     linear_means, linear_variances = _fsl_moments(corrected_linear, probabilities, mask)
     mixel = icm(_fsl_mixel_probabilities(corrected_linear, linear_means, linear_variances, mask),
                 mask, scan, config.mixel_mrf)
     fractions = _fsl_fractions(config.pve_steps, device=original.device)
     pve = _fsl_partial_volumes(corrected_linear, linear_means, linear_variances, mask,
                               mixel, fractions, config.pve_chunk_size)
-    correction = _fsl_exp(-bias_log)
+    correction = ordered_expf(-bias_log)
     bias_field = 1 / correction
     restored = torch.where(mask, original * correction, 0)
     if not all(torch.isfinite(value).all() for value in (pve, bias_field, restored)):
@@ -479,17 +505,17 @@ def segment_t1(image, mask=None, voxel_size=(1.0, 1.0, 1.0), config=None):
         from ._fsl_scan import triton
 
         if triton is not None:
+            from ._fsl_cpu import thread_budget
             from ._ordered_cuda import segment
 
-            with torch.cuda.device(original.device):
+            with torch.cuda.device(original.device), thread_budget(min(4, torch.get_num_threads())):
                 return segment(original, mask, voxel_size, config)
     if config.execution == "fsl":
-        if not original.is_cuda:
-            from ._fsl_cpu import thread_budget
+        from ._fsl_cpu import thread_budget
 
-            with thread_budget(torch.get_num_threads()):
-                return _segment_t1_fsl(original, mask, voxel_size, config)
-        return _segment_t1_fsl(original, mask, voxel_size, config)
+        threads = torch.get_num_threads()
+        with thread_budget(min(4, threads) if original.is_cuda else threads):
+            return _segment_t1_fsl(original, mask, voxel_size, config)
     log_input = torch.where(mask, torch.log1p(original), torch.zeros_like(original))
     samples = log_input[mask]
     ordered_samples = torch.sort(samples).values

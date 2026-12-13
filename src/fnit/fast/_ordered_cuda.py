@@ -143,19 +143,7 @@ def segment(original, mask, voxel_size, config):
     ids = ((x * Y) + y) * Z + z
     samples = original.contiguous().view(-1)[ids]
     data = (samples.double() + 1.0).log().float()
-    ordered = data.sort().values
-    mu = torch.stack([ordered[int(n * f)] for f in (0.25, 0.5, 0.75)])
-    if not (mu[1:] > mu[:-1]).all():
-        raise ValueError("input does not contain three separable intensity ranges")
-    labels = (data - mu[:, None]).square().argmin(0)
-    p = (labels[None] == torch.arange(3, device=data.device)[:, None]).float()
-    for _ in range(config.init_iterations + config.fixed_iterations):
-        mu, var = _moments(data, p)
-        prob = (-_energy(data, mu, var).double()).exp().float()
-        total = prob[0] + prob[1] + prob[2]
-        p = torch.where(total > 0, prob / total, 0.0)
-    if config.init_iterations + config.fixed_iterations == 0:
-        mu, var = _moments(data, p)
+    mu, var, p = alg._ordered_initial(data, config.init_iterations + config.fixed_iterations)
 
     def expand(values, fill=0):
         dense = values.new_full((*values.shape[:-1], mask.numel()), fill)
@@ -197,14 +185,14 @@ def segment(original, mask, voxel_size, config):
     order = torch.argsort(mu, stable=True)
     p = p[order]
     hard = expand(p.argmax(0) + 1)
-    linear = corrected.exp()
+    linear = alg.ordered_expf(corrected)
     means, variances = _moments(linear, p)
     # The same foreground graph supplies ordered updates to the mixel pass.
     evidence = mixel_probabilities(linear, means, variances)
     mixel = ordered_icm(evidence, edges, config.mixel_mrf, limit)
     fractions = alg._fsl_fractions(config.pve_steps, device=data.device)
     pve = partial_volumes(linear, means, variances, mixel, fractions)
-    correction = (-bias).exp()
+    correction = alg.ordered_expf(-bias)
     restored = samples * correction
     field = 1.0 / correction
     if not all(torch.isfinite(t).all() for t in (field, restored, pve)):

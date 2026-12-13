@@ -16,7 +16,7 @@
 
 同一 warp 可应用于全部时间帧，也可先创建采样计划，再传播同网格上的 FA、MD、组织概率图或标签图。计划复用变换坐标、插值网格、有效掩膜和最近邻索引；4D 采样按 channel 分块，复用 GPU 输入 buffer，并将结果直接回传到最终 CPU 数组。分块改变数据流，不减少体素或时间帧。
 
-CUDA 默认开启 TF32 全局开关；FSL 几何和 cubic coefficient 展开显式使用 float64，影像插值保留原 float32。输出 dtype 由输入类型和 `output_dtype` 决定；float64 输出仍使用 float32 影像插值。没有使用 float16/bfloat16，也没有新增依赖。
+CUDA 默认开启 TF32 全局开关。FSL 几何边界和 cubic coefficient 展开使用 float64，影像插值使用 float32。同网格相对场且 postmat 为单位矩阵时，三线性采样按 FSL 的 float32 运算顺序生成查询点，intent 2006 先分离仿射项与残差。输出 dtype 由输入类型和 `output_dtype` 决定，float64 输出仍使用 float32 影像插值。没有使用 float16/bfloat16，也没有新增依赖。
 
 ## 2. Python 调用
 
@@ -169,6 +169,21 @@ FSL 没有 FNIT 的 `--device`/`--frame-chunk-size` 参数。输入、warp、pre
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-13 · 同网格相对场，10 人 T1w → BOLD
+
+固定 T1w 到 b0 的预变换和 b0 到 BOLD 的相对位移场，将 T1w 三线性重采样到 BOLD 均值图网格。对照为 FSL `applywarp --rel --interp=trilinear --datatype=float`。新版在两个设备上均有 **10/10 人耗时缩短、全图与 BOLD 前景内 MAE 降低**。
+
+| 设备 | 旧版 → 新版（秒） | 旧版 / 新版 | FSL / 新版 | 全图 MAE，旧版 → 新版 | BOLD 前景 MAE，旧版 → 新版 |
+|---|---:|---:|---:|---:|---:|
+| CPU，4 线程 | 0.11420 → 0.08700 | 1.35× | 2.36× | 0.00048863 → 0.00017513 | 0.00086464 → 0.00030849 |
+| H200 | 0.16192 → 0.07049 | 2.34× | 2.91× | 0.00048889 → 0.00017494 | 0.00086247 → 0.00030783 |
+
+旧版为 `d1b40d2f`。FNIT 含读取、计算、回传和保存，逐人首次调用后再测 3 次取中位数。FSL 沿用同机标准队列每人一次的独立命令行计时，中位数 0.21436 秒。各列及速度比先按人计算，再取 10 人中位数。H200 的全图 MAE 逐人降幅中位数为 63.97%，有效体素掩膜和 NIfTI 头保持一致。[分步计时、逐人记录、原版命令与复现](../../validation/applywarp_precision_1213/README.md)。
+
+![sub-01 在同一切片上的 FSL、新版 H200、旧版和新版绝对误差](../../validation/applywarp_precision_1213/panel.png)
+
+### 2026-10-04 · 历史 CPU、H100 和 4D 对照
+
 CPU 完整进程包含启动、导入、全部输入读取、计算和保存；双方固定相同物理核和线程上限。普通入口参照为 FSL 6.0.7.4，World 参照为 fMRIPrep 25.2.4 的原生重采样函数。每行保留实际冻结版本与统计协议。
 
 | 完整操作及来源 | 1 CPU：原版 / FNIT（s） | 8 CPU：原版 / FNIT（s） | 统计范围 |
@@ -187,25 +202,26 @@ GPU 表比较起始 FNIT `1d31e7b` 与各冻结候选。完整 API 包含输入�
 | 105 帧→MNI 系数，GPU26 | 5.836 / 6.107 | 5.498 / 5.395 | 777,303,040 | 16 次的 94,776,045 值及完整 metadata 逐位一致。 |
 | World 完整 490 帧，GPU20 | 34.103 | 36.943 | 2,002,300,416 | 442,288,210 值及整份保存文件逐字节一致。 |
 
-[GPU23 普通入口](../../validation/multimodal_cpu_20261004/gpu_final_v23_20261004.public.json)、[GPU26 MNI 传播](../../validation/multimodal_cpu_20261004/gpu_inv_mni_v26_20261004.public.json)与 [GPU20 World](../../validation/multimodal_cpu_20261004/gpu_world_v20_20261004.public.json)分别保存源码 SHA、协议和 GPU 负载。当前普通入口 core 与 GPU26 的 SHA 相同，World 数值核与 GPU20 相同；GPU23 保留当时的冻结来源，后续 prepared CPU 门控没有改变 CUDA 算式。GPU 均使用同一 H100 UUID、TF32 和十进制 20 GB allocation 上限；共享负载时钟不作稳定速度结论。
+[GPU23 普通入口](../../validation/multimodal_cpu_20261004/gpu_final_v23_20261004.public.json)、[GPU26 MNI 传播](../../validation/multimodal_cpu_20261004/gpu_inv_mni_v26_20261004.public.json)与 [GPU20 World](../../validation/multimodal_cpu_20261004/gpu_world_v20_20261004.public.json)分别保存当时的源码 SHA、协议和 GPU 负载。GPU 均使用同一 H100 UUID、TF32 和十进制 20 GB allocation 上限。共享负载时钟不作稳定速度结论。
 
-### 分步骤 benchmark
+#### 历史分步骤 benchmark
 
 | 阶段 | FNIT | 原软件 |
 |---|---|---|
-| 读取、几何准备、采样、回传、保存分别计时 | 最新摘要未单列，见逐调用报告 | 未单列 |
+| 读取、几何准备、采样、回传、保存分别计时 | 当时的摘要未单列，见逐调用报告 | 未单列 |
 
-源码绑定：本页核验 main `140c3739`；表内仍是2026-10-04的各冻结版本，输入包含1对公开T1、1例完整105帧DWI及1例490帧fMRI。CPU为Intel Xeon Gold 6418H，预算1/8线程；GPU为H100、TF32，float32图像与float64几何，20GB allocation上限。不同入口计时范围已在表前说明，不能混算。
+2026-10-04 的两张表对应各自的冻结版本，输入包含1对公开T1、1例完整105帧DWI及1例490帧fMRI。CPU为Intel Xeon Gold 6418H，预算1/8线程；GPU为H100、TF32，float32图像与float64几何，20GB allocation上限。不同入口计时范围已在表前说明，不能混算。
 
 ![105 帧 DWI 的首帧模板脑内官方输出、FNIT 输出和差值](../../validation/registration_lossless_20261002/figures/official_warp_001.png)
 
-脑图属于2026-10-02固定DWI官方对照；最新CPU/GPU表未新增同版本脑图。
+上图属于 2026-10-02 固定 DWI 官方对照。
 
 ## 6. 最近版本和 benchmark
 
 | 日期 | 更新 | 验证记录 |
 |---|---|---|
-| 2026-10-04，GPU23/26/20 汇总 | 普通全 T1、原网格 premat、同病例 MNI 系数传播与 World 完整 490 帧分别保留实际来源。 | 本页最新表列完整 CPU 进程、GPU API 与显存；GPU 数值和完整 metadata 一致，共享时钟不作稳定速度结论。 |
+| 2026-12-13 | 修正同网格相对场的三线性查询顺序，减少小型未压缩源图的缺页与 CUDA 传输前的内存重排。 | [10 人 CPU / H200 复测](../../validation/applywarp_precision_1213/README.md)。原外部测试超差由 11/1716 降到 0/1716，容差未变，完整套件 220 项通过。 |
+| 2026-10-04，GPU23/26/20 汇总 | 普通全 T1、原网格 premat、同病例 MNI 系数传播与 World 完整 490 帧分别保留实际来源。 | 历史记录表列完整 CPU 进程、GPU API 与显存；GPU 数值和完整 metadata 一致，共享时钟不作稳定速度结论。 |
 | 2026-10-04，CPU25/GPU26补测 | 同病例真实EDDY105帧和最新TBSS系数的完整MNI2mm传播，另核对重复CPU FP64 prepared查询的静态坐标优化。 | [MNI完整官方对照与步骤](MNI_DWI_CPU_BENCHMARK_20261004.md)、[CPU坐标门槛](CPU_NORMALIZATION_20261004.md)；H10026的全部array/header/ext/affine与基线位级一致，peak相同。 |
 | 2026-10-04，all_v8 | CPU 三线性布局、query batch 与坐标分配优化；修复整数 clip 与 FSL 直接 cast 不一致。 | [50 组真实 CPU 官方配对及 H100 回归](CPU_BENCHMARK_20261004.md)；10 组达到完整进程速度目标，公开 nearest 五种保存类型逐值一致。 |
 | 2026-10-02，公共 world 入口 | 新增 `WorldTransformChain` 与 `apply_world()` / `run_world()`；共享成熟的 world 数值核，保留样条边界、逐帧运动与 metadata。 | [完整 490 帧与实际调用验证](../../validation/fmri/public_resamplers_20261002/README.md)。 |

@@ -107,7 +107,7 @@ def _analytic_inverse(field, reference, inverse, output_convention, prepared_sou
 
 
 class TorchInvWarp:
-    """Invert an FSL field analytically when affine, otherwise by fixed-point search."""
+    """Invert FSL fields by affine, fixed-point or spline simplex inversion."""
 
     def __init__(self, device="cpu"):
         self.device = _device(device)
@@ -198,6 +198,14 @@ class TorchInvWarp:
             if float(_correction_max_abs(correction)) < tolerance_mm:
                 converged = True
                 break
+            # Keep fast convergence and short explicit iteration budgets
+            # unchanged. Difficult spline fields can oscillate indefinitely
+            # under fixed-point updates. Use the remaining budget for local
+            # affine inversion and verify every final point independently.
+            if field.embedded_inverse is not None and iteration == 3 and iterations > 4:
+                from ._simplex import _inverse_spline
+                return _inverse_spline(field, reference, target, output_convention,
+                                       iterations, tolerance_mm, iteration + 1, inverse[:3, :3])
         mapped, valid = field.sample(estimate, prepared_source=prepared_source)
         error = (mapped - target).square().sum(dim=0).sqrt()
         output = estimate - target if output_convention == "relative" else estimate

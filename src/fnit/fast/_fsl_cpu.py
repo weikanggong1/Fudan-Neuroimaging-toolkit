@@ -10,7 +10,31 @@ import math
 from contextlib import contextmanager
 
 import numpy as np
-from numba import config, get_num_threads, njit, prange, set_num_threads
+from numba import config, get_num_threads, njit, prange, set_num_threads, types
+
+
+# Link by symbol name so the Numba cache does not capture process-local
+# ctypes addresses. The scalar overloads control FAST's rounding decisions.
+_expf = types.ExternalFunction("expf", types.float32(types.float32))
+_logf = types.ExternalFunction("logf", types.float32(types.float32))
+_exp = types.ExternalFunction("exp", types.float64(types.float64))
+_log = types.ExternalFunction("log", types.float64(types.float64))
+
+
+@njit(cache=True, parallel=True, fastmath=False)
+def evaluate32(values, logarithm):
+    output = np.empty_like(values)
+    for index in prange(values.size):
+        output[index] = _logf(values[index]) if logarithm else _expf(values[index])
+    return output
+
+
+@njit(cache=True, parallel=True, fastmath=False)
+def evaluate64(values, logarithm):
+    output = np.empty_like(values)
+    for index in prange(values.size):
+        output[index] = _log(values[index]) if logarithm else _exp(values[index])
+    return output
 
 
 @contextmanager

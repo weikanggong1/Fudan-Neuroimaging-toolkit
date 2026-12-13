@@ -1,0 +1,2333 @@
+{
+  "baseline": "d1b40d2f",
+  "baseline_sha256": "958882ed8d3bf486c9f8b5cc5d6945848e1197e6de7cff0983b0d8e2564926f8",
+  "script_sha256": "eb52419e756e30767fba7ae771e01529b609214bca8d238cbb0f00cd2f046221",
+  "sources": {
+    "__init__.py": "1c268150920c427affd6e0e92d2da39b7c23cf754203094496db208ab96a0cc7",
+    "_simplex.py": "4ae7336a634745366a1a2302b7529522ca8dda82901813bb73d51e22287ccbd0",
+    "_simplex_cuda.py": "0742159e9ba5fc5cb86cd4ab06222bb7355b1dc9c72542ed301e09fce23f4754",
+    "cli.py": "97e75c1eeaf59be79d36b1141d6cf469734c1358ab82524b124b30a02e55426b",
+    "core.py": "416189a217f4009bdd4f123ee2b5167a531dec087f050c56d3af795378ec4d98"
+  },
+  "dataset": "OpenNeuro ds000114 v1.0.2, ses-test",
+  "device": "NVIDIA H200",
+  "threads": 4,
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "repeats": 3,
+  "summary": {
+    "spline": {
+      "n": 10,
+      "old_over_new": 1.29858770483066,
+      "old": {
+        "seconds": 0.015144629403948784,
+        "mean_mm": 0.0459591595458304,
+        "p99_mm": 0.3157699655814429,
+        "api_s": 0.012827716767787933,
+        "save_s": 0.002145376056432724,
+        "first_s": 0.017666880041360855,
+        "max_mm": 17.60546163056301,
+        "peak_bytes": 60950016,
+        "converged": 0
+      },
+      "new": {
+        "seconds": 0.012099707499146461,
+        "mean_mm": 0.0003746762236397455,
+        "p99_mm": 0.0031075747136478744,
+        "api_s": 0.00988010223954916,
+        "save_s": 0.0020670201629400253,
+        "first_s": 0.01622659619897604,
+        "max_mm": 2.9042571815123286,
+        "peak_bytes": 96429568,
+        "converged": 0
+      }
+    },
+    "affine": {
+      "n": 10,
+      "old_over_new": 0.9999669652749525,
+      "old": {
+        "seconds": 0.021082459948956966,
+        "mean_mm": 4.4484632098341925e-06,
+        "p99_mm": 9.58579075458643e-06,
+        "api_s": 0.01327767875045538,
+        "save_s": 0.007908505387604237,
+        "first_s": 0.028515102341771126,
+        "max_mm": 1.8300858557124603e-05,
+        "peak_bytes": 549372928,
+        "converged": 10
+      },
+      "new": {
+        "seconds": 0.01764610130339861,
+        "mean_mm": 4.4484632098341925e-06,
+        "p99_mm": 9.58579075458643e-06,
+        "api_s": 0.010607300326228142,
+        "save_s": 0.007573540322482586,
+        "first_s": 0.028556699864566326,
+        "max_mm": 1.8300858557124603e-05,
+        "peak_bytes": 549372928,
+        "converged": 10
+      }
+    }
+  },
+  "rows": [
+    {
+      "case": 1,
+      "task": "spline",
+      "reference_sha256": "0a8c5a6dcc1f4cf1adfb7540363097d5a8c31828bc10ffb5b3acea584e5b351c",
+      "warp_sha256": "7a29ec3577434eb329ca10004b1cc518ef72c2fdfa59202c83b59a4b6134fdc3",
+      "fsl_sha256": "c0ce90ae833b7c2347c24eb42b4b7c8ac995ad062c497a53f864382f1cd5731a",
+      "fsl_s": 0.599466610699892,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "new": {
+        "api_s": [
+          1.6191029828041792,
+          0.010502481833100319,
+          0.008577298372983932,
+          0.009235365316271782
+        ],
+        "save_s": [
+          0.0044829361140728,
+          0.0022910982370376587,
+          0.002187194302678108,
+          0.0019534658640623093
+        ],
+        "total_s": [
+          1.623585918918252,
+          0.012793580070137978,
+          0.01076449267566204,
+          0.011188831180334091
+        ],
+        "sha256": "7e17f44de377ae19bf0cbeb0a09ee4149011b7e34848151d0d71d09f87f61cc5",
+        "seconds": 0.011188831180334091,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 13,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.153860847045301,
+          "returned_above_tolerance": 32136,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 116743,
+          "outside_voxels": 6137,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 3,
+          "max_correction_mm_before_extrapolation": 3.019806626980426e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 6133,
+          "simplex_median_residual_mm_in_field": 3.5306474965375465e-08,
+          "simplex_max_residual_mm_full_grid": 1.333029666778302,
+          "median_residual_mm_in_field": 0.00329228788748043,
+          "trilinear_max_residual_mm_full_grid": 1.3251198767137846,
+          "trilinear_at_or_above_tolerance": 34956,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9537516276041667,
+        "peak_bytes": 96429568,
+        "mean_mm": 6.524382636088254e-05,
+        "p99_mm": 9.447405912223433e-06,
+        "max_mm": 2.9042571815123286,
+        "max_index": [
+          25,
+          28,
+          16
+        ],
+        "above_001mm": 3,
+        "above_1mm": 3,
+        "trilinear_max_mm": 1.3251198767137846,
+        "trilinear_mean_mm": 0.02362784315914881,
+        "trilinear_above_001mm": 34956
+      },
+      "old": {
+        "api_s": [
+          0.016313157975673676,
+          0.014628428965806961,
+          0.012528065592050552,
+          0.012670539319515228
+        ],
+        "save_s": [
+          0.004711305722594261,
+          0.003671761602163315,
+          0.0022643767297267914,
+          0.0024717245250940323
+        ],
+        "total_s": [
+          0.021024463698267937,
+          0.018300190567970276,
+          0.014792442321777344,
+          0.01514226384460926
+        ],
+        "sha256": "ce5c7f5cd8f2d881b01e903ffe6a46257ea71bd21dbd7714e776719eec44bf59",
+        "seconds": 0.01514226384460926,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9500488638877869,
+        "peak_bytes": 60950016,
+        "mean_mm": 0.02833918933342053,
+        "p99_mm": 0.25284702913076357,
+        "max_mm": 8.795823155587257,
+        "max_index": [
+          31,
+          36,
+          15
+        ],
+        "above_001mm": 34992,
+        "above_1mm": 186,
+        "trilinear_max_mm": 16.16661977810606,
+        "trilinear_mean_mm": 0.009021646429403259,
+        "trilinear_above_001mm": 355
+      },
+      "old_over_new": 1.3533374130466702
+    },
+    {
+      "case": 2,
+      "task": "spline",
+      "reference_sha256": "42478238693b8f897f4d1d579951e02572513377d51e0160c1525259a5ae36ac",
+      "warp_sha256": "f23dd449810d18bc6f4ac2133487581a2dfecd0515c55de9c4cdc49f37a2563e",
+      "fsl_sha256": "f3789527c51534f11d0f7d4ea9601b5d8d1ffe400f1be6e71e21b3e02384deb7",
+      "fsl_s": 0.8118985123001039,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "old": {
+        "api_s": [
+          0.017218848690390587,
+          0.013353712856769562,
+          0.014302512630820274,
+          0.015176257118582726
+        ],
+        "save_s": [
+          0.003915995359420776,
+          0.002857701852917671,
+          0.0027574319392442703,
+          0.002221573144197464
+        ],
+        "total_s": [
+          0.021134844049811363,
+          0.016211414709687233,
+          0.017059944570064545,
+          0.01739783026278019
+        ],
+        "sha256": "8a205ceb6895b9d6c334c75aca3f509e26e4e26a94546000a531c4ff9564cce2",
+        "seconds": 0.017059944570064545,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9737549424171448,
+        "peak_bytes": 60950016,
+        "mean_mm": 0.026435488691203088,
+        "p99_mm": 0.2278574601567593,
+        "max_mm": 8.473706800504607,
+        "max_index": [
+          34,
+          30,
+          15
+        ],
+        "above_001mm": 38063,
+        "above_1mm": 257,
+        "trilinear_max_mm": 14.774099995282967,
+        "trilinear_mean_mm": 0.010215336911694635,
+        "trilinear_above_001mm": 418
+      },
+      "new": {
+        "api_s": [
+          0.01203424483537674,
+          0.009553883224725723,
+          0.010138945654034615,
+          0.009964816272258759
+        ],
+        "save_s": [
+          0.0038090702146291733,
+          0.003079621121287346,
+          0.0019154343754053116,
+          0.0023622307926416397
+        ],
+        "total_s": [
+          0.015843315050005913,
+          0.01263350434601307,
+          0.012054380029439926,
+          0.012327047064900398
+        ],
+        "sha256": "2801f7171b5449126a84081cd91da318e9f84fbc0e8672264056a9c46d38ef5a",
+        "seconds": 0.012327047064900398,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 10,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.4546433090218955,
+          "returned_above_tolerance": 34619,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 119656,
+          "outside_voxels": 3224,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 1,
+          "max_correction_mm_before_extrapolation": 3.2862601528904634e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 3224,
+          "simplex_median_residual_mm_in_field": 3.634031755962438e-08,
+          "simplex_max_residual_mm_full_grid": 1.9827498810380504,
+          "median_residual_mm_in_field": 0.0039995678382704555,
+          "trilinear_max_residual_mm_full_grid": 1.9518717856991434,
+          "trilinear_at_or_above_tolerance": 38255,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9768798828124999,
+        "peak_bytes": 96429568,
+        "mean_mm": 0.0003057226994785004,
+        "p99_mm": 0.00206481866938248,
+        "max_mm": 1.9082882590798218,
+        "max_index": [
+          31,
+          29,
+          14
+        ],
+        "above_001mm": 110,
+        "above_1mm": 1,
+        "trilinear_max_mm": 1.9518717856991434,
+        "trilinear_mean_mm": 0.02104580763597878,
+        "trilinear_above_001mm": 38255
+      },
+      "old_over_new": 1.3839441417109888
+    },
+    {
+      "case": 3,
+      "task": "spline",
+      "reference_sha256": "3e00768cc22b4eb66086cfe851055558653a236e9f24b55218008c00e79c9c5c",
+      "warp_sha256": "08f61ab26444199f2b1311b1d6b2365d531dfc390e922c02fba9cd49a5d0ccee",
+      "fsl_sha256": "d03ea8c8fe14cf024f75b75f54daccf8ca8554a257e500a135af579c3552a7a7",
+      "fsl_s": 0.5213069450110197,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "new": {
+        "api_s": [
+          0.045459404587745667,
+          0.01128184050321579,
+          0.011161018162965775,
+          0.01163054071366787
+        ],
+        "save_s": [
+          0.005137672647833824,
+          0.002061467617750168,
+          0.0024089161306619644,
+          0.001974232494831085
+        ],
+        "total_s": [
+          0.05059707723557949,
+          0.013343308120965958,
+          0.013569934293627739,
+          0.013604773208498955
+        ],
+        "sha256": "e9f1232d43b5075a1be05481182194b61f84a52ce72b12fa355e4c4dd1597fe0",
+        "seconds": 0.013569934293627739,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 16,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.831042972367303,
+          "returned_above_tolerance": 38173,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 118014,
+          "outside_voxels": 4866,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 2,
+          "max_correction_mm_before_extrapolation": 2.9976021664879227e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 4866,
+          "simplex_median_residual_mm_in_field": 3.7827175548868983e-08,
+          "simplex_max_residual_mm_full_grid": 2.0481038866350763,
+          "median_residual_mm_in_field": 0.0040519171237998605,
+          "trilinear_max_residual_mm_full_grid": 2.051919568902652,
+          "trilinear_at_or_above_tolerance": 41545,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.96240234375,
+        "peak_bytes": 96298496,
+        "mean_mm": 4.7011622787183455e-06,
+        "p99_mm": 9.397210403170716e-06,
+        "max_mm": 0.03601622559518173,
+        "max_index": [
+          19,
+          1,
+          0
+        ],
+        "above_001mm": 1,
+        "above_1mm": 0,
+        "trilinear_max_mm": 2.051919568902649,
+        "trilinear_mean_mm": 0.026924951281041113,
+        "trilinear_above_001mm": 41545
+      },
+      "old": {
+        "api_s": [
+          0.012684741988778114,
+          0.012270467355847359,
+          0.013170383870601654,
+          0.014167914167046547
+        ],
+        "save_s": [
+          0.0032857973128557205,
+          0.002836037427186966,
+          0.001976611092686653,
+          0.00208837166428566
+        ],
+        "total_s": [
+          0.015970539301633835,
+          0.015106504783034325,
+          0.015146994963288307,
+          0.016256285831332207
+        ],
+        "sha256": "3ddb87a87483ebf335b02785491a1787ea31d2a37ed1b619c79cc242618b9909",
+        "seconds": 0.015146994963288307,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9604004621505737,
+        "peak_bytes": 60818944,
+        "mean_mm": 0.04194217135404494,
+        "p99_mm": 0.2686294110856181,
+        "max_mm": 12.225895290326859,
+        "max_index": [
+          31,
+          29,
+          13
+        ],
+        "above_001mm": 41443,
+        "above_1mm": 346,
+        "trilinear_max_mm": 22.192394719415844,
+        "trilinear_mean_mm": 0.02919378877484704,
+        "trilinear_above_001mm": 604
+      },
+      "old_over_new": 1.116217266460983
+    },
+    {
+      "case": 4,
+      "task": "spline",
+      "reference_sha256": "5f4e93f51d79af0274234f3f48ba57d27c633a216b197d7f5350e8aa37481fa0",
+      "warp_sha256": "afbf66bd872aed42221ae2b32a506ec721237dfb41dc49f9c61bfd13b633ced4",
+      "fsl_sha256": "54cce2ce957c27ef037577f27b199584330dc749267c2ea209bc06dbe55cc2fe",
+      "fsl_s": 0.8207080531865358,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "old": {
+        "api_s": [
+          0.02536708489060402,
+          0.014403356239199638,
+          0.01368088461458683,
+          0.01290985569357872
+        ],
+        "save_s": [
+          0.003870384767651558,
+          0.0022270195186138153,
+          0.002187175676226616,
+          0.0020395703613758087
+        ],
+        "total_s": [
+          0.029237469658255577,
+          0.016630375757813454,
+          0.015868060290813446,
+          0.014949426054954529
+        ],
+        "sha256": "19cab98c4d6964d0756b3a28181cf619f4e306292ffd34ef38256ac9122559f5",
+        "seconds": 0.015868060290813446,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.93218594789505,
+        "peak_bytes": 60950016,
+        "mean_mm": 0.0536580527659416,
+        "p99_mm": 0.44198737329585247,
+        "max_mm": 10.48287596239859,
+        "max_index": [
+          35,
+          26,
+          15
+        ],
+        "above_001mm": 40943,
+        "above_1mm": 693,
+        "trilinear_max_mm": 19.425561526782666,
+        "trilinear_mean_mm": 0.04680640194863676,
+        "trilinear_above_001mm": 1064
+      },
+      "new": {
+        "api_s": [
+          0.014430161565542221,
+          0.01214425265789032,
+          0.009795388206839561,
+          0.009078018367290497
+        ],
+        "save_s": [
+          0.005941057577729225,
+          0.002863587811589241,
+          0.0020769797265529633,
+          0.0019225552678108215
+        ],
+        "total_s": [
+          0.020371219143271446,
+          0.01500784046947956,
+          0.011872367933392525,
+          0.011000573635101318
+        ],
+        "sha256": "75903e1d4f44c75c5efc817a3d410f5f05514861b36bb809c4f8bf6c3551a9f2",
+        "seconds": 0.011872367933392525,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 11,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 2.1130094685021126,
+          "returned_above_tolerance": 38103,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 114546,
+          "outside_voxels": 8334,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 3,
+          "max_correction_mm_before_extrapolation": 3.730349362740526e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 8331,
+          "simplex_median_residual_mm_in_field": 3.125018089321628e-08,
+          "simplex_max_residual_mm_full_grid": 2.204918578623442,
+          "median_residual_mm_in_field": 0.0032522385003948676,
+          "trilinear_max_residual_mm_full_grid": 2.1901723828257365,
+          "trilinear_at_or_above_tolerance": 40701,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9366129557291667,
+        "peak_bytes": 96429568,
+        "mean_mm": 0.0014816848427692904,
+        "p99_mm": 0.011737049557582846,
+        "max_mm": 2.171975677141939,
+        "max_index": [
+          33,
+          27,
+          13
+        ],
+        "above_001mm": 1574,
+        "above_1mm": 1,
+        "trilinear_max_mm": 2.1901723828257365,
+        "trilinear_mean_mm": 0.030076137333967943,
+        "trilinear_above_001mm": 40701
+      },
+      "old_over_new": 1.336553952828781
+    },
+    {
+      "case": 5,
+      "task": "spline",
+      "reference_sha256": "0bed1031c3bc1395dcda3b53ea3f6dff87351c2e91233b675f5df122431054e3",
+      "warp_sha256": "2a7c8c3a1aa4afa07bf1579c89d92fdc410821033f21014c5b735479f4f5ca8e",
+      "fsl_sha256": "8ba0720deda6f29eda3ba36c76ba2ce4d1ba6e948daf8eb82cfc0ad6bbf95443",
+      "fsl_s": 0.812230855692178,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "new": {
+        "api_s": [
+          0.012851396575570107,
+          0.010709015652537346,
+          0.010395094752311707,
+          0.010656632483005524
+        ],
+        "save_s": [
+          0.003202054649591446,
+          0.0022274740040302277,
+          0.002034701406955719,
+          0.00200502946972847
+        ],
+        "total_s": [
+          0.016053451225161552,
+          0.012936489656567574,
+          0.012429796159267426,
+          0.012661661952733994
+        ],
+        "sha256": "41f2a5f12794fed7d7bc151a36463c943e8341d41f04ab95f0ecb661c7a30201",
+        "seconds": 0.012661661952733994,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 15,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 2.3347744884329167,
+          "returned_above_tolerance": 43431,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 115080,
+          "outside_voxels": 7800,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 2,
+          "max_correction_mm_before_extrapolation": 3.907985046680551e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 7798,
+          "simplex_median_residual_mm_in_field": 3.037321126781446e-08,
+          "simplex_max_residual_mm_full_grid": 2.4680622604969926,
+          "median_residual_mm_in_field": 0.00352116218424689,
+          "trilinear_max_residual_mm_full_grid": 2.488677734432537,
+          "trilinear_at_or_above_tolerance": 46032,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9392496744791666,
+        "peak_bytes": 96298496,
+        "mean_mm": 0.0009395793874550484,
+        "p99_mm": 0.010722743917748438,
+        "max_mm": 0.7595862461826464,
+        "max_index": [
+          32,
+          42,
+          15
+        ],
+        "above_001mm": 1353,
+        "above_1mm": 0,
+        "trilinear_max_mm": 2.488677734432535,
+        "trilinear_mean_mm": 0.0330865606964341,
+        "trilinear_above_001mm": 46032
+      },
+      "old": {
+        "api_s": [
+          0.012869158759713173,
+          0.012888824567198753,
+          0.012681784108281136,
+          0.012960251420736313
+        ],
+        "save_s": [
+          0.0031657852232456207,
+          0.00271688774228096,
+          0.0017855484038591385,
+          0.002103576436638832
+        ],
+        "total_s": [
+          0.016034943982958794,
+          0.015605712309479713,
+          0.014467332512140274,
+          0.015063827857375145
+        ],
+        "sha256": "bf4138a66f4408ca58178f58792f0bea49ddf3d98f486f7a7896459b658babed",
+        "seconds": 0.015063827857375145,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9364990592002869,
+        "peak_bytes": 60818944,
+        "mean_mm": 0.0968306010467512,
+        "p99_mm": 0.9381691329703388,
+        "max_mm": 16.336857670604083,
+        "max_index": [
+          33,
+          34,
+          14
+        ],
+        "above_001mm": 46208,
+        "above_1mm": 1203,
+        "trilinear_max_mm": 31.132160920370914,
+        "trilinear_mean_mm": 0.1267831950142248,
+        "trilinear_above_001mm": 1863
+      },
+      "old_over_new": 1.189719636617092
+    },
+    {
+      "case": 6,
+      "task": "spline",
+      "reference_sha256": "f18b23cbbb4d94451d13c71a9e0fc915f9eaa2f851ac3beefd81a228168ddb35",
+      "warp_sha256": "2b3e204f634f24ff82de5804f97a875bed3dd2a1d58a5aa594a03be16f46e26b",
+      "fsl_sha256": "68074f0de77a2076d2fdbc02a0cb671f8ed365a84f9b04e0239350550fb8158f",
+      "fsl_s": 1.0722510698251426,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "old": {
+        "api_s": [
+          0.014901503920555115,
+          0.0147725660353899,
+          0.01501469500362873,
+          0.01457037404179573
+        ],
+        "save_s": [
+          0.003594372421503067,
+          0.0024256594479084015,
+          0.002537701278924942,
+          0.002183828502893448
+        ],
+        "total_s": [
+          0.018495876342058182,
+          0.0171982254832983,
+          0.017552396282553673,
+          0.01675420254468918
+        ],
+        "sha256": "c699229e3ba27aae679aa798abc755c293b02394dc9dab68fcbb13fbc970fa47",
+        "seconds": 0.0171982254832983,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9268066883087158,
+        "peak_bytes": 60818944,
+        "mean_mm": 0.04997614773761586,
+        "p99_mm": 0.3306089641385265,
+        "max_mm": 12.409209025925758,
+        "max_index": [
+          33,
+          35,
+          14
+        ],
+        "above_001mm": 47244,
+        "above_1mm": 401,
+        "trilinear_max_mm": 22.27123785704155,
+        "trilinear_mean_mm": 0.030216846277040483,
+        "trilinear_above_001mm": 833
+      },
+      "new": {
+        "api_s": [
+          0.012471046298742294,
+          0.012097321450710297,
+          0.013400910422205925,
+          0.013046802952885628
+        ],
+        "save_s": [
+          0.0035200845450162888,
+          0.002652261406183243,
+          0.002410661429166794,
+          0.002265697345137596
+        ],
+        "total_s": [
+          0.015991130843758583,
+          0.01474958285689354,
+          0.01581157185137272,
+          0.015312500298023224
+        ],
+        "sha256": "fdaac7bcb0b47ea70b12651e25a7dd27d218722ce59da0f3de50f735fa8e6c7b",
+        "seconds": 0.015312500298023224,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 15,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.2844720982961124,
+          "returned_above_tolerance": 43271,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 113889,
+          "outside_voxels": 8991,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 3,
+          "max_correction_mm_before_extrapolation": 3.6415315207705135e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 8986,
+          "simplex_median_residual_mm_in_field": 3.247892232325371e-08,
+          "simplex_max_residual_mm_full_grid": 1.3104434881744744,
+          "median_residual_mm_in_field": 0.003807661510020097,
+          "trilinear_max_residual_mm_full_grid": 1.309996662125974,
+          "trilinear_at_or_above_tolerance": 46126,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.930419921875,
+        "peak_bytes": 96298496,
+        "mean_mm": 0.002054897074004182,
+        "p99_mm": 0.01530961494109805,
+        "max_mm": 2.829958957594036,
+        "max_index": [
+          33,
+          41,
+          14
+        ],
+        "above_001mm": 2340,
+        "above_1mm": 3,
+        "trilinear_max_mm": 1.3099966621259753,
+        "trilinear_mean_mm": 0.033884226230393596,
+        "trilinear_above_001mm": 46126
+      },
+      "old_over_new": 1.1231493974578741
+    },
+    {
+      "case": 7,
+      "task": "spline",
+      "reference_sha256": "5f509d2a0e9c51940fe0f63bcd32f9cd3d8b9ebdbc21293c97ff1c98109f8dc7",
+      "warp_sha256": "ae27ad47208a71259f1d1209e0b86e171e2e8c7cd82fdb3c30e991a52224e326",
+      "fsl_sha256": "b5a0b246c2f095b86d4593590586f96fd8e6dc0f06d924616d9f8378ef3e01fd",
+      "fsl_s": 0.6395246689207852,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "new": {
+        "api_s": [
+          0.013010423630475998,
+          0.010746652260422707,
+          0.01043166033923626,
+          0.010604850947856903
+        ],
+        "save_s": [
+          0.0033893175423145294,
+          0.002241680398583412,
+          0.0018875189125537872,
+          0.002072572708129883
+        ],
+        "total_s": [
+          0.016399741172790527,
+          0.012988332659006119,
+          0.012319179251790047,
+          0.012677423655986786
+        ],
+        "sha256": "ad13c78e19b16561ea2f1c65bc215b93903a0191919aeaf1a2f996acc4f93d38",
+        "seconds": 0.012677423655986786,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 15,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.9910124339151147,
+          "returned_above_tolerance": 38541,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 115340,
+          "outside_voxels": 7540,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 2,
+          "max_correction_mm_before_extrapolation": 2.892130979148533e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 7539,
+          "simplex_median_residual_mm_in_field": 3.460190763663521e-08,
+          "simplex_max_residual_mm_full_grid": 2.1632244394653894,
+          "median_residual_mm_in_field": 0.0042365902242246,
+          "trilinear_max_residual_mm_full_grid": 2.157528595824346,
+          "trilinear_at_or_above_tolerance": 42032,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.942138671875,
+        "peak_bytes": 96298496,
+        "mean_mm": 5.028947457061176e-06,
+        "p99_mm": 9.426572558470185e-06,
+        "max_mm": 0.07416128262635684,
+        "max_index": [
+          1,
+          50,
+          0
+        ],
+        "above_001mm": 1,
+        "above_1mm": 0,
+        "trilinear_max_mm": 2.157528595824346,
+        "trilinear_mean_mm": 0.029476643265644486,
+        "trilinear_above_001mm": 42032
+      },
+      "old": {
+        "api_s": [
+          0.012544829398393631,
+          0.012766608968377113,
+          0.012567335739731789,
+          0.013334698975086212
+        ],
+        "save_s": [
+          0.003117309883236885,
+          0.0025658011436462402,
+          0.0019300132989883423,
+          0.0025593750178813934
+        ],
+        "total_s": [
+          0.015662139281630516,
+          0.015332410112023354,
+          0.014497349038720131,
+          0.015894073992967606
+        ],
+        "sha256": "771ada8fce3b370ab42ee28cc94d1cc0b7b33e606b7b131976cfb60591b82482",
+        "seconds": 0.015332410112023354,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.93865567445755,
+        "peak_bytes": 60818944,
+        "mean_mm": 0.032248973409035334,
+        "p99_mm": 0.2617209793168796,
+        "max_mm": 6.2353946649904595,
+        "max_index": [
+          34,
+          25,
+          9
+        ],
+        "above_001mm": 42101,
+        "above_1mm": 144,
+        "trilinear_max_mm": 12.731399058599964,
+        "trilinear_mean_mm": 0.0055899425412629785,
+        "trilinear_above_001mm": 316
+      },
+      "old_over_new": 1.2094263415092843
+    },
+    {
+      "case": 8,
+      "task": "spline",
+      "reference_sha256": "506e97ea9a86dc806133e0c3c0a07c14f62e028cd82b701aa6768df53f2411c7",
+      "warp_sha256": "edb1ebe7a5a91b91f9a770e4c8739c4a3ffc63d7cdaf53f5db041bd97b57528b",
+      "fsl_sha256": "719a6890ec24c8c193937ddee61aeb567e2b21ac485252442ba78b9ab8d58e7a",
+      "fsl_s": 0.7744346889667213,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "old": {
+        "api_s": [
+          0.015009447932243347,
+          0.01505938172340393,
+          0.012688888236880302,
+          0.011688627302646637
+        ],
+        "save_s": [
+          0.003568831831216812,
+          0.0023179054260253906,
+          0.0018671099096536636,
+          0.0019748173654079437
+        ],
+        "total_s": [
+          0.01857827976346016,
+          0.01737728714942932,
+          0.014555998146533966,
+          0.01366344466805458
+        ],
+        "sha256": "95d0977f278c2762718c9708ccf72d432a4ab8de8cd7225d27a7e20d4992ef83",
+        "seconds": 0.014555998146533966,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9250814318656921,
+        "peak_bytes": 60950016,
+        "mean_mm": 0.10309382306718147,
+        "p99_mm": 0.7677378025215565,
+        "max_mm": 17.60546163056301,
+        "max_index": [
+          32,
+          32,
+          16
+        ],
+        "above_001mm": 44474,
+        "above_1mm": 1137,
+        "trilinear_max_mm": 30.27289117645407,
+        "trilinear_mean_mm": 0.13530860230366282,
+        "trilinear_above_001mm": 1383
+      },
+      "new": {
+        "api_s": [
+          0.01366296038031578,
+          0.012472392991185188,
+          0.009664380922913551,
+          0.009419871494174004
+        ],
+        "save_s": [
+          0.003974035382270813,
+          0.0025679562240839005,
+          0.0018823035061359406,
+          0.002008991315960884
+        ],
+        "total_s": [
+          0.017636995762586594,
+          0.015040349215269089,
+          0.011546684429049492,
+          0.011428862810134888
+        ],
+        "sha256": "46b5743164fbfecaf9f488adbcfdd006d82f0bf4a9c8534ca0735bd7a840a566",
+        "seconds": 0.011546684429049492,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 15,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 1.5467205234316217,
+          "returned_above_tolerance": 41262,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 113675,
+          "outside_voxels": 9205,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 3,
+          "max_correction_mm_before_extrapolation": 4.618527782440651e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 9204,
+          "simplex_median_residual_mm_in_field": 3.397842582015587e-08,
+          "simplex_max_residual_mm_full_grid": 1.740270180284976,
+          "median_residual_mm_in_field": 0.003835767690492545,
+          "trilinear_max_residual_mm_full_grid": 1.7359862225466067,
+          "trilinear_at_or_above_tolerance": 44207,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9298258463541667,
+        "peak_bytes": 96429568,
+        "mean_mm": 0.0012880741157650073,
+        "p99_mm": 0.012175701152164643,
+        "max_mm": 1.9486009858797158,
+        "max_index": [
+          26,
+          33,
+          16
+        ],
+        "above_001mm": 1585,
+        "above_1mm": 6,
+        "trilinear_max_mm": 1.735986222546605,
+        "trilinear_mean_mm": 0.03192111812691569,
+        "trilinear_above_001mm": 44207
+      },
+      "old_over_new": 1.2606214568325391
+    },
+    {
+      "case": 9,
+      "task": "spline",
+      "reference_sha256": "4454128f327cf3f06f078faf5426c2ff03f944715a5d1a66d35ecd06b8a57465",
+      "warp_sha256": "01a16b8a7dcb8af01732e4214eb8e344d54c6aaee993b8406eb1d60053b1eb73",
+      "fsl_sha256": "370b97dee60b6ac0f75a30cc2eaf6f1ef6d9cfdda216af97b4cfed8ce49a7ec2",
+      "fsl_s": 0.8290415881201625,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "new": {
+        "api_s": [
+          0.009776324033737183,
+          0.008838079869747162,
+          0.008366826921701431,
+          0.008462600409984589
+        ],
+        "save_s": [
+          0.0033218953758478165,
+          0.0019675306975841522,
+          0.0018402840942144394,
+          0.0017661657184362411
+        ],
+        "total_s": [
+          0.013098219409584999,
+          0.010805610567331314,
+          0.01020711101591587,
+          0.01022876612842083
+        ],
+        "sha256": "71fcb779da22344ea50d0b31702512c179f5afdc75806d8d78f8999949f1abd0",
+        "seconds": 0.01022876612842083,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 14,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 2.606898186235926,
+          "returned_above_tolerance": 39798,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 119622,
+          "outside_voxels": 3258,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 2,
+          "max_correction_mm_before_extrapolation": 3.4638958368304884e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 3256,
+          "simplex_median_residual_mm_in_field": 3.308250148995667e-08,
+          "simplex_max_residual_mm_full_grid": 2.7165502483696646,
+          "median_residual_mm_in_field": 0.004047283359678609,
+          "trilinear_max_residual_mm_full_grid": 2.7148046421057765,
+          "trilinear_at_or_above_tolerance": 43001,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9759440104166667,
+        "peak_bytes": 96298496,
+        "mean_mm": 0.0004436297478009906,
+        "p99_mm": 0.004150330757913269,
+        "max_mm": 0.31176695444100966,
+        "max_index": [
+          35,
+          39,
+          16
+        ],
+        "above_001mm": 293,
+        "above_1mm": 0,
+        "trilinear_max_mm": 2.714804642105778,
+        "trilinear_mean_mm": 0.026498302155172272,
+        "trilinear_above_001mm": 43001
+      },
+      "old": {
+        "api_s": [
+          0.012232283130288124,
+          0.012142378836870193,
+          0.011802537366747856,
+          0.011701321229338646
+        ],
+        "save_s": [
+          0.003200482577085495,
+          0.00247935950756073,
+          0.001933947205543518,
+          0.001877758651971817
+        ],
+        "total_s": [
+          0.015432765707373619,
+          0.014621738344430923,
+          0.013736484572291374,
+          0.013579079881310463
+        ],
+        "sha256": "4d94c29cba47eed9bdee2ab89cf4ddf646d7cf2a4aeb51ea36aab7e5b12fc90d",
+        "seconds": 0.013736484572291374,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9734700918197632,
+        "peak_bytes": 60818944,
+        "mean_mm": 0.05042335868910655,
+        "p99_mm": 0.33760924288566724,
+        "max_mm": 11.874013948310193,
+        "max_index": [
+          31,
+          34,
+          14
+        ],
+        "above_001mm": 42996,
+        "above_1mm": 558,
+        "trilinear_max_mm": 21.599783602982207,
+        "trilinear_mean_mm": 0.04728132568952018,
+        "trilinear_above_001mm": 865
+      },
+      "old_over_new": 1.342926839838901
+    },
+    {
+      "case": 10,
+      "task": "spline",
+      "reference_sha256": "87df507a16a2c35890809cc01e7a6ace077ead21408eea35331c186d9b2dea36",
+      "warp_sha256": "aa3ee62f3b5bdacb7c86765429e5c79585d115aeed5c151763859ce0fd1ac5a6",
+      "fsl_sha256": "19bdbcdb73f198bb53aa97157f0814dad05a376e2c3b6255a3a2c112b31ceb22",
+      "fsl_s": 0.5652835047803819,
+      "executable_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "old": {
+        "api_s": [
+          0.013229848816990852,
+          0.011690815910696983,
+          0.011576276272535324,
+          0.011796342208981514
+        ],
+        "save_s": [
+          0.003608034923672676,
+          0.002150874584913254,
+          0.0020312555134296417,
+          0.0018060263246297836
+        ],
+        "total_s": [
+          0.01683788374066353,
+          0.013841690495610237,
+          0.013607531785964966,
+          0.013602368533611298
+        ],
+        "sha256": "32ab024b74533d1ebb1b83e5cd493ad30c9a99d6717cf203a2316ba9906c61c9",
+        "seconds": 0.013607531785964966,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9372233748435974,
+        "peak_bytes": 60950016,
+        "mean_mm": 0.03934767638446456,
+        "p99_mm": 0.30093096702435934,
+        "max_mm": 11.891216509071548,
+        "max_index": [
+          32,
+          35,
+          17
+        ],
+        "above_001mm": 37910,
+        "above_1mm": 410,
+        "trilinear_max_mm": 21.271862658260307,
+        "trilinear_mean_mm": 0.02373086682674437,
+        "trilinear_above_001mm": 734
+      },
+      "new": {
+        "api_s": [
+          0.009299855679273605,
+          0.008418792858719826,
+          0.008134784176945686,
+          0.00808919221162796
+        ],
+        "save_s": [
+          0.0031275805085897446,
+          0.002447236329317093,
+          0.0018896721303462982,
+          0.0019520632922649384
+        ],
+        "total_s": [
+          0.01242743618786335,
+          0.010866029188036919,
+          0.010024456307291985,
+          0.010041255503892899
+        ],
+        "sha256": "5d2845377d731b7e285cbe5ec33431de30b211f02dda8b387799cdb7725053ec",
+        "seconds": 0.010041255503892899,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "iterations_used": 10,
+          "tolerance_mm": 0.01,
+          "converged": false,
+          "solver_converged": true,
+          "returned_field_within_tolerance": false,
+          "returned_max_correction_mm": 2.7188551981860667,
+          "returned_above_tolerance": 35173,
+          "solver": "simplex",
+          "unresolved_voxels": 0,
+          "solved_inside_voxels": 115167,
+          "outside_voxels": 7713,
+          "unfilled_voxels": 0,
+          "extrapolation_layers": 2,
+          "max_correction_mm_before_extrapolation": 3.4638958368304884e-14,
+          "above_tolerance_before_extrapolation": 0,
+          "above_tolerance_after_extrapolation": 7711,
+          "simplex_median_residual_mm_in_field": 3.4912541058014596e-08,
+          "simplex_max_residual_mm_full_grid": 2.8426990374713816,
+          "median_residual_mm_in_field": 0.0034404993507767333,
+          "trilinear_max_residual_mm_full_grid": 2.8236681501536793,
+          "trilinear_at_or_above_tolerance": 37854,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.9405192057291667,
+        "peak_bytes": 96429568,
+        "mean_mm": 4.415313196495525e-06,
+        "p99_mm": 9.434871166901292e-06,
+        "max_mm": 1.1167721956347749e-05,
+        "max_index": [
+          44,
+          35,
+          18
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0,
+        "trilinear_max_mm": 2.823668150153679,
+        "trilinear_mean_mm": 0.02671343987224105,
+        "trilinear_above_001mm": 37854
+      },
+      "old_over_new": 1.3551623878796288
+    },
+    {
+      "case": 1,
+      "task": "affine",
+      "reference_sha256": "fd9767da00da5bfba2d6b8b8e2c4718fe754ca7eb70dcaa9cbe49da385d72fec",
+      "warp_sha256": "1a7f63a461557c78289fa65091c804af4624f18775a0878e75c0318ffd96a4a2",
+      "fsl_sha256": "2ccedf42def0ade7de6c0af1937528f60b47fa1760dc0497fbfb54b83c6d5185",
+      "fsl_s": 4.77274275990203,
+      "new": {
+        "api_s": [
+          0.03497087396681309,
+          0.009927105158567429,
+          0.011133328080177307,
+          0.017617108300328255
+        ],
+        "save_s": [
+          0.01199653372168541,
+          0.006877319887280464,
+          0.006341848522424698,
+          0.0103335902094841
+        ],
+        "total_s": [
+          0.0469674076884985,
+          0.016804425045847893,
+          0.017475176602602005,
+          0.027950698509812355
+        ],
+        "sha256": "7fda746a0427bc0223edb68393246ff82b6844a3a700fd176f9159957157fcd7",
+        "seconds": 0.017475176602602005,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.907720971416893e-06,
+          "median_residual_mm_in_field": 1.043564938911435e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7611491084098816,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.485106244462899e-06,
+        "p99_mm": 9.725607897935456e-06,
+        "max_mm": 1.8300858557124603e-05,
+        "max_index": [
+          113,
+          127,
+          54
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old": {
+        "api_s": [
+          0.01360630989074707,
+          0.014406898990273476,
+          0.0097154900431633,
+          0.009323446080088615
+        ],
+        "save_s": [
+          0.009722758084535599,
+          0.008859813213348389,
+          0.007177520543336868,
+          0.006323089823126793
+        ],
+        "total_s": [
+          0.02332906797528267,
+          0.023266712203621864,
+          0.016893010586500168,
+          0.01564653590321541
+        ],
+        "sha256": "7fda746a0427bc0223edb68393246ff82b6844a3a700fd176f9159957157fcd7",
+        "seconds": 0.016893010586500168,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.907720971416893e-06,
+          "median_residual_mm_in_field": 1.043564938911435e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7611491084098816,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.485106244462899e-06,
+        "p99_mm": 9.725607897935456e-06,
+        "max_mm": 1.8300858557124603e-05,
+        "max_index": [
+          113,
+          127,
+          54
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 0.9666861154344412
+    },
+    {
+      "case": 2,
+      "task": "affine",
+      "reference_sha256": "2b67ee766b8a0505dfa537b1fc7e02aa254f5cc80c684694c6cabd20a5b8eede",
+      "warp_sha256": "79723d635851de27038fcc3c6ca85e4fa1d8a5bd2d8c45542cd7946999f02abf",
+      "fsl_sha256": "a92d4018f993f283ea0b33d5b038b4d85d1045c4f7ed5c615e0d7f71a1b179ea",
+      "fsl_s": 4.471746504306793,
+      "old": {
+        "api_s": [
+          0.024206912145018578,
+          0.02058318816125393,
+          0.009493332356214523,
+          0.01676332578063011
+        ],
+        "save_s": [
+          0.007106134667992592,
+          0.00668746791779995,
+          0.006719816476106644,
+          0.00657007098197937
+        ],
+        "total_s": [
+          0.03131304681301117,
+          0.02727065607905388,
+          0.016213148832321167,
+          0.023333396762609482
+        ],
+        "sha256": "0cfb4b033ce38bbaecf372e348450371af0db38a91d51433e284e19b2d9d2a07",
+        "seconds": 0.023333396762609482,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9362118734989053e-06,
+          "median_residual_mm_in_field": 1.087411743276115e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7631683349609375,
+        "peak_bytes": 167820288,
+        "mean_mm": 5.739753261574573e-06,
+        "p99_mm": 1.0831658069229648e-05,
+        "max_mm": 1.600248736815437e-05,
+        "max_index": [
+          65,
+          127,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "new": {
+        "api_s": [
+          0.02078411541879177,
+          0.02050686627626419,
+          0.009019579738378525,
+          0.009247256442904472
+        ],
+        "save_s": [
+          0.006745371967554092,
+          0.007347105070948601,
+          0.006960732862353325,
+          0.006671233102679253
+        ],
+        "total_s": [
+          0.027529487386345863,
+          0.02785397134721279,
+          0.01598031260073185,
+          0.015918489545583725
+        ],
+        "sha256": "0cfb4b033ce38bbaecf372e348450371af0db38a91d51433e284e19b2d9d2a07",
+        "seconds": 0.01598031260073185,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9362118734989053e-06,
+          "median_residual_mm_in_field": 1.087411743276115e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7631683349609375,
+        "peak_bytes": 167820288,
+        "mean_mm": 5.739753261574573e-06,
+        "p99_mm": 1.0831658069229648e-05,
+        "max_mm": 1.600248736815437e-05,
+        "max_index": [
+          65,
+          127,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 1.4601339376515627
+    },
+    {
+      "case": 3,
+      "task": "affine",
+      "reference_sha256": "18d22b5d322497eeb94602a313e77da05dc1256e512cdbb816881692312c00cc",
+      "warp_sha256": "36599034c57eb45eab920bf91668fafa39559e2fb2a8a4c97e499f7a5170f8ca",
+      "fsl_sha256": "da69c90fcfc52b05cc772e19f64af6178e32e54a0c7c3ac08a110a0e73ed7eb6",
+      "fsl_s": 4.421159966848791,
+      "new": {
+        "api_s": [
+          0.011605396866798401,
+          0.010525485500693321,
+          0.010081272572278976,
+          0.009537337347865105
+        ],
+        "save_s": [
+          0.007358843460679054,
+          0.0075845010578632355,
+          0.006622824817895889,
+          0.0065631866455078125
+        ],
+        "total_s": [
+          0.018964240327477455,
+          0.018109986558556557,
+          0.016704097390174866,
+          0.016100523993372917
+        ],
+        "sha256": "87e6f27537f1f79c3d71bf0e9c357c48d7a2132cf43fed18f5c5872fe9930d30",
+        "seconds": 0.016704097390174866,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9014672147932288e-06,
+          "median_residual_mm_in_field": 1.1111793346026358e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7574709057807922,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.463605310498269e-06,
+        "p99_mm": 9.631638468134e-06,
+        "max_mm": 1.7299728330299125e-05,
+        "max_index": [
+          102,
+          127,
+          7
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old": {
+        "api_s": [
+          0.010187111794948578,
+          0.011000730097293854,
+          0.009792031720280647,
+          0.009620506316423416
+        ],
+        "save_s": [
+          0.0067438893020153046,
+          0.0078034792095422745,
+          0.0067543089389801025,
+          0.006487525999546051
+        ],
+        "total_s": [
+          0.016931001096963882,
+          0.018804209306836128,
+          0.01654634065926075,
+          0.016108032315969467
+        ],
+        "sha256": "87e6f27537f1f79c3d71bf0e9c357c48d7a2132cf43fed18f5c5872fe9930d30",
+        "seconds": 0.01654634065926075,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9014672147932288e-06,
+          "median_residual_mm_in_field": 1.1111793346026358e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7574709057807922,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.463605310498269e-06,
+        "p99_mm": 9.631638468134e-06,
+        "max_mm": 1.7299728330299125e-05,
+        "max_index": [
+          102,
+          127,
+          7
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 0.9905558063252848
+    },
+    {
+      "case": 4,
+      "task": "affine",
+      "reference_sha256": "52aa2bce5f90db04582bbd138d73b229cdf101fec8c3313de2d38f1103010120",
+      "warp_sha256": "0c3d29b0b2abfe4bed6eb30e4f16a672e13d1b20022636141c26edda1e4b6036",
+      "fsl_sha256": "c80f26a9d3f4bae17dded925213ed77fe8d0ff487540998050322da8b009a5ca",
+      "fsl_s": 4.420686102937907,
+      "old": {
+        "api_s": [
+          0.011028071865439415,
+          0.008834201842546463,
+          0.008849205449223518,
+          0.008940743282437325
+        ],
+        "save_s": [
+          0.00690668448805809,
+          0.006861431524157524,
+          0.006196845322847366,
+          0.0071784500032663345
+        ],
+        "total_s": [
+          0.017934756353497505,
+          0.015695633366703987,
+          0.015046050772070885,
+          0.01611919328570366
+        ],
+        "sha256": "168714c4b74dcdc80380cc1c6732311290cf30e5ed0dc6e7b5608902e89d77a2",
+        "seconds": 0.015695633366703987,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.908232910352581e-06,
+          "median_residual_mm_in_field": 1.06386825929943e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.75665283203125,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.489559175156634e-06,
+        "p99_mm": 9.587273246232557e-06,
+        "max_mm": 1.7001434789664333e-05,
+        "max_index": [
+          71,
+          126,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "new": {
+        "api_s": [
+          0.00961223989725113,
+          0.009104970842599869,
+          0.008796127513051033,
+          0.008865302428603172
+        ],
+        "save_s": [
+          0.007066173478960991,
+          0.007949741557240486,
+          0.0068452805280685425,
+          0.005952345207333565
+        ],
+        "total_s": [
+          0.01667841337621212,
+          0.017054712399840355,
+          0.015641408041119576,
+          0.014817647635936737
+        ],
+        "sha256": "168714c4b74dcdc80380cc1c6732311290cf30e5ed0dc6e7b5608902e89d77a2",
+        "seconds": 0.015641408041119576,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.908232910352581e-06,
+          "median_residual_mm_in_field": 1.06386825929943e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.75665283203125,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.489559175156634e-06,
+        "p99_mm": 9.587273246232557e-06,
+        "max_mm": 1.7001434789664333e-05,
+        "max_index": [
+          71,
+          126,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 1.003466780320663
+    },
+    {
+      "case": 5,
+      "task": "affine",
+      "reference_sha256": "2ac9dc62b843ffe4b4648e69aae99b6a5c25c433f68f61ba913af1ebeb4ac218",
+      "warp_sha256": "83fa72764b7dee2504b18e485e711dada594ab725fa2d682bd5cacc485178941",
+      "fsl_sha256": "a70f08302e8ca8438689dc7bc2c89982c3957c421484c8cc600a5fd1a79070f9",
+      "fsl_s": 4.571844751946628,
+      "new": {
+        "api_s": [
+          0.020665021613240242,
+          0.02003057301044464,
+          0.019988583400845528,
+          0.010417299345135689
+        ],
+        "save_s": [
+          0.007749803364276886,
+          0.008101247251033783,
+          0.008622901514172554,
+          0.008744528517127037
+        ],
+        "total_s": [
+          0.028414824977517128,
+          0.028131820261478424,
+          0.02861148491501808,
+          0.019161827862262726
+        ],
+        "sha256": "e8b54e362d58b85dbdf9418e50ea276a7f4e5ccdcd1c53385f010060fac05de1",
+        "seconds": 0.028131820261478424,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9199437275574383e-06,
+          "median_residual_mm_in_field": 1.1505375277044183e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7482986450195312,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.414728609522132e-06,
+        "p99_mm": 9.5367431640625e-06,
+        "max_mm": 1.2212990259996125e-05,
+        "max_index": [
+          93,
+          115,
+          56
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old": {
+        "api_s": [
+          0.020957227796316147,
+          0.02115458808839321,
+          0.01960987038910389,
+          0.010912038385868073
+        ],
+        "save_s": [
+          0.008075539022684097,
+          0.008011773228645325,
+          0.008574850857257843,
+          0.008442020043730736
+        ],
+        "total_s": [
+          0.029032766819000244,
+          0.029166361317038536,
+          0.028184721246361732,
+          0.01935405842959881
+        ],
+        "sha256": "e8b54e362d58b85dbdf9418e50ea276a7f4e5ccdcd1c53385f010060fac05de1",
+        "seconds": 0.028184721246361732,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9199437275574383e-06,
+          "median_residual_mm_in_field": 1.1505375277044183e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7482986450195312,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.414728609522132e-06,
+        "p99_mm": 9.5367431640625e-06,
+        "max_mm": 1.2212990259996125e-05,
+        "max_index": [
+          93,
+          115,
+          56
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 1.0018804678969084
+    },
+    {
+      "case": 6,
+      "task": "affine",
+      "reference_sha256": "20cbfd2fdcc191538c4f2114035bbe5a598069696a632f92423234a046ecb24f",
+      "warp_sha256": "18eaaa12a54001f9fe5151ce6e504c159cd1efd5a181c9708a1828cde9a59820",
+      "fsl_sha256": "bc9db48bf620f7795aacedf3a93092481a6b1e4db3d7e44b7cde67d60072a2a7",
+      "fsl_s": 4.722858182154596,
+      "old": {
+        "api_s": [
+          0.020917758345603943,
+          0.019794534891843796,
+          0.00956978090107441,
+          0.00955379381775856
+        ],
+        "save_s": [
+          0.007079679518938065,
+          0.010174835100769997,
+          0.009261742234230042,
+          0.008057503029704094
+        ],
+        "total_s": [
+          0.027997437864542007,
+          0.029969369992613792,
+          0.01883152313530445,
+          0.017611296847462654
+        ],
+        "sha256": "8700c7c6e8de5526cbc33030ea2d077861af618cc5787521bbc2401b8a1b4ef3",
+        "seconds": 0.01883152313530445,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9088275067247196e-06,
+          "median_residual_mm_in_field": 1.1438079990712495e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7533281445503235,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.433321109170116e-06,
+        "p99_mm": 9.584308262940302e-06,
+        "max_mm": 1.7059844799040144e-05,
+        "max_index": [
+          126,
+          7,
+          63
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "new": {
+        "api_s": [
+          0.021983543410897255,
+          0.02045416831970215,
+          0.009537618607282639,
+          0.008949842303991318
+        ],
+        "save_s": [
+          0.006715031340718269,
+          0.00823618471622467,
+          0.008279407396912575,
+          0.007576838135719299
+        ],
+        "total_s": [
+          0.028698574751615524,
+          0.02869035303592682,
+          0.017817026004195213,
+          0.016526680439710617
+        ],
+        "sha256": "8700c7c6e8de5526cbc33030ea2d077861af618cc5787521bbc2401b8a1b4ef3",
+        "seconds": 0.017817026004195213,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.9088275067247196e-06,
+          "median_residual_mm_in_field": 1.1438079990712495e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7533281445503235,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.433321109170116e-06,
+        "p99_mm": 9.584308262940302e-06,
+        "max_mm": 1.7059844799040144e-05,
+        "max_index": [
+          126,
+          7,
+          63
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 1.056939756998186
+    },
+    {
+      "case": 7,
+      "task": "affine",
+      "reference_sha256": "0f4d157de9251f7f7c5eab7490293de27eaf7adaa62414252ea6ba1a9aef6eea",
+      "warp_sha256": "72857487a0decd031e73f2ba3c2411ef84e61bc2eeba1f6c6c40f7c327814440",
+      "fsl_sha256": "dc7155e31af3caac7009ad3dcf0eabc264886132cfa13b7495664fb1a0f3b6f4",
+      "fsl_s": 4.922679030802101,
+      "new": {
+        "api_s": [
+          0.009885035455226898,
+          0.00900641642510891,
+          0.008534643799066544,
+          0.010640319436788559
+        ],
+        "save_s": [
+          0.0064287688583135605,
+          0.007212784141302109,
+          0.006978541612625122,
+          0.00791824422776699
+        ],
+        "total_s": [
+          0.01631380431354046,
+          0.01621920056641102,
+          0.015513185411691666,
+          0.01855856366455555
+        ],
+        "sha256": "4235a2e880670e0db22454539c42ead17a866fb9744902a5cf4afcf66ef495e0",
+        "seconds": 0.01621920056641102,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 9.565342793393938e-07,
+          "median_residual_mm_in_field": 9.760891562718943e-07,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.77276611328125,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.399497683299478e-06,
+        "p99_mm": 9.464947338714222e-06,
+        "max_mm": 1.2212990259996125e-05,
+        "max_index": [
+          99,
+          119,
+          67
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old": {
+        "api_s": [
+          0.012841099873185158,
+          0.01253085769712925,
+          0.00897303968667984,
+          0.008373986929655075
+        ],
+        "save_s": [
+          0.007918547838926315,
+          0.008312946185469627,
+          0.007374990731477737,
+          0.006703369319438934
+        ],
+        "total_s": [
+          0.020759647712111473,
+          0.020843803882598877,
+          0.016348030418157578,
+          0.01507735624909401
+        ],
+        "sha256": "4235a2e880670e0db22454539c42ead17a866fb9744902a5cf4afcf66ef495e0",
+        "seconds": 0.016348030418157578,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 9.565342793393938e-07,
+          "median_residual_mm_in_field": 9.760891562718943e-07,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.77276611328125,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.399497683299478e-06,
+        "p99_mm": 9.464947338714222e-06,
+        "max_mm": 1.2212990259996125e-05,
+        "max_index": [
+          99,
+          119,
+          67
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 1.0079430457265173
+    },
+    {
+      "case": 8,
+      "task": "affine",
+      "reference_sha256": "5ac293c9187647715c8a9005aaf46c1986245ced1d42fe47890816c5be38a931",
+      "warp_sha256": "b0edae074656433d56b50d3f67371ef65ac9c20db09fc1b5f322c618dff5b315",
+      "fsl_sha256": "45b18c53c226eea1897c7d017ea954771d364bff5c8f9e7cb122d1aaa210e556",
+      "fsl_s": 4.6207126500085,
+      "old": {
+        "api_s": [
+          0.021227071061730385,
+          0.02186519466340542,
+          0.010461164638400078,
+          0.019989585503935814
+        ],
+        "save_s": [
+          0.008089059963822365,
+          0.00969279557466507,
+          0.010177483782172203,
+          0.008176999166607857
+        ],
+        "total_s": [
+          0.02931613102555275,
+          0.03155799023807049,
+          0.02063864842057228,
+          0.02816658467054367
+        ],
+        "sha256": "b7c59f1cc5bd8801f548f3d2324ca0a61d973875ba0ce16d933edef264a8781d",
+        "seconds": 0.02816658467054367,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 9.549435198152878e-07,
+          "median_residual_mm_in_field": 9.953521783066983e-07,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7705586552619934,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.486845812928919e-06,
+        "p99_mm": 9.684608464999152e-06,
+        "max_mm": 1.7389853028116675e-05,
+        "max_index": [
+          127,
+          127,
+          35
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "new": {
+        "api_s": [
+          0.022286996245384216,
+          0.02162333019077778,
+          0.01038740761578083,
+          0.020868996158242226
+        ],
+        "save_s": [
+          0.008044715970754623,
+          0.01039557158946991,
+          0.00983179546892643,
+          0.008756125345826149
+        ],
+        "total_s": [
+          0.03033171221613884,
+          0.03201890178024769,
+          0.02021920308470726,
+          0.029625121504068375
+        ],
+        "sha256": "b7c59f1cc5bd8801f548f3d2324ca0a61d973875ba0ce16d933edef264a8781d",
+        "seconds": 0.029625121504068375,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 9.549435198152878e-07,
+          "median_residual_mm_in_field": 9.953521783066983e-07,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7705586552619934,
+        "peak_bytes": 167820288,
+        "mean_mm": 4.486845812928919e-06,
+        "p99_mm": 9.684608464999152e-06,
+        "max_mm": 1.7389853028116675e-05,
+        "max_index": [
+          127,
+          127,
+          35
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 0.9507668910885512
+    },
+    {
+      "case": 9,
+      "task": "affine",
+      "reference_sha256": "8fae28711968fad1288044b038afd17db316fa99effdfe69ca9b379ba53dd14a",
+      "warp_sha256": "d28bae6a4fbd61455e9c42c26a33705b42e69969aa51ccaa142aa1b52bce5959",
+      "fsl_sha256": "2fa0726e784c0a86f6376ac5151ef2f12f0cfc4309b0528479996afb9f1139f9",
+      "fsl_s": 4.120734876021743,
+      "new": {
+        "api_s": [
+          0.024092603474855423,
+          0.022682536393404007,
+          0.022982364520430565,
+          0.023842740803956985
+        ],
+        "save_s": [
+          0.008994918316602707,
+          0.009234922006726265,
+          0.007934296503663063,
+          0.007208723574876785
+        ],
+        "total_s": [
+          0.03308752179145813,
+          0.03191745840013027,
+          0.030916661024093628,
+          0.03105146437883377
+        ],
+        "sha256": "32e8973a8032e635891ad89bb3f47ea1d8a37e97cebbedd2e05b857c11ce20c6",
+        "seconds": 0.03105146437883377,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.911170215862512e-06,
+          "median_residual_mm_in_field": 1.46241502972126e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.735931396484375,
+        "peak_bytes": 167820288,
+        "mean_mm": 3.067630067419738e-06,
+        "p99_mm": 7.864199877963372e-06,
+        "max_mm": 1.4782432579100817e-05,
+        "max_index": [
+          0,
+          127,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old": {
+        "api_s": [
+          0.02294619008898735,
+          0.024906815961003304,
+          0.022466767579317093,
+          0.02223818190395832
+        ],
+        "save_s": [
+          0.010594155639410019,
+          0.009279193356633186,
+          0.008524253964424133,
+          0.007503002882003784
+        ],
+        "total_s": [
+          0.03354034572839737,
+          0.03418600931763649,
+          0.030991021543741226,
+          0.029741184785962105
+        ],
+        "sha256": "32e8973a8032e635891ad89bb3f47ea1d8a37e97cebbedd2e05b857c11ce20c6",
+        "seconds": 0.030991021543741226,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.911170215862512e-06,
+          "median_residual_mm_in_field": 1.46241502972126e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.735931396484375,
+        "peak_bytes": 167820288,
+        "mean_mm": 3.067630067419738e-06,
+        "p99_mm": 7.864199877963372e-06,
+        "max_mm": 1.4782432579100817e-05,
+        "max_index": [
+          0,
+          127,
+          3
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 0.9980534626529967
+    },
+    {
+      "case": 10,
+      "task": "affine",
+      "reference_sha256": "9906d4c93ef535aad5a5a061c852a0094a1971900992b6649c7d8e5cb777c75e",
+      "warp_sha256": "12ae2b51111522777b9185bdbf590e3c5c7dbf9b3ca3ea48a1d6572fa8c38f0d",
+      "fsl_sha256": "a7ff21ebe667d442e71ddc9b67be327f9d82c381deca1a8ebff4cc98c173798a",
+      "fsl_s": 18.49802811909467,
+      "old": {
+        "api_s": [
+          0.05327105522155762,
+          0.04559577628970146,
+          0.04605666548013687,
+          0.05033553205430508
+        ],
+        "save_s": [
+          0.02341572940349579,
+          0.026112418621778488,
+          0.026892971247434616,
+          0.024408292025327682
+        ],
+        "total_s": [
+          0.0766867846250534,
+          0.07170819491147995,
+          0.07294963672757149,
+          0.07474382407963276
+        ],
+        "sha256": "7769ed75d7b527dcb7ced1db311eff22f38e8df0f7462ae3c94251dbadf1947c",
+        "seconds": 0.07294963672757149,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.911963984468912e-06,
+          "median_residual_mm_in_field": 1.0608217502264659e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7588047385215759,
+        "peak_bytes": 549372928,
+        "mean_mm": 4.427940221083543e-06,
+        "p99_mm": 9.52556073712014e-06,
+        "max_mm": 1.5259746055395272e-05,
+        "max_index": [
+          5,
+          255,
+          0
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "new": {
+        "api_s": [
+          0.04741312377154827,
+          0.054987067356705666,
+          0.047581784427165985,
+          0.050600601360201836
+        ],
+        "save_s": [
+          0.018207630142569542,
+          0.02721799910068512,
+          0.025811392813920975,
+          0.02540835365653038
+        ],
+        "total_s": [
+          0.06562075391411781,
+          0.08220506645739079,
+          0.07339317724108696,
+          0.07600895501673222
+        ],
+        "sha256": "7769ed75d7b527dcb7ced1db311eff22f38e8df0f7462ae3c94251dbadf1947c",
+        "seconds": 0.07600895501673222,
+        "qc": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 0,
+          "converged": true,
+          "solver": "analytic_affine",
+          "max_affine_fit_error_mm": 1.911963984468912e-06,
+          "median_residual_mm_in_field": 1.0608217502264659e-06,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "valid_fraction": 0.7588047385215759,
+        "peak_bytes": 549372928,
+        "mean_mm": 4.427940221083543e-06,
+        "p99_mm": 9.52556073712014e-06,
+        "max_mm": 1.5259746055395272e-05,
+        "max_index": [
+          5,
+          255,
+          0
+        ],
+        "above_001mm": 0,
+        "above_1mm": 0
+      },
+      "old_over_new": 0.9597505545433789
+    }
+  ]
+}
