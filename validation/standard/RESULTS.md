@@ -12,7 +12,7 @@
 
 该轮 FNIRT 数据保留作历史基线。[第二轮 H200 非线性配准](../nonlinear_registration/README.md)复测同 10 人的两个 BOLD 时间窗，另有 GM 和 T1 各 8 对、FA 5 对。
 
-扩散软件的新版结果另列。原始 230 组计时保持冻结。[BEDPOSTX](../../docs/bedpostx/README.md) 在原 10 人的中央 8³ 体素上复测短链和长链，并补测双壳三纤维单例。[EDDY](../eddy/optimizations/20261213_h200/README.md) 补齐原先超时的 52 帧 FSL CPU 参考，另测裁切视野对精度的影响。
+扩散软件的新版结果另列。原始 230 组计时保持冻结。[BEDPOSTX 全脑对照](../bedpostx/whole_brain/README.md)包含原 10 人单壳短链和 1 人双壳三纤维长链。下表仍为先前的中央 8³ 体素基线。[EDDY](../eddy/optimizations/20261213_h200/README.md) 补齐原先超时的 52 帧 FSL CPU 参考，另测裁切视野对精度的影响。
 
 ## 主队列
 

@@ -1,5 +1,7 @@
 # TorchBEDPOSTX 源码目录
 
+[全脑验证与复测入口](../../../validation/bedpostx/whole_brain/README.md)包含完整前景、三纤维默认模型、方向误差和参考异常值分析。
+
 `TorchBEDPOSTX` 是单被试 Python API，读取 FSL 风格的 DWI、脑掩膜、b-value 和 b-vector，写出概率纤维追踪所需的方向与纤维分数后验样本。CUDA 路径使用 float32，允许 TF32。较长的链用 CUDA 图重复执行单跳采样，不依赖 Inductor 编译。运行时不调用 FSL。
 
 ```python

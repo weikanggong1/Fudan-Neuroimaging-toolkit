@@ -1,4 +1,8 @@
-# TorchBEDPOSTX 当前验证
+# BEDPOSTX 真实数据验证
+
+2026-12-13 的[全脑验证](whole_brain/README.md)包括双壳默认三纤维单例和 10 人单壳短链，提供实测速度、精度、逐人结果、方向分析和一键复测。另见[中央 8³ 体素的优化基线](optimizations/20261213_h200/README.md)。
+
+## 历史局部验证
 
 [功能、参数、输入输出和官方命令](../../docs/bedpostx/README.md) · [真实数据汇总报告](report.public.json) · [方向轴绘图脚本](plot_real_axes.py)
 
