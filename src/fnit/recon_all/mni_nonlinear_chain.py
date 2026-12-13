@@ -20,12 +20,12 @@ def run_mni_nonlinear_chain(subject_dir: str | Path, weights_dir: str | Path,
                             ca_register: str | Path | None = None, mri_convert: str | Path | None = None,
                             device: str = "cuda:0", threads: int = 4,
                             postprocess_backend: str = "gpu", chunk_slices: int = 16,
-                            cuda_splat: bool = False) -> dict:
+                            cuda_splat: bool = False, parallel_write: bool = False) -> dict:
     """将个体裁剪 T1 配准到 MNI152，并写出前向、逆向 warp 和检查图。
 
     subject_dir 提供 conform orig、裁剪 T1 与初始 affine LTA；weights_dir
     和 assets_dir 提供固定权重与 1 mm MNI 模板。三个原生路径仅保留旧调用签名兼容，默认 None、不读取或执行。
-    device 默认 cuda:0，threads 默认 4。
+    device 默认 cuda:0，threads 默认 4。parallel_write=True 时用四线程压缩逆场。
     CUDA 的本阶段固定使用 FP32：同输入验证表明 TF32 会放大位移误差；
     其他阶段的 TF32 设置在返回时恢复。返回三个绝对输出路径、模型、设备、
     精度设置及各子步骤秒数；NIfTI 位移单位为 mm。
@@ -96,7 +96,8 @@ def run_mni_nonlinear_chain(subject_dir: str | Path, weights_dir: str | Path,
         chunk_slices=chunk_slices)
     timings["warp_convert"] = postprocess_report["conversion"]["total_seconds"]
     postprocess_report["inverse"] = invert_mni_warp(
-        forward, inverse, device=device, **({"cuda_splat": True} if cuda_splat else {}))
+        forward, inverse, device=device, **({"cuda_splat": True} if cuda_splat else {}),
+        **({"parallel_write": True} if parallel_write else {}))
     timings["warp_inverse"] = postprocess_report["inverse"]["total_seconds"]
     postprocess_report["check"] = resample_mni_check(
         original, forward, check, device=device, chunk_slices=chunk_slices)

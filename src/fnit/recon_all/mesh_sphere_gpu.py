@@ -127,9 +127,12 @@ def _fit(unit, parents, faces, subject, target=None):
         width = 1.1 / (2 ** k)
         if target is not None:
             radius = {2: 11, 3: 7, 4: 4, 5: 2, 6: 1}[k]
-            chart = _chart(target, radius)
+            # Two box filters approximate a smooth low-pass on the periodic
+            # chart. Remove the duplicate azimuth seam between passes.
+            coarse = _chart(target, max(1, radius // 2))[0, :, :-1].permute(1, 2, 0)
+            chart = _chart(coarse, radius)
             features = torch.cat((_standard(source[:, :2]), source[:, 2:]), 1)
-            weight = 0.10 if k < 4 else (.22 if k == 4 else .4)
+            weight = 0.10 if k < 4 else (.22 if k == 4 else .8)
         else:
             # Intrinsic expansion of the inflated subject. The directions
             # orient the unregistered sphere in native surface RAS.
@@ -149,7 +152,7 @@ def _fit(unit, parents, faces, subject, target=None):
                 samples = _sample(y, chart)
                 diff = samples - features
                 data = (diff[:, 0].square().mean() + weight*diff[:, 1].square().mean()
-                        + diff[:, 2:].square().sum(1).mean())
+                        + 1.5*diff[:, 2:].square().sum(1).mean())
                 # Penalize local stretch and changes of area more strongly than
                 # the absolute template position, especially around small parcels.
                 loss = (data + 4.5*strain.square().mean() + 2*(ratio-1).square().mean()

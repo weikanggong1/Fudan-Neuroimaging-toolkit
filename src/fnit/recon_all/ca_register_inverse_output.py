@@ -132,14 +132,43 @@ def _inverse_nifti_header_and_extension(input_warp: Path) -> tuple[bytes, bytes,
     return bytes(header), output_extension, shape
 
 
+def _write_parallel_gzip(raw, payload, *, block_bytes=4 << 20):
+    """One gzip member with independent DEFLATE blocks and a single CRC."""
+    from concurrent.futures import ThreadPoolExecutor
+    import zlib
+
+    if block_bytes <= 0 or not payload:
+        raise ValueError("Expected a nonempty stream and a positive block size")
+    data = memoryview(payload).cast("B")
+
+    def encode(start):
+        compressor = zlib.compressobj(1, zlib.DEFLATED, -zlib.MAX_WBITS)
+        end = start + block_bytes
+        flush = zlib.Z_FINISH if end >= len(data) else zlib.Z_FULL_FLUSH
+        return compressor.compress(data[start:end]) + compressor.flush(flush)
+
+    raw.write(bytes.fromhex("1f8b0800000000000403"))
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        for part in workers.map(encode, range(0, len(data), block_bytes)):
+            raw.write(part)
+    raw.write(struct.pack("<II", zlib.crc32(data), len(data) & 0xffffffff))
+
+
 def write_inverse_warp_nifti(
-    input_warp: Path, displacement_ras: np.ndarray, output_path: Path
+    input_warp: Path, displacement_ras: np.ndarray, output_path: Path,
+    *, parallel_write: bool = False,
 ) -> None:
     """Write the fixed ``mri_ca_register -invert-and-save`` NIfTI result."""
     header, extension, shape = _inverse_nifti_header_and_extension(input_warp)
     values = np.asarray(displacement_ras, dtype=np.float32)
     if values.shape != (*shape, 3):
         raise ValueError(f"expected inverse field {(*shape, 3)}, got {values.shape}")
+    if parallel_write:
+        # NIfTI stores X fastest, followed by Y, Z and then the RAS component.
+        content = header + b"\x01\x00\x00\x00" + extension + values.tobytes(order="F")
+        with output_path.open("wb") as raw:
+            _write_parallel_gzip(raw, content)
+        return
     with output_path.open("wb+") as raw:
         with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=6, mtime=0) as stream:
             stream.write(header)

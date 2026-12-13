@@ -91,7 +91,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
         from .mesh_anatomy_gpu import run_anatomy
         from .mesh_wm_gpu import run_wm
         from .mesh_placement_gpu import run_placement_images
-        from .mesh_refinement_gpu import refine_subject
+        from .mesh_refinement_gpu import prepare_surfaces, refine_subject
         from .mesh_hypos_gpu import relabel_hypos
         from .mesh_sphere_gpu import register_spheres
         from .mesh_atlas_gpu import run_atlases
@@ -186,8 +186,14 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
                 torch.use_deterministic_algorithms(True)
                 report["ordered_surface_reductions"] = True
                 orig = solver.initial[0] + solver.crop_origin + offset
+                prepared = prepare_surfaces(root, image, solver, orig, preaparc)
+                stage("initial_surfaces")
+                torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
+                report["topology"] = run_topology(root, target, defer_sphere_alias=True)
+                stage("topology")
+                torch.use_deterministic_algorithms(True)
                 surfaces, report["refinement"], qc = refine_subject(
-                    root, image, solver, orig, preaparc, pial+offset, volume)
+                    root, image, solver, orig, preaparc, pial+offset, volume, prepared=prepared)
                 white, pial = (surface - offset for surface in surfaces)
                 del volume
                 stage("surface_refinement")
@@ -223,10 +229,12 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             stage("wmparc")
             if extended:
                 report["registration"] = register_spheres(root, assets, weights, target)
+                for hemi in ("lh", "rh"):
+                    alias = root / "surf" / f"{hemi}.fsaverage.sphere.reg"
+                    alias.symlink_to(f"{hemi}.sphere.reg")
+                    report["topology"]["outputs"].append(str(alias.relative_to(root)))
                 stage("registration")
                 torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
-                report["topology"] = run_topology(root, target)
-                stage("topology")
                 report["labels"] = run_labels(root, weights, target)
                 stage("label_projection")
                 torch.use_deterministic_algorithms(True)

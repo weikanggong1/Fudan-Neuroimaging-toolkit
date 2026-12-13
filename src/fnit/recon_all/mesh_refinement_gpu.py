@@ -86,13 +86,12 @@ def _refine(white, pial, volume, solver):
     return corrected, summary, qc
 
 
-def refine_subject(root, image, solver, orig, white, pial, volume):
+def prepare_surfaces(root, image, solver, orig, white):
     """All coordinates here are tkReg RAS in millimeters; volumes are LIA."""
     root = Path(root)
     graph = solver.graph
     ctx = _Context(graph.faces, len(white[0]))
     report = {}
-    corrected, details, qc = _refine(white, pial, volume, solver)
     for i, h in enumerate(("lh", "rh")):
         x = orig[i]
         bad = solver.intersections(x)
@@ -111,7 +110,29 @@ def refine_subject(root, image, solver, orig, white, pial, volume):
         for key, value in ctx.continuous(white[i]).items():
             fs.write_morph_data(root/"surf"/f"{h}.white.preaparc.{key}",
                                 value.cpu().numpy(), fnum=len(graph.faces))
-        _geometry(root, h+".pial.T1", corrected[1][i], graph.faces, image.header)
         report[h] = {"initial_intersection_vertices": initial_hits}
+    return report
+
+
+def refine_subject(root, image, solver, orig, white, pial, volume, *, prepared=None):
+    """Apply T1 refinement. A prepared subject has its own fresh defect map."""
+    from .mesh_defect_repair_gpu import repair_embedded
+    root = Path(root)
+    report = prepare_surfaces(root, image, solver, orig, white) if prepared is None else prepared
+    corrected, details, qc = _refine(white, pial, volume, solver)
     report["profiles"] = details
+    if prepared is not None:
+        def volume_data(key):
+            img = nib.load(root / "mri" / (key + ".mgz"))
+            if img.shape != image.shape or not np.allclose(img.affine, image.affine, atol=1e-4, rtol=0):
+                raise ValueError("inconsistent defect grid")
+            return torch.as_tensor(np.array(img.dataobj, dtype=np.int32, order="C"), device=white.device)
+        corrected, repair, screen = repair_embedded(
+            *corrected, solver, volume_data("surface.defects"), volume_data("filled"))
+        report["embedded_repair"] = repair
+        if screen is not None:
+            report["before_repair"] = qc
+            qc = screen
+    for i, h in enumerate(("lh", "rh")):
+        _geometry(root, h+".pial.T1", corrected[1][i], solver.graph.faces, image.header)
     return corrected, report, qc

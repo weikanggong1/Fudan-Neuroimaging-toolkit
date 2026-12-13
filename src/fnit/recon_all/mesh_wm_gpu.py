@@ -229,9 +229,28 @@ def _fill(wm, seg, ribbon):
                     "left": int((filled == 255).sum()), "right": int((filled == 127).sum())}
 
 
+def _restore_boundary(edited, image, aseg, ribbon, norm, low):
+    """Recover bright partial-volume candidates only if connected to a filled hemisphere."""
+    eligible = ((edited < 5) & (edited != 1) & ((aseg == 0) | (aseg == 24))
+                & (image >= low) & (image <= 125))
+    # Use the same 3³ support criterion as the intensity classifier. Never
+    # change explicit exclusions or allow a detached island into the result.
+    candidate = eligible & (_count27(eligible | (edited >= 5)) >= 9)
+    if not candidate.any():
+        return edited, {"candidates": 0, "retained": 0}
+    provisional, _ = _repair(edited.masked_fill(candidate, 250), norm)
+    support, _ = _fill(provisional, aseg, ribbon)
+    restore = candidate & (support != 0)
+    return edited.masked_fill(restore, 250), {"candidates": int(candidate.sum()),
+                                              "retained": int(restore.sum())}
+
+
 @torch.inference_mode()
-def run_wm(root, device):
-    """由本例 t1 衍生图生成 WM 和双侧 filled。root 为被试目录，device 为 cuda:N。"""
+def run_wm(root, device, *, restore_boundary=True):
+    """由本例 T1 衍生图生成 WM 和双侧 filled。root 为被试目录，device 为 cuda:N。
+
+    restore_boundary 为 True 时复核连续高信号边界，False 保留 v14 的编辑流程。
+    """
     start = perf_counter()
     base, target = Path(root)/"mri", torch.device(device)
     if target.type != "cuda" or target.index is None:
@@ -271,6 +290,10 @@ def run_wm(root, device):
         stage("segmentation")
         edited = _edit(initial, aseg, ento, ribbon, brain, thresholds["wm_low"])
         stage("edit")
+        boundary = None
+        if restore_boundary:
+            edited, boundary = _restore_boundary(edited, image, aseg, ribbon, norm, thresholds["wm_low"])
+            stage("boundary")
         wm, repair = _repair(edited, norm)
         stage("pretess")
         filled, fill = _fill(wm, aseg, ribbon)
@@ -283,6 +306,7 @@ def run_wm(root, device):
         stage("write")
     return {"outputs": [f"mri/{name}.mgz" for name in outputs], "device": str(target), "seconds": seconds,
             "total_seconds": perf_counter()-start, "thresholds": thresholds, "repair": repair, "fill": fill,
+            "boundary": boundary,
             "automatic_fill_only": True, "algorithm": "two FNIT histograms; local ambiguous voxels; "
             "ribbon-assisted edits; parallel pretess; label voting; 18-connected largest, 6-connected holes"}
 
@@ -292,8 +316,9 @@ if __name__ == "__main__":
     parser.add_argument("--subject-dir", type=Path, required=True)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--no-restore-boundary", action="store_true")
     args = parser.parse_args()
-    report = run_wm(args.subject_dir, args.device)
+    report = run_wm(args.subject_dir, args.device, restore_boundary=not args.no_restore_boundary)
     text = json.dumps(report, indent=2, allow_nan=False)+"\n"
     if args.report:
         args.report.write_text(text)

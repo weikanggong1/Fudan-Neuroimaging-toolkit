@@ -30,6 +30,7 @@ inverse_report = invert_mni_warp(
     forward=transform_directory / "warp.to.mni152.1.0mm.1.0mm.nii.gz",  # 已生成的正向位移
     output=transform_directory / "inverse.check.nii.gz",                # 新文件，避免覆盖原结果
     device="cuda:0",                                                  # 进程可见的设备
+    parallel_write=True,                                             # 分块并行压缩，同一个 gzip 流
     cuda_splat=True,                                                  # 坐标转换和散射均用 GPU
 )
 print(inverse_report["timings_seconds"], inverse_report["soap_iterations_xyz"])
@@ -41,6 +42,7 @@ print(inverse_report["timings_seconds"], inverse_report["soap_iterations_xyz"])
 | `output` | 可写的新文件路径。逆向场为 [256, 256, 256, 1, 3] FP32，定义在个体网格上，单位 mm，文件头中交换源和目标几何。 |
 | `device` | CUDA 逻辑设备，默认 `cuda:0`。没有可用 GPU 时停止。 |
 | `cuda_splat` | 布尔值。独立函数默认为 False，保留原有的 CPU 有序散射和坐标转换。网格扩展模式传入 True。两种模式均由 CUDA 执行全域填充。 |
+| `parallel_write` | 布尔值。独立调用为 False，保留原有压缩级别和顺序。扩展模式传入 True，调用四线程压缩。仅改变 gzip 编码。 |
 | `inverse_report` | 包含每阶段秒数、总秒数、填充与平滑迭代次数、计算设备、输出路径、散射与填充方式的字典。 |
 
 需要单独核对中间结果时，可在同一设备上串联三个函数。
@@ -87,6 +89,14 @@ mri_ca_register -invert-and-save /data/forward.nii.gz /data/inverse.fs.nii.gz
 `GCAMinvert` 中的散射、Voronoi 填充和迭代平滑没有各自的原软件命令。
 
 ## 5. 真实数据、精度和耗时
+
+### v16 的无损并行写盘
+
+`run_mni_nonlinear_chain` 和 `invert_mni_warp` 新增可选参数 `parallel_write=False`。扩展模式启用该选项。按 NIfTI 的 X 最快、分量最慢顺序将数据分成 4 MiB 的块，用 Python 标准库的四个压缩线程计算独立 DEFLATE 块，按序写入同一 gzip 成员，并核验解压流。压缩级别为 1，输出占用可能略增。其他入口维持原有单线程写法。
+
+端到端运行中三例逆场压缩和写盘分别用时 1.586 / 1.568 / 1.776 秒，原 v14 记录为 8.676 / 8.597 / 8.342 秒。三例解压后含头、扩展与所有位移数据的 SHA-256 均与 v14 一致，见[逐例校验值](../../validation/recon_all/optimizations/20261213_h200_native/changes.json)。并行写盘另经 gzip、zlib 单成员解析和 nibabel 三种方式复核。
+
+### 早期有序散射回放
 
 采用 [OpenNeuro ds000114 1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 sub-06 和 sub-07，均为 ses-test T1w。固定 FNIT v7 各自生成的正场，在共享 H200、PyTorch 2.10、Triton 3.6 上独立调用 `invert_mni_warp(..., cuda_splat=True)`。先完成逆场计算与写盘，再和原 FNIT 生成的逆场比较。两套流程使用相同的正场和全域填充算法。
 

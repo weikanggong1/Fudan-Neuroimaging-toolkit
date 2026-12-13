@@ -49,7 +49,21 @@ def _lookup(atlas, device):
     return prior, model, [table[i][0] for i in range(n)], [table[i][1:] for i in range(n)]
 
 
-def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
+def _regularize(labels, adj, cortex, nclasses):
+    """Only move small islands or corners surrounded by another class."""
+    for _ in range(4):
+        neighbors = labels[adj]
+        votes = torch.zeros((len(labels), nclasses), device=labels.device)
+        votes.scatter_add_(1, neighbors, (neighbors > 0).float())
+        current = votes.gather(1, labels[:, None]).flatten()
+        peak, winner = votes.max(1)
+        isolated = (current <= 1) & (winner > 0)
+        corner = (peak >= 4) & (current <= 2)
+        labels = torch.where(cortex & (isolated | corner), winner, labels)
+    return labels
+
+
+def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj, dk):
     atlas = read_initial_atlas(path)
     prior, model, names, colors = _lookup(atlas, curvature.device)
     # Weighted log-likelihood and a synchronous neighborhood prior. The
@@ -57,9 +71,13 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
     prob = prior[prior_ids]
     mu, var = model[classifier_ids].unbind(-1)
     valid = (var > 0) & (prob > 0)
-    var = var.clamp_min(1e-6)
-    weight = .25 if "CDaparc" in path.name else .5
-    score = prob.clamp_min(1e-8).log() - weight * ((mu-curvature[:, None]).square()/var + var.log())
+    # DKT uses coarser anatomical parcels than Destrieux. Account for
+    # the variability of curvature inside each DKT parcel.
+    dkt = "DKTaparc" in path.name
+    var = var.clamp_min(1e-6) + (.01 if dkt else 0.)
+    weight = .5 if dkt else .25
+    residual = mu - .9 * curvature[:, None]
+    score = prob.clamp_min(1e-8).log() - weight * (residual.square()/var + var.log())
     score.masked_fill_(~valid, -30.)
     allowed = prob.sum(0) > 0
     allowed[0] = False
@@ -68,6 +86,10 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
                 or ("DKTaparc" in path.name and name in ("bankssts", "frontalpole", "temporalpole"))):
             allowed[i] = False
     score[:, ~allowed] = -torch.inf
+    if dkt:
+        # Weak agreement with the subject's independent T1-derived DK
+        # label. Unsupported DKT classes remain excluded by the atlas.
+        score += .15 * F.one_hot(dk, len(names))
     labels = score.argmax(1)
     labels = torch.where(cortex & (score.amax(1) > -30), labels, 0)
     for _ in range(8):
@@ -79,7 +101,7 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
         labels = torch.where(cortex, update, 0)
     # Interior holes with no non-medial GCS mass receive the nearest
     # classified cortical vertex on this subject's sphere in the caller.
-    return labels, names, colors
+    return _regularize(labels, adj, cortex, len(names)), names, colors
 
 
 def _regions(path, labels, names, faces, thickness, area, wt, pt, principal):
@@ -129,6 +151,8 @@ def run_atlases(root, weights, device):
         white, _ = _surface(root, hemi, "white", device)
         pial, _ = _surface(root, hemi, "pial", device)
         surf = root / "surf"
+        dk_ids = fs.read_annot(root / "label" / f"{hemi}.aparc.annot")[0]
+        dk = torch.as_tensor(dk_ids.astype("int64"), device=device).clamp_min(0)
         thickness = torch.as_tensor(fs.read_morph_data(surf/f"{hemi}.thickness").astype("f"), device=device)
         cortex = torch.zeros(len(white), dtype=torch.bool, device=device)
         cortex[torch.as_tensor(fs.read_label(root/"label"/f"{hemi}.cortex.label").astype("int64"), device=device)] = True
@@ -158,7 +182,7 @@ def run_atlases(root, weights, device):
             if name in volumes:
                 path = weights/"average"/f"{hemi}.{tag}aparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
                 labels, names, colors = _classify(path, prior_ids, classifier[prior_ids],
-                                                  curvature, cortex, adj)
+                                                  curvature, cortex, adj, dk)
                 holes = cortex & (labels == 0)
                 if holes.any():
                     keep = torch.where(labels > 0)[0]

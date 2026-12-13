@@ -1,0 +1,2399 @@
+{
+  "date": "2026-12-13",
+  "dataset": "OpenNeuro ds000114 1.0.2, ses-test",
+  "reference": "FreeSurfer 8.2.0 d932c45, historical, OpenMP 4, ITK 1, seed 1234",
+  "device": "single shared NVIDIA H200",
+  "triton": "3.6.0",
+  "cuda": "13.0",
+  "cli_timing": "Separate CLI processes with existing Triton cache on one shared H200. Includes strace, input and asset checks, calculation, internal quality checks and file writing. Offline comparison, audit parsing and downloads excluded.",
+  "fs_timing": "historical FSTIME elapsed entries per command, may be nested or concurrent, do not add across commands",
+  "version": "v16",
+  "scope": "Single T1w research outputs. All three scans contributed to development or debugging. Paired comparison only.",
+  "run_order": [
+    "08",
+    "06",
+    "07"
+  ],
+  "scientific_paths": {
+    "mri": 53,
+    "surf": 90,
+    "label": 95,
+    "stats": 23
+  },
+  "excluded_native_bookkeeping": {
+    "touch": 64,
+    "scripts": 19,
+    "mri_logs": 6
+  },
+  "cases": {
+    "sub-06": {
+      "profile": "experimental-mesh-extended",
+      "complete_recon_all": false,
+      "input_sha256": "7e33afb28f631fac31d81e2428a6144f61aba4102859c694eeb49ee584de04f7",
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "gpu": "NVIDIA H200",
+      "precision": "FP32/TF32, FP64 centroid fit",
+      "seconds": {
+        "preflight": 4.443120175972581,
+        "import_conform": 3.124840954784304,
+        "synthseg": 3.0535653312690556,
+        "callosum": 1.8921676990576088,
+        "anatomy": 15.276280434802175,
+        "auxiliary": 21.278846187051386,
+        "aparc_aseg": 0.8988132211379707,
+        "deformation_and_intersections": 2.6858331239782274,
+        "white_matter": 3.6153240180574358,
+        "transforms": 0.4039975320920348,
+        "initial_surfaces": 0.9806458898819983,
+        "topology": 4.9936887617222965,
+        "surface_refinement": 1.9354141759686172,
+        "lh_annotation_and_surfaces": 0.36809685407206416,
+        "lh_morphometry": 2.173833389300853,
+        "lh_folding": 1.2438315828330815,
+        "rh_annotation_and_surfaces": 0.3758286312222481,
+        "rh_morphometry": 2.1504594986326993,
+        "rh_folding": 1.2084088260307908,
+        "ribbon_aseg": 1.6681194109842181,
+        "wmparc": 0.36405393900349736,
+        "registration": 3.6669371030293405,
+        "label_projection": 3.2679919209331274,
+        "atlases": 10.479844296351075,
+        "morphometry_extra": 2.126457141712308,
+        "volume_statistics": 0.8626062222756445
+      },
+      "total_seconds": 94.57230587117374,
+      "peak_allocated_bytes": 15303482368,
+      "peak_reserved_bytes": 18150850560,
+      "all_paths_present": true,
+      "screen_pass": true,
+      "intersection_screen": {
+        "lh.white": {
+          "initial_vertices": 69,
+          "residual_vertices": 0
+        },
+        "lh.pial": {
+          "initial_vertices": 7228,
+          "residual_vertices": 0
+        },
+        "lh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            7
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 1,
+          "restored_vertices": 0
+        },
+        "rh.white": {
+          "initial_vertices": 80,
+          "residual_vertices": 0
+        },
+        "rh.pial": {
+          "initial_vertices": 10480,
+          "residual_vertices": 0
+        },
+        "rh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 0,
+          "restored_vertices": 0
+        }
+      },
+      "refinement": {
+        "lh": {
+          "initial_intersection_vertices": 0
+        },
+        "rh": {
+          "initial_intersection_vertices": 0
+        },
+        "profiles": {
+          "white": {
+            "median_signal": [
+              78.3504638671875,
+              79.7864990234375
+            ],
+            "mean_step_mm": [
+              0.10550133883953094,
+              0.10228437185287476
+            ],
+            "second_step_mm": [
+              0.005658851005136967,
+              0.005043093580752611
+            ]
+          },
+          "pial": {
+            "median_signal": [
+              33.45857620239258,
+              35.92560958862305
+            ],
+            "mean_step_mm": [
+              0.00440776813775301,
+              0.019069233909249306
+            ],
+            "second_step_mm": [
+              0.007205562200397253,
+              0.01299335714429617
+            ]
+          },
+          "first_screen": {
+            "lh.white": {
+              "initial_vertices": 38,
+              "residual_vertices": 0
+            },
+            "lh.pial": {
+              "initial_vertices": 1421,
+              "residual_vertices": 0
+            },
+            "lh.between": {
+              "initial": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 0,
+              "restored_vertices": 0
+            },
+            "rh.white": {
+              "initial_vertices": 115,
+              "residual_vertices": 0
+            },
+            "rh.pial": {
+              "initial_vertices": 2433,
+              "residual_vertices": 0
+            },
+            "rh.between": {
+              "initial": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 0,
+              "restored_vertices": 0
+            }
+          }
+        },
+        "embedded_repair": {
+          "lh": {
+            "embedded_regions": 0,
+            "proposed_vertices": 0
+          },
+          "rh": {
+            "embedded_regions": 0,
+            "proposed_vertices": 0
+          }
+        }
+      },
+      "registration": {
+        "lh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.4873513877391815,
+            "max_area_ratio": 1.4660725593566895
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.32903119921684265,
+            "max_area_ratio": 1.8821316957473755
+          },
+          "template_sulc_r": 0.6349276900291443,
+          "template_curv_r": 0.20046649873256683,
+          "registered_sulc_r": 0.8644915819168091,
+          "registered_curv_r": 0.624789834022522,
+          "seconds": 2.1020676190964878
+        },
+        "rh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.36112767457962036,
+            "max_area_ratio": 1.6409684419631958
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.252067506313324,
+            "max_area_ratio": 1.8868002891540527
+          },
+          "template_sulc_r": 0.6046946048736572,
+          "template_curv_r": 0.1797701120376587,
+          "registered_sulc_r": 0.8701866269111633,
+          "registered_curv_r": 0.6368159055709839,
+          "seconds": 1.4646684620529413
+        }
+      },
+      "auxiliary": {
+        "entowm": 0.73396669421345,
+        "mni_affine_mca_vsinus": 2.3381315120495856,
+        "finalsurfs": 1.2416738560423255,
+        "mni_nonlinear": 16.94188489811495,
+        "nonlinear_substeps": {
+          "deform_model_and_save": 8.685590958222747,
+          "warp_convert": 3.2886635567992926,
+          "warp_inverse": 3.682165885809809,
+          "resample_check": 1.0273813768289983
+        },
+        "inverse_substeps": {
+          "load_convert_ordered_splat": 1.182865068782121,
+          "transfer_fill_soap_download": 0.8533285870216787,
+          "displacement_conversion": 0.05908350134268403,
+          "save": 1.5863944301381707
+        }
+      },
+      "limitations": [
+        "Approximate GCA registration, control selection and bias smoothing",
+        "Volume-derived Euler counts and approximate defect masks",
+        "Approximate spherical fit and atlas probabilities",
+        "Intersection screen is per hemisphere only"
+      ],
+      "expected_count": 261,
+      "surface_holes": {
+        "lhSurfaceHoles": 8.0,
+        "rhSurfaceHoles": 10.0,
+        "SurfaceHoles": 18.0
+      },
+      "cli_seconds": 98.606,
+      "assets_verified": 114,
+      "fs_historical_seconds": 5735.36,
+      "fs_fstime": {
+        "sha256": "11f94aaa8e22dd170e553e055fef3151b56360e96893acb51c25238ec846624e",
+        "seconds_by_command": {
+          "mri_convert": [
+            5.06,
+            2.85,
+            9.51
+          ],
+          "mri_add_xform_to_header": [
+            1.09,
+            1.27
+          ],
+          "lta_convert": [
+            0.34,
+            0.14,
+            0.0
+          ],
+          "mri_synthstrip": [
+            47.66
+          ],
+          "mri_synthseg": [
+            147.06
+          ],
+          "mri_synthmorph": [
+            105.03,
+            96.75,
+            221.2
+          ],
+          "rca-talairach": [
+            106.87
+          ],
+          "mri_concatenate_lta": [
+            0.29,
+            0.05
+          ],
+          "mri_warp_convert": [
+            18.6
+          ],
+          "mri_ca_register": [
+            87.87
+          ],
+          "mri_vol2vol": [
+            1.71
+          ],
+          "fs-synthmorph-reg": [
+            440.34
+          ],
+          "mri_nu_correct.mni": [
+            231.14
+          ],
+          "mri_normalize": [
+            87.52,
+            116.59
+          ],
+          "mri_em_register": [
+            157.35
+          ],
+          "mri_ca_normalize": [
+            64.15
+          ],
+          "mri_cc": [
+            67.68
+          ],
+          "seg2cc": [
+            68.98
+          ],
+          "mri_mask": [
+            1.02,
+            1.48,
+            1.5
+          ],
+          "mri_edit_wm_with_aseg": [
+            0.95,
+            0.9,
+            28.42,
+            0.94,
+            0.93
+          ],
+          "AntsDenoiseImageFs": [
+            40.0
+          ],
+          "mri_segment": [
+            77.34
+          ],
+          "mri_pretess": [
+            3.41,
+            1.14,
+            1.05
+          ],
+          "mri_fill": [
+            61.95
+          ],
+          "mri_tessellate": [
+            1.09,
+            1.07
+          ],
+          "mris_extract_main_component": [
+            0.69,
+            0.72
+          ],
+          "mris_smooth": [
+            2.74,
+            2.66,
+            2.96,
+            3.02
+          ],
+          "mris_inflate": [
+            11.37,
+            11.13,
+            12.32,
+            12.54
+          ],
+          "mris_sphere": [
+            70.51,
+            72.88,
+            245.62,
+            244.46
+          ],
+          "mris_fix_topology": [
+            157.28,
+            80.39
+          ],
+          "defect2seg": [
+            29.62
+          ],
+          "mris_remesh": [
+            23.52,
+            24.86
+          ],
+          "mris_remove_intersection": [
+            4.37,
+            4.15
+          ],
+          "mris_autodet_gwstats": [
+            3.52,
+            3.42
+          ],
+          "mris_place_surface": [
+            170.99,
+            173.33,
+            158.25,
+            168.31,
+            167.28,
+            169.81,
+            1.61,
+            0.57,
+            1.6,
+            0.64,
+            27.81,
+            1.61,
+            0.7,
+            1.61,
+            0.58,
+            28.61
+          ],
+          "label-cortex": [
+            12.64,
+            12.74
+          ],
+          "mri_label2label": [
+            12.23,
+            13.15,
+            4.64,
+            4.79,
+            4.6,
+            4.48,
+            4.19,
+            4.23,
+            5.24,
+            4.31,
+            4.24,
+            4.19,
+            4.73,
+            3.98,
+            3.92,
+            3.82,
+            3.79,
+            3.71,
+            3.94,
+            4.02,
+            4.25,
+            4.03,
+            3.9,
+            3.84,
+            3.85,
+            3.92,
+            3.91,
+            4.25,
+            4.06,
+            4.12,
+            4.62,
+            4.14,
+            3.77,
+            4.2,
+            4.36,
+            3.93,
+            3.71,
+            3.79,
+            4.31,
+            4.2,
+            4.05,
+            4.34,
+            4.24,
+            4.24,
+            5.41,
+            4.73,
+            4.56,
+            4.31,
+            5.03,
+            3.75,
+            3.94,
+            3.64,
+            3.45,
+            3.48,
+            3.94,
+            3.98,
+            4.27,
+            4.15,
+            3.87,
+            4.0,
+            3.88,
+            4.09,
+            3.92,
+            4.01,
+            3.97,
+            4.1,
+            4.8,
+            4.15,
+            3.9,
+            5.18,
+            4.17,
+            3.85,
+            3.81,
+            3.75
+          ],
+          "mris_curvature": [
+            1.63,
+            54.66,
+            1.82,
+            55.51
+          ],
+          "mris_register": [
+            230.37,
+            241.44
+          ],
+          "rca-surfreg": [
+            473.1
+          ],
+          "mris_jacobian": [
+            0.8,
+            0.74
+          ],
+          "mrisp_paint": [
+            0.71,
+            0.69
+          ],
+          "mris_ca_label": [
+            9.81,
+            9.6,
+            13.49,
+            14.11,
+            9.63,
+            9.96
+          ],
+          "vertexvol": [
+            1.97,
+            1.74
+          ],
+          "mris_curvature_stats": [
+            2.29,
+            2.15
+          ],
+          "mris_volmask": [
+            148.09
+          ],
+          "pctsurfcon": [
+            3.93,
+            3.11
+          ],
+          "mri_relabel_hypointensities": [
+            14.07
+          ],
+          "mri_surf2volseg": [
+            4.68,
+            48.99,
+            46.25,
+            47.24,
+            19.86
+          ],
+          "mri_brainvol_stats": [
+            2.78
+          ],
+          "mri_segstats": [
+            62.53,
+            29.64
+          ],
+          "mris_anatomical_stats": [
+            2.5,
+            2.5,
+            2.58,
+            2.33,
+            2.93,
+            2.87,
+            2.38,
+            2.48,
+            2.23,
+            2.48,
+            2.19,
+            2.24
+          ],
+          "mris_label2annot": [
+            0.8,
+            0.72,
+            0.77,
+            0.92,
+            0.77,
+            0.72
+          ]
+        }
+      },
+      "paths_checked": 261,
+      "reference_holes": {
+        "lhSurfaceHoles": 28.0,
+        "rhSurfaceHoles": 17.0,
+        "SurfaceHoles": 45.0
+      },
+      "orig_different": 0,
+      "orig_max_abs": 0.0,
+      "aseg_missing_measures": [],
+      "anatomy_seconds": {
+        "verify_and_read": 0.5109386537224054,
+        "synthstrip": 1.2037541172467172,
+        "talairach": 0.7033312567509711,
+        "N4_and_nu": 4.718545916955918,
+        "T1_and_brainmask": 2.3708209139294922,
+        "gca_fit": 2.1667420309968293,
+        "norm_and_controls": 2.8928073872812092,
+        "brain": 0.5461085890419781,
+        "denoise": 0.15234610671177506
+      },
+      "white_matter_seconds": {
+        "input": 0.6762546631507576,
+        "segmentation": 0.3291470678523183,
+        "edit": 0.15708510810509324,
+        "boundary": 0.5942870378494263,
+        "pretess": 0.2072202069684863,
+        "fill": 0.038910617120563984,
+        "write": 0.7847635578364134
+      },
+      "statistics_seconds": {
+        "aseg": 0.21448511397466063,
+        "brainvol": 0.285573311150074,
+        "wmparc": 0.2335499469190836
+      },
+      "norm_controls": [
+        2100,
+        2084,
+        2141
+      ],
+      "hemisphere_overlap_voxels": 117,
+      "macro_dice": {
+        "synthseg.rca": 0.9999997738802133,
+        "aseg.presurf": 0.9960697900156309,
+        "aseg": 0.9914995426014533,
+        "aparc+aseg": 0.8946725163241046,
+        "aparc.a2009s+aseg": 0.804837400753906,
+        "aparc.DKTatlas+aseg": 0.911949547759634,
+        "wmparc": 0.8724457633055335,
+        "ribbon": 0.950892150194639,
+        "filled": 0.9765697526990272
+      },
+      "positive_dice": {
+        "wm": 0.96689859088329,
+        "ctrl_pts": 0.17298567884037783,
+        "surface.defects": 0.2987417466052074
+      },
+      "intensity_mae": {
+        "norm": 0.9442353001663788,
+        "brain": 0.8505463211899363,
+        "T1": 0.1947541647478044,
+        "nu": 0.001725582406540094
+      },
+      "thickness": {
+        "n": 68,
+        "expected": 68,
+        "missing": [],
+        "mae_mm": 0.09364705882352939,
+        "bias_mm": 0.022852941176470565,
+        "max_abs_mm": 0.35299999999999976,
+        "mape_n": 68,
+        "mape_pct": 3.9008688173973196
+      },
+      "area_mape_pct": 7.18878985192789,
+      "brainsegvol_error_pct": 0.14293386231970018,
+      "surfaces": {
+        "lh.white": {
+          "vertices": 293346,
+          "mean_mm": 0.1563322533273247,
+          "p50_mm": 0.0895989288781302,
+          "p95_mm": 0.5170290793061176,
+          "p99_mm": 1.2248817055422208,
+          "max_mm": 5.389639266406313,
+          "fraction_over_1mm": 0.01503003279403844
+        },
+        "lh.pial": {
+          "vertices": 293346,
+          "mean_mm": 0.21784852315859107,
+          "p50_mm": 0.12485132264376744,
+          "p95_mm": 0.7220687361803363,
+          "p99_mm": 1.7088443637978106,
+          "max_mm": 3.998277927828062,
+          "fraction_over_1mm": 0.030891847852024572
+        },
+        "rh.white": {
+          "vertices": 295471,
+          "mean_mm": 0.17540782675286543,
+          "p50_mm": 0.09481709570802449,
+          "p95_mm": 0.6033408209676363,
+          "p99_mm": 1.4948440430753018,
+          "max_mm": 7.844921829694443,
+          "fraction_over_1mm": 0.022844881561980702
+        },
+        "rh.pial": {
+          "vertices": 295471,
+          "mean_mm": 0.2198611628482054,
+          "p50_mm": 0.11984732855348716,
+          "p95_mm": 0.8163651101099619,
+          "p99_mm": 1.6804287993143314,
+          "max_mm": 4.748760089672317,
+          "fraction_over_1mm": 0.03556355784493233
+        }
+      },
+      "inverse_displacement": {
+        "shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "reference_shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "same_grid": true,
+        "different": 42792392,
+        "displacement_error_mm": {
+          "mean": 1.3815722953126914,
+          "p95": 5.408612847328186,
+          "maximum": 69.24183654785156
+        },
+        "brain_displacement_error_mm": {
+          "mean": 0.09486304868925598,
+          "p95": 0.25228555798530566,
+          "maximum": 2.274012804031372
+        },
+        "intent": "displacement vector"
+      },
+      "projected_dice": {
+        "label/lh.aparc.annot": 0.893809540093093,
+        "label/lh.aparc.a2009s.annot": 0.8008680962324876,
+        "label/lh.aparc.DKTatlas.annot": 0.9089662609562701,
+        "label/lh.BA_exvivo.annot": 0.8062288632858549,
+        "label/lh.BA_exvivo.thresh.annot": 0.7960032562980152,
+        "label/lh.mpm.vpnl.annot": 0.6762227023209372,
+        "label/rh.aparc.annot": 0.8797933188755147,
+        "label/rh.aparc.a2009s.annot": 0.8136482180326339,
+        "label/rh.aparc.DKTatlas.annot": 0.9059501183419244,
+        "label/rh.BA_exvivo.annot": 0.8271935416221575,
+        "label/rh.BA_exvivo.thresh.annot": 0.7834365858876454,
+        "label/rh.mpm.vpnl.annot": 0.7550599841203935
+      },
+      "sphere_deg": [
+        2.7602029957445553,
+        2.770984503073628
+      ],
+      "native_access_verified": true,
+      "wm_boundary": {
+        "candidates": 6533,
+        "retained": 21
+      },
+      "label77": {
+        "candidate": 0,
+        "reference": 0,
+        "intersection": 0,
+        "false_positive": 0,
+        "false_negative": 0,
+        "dice": null
+      },
+      "defect_mask": {
+        "candidate": 2185,
+        "reference": 5842,
+        "intersection": 1199,
+        "false_positive": 986,
+        "false_negative": 4643,
+        "dice": 0.2987417466052074
+      }
+    },
+    "sub-07": {
+      "profile": "experimental-mesh-extended",
+      "complete_recon_all": false,
+      "input_sha256": "59ef7bed60d4db64d56d947ebed2ef62a9257c26fe879848fe24d10a490f74fc",
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "gpu": "NVIDIA H200",
+      "precision": "FP32/TF32, FP64 centroid fit",
+      "seconds": {
+        "preflight": 4.063391610048711,
+        "import_conform": 3.085561336018145,
+        "synthseg": 2.9201184678822756,
+        "callosum": 1.8096050941385329,
+        "anatomy": 12.883321900852025,
+        "auxiliary": 20.35380547819659,
+        "aparc_aseg": 0.8886904800310731,
+        "deformation_and_intersections": 3.0220261137001216,
+        "white_matter": 2.941595192067325,
+        "transforms": 0.37677169125527143,
+        "initial_surfaces": 0.9693853231146932,
+        "topology": 5.35953462170437,
+        "surface_refinement": 1.926779370289296,
+        "lh_annotation_and_surfaces": 0.3719945279881358,
+        "lh_morphometry": 2.1547378059476614,
+        "lh_folding": 1.2486978857778013,
+        "rh_annotation_and_surfaces": 0.37780294427648187,
+        "rh_morphometry": 2.178459088783711,
+        "rh_folding": 1.2409612578339875,
+        "ribbon_aseg": 1.662115396000445,
+        "wmparc": 0.35841515427455306,
+        "registration": 3.6710231988690794,
+        "label_projection": 3.204978507012129,
+        "atlases": 10.257518983911723,
+        "morphometry_extra": 0.880449993070215,
+        "volume_statistics": 0.5505584268830717
+      },
+      "total_seconds": 88.78719372628257,
+      "peak_allocated_bytes": 15303482368,
+      "peak_reserved_bytes": 18148753408,
+      "all_paths_present": true,
+      "screen_pass": true,
+      "intersection_screen": {
+        "lh.white": {
+          "initial_vertices": 51,
+          "residual_vertices": 0
+        },
+        "lh.pial": {
+          "initial_vertices": 11289,
+          "residual_vertices": 0
+        },
+        "lh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 0,
+          "restored_vertices": 0
+        },
+        "rh.white": {
+          "initial_vertices": 176,
+          "residual_vertices": 0
+        },
+        "rh.pial": {
+          "initial_vertices": 18494,
+          "residual_vertices": 0
+        },
+        "rh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 0,
+          "restored_vertices": 0
+        }
+      },
+      "refinement": {
+        "lh": {
+          "initial_intersection_vertices": 0
+        },
+        "rh": {
+          "initial_intersection_vertices": 0
+        },
+        "profiles": {
+          "white": {
+            "median_signal": [
+              81.04757690429688,
+              81.91033172607422
+            ],
+            "mean_step_mm": [
+              0.10435376316308975,
+              0.1006673201918602
+            ],
+            "second_step_mm": [
+              0.0032639061100780964,
+              0.002141210250556469
+            ]
+          },
+          "pial": {
+            "median_signal": [
+              42.259620666503906,
+              44.68326950073242
+            ],
+            "mean_step_mm": [
+              0.059909794479608536,
+              0.06755530834197998
+            ],
+            "second_step_mm": [
+              0.035419125109910965,
+              0.040858037769794464
+            ]
+          },
+          "first_screen": {
+            "lh.white": {
+              "initial_vertices": 27,
+              "residual_vertices": 0
+            },
+            "lh.pial": {
+              "initial_vertices": 2118,
+              "residual_vertices": 0
+            },
+            "lh.between": {
+              "initial": [
+                11,
+                10,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 1,
+              "restored_vertices": 0
+            },
+            "rh.white": {
+              "initial_vertices": 171,
+              "residual_vertices": 0
+            },
+            "rh.pial": {
+              "initial_vertices": 3304,
+              "residual_vertices": 0
+            },
+            "rh.between": {
+              "initial": [
+                9,
+                14,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 3,
+              "restored_vertices": 0
+            }
+          }
+        },
+        "embedded_repair": {
+          "lh": {
+            "embedded_regions": 0,
+            "proposed_vertices": 0
+          },
+          "rh": {
+            "embedded_regions": 0,
+            "proposed_vertices": 0
+          }
+        }
+      },
+      "registration": {
+        "lh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.4674268066883087,
+            "max_area_ratio": 1.4098981618881226
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.3031909763813019,
+            "max_area_ratio": 1.8581393957138062
+          },
+          "template_sulc_r": 0.6539594531059265,
+          "template_curv_r": 0.22776222229003906,
+          "registered_sulc_r": 0.878014862537384,
+          "registered_curv_r": 0.6639035940170288,
+          "seconds": 2.11887615500018
+        },
+        "rh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.3550781011581421,
+            "max_area_ratio": 1.4035751819610596
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.30928823351860046,
+            "max_area_ratio": 1.7639522552490234
+          },
+          "template_sulc_r": 0.5850329995155334,
+          "template_curv_r": 0.19990912079811096,
+          "registered_sulc_r": 0.8737853765487671,
+          "registered_curv_r": 0.6326000690460205,
+          "seconds": 1.466287786141038
+        }
+      },
+      "auxiliary": {
+        "entowm": 0.7215889561921358,
+        "mni_affine_mca_vsinus": 2.393572731874883,
+        "finalsurfs": 1.1274143159389496,
+        "mni_nonlinear": 16.091163102071732,
+        "nonlinear_substeps": {
+          "deform_model_and_save": 7.986144538037479,
+          "warp_convert": 3.1481882221996784,
+          "warp_inverse": 3.6917333607561886,
+          "resample_check": 1.0257204491645098
+        },
+        "inverse_substeps": {
+          "load_convert_ordered_splat": 1.1616374738514423,
+          "transfer_fill_soap_download": 0.9066630844026804,
+          "displacement_conversion": 0.05478436825796962,
+          "save": 1.5681786993518472
+        }
+      },
+      "limitations": [
+        "Approximate GCA registration, control selection and bias smoothing",
+        "Volume-derived Euler counts and approximate defect masks",
+        "Approximate spherical fit and atlas probabilities",
+        "Intersection screen is per hemisphere only"
+      ],
+      "expected_count": 261,
+      "surface_holes": {
+        "lhSurfaceHoles": 5.0,
+        "rhSurfaceHoles": 2.0,
+        "SurfaceHoles": 7.0
+      },
+      "cli_seconds": 92.748,
+      "assets_verified": 114,
+      "fs_historical_seconds": 6138.3,
+      "fs_fstime": {
+        "sha256": "8224f3ba243b675d919d8f0e4947b88fefde2baca9a45d9e6ea22b666eadfd07",
+        "seconds_by_command": {
+          "mri_convert": [
+            4.06,
+            2.79,
+            8.77
+          ],
+          "mri_add_xform_to_header": [
+            1.02,
+            1.11
+          ],
+          "lta_convert": [
+            0.26,
+            0.2,
+            0.02
+          ],
+          "mri_synthstrip": [
+            50.0
+          ],
+          "mri_synthseg": [
+            154.25
+          ],
+          "mri_synthmorph": [
+            51.43,
+            37.67,
+            320.81
+          ],
+          "rca-talairach": [
+            52.4
+          ],
+          "mri_concatenate_lta": [
+            0.03,
+            0.04
+          ],
+          "mri_warp_convert": [
+            18.3
+          ],
+          "mri_ca_register": [
+            95.89
+          ],
+          "mri_vol2vol": [
+            1.39
+          ],
+          "fs-synthmorph-reg": [
+            486.97
+          ],
+          "mri_nu_correct.mni": [
+            228.06
+          ],
+          "mri_normalize": [
+            81.15,
+            120.28
+          ],
+          "mri_em_register": [
+            176.84
+          ],
+          "mri_ca_normalize": [
+            64.38
+          ],
+          "mri_cc": [
+            27.75
+          ],
+          "seg2cc": [
+            29.06
+          ],
+          "mri_mask": [
+            0.77,
+            1.42,
+            1.41
+          ],
+          "mri_edit_wm_with_aseg": [
+            1.04,
+            0.86,
+            28.75,
+            0.84,
+            0.81
+          ],
+          "AntsDenoiseImageFs": [
+            31.96
+          ],
+          "mri_segment": [
+            66.66
+          ],
+          "mri_pretess": [
+            2.54,
+            1.54,
+            0.99
+          ],
+          "mri_fill": [
+            60.81
+          ],
+          "mri_tessellate": [
+            1.06,
+            1.07
+          ],
+          "mris_extract_main_component": [
+            0.69,
+            1.03
+          ],
+          "mris_smooth": [
+            2.64,
+            2.52,
+            2.68,
+            2.62
+          ],
+          "mris_inflate": [
+            10.1,
+            9.46,
+            9.55,
+            9.74
+          ],
+          "mris_sphere": [
+            73.14,
+            69.2,
+            335.59,
+            381.73
+          ],
+          "mris_fix_topology": [
+            202.46,
+            439.58
+          ],
+          "defect2seg": [
+            26.43
+          ],
+          "mris_remesh": [
+            19.58,
+            43.27
+          ],
+          "mris_remove_intersection": [
+            3.69,
+            21.65
+          ],
+          "mris_autodet_gwstats": [
+            3.42,
+            3.57
+          ],
+          "mris_place_surface": [
+            168.08,
+            222.87,
+            128.88,
+            167.63,
+            132.41,
+            184.29,
+            1.73,
+            0.54,
+            1.36,
+            0.5,
+            23.49,
+            1.65,
+            0.5,
+            1.36,
+            0.59,
+            23.98
+          ],
+          "label-cortex": [
+            18.78,
+            16.8
+          ],
+          "mri_label2label": [
+            11.12,
+            10.9,
+            3.61,
+            4.11,
+            3.82,
+            3.59,
+            3.46,
+            3.27,
+            4.32,
+            3.43,
+            3.2,
+            3.55,
+            3.98,
+            3.41,
+            2.95,
+            2.99,
+            2.92,
+            2.87,
+            3.04,
+            3.19,
+            3.43,
+            3.22,
+            3.15,
+            3.1,
+            3.34,
+            3.29,
+            3.28,
+            3.51,
+            3.13,
+            3.06,
+            3.99,
+            3.36,
+            3.35,
+            3.51,
+            3.27,
+            3.19,
+            3.31,
+            3.09,
+            3.63,
+            3.58,
+            3.29,
+            3.65,
+            3.97,
+            3.47,
+            4.31,
+            4.38,
+            3.84,
+            3.75,
+            4.03,
+            3.19,
+            3.09,
+            3.24,
+            3.17,
+            3.04,
+            3.07,
+            3.08,
+            3.36,
+            3.4,
+            3.1,
+            3.19,
+            3.31,
+            3.36,
+            3.35,
+            3.54,
+            3.27,
+            3.16,
+            3.78,
+            3.29,
+            3.19,
+            3.43,
+            3.62,
+            2.99,
+            3.16,
+            3.47
+          ],
+          "mris_curvature": [
+            1.5,
+            47.55,
+            1.38,
+            47.89
+          ],
+          "mris_register": [
+            290.88,
+            314.36
+          ],
+          "rca-surfreg": [
+            606.59
+          ],
+          "mris_jacobian": [
+            0.94,
+            0.61
+          ],
+          "mrisp_paint": [
+            0.68,
+            0.87
+          ],
+          "mris_ca_label": [
+            8.23,
+            9.21,
+            11.6,
+            11.93,
+            8.44,
+            8.56
+          ],
+          "vertexvol": [
+            1.81,
+            1.38
+          ],
+          "mris_curvature_stats": [
+            1.97,
+            1.91
+          ],
+          "mris_volmask": [
+            75.47
+          ],
+          "pctsurfcon": [
+            3.53,
+            2.52
+          ],
+          "mri_relabel_hypointensities": [
+            12.29
+          ],
+          "mri_surf2volseg": [
+            4.45,
+            40.99,
+            39.21,
+            39.34,
+            17.42
+          ],
+          "mri_brainvol_stats": [
+            2.87
+          ],
+          "mri_segstats": [
+            58.97,
+            25.95
+          ],
+          "mris_anatomical_stats": [
+            2.23,
+            2.1,
+            2.24,
+            2.35,
+            2.25,
+            2.35,
+            2.35,
+            2.29,
+            1.82,
+            1.76,
+            1.89,
+            1.78
+          ],
+          "mris_label2annot": [
+            0.58,
+            0.65,
+            0.54,
+            0.52,
+            0.61,
+            0.56
+          ]
+        }
+      },
+      "paths_checked": 261,
+      "reference_holes": {
+        "lhSurfaceHoles": 13.0,
+        "rhSurfaceHoles": 12.0,
+        "SurfaceHoles": 25.0
+      },
+      "orig_different": 0,
+      "orig_max_abs": 0.0,
+      "aseg_missing_measures": [],
+      "anatomy_seconds": {
+        "verify_and_read": 0.4942255620844662,
+        "synthstrip": 1.09132962487638,
+        "talairach": 0.6932030692696571,
+        "N4_and_nu": 2.6179752028547227,
+        "T1_and_brainmask": 1.9139214670285583,
+        "gca_fit": 2.1241065547801554,
+        "norm_and_controls": 3.082578049041331,
+        "brain": 0.7438131063245237,
+        "denoise": 0.108501513954252
+      },
+      "white_matter_seconds": {
+        "input": 0.5662861461751163,
+        "segmentation": 0.3001302797347307,
+        "edit": 0.15610308293253183,
+        "boundary": 0.35118474904447794,
+        "pretess": 0.018444402143359184,
+        "fill": 0.03830916900187731,
+        "write": 0.7256822418421507
+      },
+      "statistics_seconds": {
+        "aseg": 0.15849206084385514,
+        "brainvol": 0.10236976901069283,
+        "wmparc": 0.16847587516531348
+      },
+      "norm_controls": [
+        6597,
+        7193,
+        7050
+      ],
+      "hemisphere_overlap_voxels": 190,
+      "macro_dice": {
+        "synthseg.rca": 1.0,
+        "aseg.presurf": 0.9979615146871058,
+        "aseg": 0.9940469741851587,
+        "aparc+aseg": 0.9094622380590732,
+        "aparc.a2009s+aseg": 0.8076924057400895,
+        "aparc.DKTatlas+aseg": 0.9184740784372135,
+        "wmparc": 0.8886125116354059,
+        "ribbon": 0.9555158494074388,
+        "filled": 0.9755477298626873
+      },
+      "positive_dice": {
+        "wm": 0.9740725909806339,
+        "ctrl_pts": 0.13361400398847773,
+        "surface.defects": 0.6353467561521253
+      },
+      "intensity_mae": {
+        "norm": 0.5263101410681745,
+        "brain": 0.6429455374637623,
+        "T1": 0.0126963534584477,
+        "nu": 0.001920436972501841
+      },
+      "thickness": {
+        "n": 68,
+        "expected": 68,
+        "missing": [],
+        "mae_mm": 0.10430882352941173,
+        "bias_mm": -0.011250000000000001,
+        "max_abs_mm": 0.3639999999999999,
+        "mape_n": 68,
+        "mape_pct": 4.383379102284718
+      },
+      "area_mape_pct": 7.252245589476571,
+      "brainsegvol_error_pct": 0.14995803002948566,
+      "surfaces": {
+        "lh.white": {
+          "vertices": 278063,
+          "mean_mm": 0.14413054038234446,
+          "p50_mm": 0.0817553973049495,
+          "p95_mm": 0.4751623300269777,
+          "p99_mm": 1.2270161683150032,
+          "max_mm": 6.3628131170870335,
+          "fraction_over_1mm": 0.01438163293929793
+        },
+        "lh.pial": {
+          "vertices": 278063,
+          "mean_mm": 0.20195979992851895,
+          "p50_mm": 0.12309263771184986,
+          "p95_mm": 0.6901598656949806,
+          "p99_mm": 1.3854506995470433,
+          "max_mm": 5.3117604856493585,
+          "fraction_over_1mm": 0.02333643814531239
+        },
+        "rh.white": {
+          "vertices": 278924,
+          "mean_mm": 0.1545930393539156,
+          "p50_mm": 0.08271023668743549,
+          "p95_mm": 0.527663179217529,
+          "p99_mm": 1.3474375127706784,
+          "max_mm": 6.284390687072849,
+          "fraction_over_1mm": 0.01704406935222498
+        },
+        "rh.pial": {
+          "vertices": 278924,
+          "mean_mm": 0.2136867844718046,
+          "p50_mm": 0.14687347603848755,
+          "p95_mm": 0.6654645032045603,
+          "p99_mm": 1.4128747395074286,
+          "max_mm": 4.849888017913594,
+          "fraction_over_1mm": 0.023630092785131434
+        }
+      },
+      "inverse_displacement": {
+        "shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "reference_shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "same_grid": true,
+        "different": 41953566,
+        "displacement_error_mm": {
+          "mean": 0.908780542678386,
+          "p95": 3.8873469829559326,
+          "maximum": 90.06866455078125
+        },
+        "brain_displacement_error_mm": {
+          "mean": 0.07988958752800261,
+          "p95": 0.2731505095958709,
+          "maximum": 1.9853174686431885
+        },
+        "intent": "displacement vector"
+      },
+      "projected_dice": {
+        "label/lh.aparc.annot": 0.9067029881511945,
+        "label/lh.aparc.a2009s.annot": 0.816769372208357,
+        "label/lh.aparc.DKTatlas.annot": 0.9182887182661287,
+        "label/lh.BA_exvivo.annot": 0.8355208012852644,
+        "label/lh.BA_exvivo.thresh.annot": 0.8078261324752433,
+        "label/lh.mpm.vpnl.annot": 0.7858703953892203,
+        "label/rh.aparc.annot": 0.9042112794470946,
+        "label/rh.aparc.a2009s.annot": 0.8010516519010582,
+        "label/rh.aparc.DKTatlas.annot": 0.9128682786525995,
+        "label/rh.BA_exvivo.annot": 0.8233528780235824,
+        "label/rh.BA_exvivo.thresh.annot": 0.7894400691293066,
+        "label/rh.mpm.vpnl.annot": 0.7358726600823284
+      },
+      "sphere_deg": [
+        2.631690980304559,
+        2.9004137541151107
+      ],
+      "native_access_verified": true,
+      "wm_boundary": {
+        "candidates": 848,
+        "retained": 507
+      },
+      "label77": {
+        "candidate": 1,
+        "reference": 1,
+        "intersection": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "dice": 1.0
+      },
+      "defect_mask": {
+        "candidate": 4260,
+        "reference": 4680,
+        "intersection": 2840,
+        "false_positive": 1420,
+        "false_negative": 1840,
+        "dice": 0.6353467561521253
+      }
+    },
+    "sub-08": {
+      "profile": "experimental-mesh-extended",
+      "complete_recon_all": false,
+      "input_sha256": "fecd8cd5f27f7639a70762352d543d75fcb8d10dde26ddb1b58818c3385756ca",
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "gpu": "NVIDIA H200",
+      "precision": "FP32/TF32, FP64 centroid fit",
+      "seconds": {
+        "preflight": 3.9329382181167603,
+        "import_conform": 3.236279881093651,
+        "synthseg": 4.110990523826331,
+        "callosum": 1.9302987470291555,
+        "anatomy": 15.22430708585307,
+        "auxiliary": 21.557817243039608,
+        "aparc_aseg": 0.6760140601545572,
+        "deformation_and_intersections": 2.9005808709189296,
+        "white_matter": 4.145723657216877,
+        "transforms": 0.3733735866844654,
+        "initial_surfaces": 1.0182123719714582,
+        "topology": 4.7777408179827034,
+        "surface_refinement": 6.328575177118182,
+        "lh_annotation_and_surfaces": 0.38013732992112637,
+        "lh_morphometry": 2.149303777143359,
+        "lh_folding": 1.2478528711944818,
+        "rh_annotation_and_surfaces": 0.4039572109468281,
+        "rh_morphometry": 2.145118096843362,
+        "rh_folding": 1.2423821119591594,
+        "ribbon_aseg": 1.8065867898985744,
+        "wmparc": 0.35650177020579576,
+        "registration": 3.7798014408908784,
+        "label_projection": 3.35766195692122,
+        "atlases": 9.181506369262934,
+        "morphometry_extra": 2.088994841091335,
+        "volume_statistics": 1.0742591307498515
+      },
+      "total_seconds": 99.45500987023115,
+      "peak_allocated_bytes": 15303482368,
+      "peak_reserved_bytes": 18150850560,
+      "all_paths_present": true,
+      "screen_pass": true,
+      "intersection_screen": {
+        "lh.white": {
+          "initial_vertices": 0,
+          "residual_vertices": 0
+        },
+        "lh.pial": {
+          "initial_vertices": 0,
+          "residual_vertices": 0
+        },
+        "lh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 0,
+          "restored_vertices": 0
+        },
+        "rh.white": {
+          "initial_vertices": 0,
+          "residual_vertices": 0
+        },
+        "rh.pial": {
+          "initial_vertices": 61,
+          "residual_vertices": 0
+        },
+        "rh.between": {
+          "initial": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "final": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "passes": 0,
+          "restored_vertices": 0
+        }
+      },
+      "refinement": {
+        "lh": {
+          "initial_intersection_vertices": 0
+        },
+        "rh": {
+          "initial_intersection_vertices": 0
+        },
+        "profiles": {
+          "white": {
+            "median_signal": [
+              81.8375473022461,
+              82.21260070800781
+            ],
+            "mean_step_mm": [
+              0.10278445482254028,
+              0.10255421698093414
+            ],
+            "second_step_mm": [
+              0.003602605313062668,
+              0.004343196749687195
+            ]
+          },
+          "pial": {
+            "median_signal": [
+              42.91661834716797,
+              43.55868911743164
+            ],
+            "mean_step_mm": [
+              0.06762661784887314,
+              0.07274451106786728
+            ],
+            "second_step_mm": [
+              0.03755282238125801,
+              0.0396101213991642
+            ]
+          },
+          "first_screen": {
+            "lh.white": {
+              "initial_vertices": 53,
+              "residual_vertices": 0
+            },
+            "lh.pial": {
+              "initial_vertices": 3351,
+              "residual_vertices": 0
+            },
+            "lh.between": {
+              "initial": [
+                23,
+                29,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 33,
+              "restored_vertices": 126
+            },
+            "rh.white": {
+              "initial_vertices": 27,
+              "residual_vertices": 0
+            },
+            "rh.pial": {
+              "initial_vertices": 3856,
+              "residual_vertices": 0
+            },
+            "rh.between": {
+              "initial": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "final": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "passes": 0,
+              "restored_vertices": 0
+            }
+          }
+        },
+        "embedded_repair": {
+          "lh": {
+            "embedded_regions": 0,
+            "proposed_vertices": 0,
+            "white_max_mm": 0.0,
+            "white_changed": 0,
+            "pial_max_mm": 0.0,
+            "pial_changed": 0
+          },
+          "rh": {
+            "embedded_regions": 1,
+            "proposed_vertices": 339,
+            "white_max_mm": 7.102306365966797,
+            "white_changed": 339,
+            "pial_max_mm": 6.524781703948975,
+            "pial_changed": 339
+          }
+        },
+        "before_repair": {
+          "lh.white": {
+            "initial_vertices": 59,
+            "residual_vertices": 0
+          },
+          "lh.pial": {
+            "initial_vertices": 15051,
+            "residual_vertices": 0
+          },
+          "lh.between": {
+            "initial": [
+              6,
+              9,
+              0,
+              0
+            ],
+            "final": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "passes": 11,
+            "restored_vertices": 0
+          },
+          "rh.white": {
+            "initial_vertices": 21,
+            "residual_vertices": 0
+          },
+          "rh.pial": {
+            "initial_vertices": 16341,
+            "residual_vertices": 0
+          },
+          "rh.between": {
+            "initial": [
+              0,
+              0,
+              0,
+              128
+            ],
+            "final": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "passes": 36,
+            "restored_vertices": 901
+          }
+        }
+      },
+      "registration": {
+        "lh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.5149727463722229,
+            "max_area_ratio": 1.4352482557296753
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.28653720021247864,
+            "max_area_ratio": 2.0507800579071045
+          },
+          "template_sulc_r": 0.633599042892456,
+          "template_curv_r": 0.1666698306798935,
+          "registered_sulc_r": 0.8587614893913269,
+          "registered_curv_r": 0.6142047643661499,
+          "seconds": 2.1453574933111668
+        },
+        "rh": {
+          "native": {
+            "flips": 0,
+            "min_area_ratio": 0.476976603269577,
+            "max_area_ratio": 1.4611856937408447
+          },
+          "registered": {
+            "flips": 0,
+            "min_area_ratio": 0.15204745531082153,
+            "max_area_ratio": 1.765118956565857
+          },
+          "template_sulc_r": 0.6797232031822205,
+          "template_curv_r": 0.2582474946975708,
+          "registered_sulc_r": 0.8805621266365051,
+          "registered_curv_r": 0.645632803440094,
+          "seconds": 1.535241771955043
+        }
+      },
+      "auxiliary": {
+        "entowm": 0.9333164426498115,
+        "mni_affine_mca_vsinus": 2.6693174531683326,
+        "finalsurfs": 1.1997354971244931,
+        "mni_nonlinear": 16.729948494117707,
+        "nonlinear_substeps": {
+          "deform_model_and_save": 8.339020686689764,
+          "warp_convert": 3.1735482257790864,
+          "warp_inverse": 3.9091525971889496,
+          "resample_check": 1.0431993110105395
+        },
+        "inverse_substeps": {
+          "load_convert_ordered_splat": 1.1781209069304168,
+          "transfer_fill_soap_download": 0.8892885586246848,
+          "displacement_conversion": 0.06494053825736046,
+          "save": 1.7762182392179966
+        }
+      },
+      "limitations": [
+        "Approximate GCA registration, control selection and bias smoothing",
+        "Volume-derived Euler counts and approximate defect masks",
+        "Approximate spherical fit and atlas probabilities",
+        "Intersection screen is per hemisphere only"
+      ],
+      "expected_count": 261,
+      "surface_holes": {
+        "lhSurfaceHoles": 6.0,
+        "rhSurfaceHoles": 3.0,
+        "SurfaceHoles": 9.0
+      },
+      "cli_seconds": 103.713,
+      "assets_verified": 114,
+      "fs_historical_seconds": 5839.0906252418645,
+      "fs_fstime": {
+        "sha256": "a88fd8b21c867c6369cef3b9b8de71c250d469390bdf294cb1d29f8ac8b91f75",
+        "seconds_by_command": {
+          "mri_convert": [
+            4.45,
+            2.71,
+            8.65
+          ],
+          "mri_add_xform_to_header": [
+            1.02,
+            0.99
+          ],
+          "lta_convert": [
+            0.3,
+            0.05,
+            0.01
+          ],
+          "mri_synthstrip": [
+            53.79
+          ],
+          "mri_synthseg": [
+            153.9
+          ],
+          "mri_synthmorph": [
+            68.33,
+            89.69,
+            323.62
+          ],
+          "rca-talairach": [
+            69.8
+          ],
+          "mri_concatenate_lta": [
+            0.02,
+            0.02
+          ],
+          "mri_warp_convert": [
+            14.59
+          ],
+          "mri_ca_register": [
+            91.63
+          ],
+          "mri_vol2vol": [
+            1.43
+          ],
+          "fs-synthmorph-reg": [
+            533.99
+          ],
+          "mri_nu_correct.mni": [
+            228.27
+          ],
+          "mri_normalize": [
+            83.61,
+            122.44
+          ],
+          "mri_em_register": [
+            155.3
+          ],
+          "mri_ca_normalize": [
+            65.75
+          ],
+          "mri_cc": [
+            56.0
+          ],
+          "seg2cc": [
+            57.58
+          ],
+          "mri_mask": [
+            0.79,
+            1.4,
+            1.4
+          ],
+          "mri_edit_wm_with_aseg": [
+            1.06,
+            1.29,
+            28.13,
+            0.92,
+            0.87
+          ],
+          "AntsDenoiseImageFs": [
+            36.69
+          ],
+          "mri_segment": [
+            74.37
+          ],
+          "mri_pretess": [
+            2.15,
+            1.41,
+            1.3
+          ],
+          "mri_fill": [
+            58.56
+          ],
+          "mri_tessellate": [
+            1.33,
+            1.05
+          ],
+          "mris_extract_main_component": [
+            0.81,
+            0.76
+          ],
+          "mris_smooth": [
+            2.77,
+            2.71,
+            3.35,
+            3.15
+          ],
+          "mris_inflate": [
+            10.48,
+            10.36,
+            12.75,
+            12.75
+          ],
+          "mris_sphere": [
+            86.46,
+            92.12,
+            386.41,
+            291.69
+          ],
+          "mris_fix_topology": [
+            58.85,
+            61.14
+          ],
+          "defect2seg": [
+            29.78
+          ],
+          "mris_remesh": [
+            28.86,
+            26.22
+          ],
+          "mris_remove_intersection": [
+            4.29,
+            4.38
+          ],
+          "mris_autodet_gwstats": [
+            3.65,
+            3.59
+          ],
+          "mris_place_surface": [
+            181.79,
+            180.83,
+            158.21,
+            154.27,
+            152.97,
+            150.85,
+            1.87,
+            0.61,
+            1.69,
+            0.61,
+            29.33,
+            2.33,
+            0.61,
+            1.71,
+            0.8,
+            28.98
+          ],
+          "label-cortex": [
+            20.45,
+            19.22
+          ],
+          "mri_label2label": [
+            13.23,
+            13.02,
+            4.69,
+            4.4,
+            3.93,
+            4.18,
+            4.25,
+            4.07,
+            5.73,
+            4.23,
+            4.14,
+            4.32,
+            4.95,
+            3.88,
+            3.75,
+            3.54,
+            3.57,
+            3.56,
+            3.57,
+            3.63,
+            3.88,
+            4.07,
+            3.62,
+            3.55,
+            4.05,
+            4.14,
+            3.86,
+            4.14,
+            4.16,
+            4.05,
+            4.7,
+            3.79,
+            3.53,
+            4.31,
+            3.88,
+            3.41,
+            3.38,
+            3.42,
+            4.44,
+            4.27,
+            4.12,
+            4.07,
+            4.22,
+            4.3,
+            5.01,
+            4.47,
+            4.06,
+            4.19,
+            4.71,
+            3.74,
+            3.8,
+            3.76,
+            3.76,
+            3.56,
+            3.53,
+            3.56,
+            3.98,
+            3.94,
+            4.02,
+            3.9,
+            3.88,
+            4.1,
+            4.07,
+            4.02,
+            3.97,
+            3.92,
+            4.48,
+            3.66,
+            3.68,
+            4.02,
+            4.16,
+            3.69,
+            3.7,
+            3.97
+          ],
+          "mris_curvature": [
+            1.64,
+            58.44,
+            1.74,
+            58.27
+          ],
+          "mris_register": [
+            274.17,
+            250.19
+          ],
+          "rca-surfreg": [
+            525.94
+          ],
+          "mris_jacobian": [
+            1.15,
+            0.75
+          ],
+          "mrisp_paint": [
+            0.7,
+            0.67
+          ],
+          "mris_ca_label": [
+            9.7,
+            9.81,
+            14.37,
+            14.45,
+            10.04,
+            9.77
+          ],
+          "vertexvol": [
+            1.92,
+            2.34
+          ],
+          "mris_curvature_stats": [
+            2.57,
+            2.14
+          ],
+          "mris_volmask": [
+            163.32
+          ],
+          "pctsurfcon": [
+            3.95,
+            3.29
+          ],
+          "mri_relabel_hypointensities": [
+            14.35
+          ],
+          "mri_surf2volseg": [
+            4.81,
+            51.86,
+            54.65,
+            54.5,
+            22.19
+          ],
+          "mri_brainvol_stats": [
+            2.83
+          ],
+          "mri_segstats": [
+            59.94,
+            27.02
+          ],
+          "mris_anatomical_stats": [
+            2.98,
+            2.39,
+            2.42,
+            2.8,
+            3.45,
+            3.1,
+            2.47,
+            3.15,
+            2.24,
+            2.16,
+            2.38,
+            2.3
+          ],
+          "mris_label2annot": [
+            0.66,
+            1.34,
+            0.64,
+            0.67,
+            0.82,
+            0.92
+          ]
+        }
+      },
+      "paths_checked": 261,
+      "reference_holes": {
+        "lhSurfaceHoles": 6.0,
+        "rhSurfaceHoles": 3.0,
+        "SurfaceHoles": 9.0
+      },
+      "orig_different": 2,
+      "orig_max_abs": 1.0,
+      "aseg_missing_measures": [],
+      "anatomy_seconds": {
+        "verify_and_read": 0.47976999124512076,
+        "synthstrip": 1.2613902227021754,
+        "talairach": 0.6786004109308124,
+        "N4_and_nu": 4.504062068182975,
+        "T1_and_brainmask": 1.8388947080820799,
+        "gca_fit": 2.098781299777329,
+        "norm_and_controls": 2.876875033136457,
+        "brain": 1.2953317677602172,
+        "denoise": 0.18050625221803784
+      },
+      "white_matter_seconds": {
+        "input": 0.6284236209467053,
+        "segmentation": 0.38464308017864823,
+        "edit": 0.1217496357858181,
+        "boundary": 0.7271846551448107,
+        "pretess": 0.2979014851152897,
+        "fill": 0.40592417074367404,
+        "write": 0.7264180169440806
+      },
+      "statistics_seconds": {
+        "aseg": 0.2779355440288782,
+        "brainvol": 0.39418861269950867,
+        "wmparc": 0.2709704558365047
+      },
+      "norm_controls": [
+        8310,
+        9441,
+        9419
+      ],
+      "hemisphere_overlap_voxels": 233,
+      "macro_dice": {
+        "synthseg.rca": 1.0,
+        "aseg.presurf": 0.9991375097283723,
+        "aseg": 0.9852853956105168,
+        "aparc+aseg": 0.9013016914609288,
+        "aparc.a2009s+aseg": 0.8139142470766335,
+        "aparc.DKTatlas+aseg": 0.9153155568076575,
+        "wmparc": 0.8805435459521187,
+        "ribbon": 0.9582628133170156,
+        "filled": 0.9808966431665029
+      },
+      "positive_dice": {
+        "wm": 0.9793179706921873,
+        "ctrl_pts": 0.10922972138184468,
+        "surface.defects": 0.6818181818181818
+      },
+      "intensity_mae": {
+        "norm": 0.7860493164972321,
+        "brain": 0.6973631133792726,
+        "T1": 0.2627097427122589,
+        "nu": 0.0008340682571892708
+      },
+      "thickness": {
+        "n": 68,
+        "expected": 68,
+        "missing": [],
+        "mae_mm": 0.07473529411764702,
+        "bias_mm": 0.01173529411764703,
+        "max_abs_mm": 0.4370000000000003,
+        "mape_n": 68,
+        "mape_pct": 2.9709149648401034
+      },
+      "area_mape_pct": 5.753084054215473,
+      "brainsegvol_error_pct": 0.12949188963665242,
+      "surfaces": {
+        "lh.white": {
+          "vertices": 303774,
+          "mean_mm": 0.15499387413582041,
+          "p50_mm": 0.08610108783736392,
+          "p95_mm": 0.519951391049629,
+          "p99_mm": 1.137486437854349,
+          "max_mm": 8.811568319990723,
+          "fraction_over_1mm": 0.012696939171884362
+        },
+        "lh.pial": {
+          "vertices": 303774,
+          "mean_mm": 0.1982233688227286,
+          "p50_mm": 0.11977631076562051,
+          "p95_mm": 0.6466328833463656,
+          "p99_mm": 1.5428754005340743,
+          "max_mm": 7.39750893111949,
+          "fraction_over_1mm": 0.025281953030871634
+        },
+        "rh.white": {
+          "vertices": 303663,
+          "mean_mm": 0.14494956310975984,
+          "p50_mm": 0.0797883052152649,
+          "p95_mm": 0.4970368810990655,
+          "p99_mm": 1.1152715031824825,
+          "max_mm": 8.031736668890563,
+          "fraction_over_1mm": 0.012750977234631812
+        },
+        "rh.pial": {
+          "vertices": 303663,
+          "mean_mm": 0.19867857486624158,
+          "p50_mm": 0.13277771122087667,
+          "p95_mm": 0.633258179991649,
+          "p99_mm": 1.4496518371135347,
+          "max_mm": 5.974908063286346,
+          "fraction_over_1mm": 0.022791713182047205
+        }
+      },
+      "inverse_displacement": {
+        "shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "reference_shape": [
+          256,
+          256,
+          256,
+          1,
+          3
+        ],
+        "same_grid": true,
+        "different": 42516315,
+        "displacement_error_mm": {
+          "mean": 0.6324524434412871,
+          "p95": 2.128100335597992,
+          "maximum": 20.6030330657959
+        },
+        "brain_displacement_error_mm": {
+          "mean": 0.13987393550344782,
+          "p95": 0.3897592216730116,
+          "maximum": 3.8773415088653564
+        },
+        "intent": "displacement vector"
+      },
+      "projected_dice": {
+        "label/lh.aparc.annot": 0.8953059188582911,
+        "label/lh.aparc.a2009s.annot": 0.813524322735684,
+        "label/lh.aparc.DKTatlas.annot": 0.909853561395971,
+        "label/lh.BA_exvivo.annot": 0.8408432147700442,
+        "label/lh.BA_exvivo.thresh.annot": 0.8225248889194184,
+        "label/lh.mpm.vpnl.annot": 0.7860998686048455,
+        "label/rh.aparc.annot": 0.8932643759535259,
+        "label/rh.aparc.a2009s.annot": 0.8182591255784064,
+        "label/rh.aparc.DKTatlas.annot": 0.9140223241068882,
+        "label/rh.BA_exvivo.annot": 0.7932264200870757,
+        "label/rh.BA_exvivo.thresh.annot": 0.7785073259555936,
+        "label/rh.mpm.vpnl.annot": 0.7083598099171933
+      },
+      "sphere_deg": [
+        2.5880519501307,
+        2.520805820009527
+      ],
+      "native_access_verified": true,
+      "wm_boundary": {
+        "candidates": 1013,
+        "retained": 113
+      },
+      "label77": {
+        "candidate": 125,
+        "reference": 86,
+        "intersection": 65,
+        "false_positive": 60,
+        "false_negative": 21,
+        "dice": 0.6161137440758294
+      },
+      "defect_mask": {
+        "candidate": 2111,
+        "reference": 2069,
+        "intersection": 1425,
+        "false_positive": 686,
+        "false_negative": 644,
+        "dice": 0.6818181818181818
+      }
+    }
+  },
+  "empty_triton_cache_repeat": {
+    "subject": "sub-06",
+    "cli_seconds": 106.984,
+    "torch_peak_allocated": 15303482368,
+    "torch_peak_reserved": 18150850560,
+    "nonidentical_files": {
+      "mri/orig.mgz": "only the path and length field of talairach.xfm changed"
+    },
+    "seconds": {
+      "preflight": 3.613717193249613,
+      "import_conform": 2.91187796369195,
+      "synthseg": 1.8363425913266838,
+      "callosum": 1.3128285380080342,
+      "anatomy": 16.214420376811177,
+      "auxiliary": 34.78126920387149,
+      "aparc_aseg": 0.8902164101600647,
+      "deformation_and_intersections": 4.9057250139303505,
+      "white_matter": 3.7714807922020555,
+      "transforms": 0.4035455868579447,
+      "initial_surfaces": 0.9993841419927776,
+      "topology": 5.162752435076982,
+      "surface_refinement": 1.347999821882695,
+      "lh_annotation_and_surfaces": 0.30817581387236714,
+      "lh_morphometry": 2.019176309928298,
+      "lh_folding": 1.193473072256893,
+      "rh_annotation_and_surfaces": 0.3086786777712405,
+      "rh_morphometry": 1.6084446953609586,
+      "rh_folding": 1.1807020618580282,
+      "ribbon_aseg": 1.6841662409715354,
+      "wmparc": 0.36165030393749475,
+      "registration": 3.2477403711527586,
+      "label_projection": 3.1863340148702264,
+      "atlases": 8.220201447140425,
+      "morphometry_extra": 1.4542488809674978,
+      "volume_statistics": 0.9317340231500566
+    }
+  }
+}

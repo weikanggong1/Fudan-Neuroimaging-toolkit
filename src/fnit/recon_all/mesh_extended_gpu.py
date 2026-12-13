@@ -64,7 +64,8 @@ def run_auxiliary(root, weights, device):
         stage("finalsurfs", run_finalsurfs, root, device=target)
         torch.cuda.empty_cache()
         stage("mni_nonlinear", run_mni_nonlinear_chain, root, weights, weights,
-              device=target, threads=min(4, threads), postprocess_backend="gpu", cuda_splat=True)
+              device=target, threads=min(4, threads), postprocess_backend="gpu", cuda_splat=True,
+              parallel_write=True)
     finally:
         torch.set_num_threads(threads)
     return seconds

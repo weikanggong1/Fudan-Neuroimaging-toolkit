@@ -90,13 +90,14 @@ def fill_inverse_fields(averages, control, *, device="cuda:0"):
             "fill": "CUDA Triton ordered FP32; FP64 stopping test"}
 
 
-def invert_mni_warp(forward, output, *, device="cuda:0", cuda_splat=False):
+def invert_mni_warp(forward, output, *, device="cuda:0", cuda_splat=False, parallel_write=False):
     """从FS NIfTI前向位移生成完整逆向位移，返回含读写的分步秒数。
 
     forward/output为.nii.gz路径，需原生source/target扩展、无shear、256³源网格。
     输出(X,Y,Z,1,3) scanner RAS毫米，source/target互换；device指定CUDA。
     默认保留 CPU 有序散射。cuda_splat=True 在 GPU 上完成坐标转换和有序散射。
     GPU 执行全域填充和平滑，任何失败不回退。
+    parallel_write=True 时用四线程生成单个 gzip 流。默认使用原先的顺序压缩。
     """
     started = time.perf_counter()
     image = nib.load(str(forward))
@@ -131,7 +132,7 @@ def invert_mni_warp(forward, output, *, device="cuda:0", cuda_splat=False):
               inverse_coordinates_to_displacement_ras(fields.transpose(1,2,3,0), atlas, source))
     timings["displacement_conversion"] = time.perf_counter() - tick
     tick = time.perf_counter()
-    write_inverse_warp_nifti(Path(forward), result, Path(output))
+    write_inverse_warp_nifti(Path(forward), result, Path(output), parallel_write=parallel_write)
     timings["save"] = time.perf_counter() - tick
     report.update(timings_seconds=timings, total_seconds=time.perf_counter()-started,
                   device=str(device), output=str(output), full_grid=True)

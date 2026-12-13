@@ -137,11 +137,11 @@ class _Irregular(_Context):
         self.inverse = self.count.reciprocal()
 
 
-def _sphere(ctx, inflated):
+def _sphere(ctx, inflated, passes):
     # Diffuse the radial map on the full, uncorrected mesh. Renormalizing
     # every five iterations preserves unit radius even in narrow folds.
     unit = F.normalize(inflated, dim=1)
-    for _ in range(180):
+    for _ in range(passes // 5):
         unit = F.normalize(ctx.average(unit, 5, positions=True), dim=1)
     return 100 * unit
 
@@ -302,17 +302,25 @@ def _autodet(xyz, faces, stats, ras_to_voxel, hemi):
 
 
 @torch.no_grad()
-def run_topology(root, device):
-    """Build nofix surfaces and independent CUDA defect diagnostics before stats."""
+def run_topology(root, device, *, defer_sphere_alias=False, sphere_passes=1100):
+    """Build pre-correction meshes and CUDA defect diagnostics.
+
+    If registration runs later, defer_sphere_alias leaves both registered
+    sphere links to the caller. Curvature aliases are still required.
+    The quick sphere uses five-pass groups. Set sphere_passes=900 for v14.
+    """
     from .mesh_labels_gpu import _cortex, _prepare_aseg
     from .autodet_gwstats_python import format_autodet_stats
     root = Path(root)
     target = torch.device(device)
     if target.type != "cuda" or target.index is None:
         raise ValueError("expected explicit cuda:N")
+    if not isinstance(sphere_passes, int) or sphere_passes <= 0 or sphere_passes % 5:
+        raise ValueError("sphere_passes must be a positive multiple of five")
     surf = root / "surf"
-    aliases = {"white.H": "white.preaparc.H", "white.K": "white.preaparc.K",
-               "fsaverage.sphere.reg": "sphere.reg"}
+    aliases = {"white.H": "white.preaparc.H", "white.K": "white.preaparc.K"}
+    if not defer_sphere_alias:
+        aliases["fsaverage.sphere.reg"] = "sphere.reg"
     names = ("orig.nofix", "smoothwm.nofix", "inflated.nofix", "qsphere.nofix", "orig.premesh",
              "defect_labels", "defect_borders", "defect_chull", "defects.pointset")
     paths = [surf/f"{hemi}.{name}" for hemi in ("lh", "rh") for name in (*names, *aliases)]
@@ -326,7 +334,8 @@ def run_topology(root, device):
             if not (surf/f"{hemi}.{key}").is_file():
                 raise FileNotFoundError(surf/f"{hemi}.{key}")
     tick = perf_counter()
-    report = {"device": str(target), "outputs": [str(p.relative_to(root)) for p in paths],
+    report = {"device": str(target), "defer_sphere_alias": defer_sphere_alias,
+              "sphere_passes": sphere_passes, "outputs": [str(p.relative_to(root)) for p in paths],
               "defect_method": "spherical overlaps and flipped faces on uncorrected tessellation",
               "premesh_method": "genus-zero prior fitted to individual uncorrected WM"}
     original, filled, norm = [nib.load(root/"mri"/(key+".mgz")) for key in ("orig", "filled", "norm")]
@@ -358,7 +367,7 @@ def run_topology(root, device):
             state = ctx.integrate(vertices=smooth, niterations=10, rms_target=.015)
             inflated, _ = ctx.finalize(coordinates=state["coordinates"], original_vertices=smooth,
                                        sulc=state["sulc"])
-            qsphere = _sphere(ctx, inflated)
+            qsphere = _sphere(ctx, inflated, sphere_passes)
             if not torch.isfinite(qsphere).all() or (qsphere.norm(dim=1) < 99.99).any():
                 raise ValueError("degenerate quick sphere")
             for name, points in zip(names[:4], (xyz, smooth, inflated, qsphere)):
@@ -402,5 +411,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--defer-sphere-alias", action="store_true")
+    parser.add_argument("--sphere-passes", type=int, default=1100)
     args = parser.parse_args()
-    print(json.dumps(run_topology(args.root, args.device), indent=2, allow_nan=False))
+    report = run_topology(args.root, args.device, defer_sphere_alias=args.defer_sphere_alias,
+                          sphere_passes=args.sphere_passes)
+    print(json.dumps(report, indent=2, allow_nan=False))

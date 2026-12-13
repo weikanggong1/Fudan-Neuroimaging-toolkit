@@ -1,6 +1,6 @@
 # FNIT_recon_all
 
-**2026-12-13** 实验入口 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md) 已覆盖 261 项单 T1w 科研输出，包括修复前网格、标签、变换及孔洞统计。三例单张 H200 墙钟为 68.573、67.405、68.714 秒。DK 68 区厚度平均绝对误差分别为 0.0936、0.1043、0.0754 mm。低信号标签、细分区和拓扑仍有差异。原有完整路线保持原配置。
+**2026-12-13** 实验入口 [`fnit-recon-all-mesh --extended`](MESH_EXTENDED.md) 更新了白质低信号、皮层细分区、拓扑缺陷和逆场写盘。三例各读回 261 项科研文件，单张 H200 含跟踪墙钟为 98.606 / 92.748 / 103.713 秒。三例[运行时审计](MESH_NATIVE_AUDIT.md)通过。原有完整路线保持原配置。
 
 **2026-12-12** [默认网格模式](MESH_GPU.md)生成 61/138 项。原有完整流程可单独启用 [Triton 去噪](ANTS_DENOISE_CUDA.md)。另修复了 [Triton 3.6 编译器检查](TRITON_RUNTIME.md)。
 
