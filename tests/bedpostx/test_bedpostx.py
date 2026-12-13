@@ -144,3 +144,53 @@ def test_scalar_proposals_have_fixed_absolute_width(monkeypatch):
 def test_invalid_sampling_plan():
     with pytest.raises(ValueError, match="divisible"):
         TorchBEDPOSTX(njumps=8, sample_every=3)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@pytest.mark.parametrize("model,nfibres", [(1, 1), (1, 2), (2, 3)])
+def test_cuda_sweep_preserves_draws_and_generator(monkeypatch, model, nfibres):
+    """Cover adaptation at step 40, off-grid thinning and a short last chunk."""
+    from fnit.bedpostx import core
+
+    if not hasattr(torch.cuda.CUDAGraph, "register_generator_state"):
+        pytest.skip("dedicated generator registration unavailable")
+    cpu = torch.Generator().manual_seed(431)
+    g = torch.randn(19, 3, generator=cpu)
+    g = torch.nn.functional.normalize(g, dim=1)
+    g[:2] = 0
+    bvals = torch.tensor([0.] * 2 + [1000.] * 9 + [2000.] * 8, device="cuda")
+    bvecs = g.cuda()
+    observed = (1.0 + torch.rand(23, 19, generator=cpu)).cuda()
+    cfg = BedpostXConfig(nfibres=nfibres, model=model, burnin=13,
+                         njumps=70, sample_every=7, seed=12345)
+
+    def chain():
+        generator = torch.Generator(device="cuda").manual_seed(cfg.seed)
+        output = []
+        for chunk in observed.split(16):
+            samples, d, d_std, s0 = _sample_chunk(chunk, bvals, bvecs, cfg, generator)
+            output.extend([*samples.values(), d, s0])
+            if d_std is not None:
+                output.append(d_std)
+        return output, generator.get_state()
+
+    def forbid_compile(*args, **kwargs):
+        raise AssertionError("sampling must not require Inductor")
+
+    monkeypatch.setattr(torch, "compile", forbid_compile)
+    actual, final_state = chain()
+    monkeypatch.setattr(core, "_capture_sweep", lambda sweep, *args: sweep)
+    reference, expected_state = chain()
+    assert torch.equal(final_state, expected_state)
+    for captured, eager in zip(actual, reference, strict=True):
+        assert torch.equal(captured, eager)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_cuda_graph_fallback_without_generator_registration(monkeypatch):
+    from fnit.bedpostx import core
+
+    monkeypatch.setattr(torch.cuda, "CUDAGraph", object)
+    def transition():
+        return 31
+    assert core._capture_sweep(transition, None, torch.device("cuda")) is transition

@@ -1,6 +1,6 @@
 # TorchBEDPOSTX 源码目录
 
-`TorchBEDPOSTX` 是单被试 Python API，读取 FSL 风格的 DWI、脑掩膜、b-value 和 b-vector，写出概率纤维追踪所需的方向与纤维分数后验样本。CUDA 路径以 float32 和默认 TF32 运行，并编译重复的似然计算；运行时不调用 FSL。
+`TorchBEDPOSTX` 是单被试 Python API，读取 FSL 风格的 DWI、脑掩膜、b-value 和 b-vector，写出概率纤维追踪所需的方向与纤维分数后验样本。CUDA 路径使用 float32，允许 TF32。较长的链用 CUDA 图重复执行单跳采样，不依赖 Inductor 编译。运行时不调用 FSL。
 
 ```python
 from fnit.bedpostx import TorchBEDPOSTX
@@ -23,4 +23,4 @@ result = TorchBEDPOSTX(
 )
 ```
 
-命令行为 `fnit bedpostx --subject-dir SUBJECT --output-dir SUBJECT.bedpostX --device cuda:0`，独立入口 `fnit-bedpostx` 参数相同。输入文件、全部参数、输出结构、FSL 对应命令和真实数据验证见 [TorchBEDPOSTX 完整说明](../../../docs/bedpostx/README.md)。当前真实数据覆盖 14 体素弱纤维裁剪和 64 体素 FSL 富集裁剪，并已公开[去标识方向轴图](../../../docs/bedpostx/figures/bedpostx_real_ukb_direction_axes.png)；这些小型诊断裁剪仍不能替代无偏全脑验证。
+命令行为 `fnit bedpostx --subject-dir SUBJECT --output-dir SUBJECT.bedpostX --device cuda:0`，独立入口 `fnit-bedpostx` 参数相同。输入文件、全部参数、输出结构、FSL 对应命令和真实数据验证见 [TorchBEDPOSTX 完整说明](../../../docs/bedpostx/README.md)。[H200 配对复测](../../../validation/bedpostx/optimizations/20261213_h200/README.md)覆盖十人的 512 体素裁剪、两种采样长度及另一个双壳单例，未评估全脑耗时。

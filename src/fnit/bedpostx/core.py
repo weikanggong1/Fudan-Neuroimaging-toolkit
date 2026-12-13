@@ -9,6 +9,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
+from threading import Lock
 import time
 
 import nibabel as nib
@@ -95,10 +96,36 @@ def _energy(state, observed, bvals, bvecs, config):
                        torch.full_like(energy, float("inf")))
 
 
-@lru_cache(maxsize=1)
-def _cuda_energy():
-    """Fuse the repeated float32 likelihood calculation on CUDA."""
-    return torch.compile(_energy, fullgraph=True)
+_CAPTURE_LOCK = Lock()
+
+
+@lru_cache(maxsize=8)
+def _capture_stream(device):
+    # cuBLAS retains a workspace per stream. Reuse only the stream, never a
+    # subject's buffers, graph or generator.
+    return torch.cuda.Stream(device=device)
+
+
+def _capture_sweep(sweep, generator, device):
+    """Capture one transition, including its dedicated Philox stream.
+
+    A replay must advance both the chain and the generator. Scales and sample
+    storage stay outside the graph so adaptation and thinning are unchanged.
+    """
+    with _CAPTURE_LOCK, torch.cuda.device(device):
+        graph = torch.cuda.CUDAGraph()
+        if not hasattr(graph, "register_generator_state"):
+            return sweep
+        graph.register_generator_state(generator)
+        stream = _capture_stream(device)
+        stream.wait_stream(torch.cuda.current_stream(device))
+        with torch.cuda.stream(stream):
+            graph.capture_begin()
+            try:
+                sweep()
+            finally:
+                graph.capture_end()
+        return graph.replay
 
 
 def _initial_state(observed, bvals, bvecs, config):
@@ -118,7 +145,11 @@ def _initial_state(observed, bvals, bvecs, config):
     tensor[:, 0, 0], tensor[:, 0, 1], tensor[:, 0, 2] = coef[:, 0], coef[:, 1], coef[:, 2]
     tensor[:, 1, 0], tensor[:, 1, 1], tensor[:, 1, 2] = coef[:, 1], coef[:, 3], coef[:, 4]
     tensor[:, 2, 0], tensor[:, 2, 1], tensor[:, 2, 2] = coef[:, 2], coef[:, 4], coef[:, 5]
-    eigenvalues, eigenvectors = torch.linalg.eigh(tensor)
+    if tensor.is_cuda:
+        from ..dtifit.core import _tensor_eigh
+        eigenvalues, eigenvectors = _tensor_eigh(tensor)
+    else:
+        eigenvalues, eigenvectors = torch.linalg.eigh(tensor)
     d = eigenvalues[:, -1].clamp(0.0006, 0.003)
     directions = eigenvectors.flip(dims=(2,))[:, :, :config.nfibres]
     theta = torch.acos(directions[:, 2].clamp(-0.999999, 0.999999))
@@ -132,9 +163,8 @@ def _initial_state(observed, bvals, bvecs, config):
 
 @torch.no_grad()
 def _sample_chunk(observed, bvals, bvecs, config, generator):
-    energy_fn = _cuda_energy() if observed.is_cuda else _energy
     state = _initial_state(observed, bvals, bvecs, config)
-    current_energy = energy_fn(state, observed, bvals, bvecs, config)
+    current_energy = _energy(state, observed, bvals, bvecs, config)
     nvoxels = observed.shape[0]
     nsamples = config.njumps // config.sample_every
     samples = {key: torch.empty((nvoxels, nsamples, config.nfibres),
@@ -151,7 +181,6 @@ def _sample_chunk(observed, bvals, bvecs, config, generator):
     accepted = {key: torch.zeros_like(value) for key, value in scales.items()}
 
     def propose(key, column=None):
-        nonlocal current_energy
         candidate = state.copy()
         old = state[key]
         if column is None:
@@ -165,21 +194,30 @@ def _sample_chunk(observed, bvals, bvecs, config, generator):
                                                 device=old.device) * scales[key][:, column]
             candidate[key] = proposed
             index = column
-        new_energy = energy_fn(candidate, observed, bvals, bvecs, config)
+        new_energy = _energy(candidate, observed, bvals, bvecs, config)
         draw = torch.rand((nvoxels,), generator=generator, device=old.device).clamp_min(1e-8)
         keep = torch.log(draw) < current_energy - new_energy
-        state[key] = torch.where(keep[:, None], candidate[key], old) if column is not None \
-            else torch.where(keep, candidate[key], old)
-        current_energy = torch.where(keep, new_energy, current_energy)
+        # Stable addresses allow the next CUDA graph launch to read the
+        # accepted state, rather than the state at capture time.
+        torch.where(keep[:, None] if column is not None else keep, candidate[key], old, out=old)
+        torch.where(keep, new_energy, current_energy, out=current_energy)
         accepted[key][:, index] += keep
 
-    for iteration in range(config.burnin + config.njumps):
+    def sweep():
         for key in ("d", "d_std", "s0"):
             if key != "d_std" or config.model == 2:
                 propose(key)
         for fibre in range(config.nfibres):
             for key in ("th", "ph", "f"):
                 propose(key, fibre)
+
+    advance = sweep
+    steps = config.burnin + config.njumps
+    for iteration in range(steps):
+        # First real transition warms the operators. Capturing does not run it.
+        if iteration == 1 and observed.is_cuda and steps >= 16:
+            advance = _capture_sweep(sweep, generator, observed.device)
+        advance()
         if (iteration + 1) % 40 == 0:
             for key, scale in scales.items():
                 if key == "d_std" and config.model == 1:
