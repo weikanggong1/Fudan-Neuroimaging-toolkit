@@ -1,6 +1,6 @@
 # TorchInvWarp
 
-在 `reference` 指定的输出网格上求 FSL dense 或 FNIRT 三次样条 pull 场的反场。常用场景是把 MNI 网格上的 diffusion→MNI 组合场反转到 diffusion 网格，再用 TorchApplyWarp 重采样 MNI 掩膜。PyTorch 固定点求逆的结果与 FSL 的拓扑约束算法存在数值差异。
+在 `reference` 指定的输出网格上求 FSL dense 或 FNIRT 三次样条 pull 场的反场。常用场景是把 MNI 网格上的 diffusion→MNI 组合场反转到 diffusion 网格，再用 TorchApplyWarp 重采样 MNI 掩膜。经全网格验证的仿射稠密场使用解析反矩阵并在场外延续同一变换。其余输入使用原有 PyTorch 固定点求逆，与 FSL 的拓扑约束算法存在数值差异。
 
 ```python
 from fnit import TorchInvWarp

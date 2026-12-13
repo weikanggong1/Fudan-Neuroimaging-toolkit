@@ -14,7 +14,7 @@
 
 `TorchInvWarp` 将一个 FSL pull 场求逆，并在指定原始影像网格上保存反场。例如，DWI→MNI 的场定义在 MNI 网格、指向 DWI；求逆后的 MNI→DWI 场定义在 DWI 网格、指向 MNI。反场可交给 `TorchApplyWarp`，将标准空间掩膜或标量图重采样到个体空间。
 
-支持 FSL dense 相对/绝对场及 intent-2007 FNIRT 三次样条系数。计算使用 PyTorch；生产 API 不启动 FSL。先从前向场估计全局仿射，再执行固定点修正。坐标与关键计算保持 float64，保存的 NIfTI 是 float32，不使用 FP16/BF16。CUDA 分支保持既有运算，遵循 FNIT 的 TF32 设置。
+支持 FSL dense 相对/绝对场及 intent-2007 FNIRT 三次样条系数。计算使用 PyTorch；生产 API 不启动 FSL。先估计全局仿射。对于稠密场，程序在完整网格上核对输入是否与一个仿射变换一致。满足条件时直接计算反矩阵，其他情况继续用固定点法，包括所有 FNIRT 三次样条系数。几何和拟合使用 float64，稠密输入与保存的 NIfTI 保留 float32 存储精度。
 
 ## 2. Python 调用
 
@@ -65,9 +65,13 @@ print(inverse_result.image.shape, inverse_result.valid_fraction, inverse_result.
 |---|---|
 | `image` | float32 NIfTI，shape=`reference.shape + (3,)`；affine、qform、sform 沿用 reference。相对场 intent=2006，绝对场 intent=0。 |
 | `valid_fraction` | 全输出网格中，最终采样坐标落在前向场有效网格内的比例。 |
-| `qc` | 设备、输入/输出约定、最大次数 `iterations`、实际次数 `iterations_used`、`converged`、阈值及有效场内中位残差。 |
+| `qc` | 设备、输入和输出约定、最大次数 `iterations`、实际次数 `iterations_used`、收敛标记 `converged`、停止阈值及场内残差中位数。解析路径另含 `solver` 和 `max_affine_fit_error_mm`。 |
 
-场外采样使用边界值；场外反场不具有保证的解剖意义。固定点法对大变形或折叠场可能不收敛，需同时查看 `converged`、场内残差和有效覆盖，不能只检查文件成功保存。
+### 求逆方法和场外行为
+
+- **仿射稠密场。** 稀疏采样只能排除候选。随后用三个体素轴的中心化边际均值，在所有体素上拟合三分量位移或绝对坐标。按分量核对最大残差不超过该分量的最大绝对值乘以 float32 机器精度。还要求拟合矩阵的行列式大于 10⁻⁸，逆坐标修正上界小于 `min(tolerance_mm, 0.0001)` mm，且依据残差上界和体素大小计算的局部变化界小于 1。三个空间轴都须至少有两个采样点。
+- **通过核对时**，用反矩阵计算参考网格上的每个输出点，包括原场以外的位置。`qc["solver"]` 为 `"analytic_affine"`，`iterations_used` 为 0，`converged` 为真。`max_affine_fit_error_mm` 是原场所有体素、三个分量的最大拟合绝对差。仍从原始场插值以计算场内残差。无有效采样点时，`median_residual_mm_in_field` 为 `None`。
+- **其余输入**使用原固定点法，场外采样仍取边界值。全局仿射奇异时保留原报错。大形变或局部折叠可能使修正量达不到停止阈值。场外外推只表示几何延伸，不能作为有效解剖覆盖。
 
 ### 输入数据格式
 
@@ -93,7 +97,7 @@ absolute_inverse_result.save(absolute_inverse_output_path)  # 明确保存请求
 
 ### 检查求逆结果
 
-qc的converged只表示修正步达到停止阈值。valid_fraction反映前向场网格覆盖；两者都不能替代解剖配准评估。
+固定点路径的 `converged` 表示修正步达到停止阈值，`valid_fraction` 反映前向场的有效覆盖。两者都不能替代解剖配准评估。
 
 - 对标准掩膜回个体空间，下一步以native参考网格调用ApplyWarp并使用nearest。
 - 对连续图，选择与实际分析一致的插值并保留同一反场。
@@ -145,9 +149,106 @@ convertwarp --ref=/absolute/path/native_T1w.nii.gz \
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-13　H200 与 FSL 对照
+
+[标准队列](../../validation/standard/README.md)取 OpenNeuro ds000114 v1.0.2 中的 10 人。原先的迭代求逆在场外沿用边缘位移，而 FSL 默认按仿射延伸。两种算法在原始场覆盖范围内的平均差为 0.00000473 mm，约 99.9984% 的累计位移差来自场外。此次修正只在逐体素确认仿射关系后启用，同时调整写出前的内存布局，使连续存储方向与 NIfTI 的 x 轴一致。
+
+完整命令和逐版计时方式见[配对复测说明](../../validation/fast_invwarp_20261213/REPRODUCE.md)。只测 InvWarp 时，先准备数据和原版回执，再运行下列命令。
+
+```bash
+# BENCH 是验证脚本目录，DATA 是标准运行的分批视图。
+# REFERENCE 是独立 FSL 回执目录，OUT 是评估父目录。
+# 首次调用后再测三次。追加 --subjects 6 可单独评估第 6 人。
+python "$BENCH/bench_pair.py" --data "$DATA" --reference "$REFERENCE" \
+    --task inv --device cuda:0 --repeat 3 --out "$OUT/inverse"
+```
+
+各人的 b0 和 BOLD 均取自同一次访视。将两者 NIfTI 头定义的几何关系写为 BOLD 网格上的相对位移场，以 b0 为反场输出网格。FNIT 与 FSL 均写未压缩 NIfTI。每人首轮单独报告，之后三次取中位数，再汇总 10 人。FSL 为单次命令行计时，含启动、计算和保存。FNIT 计时包括 Python 调用和写盘，CUDA 在计时边界同步。速度比先按每人 FSL 秒数除以 FNIT 秒数，再取中位数。
+
+| 10 人中位数 | [改动前](../../validation/fast_invwarp_20261213/inv-old.json) | [改动后](../../validation/fast_invwarp_20261213/inv-new.json) |
+|---|---:|---:|
+| FSL 完整命令 | 4.221 s | 4.221 s |
+| FNIT 首轮完整调用 | 38.95 ms | 23.49 ms |
+| FNIT 预热后调用，含读取和质控 | 13.70 ms | 15.13 ms |
+| FNIT 预热后保存 | 25.06 ms | 8.03 ms |
+| FNIT 预热后含保存 | 39.11 ms | 22.78 ms |
+| FSL / FNIT，预热后含保存 | 106.01× | 204.54× |
+| 全网格平均向量距离 | 0.206299 mm | 0.00000445 mm |
+| 全网格向量距离 P99 | 2.109808 mm | 0.00000959 mm |
+| 场外平均距离，汇总所有体素 | 0.942082 mm | 0.00000409 mm |
+| 场内平均距离，汇总所有体素 | 0.00000473 mm | 0.00000455 mm |
+| 10 人中最大的 PyTorch 分配峰值 | 0.894 GB | 0.549 GB |
+
+仿射反场按 NIfTI 的顺序生成。写出前直接复用新分配的 float32 结果，并在同一次设备同步中读取有效比例和实测残差。本轮保存时间缩短了 68%，包含读取和质控的调用时间增加了 1.42 ms，完整调用速度为旧版的 1.72 倍。分步与完整时间分别取中位数，分步之和与完整时间略有差异。场内和场外分别有 11,624,891 和 3,710,533 个体素。以上数值只描述真实扫描的仿射几何转换。
+
+### 同一进程交替复测仿射场
+
+共享 H200 的实际耗时随负载波动。[前一轮仿射版本](../../validation/fast_invwarp_20261213/inv-initial.json)完整调用为 14.00 ms，配对加速比为 318.97×，与本轮全网格平均距离一致。为减少分开运行两版造成的影响，另在同一进程中对每个人交替运行两版 InvWarp。每轮调换先后顺序，每版首轮后保留三次，完整时间包含读取、计算、质控和保存。此轮只比较两个版本，沿用标准运行的 FSL 参考文件，不把其早期时钟与上表重新测量的时钟混用。
+
+| 人员编号 | 旧版 ms | 新版 ms | 旧版 / 新版 |
+|---|---:|---:|---:|
+| 01 | 43.677 | 13.953 | 3.130× |
+| 02 | 36.694 | 13.116 | 2.798× |
+| 03 | 38.071 | 13.905 | 2.738× |
+| 04 | 39.933 | 13.603 | 2.936× |
+| 05 | 39.666 | 13.061 | 3.037× |
+| 06 | 38.235 | 13.376 | 2.858× |
+| 07 | 39.486 | 13.957 | 2.829× |
+| 08 | 43.081 | 13.253 | 3.251× |
+| 09 | 39.372 | 13.905 | 2.831× |
+| 10 | 186.296 | 36.172 | 5.150× |
+| 中位数 | 39.576 | 13.754 | 2.897× |
+
+[逐例时间、评分、哈希及质控](assets/paired_affine_20261213.json)保留每次测量。第 10 人网格较大，保留在汇总中。可用[交替复测脚本](assets/paired_affine_20261213.py)独立复测。两版共享当前采样辅助函数，旧版 InvWarp 保留其原调用参数。完整检出对照使用上节的独立进程。
+
+```bash
+# 在当前候选版根目录运行。OLD 为可信的 760d6eea 检出根目录。
+# DATA、OUT 沿用上节的输入视图和评估父目录。追加 --subjects 6 可单独测第 6 人。
+export PYTHONPATH="$PWD/src:$PWD"
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=4
+python docs/invwarp/assets/paired_affine_20261213.py \
+    --data "$DATA" --baseline "$OLD" --out "$OUT/paired"
+```
+
+### 独立非线性回归
+
+另取上述 10 人的真实 BOLD，使用 FSL FNIRT 将第 1 帧配准到第 2–10 帧的均值。把原版输出的 10 份三次样条系数作为两端的共同输入，反场网格取第 1 帧。参考端命令为 `invwarp --ref=first.nii --warp=native_coeff.nii --out=native.nii`。FNIT 使用默认 30 次和 0.01 mm 阈值。CPU 和 GPU 各自交替运行两版 FNIT，首次调用后保留三次。下表用相同输入和设备逐人配对后汇总。
+
+可通过[标准配准任务](../../validation/standard/registration.py)重建非线性输入。下例展示第 1 人，其他人替换为各自目录。参考端与 FNIT 分开运行，`native_coeff.nii` 和 `first.nii` 在两端共享。
+
+```bash
+# BIDS 为公开原始数据目录，OUT 为评估父目录。
+python -m validation.standard.run --data "$BIDS" --out "$OUT/fnirt" \
+    --function FNIT_fnirt --device cuda:0
+case_dir="$OUT/fnirt/sub-01/FNIT_fnirt/1"
+FSLOUTPUTTYPE=NIFTI invwarp --ref="$case_dir/first.nii" \
+    --warp="$case_dir/native_coeff.nii" --out="$case_dir/fsl_inverse.nii"
+fnit invwarp --ref "$case_dir/first.nii" --warp "$case_dir/native_coeff.nii" \
+    --rel --device cuda:0 --out "$case_dir/fnit_inverse.nii"
+```
+
+| 10 份系数反场，中位数 | 改动前 | 改动后 |
+|---|---:|---:|
+| FSL 完整命令 | 793.17 ms | 793.17 ms |
+| FNIT 4 线程 CPU，含保存 | 165.50 ms | 163.47 ms |
+| FNIT H200，含读取和质控 | 14.17 ms | 11.07 ms |
+| FNIT H200，保存 | 2.96 ms | 1.70 ms |
+| FNIT H200，含保存 | 17.18 ms | 12.77 ms |
+| FSL / FNIT H200，含保存 | 46.30× | 61.96× |
+
+CUDA 迭代复用同一份采样输入。中间步骤只需要修正坐标，因此只在迭代结束后检查全部输出点的有效性，计算场内残差。反场以 float32 按 NIfTI 存储顺序传回 CPU，减少了数据传输和复制。H200 上完整调用速度为旧版的 1.35 倍。CPU 继续用原来的迭代和写盘方式。
+
+[逐例输入和输出哈希、质控与计时](assets/coefficient_regression_20261213.json)显示，CPU 和 H200 各自的 10/10 份输出文件及质控值与改动前完全一致。对 FSL 的全网格平均向量距离中位数为 0.04596 mm，逐例 P99 的中位数为 0.31577 mm。全部体素中的最大差为 17.605 mm。10 例均达到 30 次上限，未满足全网格停止阈值。这里核对的是改动有无影响既有非线性输出，仍需单独处理局部大变形和折叠。
+
+![第 1 人真实 b0 和 BOLD 参考图，以及反场与 FSL 的向量距离](assets/inverse_measured_20261213.png)
+
+第 1 人的中央冠状面。第一行按 b0 网格显示仿射稠密场误差，旧版和新版色条上限分别为 3 mm 和 0.00001 mm。第二行按 BOLD 网格显示独立非线性系数回归，两版色条上限均为 0.30 mm。
+
+### 历史 CPU 与 H100 对照
+
 CPU prepared FP64 系数取样使用 fresh-base 两步加法，停止检查减少整卷临时数组；公开参数和 CUDA 运算保持既有路径。[实现范围、CPU评测节点 完整 1/8 核门槛及独立阶段时钟](CPU_ALLOCATION_20261004.md)记录全部文件、QC 和 30 次实际停止一致。CPU评测节点 新官方配对的完整进程中位数为 35.878/50.899 s（原版/FNIT，1 核）与 36.679/21.661 s（8 核）；单核目标仍未达到。
 
-当前 Inv/Convert/Apply/normalizer 的 runtime SHA 与这份正式配对相同。CPU 完整进程包含启动、导入和全量读写；完整 pair warmup 后保留三次交替配对，API 另做完整 warmup 和三次全量求逆及保存。
+下表使用当时的 Inv/Convert/Apply/normalizer 源码。CPU 完整进程包含启动、导入和全量读写；完整 pair warmup 后保留三次交替配对，API 另做完整 warmup 和三次全量求逆及保存。
 
 | CPU 上限 | FSL 完整进程中位数 | FNIT 完整进程中位数 | FNIT 热 API 中位数（含读写） |
 |---|---:|---:|---:|
@@ -181,6 +282,7 @@ CPU prepared FP64 系数取样使用 fresh-base 两步加法，停止检查减�
 
 | 日期 | 更新与真实验证范围 |
 |---|---|
+| 2026-12-13 | 修正仿射稠密场的场外反向位移，按 NIfTI 存储顺序输出。合并仿射质控同步，非线性 CUDA 求逆省去中间有效性掩膜，最终仍计算有效覆盖和场内残差。完成 10 例仿射和 10 例独立 FNIRT 非线性回归。 |
 | 2026-10-04，源 v28 | prepared CPU FP64 两步 fresh-base 加法和标量停止减少临时分配；CPU评测节点 完整官方 CPU1 仍慢于原版，CPU8 更快。H100 完整反场与三阶段 TBSS 共 32 次保存的全部输出及对应显存峰值一致。 |
 | 2026-10-04，源 v26 | CPU prepared-source 的严格静态对角坐标分支保持 FP64；1/8 线程的完整文件、30 次实际停止和 QC 与旧版一致。新官方 warm+3 配对的 CPU1 仍慢于原版，CPU8 更快；完整 GPU 16 次保存及峰值显存一致。 |
 | 2026-10-04 | CPU 复用 FP64 残差/矩阵乘缓冲并就地更新；CUDA 分支保留原算式。拒绝非正整数 iterations 和非有限/非正 tolerance，新增实际停止次数和收敛字段。完整旧循环回归逐位核对 dense、系数、输出约定及停止状态；CPU 官方配对结果独立记录。 |

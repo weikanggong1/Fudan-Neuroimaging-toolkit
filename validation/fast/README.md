@@ -1,4 +1,6 @@
-# FAST 当前真实输入对照
+# FAST 历史真实输入对照 · 2026-10-01
+
+最新默认 auto 模式的结果见 [10 人 H200 复测](../fast_invwarp_20261213/README.md)。以下保留历史版本和原计时条件。
 
 [功能说明](../../docs/fast/README.md) · [匿名完整报告](report.public.json) · [复现脚本](compare_fsl_execution.py)
 
@@ -13,7 +15,7 @@ fast -t 1 -n 3 -I 4 -W 15 -O 4 -f 0.02 -l 20 -H 0.1 -R 0.3 \
 
 ## 本轮代码与验证范围
 
-`execution="fsl"` 新增原位 HMRF / ICM 波前扫描、连续 glibc rand 流、NEWIMAGE 内部 radiological X 方向、原 bias 逐项卷积、float32 乘积与 double 矩归约、反复 float32 加步长的 PVE 网格。独立 `TorchFAST` 和 CLI 默认仍为 tensor，fMRI volume 显式选择 fsl。功能源码冻结为：
+`execution="fsl"` 新增原位 HMRF / ICM 波前扫描、连续 glibc rand 流、NEWIMAGE 内部 radiological X 方向、原 bias 逐项卷积、float32 乘积与 double 矩归约、反复 float32 加步长的 PVE 网格。独立 `TorchFAST` 和 CLI 当时默认为 tensor，fMRI volume 显式选择 fsl。功能源码冻结为：
 
 | 文件 | SHA-256 |
 |---|---|

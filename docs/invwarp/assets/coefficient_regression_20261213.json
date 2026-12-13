@@ -1,0 +1,1179 @@
+{
+  "dataset": "OpenNeuro ds000114 v1.0.2, ses-test, fingerfootlips BOLD",
+  "date": "2026-12-13",
+  "case_count": 10,
+  "protocol": "Run inverse mapping on independently generated FSL FNIRT 2203.2 coefficient fields. Each input registers volume 1 to the mean of volumes 2-10. Compare both outputs with default FSL invwarp. Distances in mm over the full grid. Per subject, use a single reference call, then one initial and three alternating old/new FNIT calls with uncompressed output. Seconds exclude input preparation and scoring. API seconds include reading and QC, total seconds include saving. Report subject medians after discarding the initial calls, then the median across subjects. Ratios use each subject's own reference time.",
+  "baseline": "760d6eea8b92750520e550832e6e720bbfbde445",
+  "threads": 4,
+  "torch": "2.10.0a0+b558c986e8.nv25.11",
+  "times": {
+    "H200": {
+      "old": 0.017180943861603737,
+      "old_api_s": 0.014166950481012464,
+      "old_save_s": 0.002962923375889659,
+      "fsl_over_old": 46.2994392564481,
+      "new": 0.012768330983817577,
+      "new_api_s": 0.01107467245310545,
+      "new_save_s": 0.0017006497364491224,
+      "fsl_over_new": 61.95567525845796
+    },
+    "CPU": {
+      "old": 0.16549799242056906,
+      "old_api_s": 0.15913214907050133,
+      "old_save_s": 0.005081695504486561,
+      "fsl_over_old": 4.734318863337171,
+      "new": 0.16346855694428086,
+      "new_api_s": 0.15939533151686192,
+      "new_save_s": 0.004001586465165019,
+      "fsl_over_new": 4.7670244014690875
+    },
+    "FSL": 0.7931666006334126
+  },
+  "cases": [
+    {
+      "case": 1,
+      "input_sha256": "7a29ec3577434eb329ca10004b1cc518ef72c2fdfa59202c83b59a4b6134fdc3",
+      "reference_grid_sha256": "0a8c5a6dcc1f4cf1adfb7540363097d5a8c31828bc10ffb5b3acea584e5b351c",
+      "fsl_output_sha256": "c0ce90ae833b7c2347c24eb42b4b7c8ac995ad062c497a53f864382f1cd5731a",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.599466610699892,
+      "H200": {
+        "mean_mm": 0.02833918933342053,
+        "p99_mm": 0.25284702913076357,
+        "max_mm": 8.795823155587257,
+        "output_sha256_old": "ce5c7f5cd8f2d881b01e903ffe6a46257ea71bd21dbd7714e776719eec44bf59",
+        "output_sha256_new": "ce5c7f5cd8f2d881b01e903ffe6a46257ea71bd21dbd7714e776719eec44bf59",
+        "old_s": [
+          0.021378342993557453,
+          0.019057895988225937,
+          0.01759362081065774,
+          0.017449678853154182
+        ],
+        "new_s": [
+          0.2522054072469473,
+          0.013191789854317904,
+          0.012927371077239513,
+          0.012854279018938541
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.01566443871706724,
+          0.014784936793148518,
+          0.014244121965020895,
+          0.014181073755025864
+        ],
+        "new_api_s": [
+          0.2477092631161213,
+          0.011355666909366846,
+          0.01125179510563612,
+          0.011101746931672096
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.02833918933342053,
+        "p99_mm": 0.25284702913076357,
+        "max_mm": 8.795823155587257,
+        "output_sha256_old": "ce5c7f5cd8f2d881b01e903ffe6a46257ea71bd21dbd7714e776719eec44bf59",
+        "output_sha256_new": "ce5c7f5cd8f2d881b01e903ffe6a46257ea71bd21dbd7714e776719eec44bf59",
+        "old_s": [
+          0.1546055837534368,
+          0.1521849879063666,
+          0.16058237198740244,
+          0.16449346533045173
+        ],
+        "new_s": [
+          0.9041783609427512,
+          0.1454126499593258,
+          0.1488302731886506,
+          0.15528020588681102
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.15069418586790562,
+          0.1477672690525651,
+          0.1573322038166225,
+          0.16083234502002597
+        ],
+        "new_api_s": [
+          0.9005036917515099,
+          0.14237286197021604,
+          0.1455848473124206,
+          0.1523717218078673
+        ]
+      }
+    },
+    {
+      "case": 2,
+      "input_sha256": "f23dd449810d18bc6f4ac2133487581a2dfecd0515c55de9c4cdc49f37a2563e",
+      "reference_grid_sha256": "42478238693b8f897f4d1d579951e02572513377d51e0160c1525259a5ae36ac",
+      "fsl_output_sha256": "f3789527c51534f11d0f7d4ea9601b5d8d1ffe400f1be6e71e21b3e02384deb7",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.8118985123001039,
+      "H200": {
+        "mean_mm": 0.026435488691203088,
+        "p99_mm": 0.2278574601567593,
+        "max_mm": 8.473706800504607,
+        "output_sha256_old": "8a205ceb6895b9d6c334c75aca3f509e26e4e26a94546000a531c4ff9564cce2",
+        "output_sha256_new": "8a205ceb6895b9d6c334c75aca3f509e26e4e26a94546000a531c4ff9564cce2",
+        "old_s": [
+          0.019450990948826075,
+          0.01709590805694461,
+          0.01725207082927227,
+          0.017642533872276545
+        ],
+        "new_s": [
+          0.013915895950049162,
+          0.013398892246186733,
+          0.012624278664588928,
+          0.012733840849250555
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.014580254908651114,
+          0.014135918114334345,
+          0.014023569878190756,
+          0.014692909084260464
+        ],
+        "new_api_s": [
+          0.011272945906966925,
+          0.011234967038035393,
+          0.011029969900846481,
+          0.011011810041964054
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.026435488691203088,
+        "p99_mm": 0.2278574601567593,
+        "max_mm": 8.473706800504607,
+        "output_sha256_old": "8a205ceb6895b9d6c334c75aca3f509e26e4e26a94546000a531c4ff9564cce2",
+        "output_sha256_new": "8a205ceb6895b9d6c334c75aca3f509e26e4e26a94546000a531c4ff9564cce2",
+        "old_s": [
+          0.15777483116835356,
+          0.17302700504660606,
+          0.1702785799279809,
+          0.16751490300521255
+        ],
+        "new_s": [
+          0.17595422826707363,
+          0.16420771600678563,
+          0.17184876697137952,
+          0.1685213572345674
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.150971214286983,
+          0.1667543649673462,
+          0.1652861488983035,
+          0.16373508796095848
+        ],
+        "new_api_s": [
+          0.1710635181516409,
+          0.15978190721943974,
+          0.16436828905716538,
+          0.16313517186790705
+        ]
+      }
+    },
+    {
+      "case": 3,
+      "input_sha256": "08f61ab26444199f2b1311b1d6b2365d531dfc390e922c02fba9cd49a5d0ccee",
+      "reference_grid_sha256": "3e00768cc22b4eb66086cfe851055558653a236e9f24b55218008c00e79c9c5c",
+      "fsl_output_sha256": "d03ea8c8fe14cf024f75b75f54daccf8ca8554a257e500a135af579c3552a7a7",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.5213069450110197,
+      "H200": {
+        "mean_mm": 0.04194217135404494,
+        "p99_mm": 0.2686294110856181,
+        "max_mm": 12.225895290326859,
+        "output_sha256_old": "3ddb87a87483ebf335b02785491a1787ea31d2a37ed1b619c79cc242618b9909",
+        "output_sha256_new": "3ddb87a87483ebf335b02785491a1787ea31d2a37ed1b619c79cc242618b9909",
+        "old_s": [
+          0.019525463227182627,
+          0.019435126800090075,
+          0.017395411152392626,
+          0.017375776078552008
+        ],
+        "new_s": [
+          0.014361864887177944,
+          0.013285167049616575,
+          0.012945020105689764,
+          0.012828744947910309
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.01440377626568079,
+          0.014898212160915136,
+          0.014359185006469488,
+          0.014303174335509539
+        ],
+        "new_api_s": [
+          0.011514883954077959,
+          0.011388609185814857,
+          0.011256495025008917,
+          0.011193838901817799
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.04194217135404494,
+        "p99_mm": 0.2686294110856181,
+        "max_mm": 12.225895290326859,
+        "output_sha256_old": "3ddb87a87483ebf335b02785491a1787ea31d2a37ed1b619c79cc242618b9909",
+        "output_sha256_new": "3ddb87a87483ebf335b02785491a1787ea31d2a37ed1b619c79cc242618b9909",
+        "old_s": [
+          0.16992473602294922,
+          0.21049328707158566,
+          0.16507029719650745,
+          0.16588604915887117
+        ],
+        "new_s": [
+          0.1667543132789433,
+          0.17392705427482724,
+          0.1661113346926868,
+          0.1668880800716579
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.16606163699179888,
+          0.2070552483201027,
+          0.1600884161889553,
+          0.16155302990227938
+        ],
+        "new_api_s": [
+          0.16322120930999517,
+          0.16912211012095213,
+          0.1621230859309435,
+          0.163594804238528
+        ]
+      }
+    },
+    {
+      "case": 4,
+      "input_sha256": "afbf66bd872aed42221ae2b32a506ec721237dfb41dc49f9c61bfd13b633ced4",
+      "reference_grid_sha256": "5f4e93f51d79af0274234f3f48ba57d27c633a216b197d7f5350e8aa37481fa0",
+      "fsl_output_sha256": "54cce2ce957c27ef037577f27b199584330dc749267c2ea209bc06dbe55cc2fe",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.8207080531865358,
+      "H200": {
+        "mean_mm": 0.0536580527659416,
+        "p99_mm": 0.44198737329585247,
+        "max_mm": 10.48287596239859,
+        "output_sha256_old": "19cab98c4d6964d0756b3a28181cf619f4e306292ffd34ef38256ac9122559f5",
+        "output_sha256_new": "19cab98c4d6964d0756b3a28181cf619f4e306292ffd34ef38256ac9122559f5",
+        "old_s": [
+          0.01859776908531785,
+          0.01718937698751688,
+          0.017106827814131975,
+          0.020220652222633362
+        ],
+        "new_s": [
+          0.014071567915380001,
+          0.014346187002956867,
+          0.013042458798736334,
+          0.013216464314609766
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.015092882327735424,
+          0.014298354275524616,
+          0.014187031891196966,
+          0.01699216617271304
+        ],
+        "new_api_s": [
+          0.011136604007333517,
+          0.01116254786029458,
+          0.011185046751052141,
+          0.011264038272202015
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.0536580527659416,
+        "p99_mm": 0.44198737329585247,
+        "max_mm": 10.48287596239859,
+        "output_sha256_old": "19cab98c4d6964d0756b3a28181cf619f4e306292ffd34ef38256ac9122559f5",
+        "output_sha256_new": "19cab98c4d6964d0756b3a28181cf619f4e306292ffd34ef38256ac9122559f5",
+        "old_s": [
+          0.16578965308144689,
+          0.16557348985224962,
+          0.16566193103790283,
+          0.16379683604463935
+        ],
+        "new_s": [
+          0.1640955633483827,
+          0.17074412712827325,
+          0.199525929056108,
+          0.16288752341642976
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.16148299537599087,
+          0.15939822001382709,
+          0.16009768098592758,
+          0.1605018163099885
+        ],
+        "new_api_s": [
+          0.15964067494496703,
+          0.1635631239041686,
+          0.19389987969771028,
+          0.15943124843761325
+        ]
+      }
+    },
+    {
+      "case": 5,
+      "input_sha256": "2a7c8c3a1aa4afa07bf1579c89d92fdc410821033f21014c5b735479f4f5ca8e",
+      "reference_grid_sha256": "0bed1031c3bc1395dcda3b53ea3f6dff87351c2e91233b675f5df122431054e3",
+      "fsl_output_sha256": "8ba0720deda6f29eda3ba36c76ba2ce4d1ba6e948daf8eb82cfc0ad6bbf95443",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.812230855692178,
+      "H200": {
+        "mean_mm": 0.0968306010467512,
+        "p99_mm": 0.9381691329703388,
+        "max_mm": 16.336857670604083,
+        "output_sha256_old": "bf4138a66f4408ca58178f58792f0bea49ddf3d98f486f7a7896459b658babed",
+        "output_sha256_new": "bf4138a66f4408ca58178f58792f0bea49ddf3d98f486f7a7896459b658babed",
+        "old_s": [
+          0.020030816085636616,
+          0.017595837824046612,
+          0.016920791007578373,
+          0.016994953155517578
+        ],
+        "new_s": [
+          0.016745592933148146,
+          0.01266064215451479,
+          0.012571163009852171,
+          0.012462267186492682
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.01630025589838624,
+          0.014260170981287956,
+          0.014189057052135468,
+          0.014129921793937683
+        ],
+        "new_api_s": [
+          0.012855357956141233,
+          0.011200189124792814,
+          0.011110675986856222,
+          0.011007717810571194
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.09683060104627005,
+        "p99_mm": 0.9381691329703388,
+        "max_mm": 16.336857670604083,
+        "output_sha256_old": "39ddf36b7681f8e60ce54f33369c0831b74079d70f545aac7178fd5cf0af571b",
+        "output_sha256_new": "39ddf36b7681f8e60ce54f33369c0831b74079d70f545aac7178fd5cf0af571b",
+        "old_s": [
+          0.15860545681789517,
+          0.1663950588554144,
+          0.1654224949888885,
+          0.15985184023156762
+        ],
+        "new_s": [
+          0.1633144379593432,
+          0.1620668387040496,
+          0.18203816702589393,
+          0.16508469730615616
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.15434839483350515,
+          0.16290356731042266,
+          0.15785934077575803,
+          0.15175298787653446
+        ],
+        "new_api_s": [
+          0.15921982191503048,
+          0.15903594577684999,
+          0.17905330890789628,
+          0.15998878702521324
+        ]
+      }
+    },
+    {
+      "case": 6,
+      "input_sha256": "2b3e204f634f24ff82de5804f97a875bed3dd2a1d58a5aa594a03be16f46e26b",
+      "reference_grid_sha256": "f18b23cbbb4d94451d13c71a9e0fc915f9eaa2f851ac3beefd81a228168ddb35",
+      "fsl_output_sha256": "68074f0de77a2076d2fdbc02a0cb671f8ed365a84f9b04e0239350550fb8158f",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 1.0722510698251426,
+      "H200": {
+        "mean_mm": 0.04997614773761586,
+        "p99_mm": 0.3306089641385265,
+        "max_mm": 12.409209025925758,
+        "output_sha256_old": "c699229e3ba27aae679aa798abc755c293b02394dc9dab68fcbb13fbc970fa47",
+        "output_sha256_new": "c699229e3ba27aae679aa798abc755c293b02394dc9dab68fcbb13fbc970fa47",
+        "old_s": [
+          0.019098075106739998,
+          0.017583965323865414,
+          0.017566044349223375,
+          0.017259764950722456
+        ],
+        "new_s": [
+          0.014597726985812187,
+          0.013929309323430061,
+          0.013898340985178947,
+          0.015832971315830946
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.014955752994865179,
+          0.014627565164119005,
+          0.014110278338193893,
+          0.014293908141553402
+        ],
+        "new_api_s": [
+          0.011298204306513071,
+          0.01114686531946063,
+          0.01127974921837449,
+          0.014165623113512993
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.04997614773761586,
+        "p99_mm": 0.3306089641385265,
+        "max_mm": 12.409209025925758,
+        "output_sha256_old": "c699229e3ba27aae679aa798abc755c293b02394dc9dab68fcbb13fbc970fa47",
+        "output_sha256_new": "c699229e3ba27aae679aa798abc755c293b02394dc9dab68fcbb13fbc970fa47",
+        "old_s": [
+          0.15354289207607508,
+          0.16475950088351965,
+          0.16625224612653255,
+          0.16998452180996537
+        ],
+        "new_s": [
+          0.16655237786471844,
+          0.1633876427076757,
+          0.1621725233271718,
+          0.15694593591615558
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.14938320219516754,
+          0.15958545310422778,
+          0.160786344204098,
+          0.16176181891933084
+        ],
+        "new_api_s": [
+          0.1628129929304123,
+          0.16013552295044065,
+          0.1588018760085106,
+          0.15419158898293972
+        ]
+      }
+    },
+    {
+      "case": 7,
+      "input_sha256": "ae27ad47208a71259f1d1209e0b86e171e2e8c7cd82fdb3c30e991a52224e326",
+      "reference_grid_sha256": "5f509d2a0e9c51940fe0f63bcd32f9cd3d8b9ebdbc21293c97ff1c98109f8dc7",
+      "fsl_output_sha256": "b5a0b246c2f095b86d4593590586f96fd8e6dc0f06d924616d9f8378ef3e01fd",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.6395246689207852,
+      "H200": {
+        "mean_mm": 0.032248973409035334,
+        "p99_mm": 0.2617209793168796,
+        "max_mm": 6.2353946649904595,
+        "output_sha256_old": "771ada8fce3b370ab42ee28cc94d1cc0b7b33e606b7b131976cfb60591b82482",
+        "output_sha256_new": "771ada8fce3b370ab42ee28cc94d1cc0b7b33e606b7b131976cfb60591b82482",
+        "old_s": [
+          0.01843331614509225,
+          0.017466966062784195,
+          0.016926631797105074,
+          0.017122800927609205
+        ],
+        "new_s": [
+          0.013656399212777615,
+          0.012962885200977325,
+          0.0128028211183846,
+          0.012685632333159447
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.014114451128989458,
+          0.014101665932685137,
+          0.014033651910722256,
+          0.014057969208806753
+        ],
+        "new_api_s": [
+          0.011157007422298193,
+          0.011010660324245691,
+          0.011090046726167202,
+          0.01098158210515976
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.032248973409035334,
+        "p99_mm": 0.2617209793168796,
+        "max_mm": 6.2353946649904595,
+        "output_sha256_old": "771ada8fce3b370ab42ee28cc94d1cc0b7b33e606b7b131976cfb60591b82482",
+        "output_sha256_new": "771ada8fce3b370ab42ee28cc94d1cc0b7b33e606b7b131976cfb60591b82482",
+        "old_s": [
+          0.1615542653016746,
+          0.15859093284234405,
+          0.16316527733579278,
+          0.1657594023272395
+        ],
+        "new_s": [
+          0.17199867172166705,
+          0.15966460900381207,
+          0.16110391216352582,
+          0.16653056722134352
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.15728019224479795,
+          0.15500622196123004,
+          0.15799431735649705,
+          0.15917536243796349
+        ],
+        "new_api_s": [
+          0.16277161380276084,
+          0.15681796427816153,
+          0.15821007499471307,
+          0.1616774182766676
+        ]
+      }
+    },
+    {
+      "case": 8,
+      "input_sha256": "edb1ebe7a5a91b91f9a770e4c8739c4a3ffc63d7cdaf53f5db041bd97b57528b",
+      "reference_grid_sha256": "506e97ea9a86dc806133e0c3c0a07c14f62e028cd82b701aa6768df53f2411c7",
+      "fsl_output_sha256": "719a6890ec24c8c193937ddee61aeb567e2b21ac485252442ba78b9ab8d58e7a",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.7744346889667213,
+      "H200": {
+        "mean_mm": 0.10309382306718147,
+        "p99_mm": 0.7677378025215565,
+        "max_mm": 17.60546163056301,
+        "output_sha256_old": "95d0977f278c2762718c9708ccf72d432a4ab8de8cd7225d27a7e20d4992ef83",
+        "output_sha256_new": "95d0977f278c2762718c9708ccf72d432a4ab8de8cd7225d27a7e20d4992ef83",
+        "old_s": [
+          0.01721066003665328,
+          0.017006359063088894,
+          0.0171468541957438,
+          0.016859367955476046
+        ],
+        "new_s": [
+          0.013506727293133736,
+          0.012964790221303701,
+          0.012377290986478329,
+          0.012528477236628532
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.01394128892570734,
+          0.01405135402455926,
+          0.014215271919965744,
+          0.014005661942064762
+        ],
+        "new_api_s": [
+          0.01107640191912651,
+          0.011008198838680983,
+          0.010966706089675426,
+          0.010943306144326925
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.10309382306718147,
+        "p99_mm": 0.7677378025215565,
+        "max_mm": 17.60546163056301,
+        "output_sha256_old": "95d0977f278c2762718c9708ccf72d432a4ab8de8cd7225d27a7e20d4992ef83",
+        "output_sha256_new": "95d0977f278c2762718c9708ccf72d432a4ab8de8cd7225d27a7e20d4992ef83",
+        "old_s": [
+          0.16305212816223502,
+          0.1732659349218011,
+          0.1582373259589076,
+          0.16475309198722243
+        ],
+        "new_s": [
+          0.1642120871692896,
+          0.16918073315173388,
+          0.16316186683252454,
+          0.16381851490586996
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.15878991410136223,
+          0.1586938640102744,
+          0.1534265480004251,
+          0.15816661715507507
+        ],
+        "new_api_s": [
+          0.16005853889510036,
+          0.16054301289841533,
+          0.158430942799896,
+          0.1605877047404647
+        ]
+      }
+    },
+    {
+      "case": 9,
+      "input_sha256": "01a16b8a7dcb8af01732e4214eb8e344d54c6aaee993b8406eb1d60053b1eb73",
+      "reference_grid_sha256": "4454128f327cf3f06f078faf5426c2ff03f944715a5d1a66d35ecd06b8a57465",
+      "fsl_output_sha256": "370b97dee60b6ac0f75a30cc2eaf6f1ef6d9cfdda216af97b4cfed8ce49a7ec2",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.8290415881201625,
+      "H200": {
+        "mean_mm": 0.05042335868910655,
+        "p99_mm": 0.33760924288566724,
+        "max_mm": 11.874013948310193,
+        "output_sha256_old": "4d94c29cba47eed9bdee2ab89cf4ddf646d7cf2a4aeb51ea36aab7e5b12fc90d",
+        "output_sha256_new": "4d94c29cba47eed9bdee2ab89cf4ddf646d7cf2a4aeb51ea36aab7e5b12fc90d",
+        "old_s": [
+          0.022774510085582733,
+          0.018432119861245155,
+          0.017036449164152145,
+          0.017172510735690594
+        ],
+        "new_s": [
+          0.013355873059481382,
+          0.01258565578609705,
+          0.01250074291601777,
+          0.012508303858339787
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.014432961121201515,
+          0.01414484390988946,
+          0.014173492323607206,
+          0.014104904141277075
+        ],
+        "new_api_s": [
+          0.011381208896636963,
+          0.011074923910200596,
+          0.011038668919354677,
+          0.01103056501597166
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.05042335868910655,
+        "p99_mm": 0.33760924288566724,
+        "max_mm": 11.874013948310193,
+        "output_sha256_old": "4d94c29cba47eed9bdee2ab89cf4ddf646d7cf2a4aeb51ea36aab7e5b12fc90d",
+        "output_sha256_new": "4d94c29cba47eed9bdee2ab89cf4ddf646d7cf2a4aeb51ea36aab7e5b12fc90d",
+        "old_s": [
+          0.15860002394765615,
+          0.15754694817587733,
+          0.15661552408710122,
+          0.16567946504801512
+        ],
+        "new_s": [
+          0.15618573920801282,
+          0.16344843804836273,
+          0.16055351309478283,
+          0.13177104014903307
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.15367615828290582,
+          0.15310391085222363,
+          0.15205672197043896,
+          0.16245332034304738
+        ],
+        "new_api_s": [
+          0.15252125402912498,
+          0.15938829397782683,
+          0.1565385889261961,
+          0.12856855522841215
+        ]
+      }
+    },
+    {
+      "case": 10,
+      "input_sha256": "aa3ee62f3b5bdacb7c86765429e5c79585d115aeed5c151763859ce0fd1ac5a6",
+      "reference_grid_sha256": "87df507a16a2c35890809cc01e7a6ace077ead21408eea35331c186d9b2dea36",
+      "fsl_output_sha256": "19bdbcdb73f198bb53aa97157f0814dad05a376e2c3b6255a3a2c112b31ceb22",
+      "invwarp_sha256": "40cee5f5b8d0f3a52704b39d96c4d83545256be4faa5a56fbba33b1a8b7bb1b0",
+      "fsl_s": 0.5652835047803819,
+      "H200": {
+        "mean_mm": 0.03934767638446456,
+        "p99_mm": 0.30093096702435934,
+        "max_mm": 11.891216509071548,
+        "output_sha256_old": "32ab024b74533d1ebb1b83e5cd493ad30c9a99d6717cf203a2316ba9906c61c9",
+        "output_sha256_new": "32ab024b74533d1ebb1b83e5cd493ad30c9a99d6717cf203a2316ba9906c61c9",
+        "old_s": [
+          0.017875744961202145,
+          0.016918411012738943,
+          0.017171449027955532,
+          0.016959567088633776
+        ],
+        "new_s": [
+          0.013622825033962727,
+          0.01288966415449977,
+          0.012590019032359123,
+          0.012586082331836224
+        ],
+        "qc_old": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cuda:0",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.014026752673089504,
+          0.01398987602442503,
+          0.014210337772965431,
+          0.014009153936058283
+        ],
+        "new_api_s": [
+          0.011056114919483662,
+          0.011009891051799059,
+          0.010954488068819046,
+          0.010987390298396349
+        ]
+      },
+      "CPU": {
+        "mean_mm": 0.03934767638446456,
+        "p99_mm": 0.30093096702435934,
+        "max_mm": 11.891216509071548,
+        "output_sha256_old": "32ab024b74533d1ebb1b83e5cd493ad30c9a99d6717cf203a2316ba9906c61c9",
+        "output_sha256_new": "32ab024b74533d1ebb1b83e5cd493ad30c9a99d6717cf203a2316ba9906c61c9",
+        "old_s": [
+          0.13229896686971188,
+          0.16767903417348862,
+          0.1682595112361014,
+          0.16678954288363457
+        ],
+        "new_s": [
+          0.15806649206206203,
+          0.1592059121467173,
+          0.16675315098837018,
+          0.16311859898269176
+        ],
+        "qc_old": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "qc_new": {
+          "device": "cpu",
+          "output_convention": "relative",
+          "input_convention": "relative",
+          "iterations": 30,
+          "tolerance_mm": 0.01,
+          "iterations_used": 30,
+          "converged": false,
+          "median_residual_mm_in_field": 0.0,
+          "matrix_coordinates": "FSL scaled-mm"
+        },
+        "old_api_s": [
+          0.1285209092311561,
+          0.16284315008670092,
+          0.16324076894670725,
+          0.1621093968860805
+        ],
+        "new_api_s": [
+          0.15341316210106015,
+          0.15568284038454294,
+          0.16084714932367206,
+          0.15809432370588183
+        ]
+      }
+    }
+  ],
+  "baseline_invwarp_sha256": "b3f48e5a7fd4156b9f8cd9d0094b5299ed95c77b59b5636faeda0f522df34adc",
+  "candidate_invwarp_sha256": "958882ed8d3bf486c9f8b5cc5d6945848e1197e6de7cff0983b0d8e2564926f8",
+  "candidate_convertwarp_sha256": "161dd7947034233a4ac4c8d12d87c7e6845219153c6765d93df19b0ae93101c2",
+  "candidate_applywarp_sha256": "2fe391f9044d953b9a6e1b91e920c99a3a08df25a9c2a0210761aa5293db209c",
+  "scope": "The two runs switch InvWarp code in one Python process. Cached sampling controls added to ConvertWarp and ApplyWarp use the original defaults for the baseline. The separate subsequent change to ConvertWarp.from_mmorf does not enter InvWarp."
+}

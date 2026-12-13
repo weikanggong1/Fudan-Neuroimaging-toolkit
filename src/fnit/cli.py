@@ -726,8 +726,8 @@ def main(argv=None):
     fast.add_argument('-H', '--mrf', type=float, default=0.1)
     fast.add_argument('-R', '--mixel-mrf', type=float, default=0.3)
     fast.add_argument('--pve-steps', type=int, default=100)
-    fast.add_argument('--execution', choices=('tensor', 'fsl'), default='tensor',
-                      help='tensor 同步更新；fsl 保留原 FAST 顺序更新')
+    fast.add_argument('--execution', choices=('auto', 'tensor', 'fsl'), default='auto',
+                      help='auto 在 CUDA + Triton 上使用紧凑顺序计算，其余环境使用 tensor。fsl 使用原顺序扫描')
     fast.add_argument('-N', '--no-bias', action='store_true')
     fast.add_argument('-b', '--save-bias', action='store_true')
     fast.add_argument('-B', '--save-restored', action='store_true')

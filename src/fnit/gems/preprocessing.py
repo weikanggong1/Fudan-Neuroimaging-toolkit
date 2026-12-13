@@ -81,7 +81,7 @@ def prepare_automatic_raw_input(context: SubregionContext, *, device, threads: i
         # Shared SynthSeg outputs are already native NumPy arrays. Release
         # its unused allocator blocks before the next full-volume estimator.
         torch.cuda.empty_cache()
-    estimator = TorchFAST(device=device, threads=threads)
+    estimator = TorchFAST(device=device, threads=threads, execution="tensor")
     record["fast_config"] = asdict(estimator.config)
     brain_mask = coarse > 0
     record["brain_mask_voxels"] = int(np.count_nonzero(brain_mask))

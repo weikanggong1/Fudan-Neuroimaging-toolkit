@@ -1,6 +1,7 @@
 """Single-channel T1 tissue segmentation without native software calls.
 
-The default tensor path uses synchronous spatial updates. The explicit fsl
+The low-level tensor default uses synchronous spatial updates. Image APIs
+select auto, which uses compact ordered scans on CUDA with Triton. The explicit fsl
 path preserves the original FAST4 ordered scans and arithmetic conventions;
 its CUDA scans use wavefronts with the same directed dependencies.
 """
@@ -33,8 +34,8 @@ class FASTConfig:
     execution: str = "tensor"
 
     def __post_init__(self):
-        if self.execution not in {"tensor", "fsl"}:
-            raise ValueError("execution must be 'tensor' or 'fsl'")
+        if self.execution not in {"auto", "tensor", "fsl"}:
+            raise ValueError("execution must be 'auto', 'tensor' or 'fsl'")
         integer_fields = (
             "init_iterations", "bias_iterations", "fixed_iterations",
             "pve_steps", "mean_field_iterations", "pve_chunk_size",
@@ -474,6 +475,14 @@ def segment_t1(image, mask=None, voxel_size=(1.0, 1.0, 1.0), config=None):
         raise ValueError("the positive brain mask contains fewer than three voxels")
 
     original = torch.where(mask, image, torch.zeros_like(image))
+    if config.execution == "auto" and original.is_cuda:
+        from ._fsl_scan import triton
+
+        if triton is not None:
+            from ._ordered_cuda import segment
+
+            with torch.cuda.device(original.device):
+                return segment(original, mask, voxel_size, config)
     if config.execution == "fsl":
         if not original.is_cuda:
             from ._fsl_cpu import thread_budget

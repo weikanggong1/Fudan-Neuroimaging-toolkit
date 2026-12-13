@@ -46,7 +46,7 @@ def _fake_fast(captured, saved):
     return FakeFast
 
 
-@pytest.mark.parametrize("execution", ["tensor", "fsl"])
+@pytest.mark.parametrize("execution", ["auto", "tensor", "fsl"])
 def test_fast_cli_writes_fsl_names_through_temporary_files(tmp_path, monkeypatch, capsys, execution):
     captured, saved = {}, []
     monkeypatch.setattr(fast_module, "TorchFAST", _fake_fast(captured, saved))

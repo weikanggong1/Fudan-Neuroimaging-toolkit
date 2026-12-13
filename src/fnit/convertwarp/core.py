@@ -104,7 +104,7 @@ class _PullField:
         if voxels is None:
             voxels = (self.scaled_inverse[:3, :3] @ flat
                       + self.scaled_inverse[:3, 3:4]).reshape(query.shape)
-        if self.values.device.type == "cpu" and (prepared_source is not None or not calculate_valid):
+        if prepared_source is not None or not calculate_valid:
             values, valid = _sample_linear(self.values, voxels, prepared_source=prepared_source,
                                            calculate_valid=calculate_valid)
         else:
@@ -226,11 +226,11 @@ def _conversion_inside(field, query):
     return stored, valid
 
 
-def _field_image(reference, coordinates, *, intent_code=0):
+def _field_image(reference, coordinates, *, intent_code=0, copy_data=True):
     reference = _load_nifti(reference, "reference")
     if len(reference.shape) != 3:
         raise ValueError("reference must be a 3D NIfTI image")
-    data = np.moveaxis(coordinates.detach().cpu().numpy(), 0, -1).astype(np.float32)
+    data = np.moveaxis(coordinates.detach().cpu().numpy(), 0, -1).astype(np.float32, copy=copy_data)
     header = reference.header.copy()
     header.set_data_dtype(np.float32)
     image = type(reference)(data, reference.affine, header=header)
@@ -328,7 +328,10 @@ class TorchConvertWarp:
         field = torch.as_tensor(
             np.moveaxis(field_data, -1, 0).copy(),
             device=self.device)
-        rotation = _mm_to_voxel_axes_rotation(reference.affine, device=self.device)
+        # CUDA TF32 can round the 3x3 polar factor before it is promoted to
+        # FP64. Compute this single header rotation as on CPU, then transfer
+        # only its nine entries. All volume arithmetic stays on the requested device.
+        rotation = _mm_to_voxel_axes_rotation(reference.affine, device="cpu").to(self.device)
         displacement = rotation.T.to(torch.float64) @ field.reshape(3, -1).to(torch.float64)
         query = reference_world.reshape(3, -1) + displacement
         source_scaled = (source_scaled_pull[:3, :3] @ query

@@ -123,14 +123,12 @@ def test_explicit_cpu_query_ignores_global_default_meta_device():
     query = torch.arange(3*4*5, dtype=torch.float64, device="cpu").reshape(3, 4, 5)
     matrix = torch.eye(4, dtype=torch.float64, device="cpu")
     expected = _original(query, matrix)
-    previous = torch.get_default_device()
-    try:
-        torch.set_default_device("meta")
+    # A global reset to "cpu" leaves Torch's device dispatch mode installed,
+    # so later grid_sample instrumentation observes two calls per chunk.
+    with torch.device("meta"):
         actual = core._diagonal_scaled_coordinates_cpu(query, matrix)
         assert actual.device.type == "cpu"
         assert torch.equal(_bits(actual), _bits(expected))
-    finally:
-        torch.set_default_device(previous)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")

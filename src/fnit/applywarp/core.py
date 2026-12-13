@@ -215,13 +215,14 @@ def _sample_linear(data, coordinates, *, prepared_source=None, calculate_valid=T
         sampled = (_sample_linear_cpu(data, grid) if prepared_source is None
                    else _sample_linear_cpu(data, grid, prepared_source=prepared_source))
     else:
+        source = data[None] if prepared_source is None else prepared_source
         sampled = F.grid_sample(
-            data[None], grid, mode="bilinear", padding_mode="border",
+            source, grid, mode="bilinear", padding_mode="border",
             align_corners=True,
         )[0]
-    # Iterative CPU callers may discard this flag. CUDA and default callers
-    # retain the original bounds check and complete sampling arithmetic.
-    valid = _inside(coordinates, shape) if calculate_valid or data.device.type != "cpu" else None
+    # Intermediate inversion steps discard the bounds mask on both devices.
+    # Default and final calls still measure validity from the original queries.
+    valid = _inside(coordinates, shape) if calculate_valid else None
     return sampled, valid
 
 

@@ -29,7 +29,8 @@ def _mock_fast(monkeypatch, context, *, zero_restored=False):
     calls = []
 
     class Fast:
-        def __init__(self, *, device, threads):
+        def __init__(self, *, device, threads, execution):
+            assert execution == "tensor"
             assert str(device) == "cpu" and threads == 3
             self.config = FASTConfig()
 
@@ -97,7 +98,8 @@ def test_cuda_preparation_releases_finished_model_cache_before_fast(monkeypatch)
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: events.append("empty_cache"))
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: events.append("synchronize"))
     class Fast:
-        def __init__(self, *, device, threads):
+        def __init__(self, *, device, threads, execution):
+            assert execution == "tensor"
             assert str(device) == "cuda:0" and events == ["empty_cache"]
             self.config = FASTConfig()
             events.append("init")
