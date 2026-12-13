@@ -2,6 +2,8 @@
 
 用同一次访视的 T1w、DWI 和任务态 BOLD 对照 FNIT 与原软件。可运行固定队列、选一个函数或只测一名受试者。每次输出保留命令、逐例耗时、输出哈希和数值差异，失败项单列。
 
+**12 月 13 日新增实测**　[三项 CUDA 入口](../gpu3_1213/README.md) · [五项结构像同机比较](../fsref_1213/README.md) · [双壳扩散十人评估](dwi10/README.md) · [完整帧、全脑后验、VBM 和表面评估](expanded/README.md) · [117 帧扩散流程](pipeline117/README.md)。下方标准快照保留初测版本和计时范围，同一函数的多组实验不累加人数。
+
 [本版实测结果](RESULTS.md) · [39 项覆盖清单](coverage.csv) · [汇总表](results.csv) · [逐例用时](timings.csv) · [原始数据清单](ds000114.sha256) · [其他接口的输入要求](extensions.md)
 
 ```mermaid
