@@ -4,6 +4,8 @@
 
 ## MMORF GPU 独立评测
 
+[标准组 10 人逐例结果](ds000114-gpu.csv) · [计时、精度和示例脑图](../../docs/mmorf/README.md#5-最新精度和运行时间)。十人均在同一张 H200 上与官方 1.0.1 GPU 版本完成配对，逐人耗时比中位数 32.95×。
+
 [独立评测入口](../standard/independent/README.md#一键执行)分别准备 ds003138 的 4 人并运行原版 GPU 与 FNIT，[原网格扩展入口](../standard/expanded/README.md#运行方法)从 ds000114 的 10 人 71 帧 DWI 开始。两端共用分组后的标量、张量和单位矩阵。命令、二进制摘要和资源来源见[官方 GPU 程序](../standard/independent/README.md#mmorf-原版对照)。
 
 以下命令适用于已有 `ready.json` 和经校验两组输入的工作目录。所有原版输出和计时都写入新的 GPU 目录，脚本根据已核验的输入重建命令，不执行历史回执里的命令。
