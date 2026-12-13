@@ -102,7 +102,10 @@ python -m validation.standard.expanded.vbm_native \
 | [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 原十人 1/10 | 756.188 | 29.374 | 25.74× | 脑内 MAE 1.947327，r 0.996058，异常切片 Dice 0.8571 |
 | [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 独立 4/4 | 682.183 | 21.447 | 28.23× | 脑内 MAE 1.067492，r 0.998323，异常切片 Dice 0.6916 |
 | [BEDPOSTX 全脑短链](expanded/bedpostx-gpu.csv) | 标准 10/10 | 27.645 | 22.179 | 1.18× | 2,434,733 个脑内体素，逐人 f1、f2 相关系数中位数分别为 0.9561 和 0.5658 |
-| SynthStrip 脑掩膜 | 标准首例 | 10.078 | 1.895 | 5.32× | 掩膜 Dice 0.999993 |
+| [SynthSeg](../fsgpu_1213/README.md) | 标准 10/10 | 36.219 | 3.923 | 10.15× | 标签 Dice 0.99993767 |
+| [SynthStrip](../fsgpu_1213/README.md) | 标准 10/10 | 9.252 | 1.567 | 5.95× | 脑掩膜 Dice 0.99999168 |
+| [SynthMorph](../fsgpu_1213/README.md) | 标准 10/10 | 12.882 | 1.863 | 6.73× | 仿射后影像 r 0.99878641 |
+| [SynthSR](../fsgpu_1213/README.md) | 标准 10/10 | 18.142 | 6.398 | 2.80× | 强度 MAE 0.00306317 |
 
 [十人 VBM 混合流程](expanded/README.md)的原版和 FNIT 用时中位数为 399.411 和 18.892 秒，逐人耗时比中位数 22.08 倍。调制灰质脑内 r 为 0.997368。
 

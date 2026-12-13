@@ -88,18 +88,24 @@ fnit_mask = Path("/data/fnit") / subject / function_name / "1" / "fnit.nii.gz"
 print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 ```
 
+## 2026-12-13 同机 H200 十人结果
+
+[脱敏统计](h200_summary.json)只列十人均完成的项目。原版 FreeSurfer 8.2.0 为每人启动独立进程，包含模型加载和保存。FNIT 复用同机已核验的 GPU API 调用及写出计时。两端运行时间不同，启动范围也不同。原版用时、FNIT 用时、逐人耗时比及逐人精度均取中位数。显存列为原版框架报告的十人分配峰值最大值，未计 CUDA 上下文。
+
+| 方法 | 原版秒 | FNIT 秒 | 逐人耗时比 | 精度 | FNIT 更快人数 | 原版峰值 GB |
+|---|---:|---:|---:|---|---:|---:|
+| SynthSeg | 36.219 | 3.923 | 10.15× | 标签 Dice 0.99993767 | 10/10 | 15.988 |
+| SynthStrip | 9.252 | 1.567 | 5.95× | 脑掩膜 Dice 0.99999168 | 10/10 | 16.216 |
+| SynthMorph | 12.882 | 1.863 | 6.73× | 仿射后影像 r 0.99878641 | 10/10 | 6.711 |
+| SynthSR | 18.142 | 6.398 | 2.80× | 强度 MAE 0.00306317 | 10/10 | 16.286 |
+
 ## 全视野 SynthSeg 的显存与复验
 
-2026-12-13 在 H200 上使用 TensorFlow 2.13.1 运行第 2 人时，填充后的网格为 224 × 288 × 288。原版 SynthSeg 合并特征时需要一块连续的 4.98 GiB 显存。原版 SynthSegPlus 也在合并特征或计算皮层分区概率时遇到显存不足。单纯把 TensorFlow 分配池从 17,200 MiB 增至 18,432 MiB 仍会失败。
+2026-12-13 在 H200 上使用 TensorFlow 2.13.1 运行第 2 人时，填充后的网格为 224 × 288 × 288。原版 SynthSeg 合并特征需要一块连续的 4.98 GiB 显存。SynthSegPlus 在特征合并或分区概率计算时也会申请大块显存。
 
-评估器在导入 TensorFlow 前将 `mri_synthseg` 子进程的 `TF_CUDNN_WORKSPACE_LIMIT_IN_MB` 设为 256。普通分割的分配池为 18,432 MiB，带 `--parc` 的分区为 18,880 MiB。两个上限均低于 20,000,000,000 字节。其他 TensorFlow 方法维持 17,200 MiB。回执的 `pool_limit_mib` 记录分配池上限，`cudnn_workspace_limit_mib` 记录分割的卷积工作区上限。官方模型、命令、输入、视野、精度和线程数保持一致。
+首例保留原版 17,200 MiB 分配池的测量。其后在导入 TensorFlow 前将 `mri_synthseg` 的 `TF_CUDNN_WORKSPACE_LIMIT_IN_MB` 设为 256。普通分割的分配池为 18,432 MiB，带 `--parc` 的分区为 18,880 MiB。其他 TensorFlow 方法维持 17,200 MiB。回执的 `pool_limit_mib` 记录分配池上限，`cudnn_workspace_limit_mib` 记录卷积工作区上限。官方模型、输入、视野、精度和线程数保持一致。
 
-以下为第 2 人单例复验。显存按框架报告的实际分配峰值统计，未包括 CUDA 上下文。第 1 人在调整前已经完成，两项均保留原来 17,200 MiB 的回执，汇总时需注明这一区别。失败的尝试不计入时间或精度。
-
-| 方法 | 原版 GPU 用时 | FNIT GPU 用时 | 原版 / FNIT | 平均标签 Dice | 原版分配峰值 |
-|---|---:|---:|---:|---:|---:|
-| SynthSeg | 34.765 s | 5.146 s | 6.756× | 0.999953 | 13.965 GB |
-| SynthSegPlus | 45.234 s | 4.552 s | 9.937× | 0.999680 | 18.046 GB |
+第 9 人首次运行 SynthSegPlus 时，TensorFlow 的空闲显存分散在多个小块中，无法为 Softmax 连续分配 5.13 GB。该项待复验，未进入十人汇总。
 
 ## 全视野 WMH 的显存限制
 
