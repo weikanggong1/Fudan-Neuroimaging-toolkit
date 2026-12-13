@@ -99,7 +99,7 @@ python -m validation.standard.expanded.vbm_native \
 | [MMORF 原网格五级 SCG](../mmorf/ds000114-gpu.csv) | 标准 10/10 | 188.583 | 5.498 | 32.95× | 前景位移均距 0.013191 mm，Jacobian r 0.986373 |
 | [MMORF 原网格五级 SCG](../mmorf/ds003138-gpu.csv) | 独立 4/4 | 215.008 | 5.860 | 38.07× | 前景位移均距 0.013387 mm，Jacobian r 0.991070 |
 | [ProbtrackX2 全脑](expanded/probtrackx2-gpu.json) | 标准 10/10 | 2.842 | 1.064 | 2.55× | 路径密度 r 中位数 0.999881 |
-| [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 原十人 1/10 | 756.188 | 29.374 | 25.74× | 脑内 MAE 1.947327，r 0.996058，异常切片 Dice 0.8571 |
+| [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 标准 10/10 | 682.608 | 20.778 | 29.22× | 脑内 MAE 0.984069，r 0.998839，异常切片 Dice 0.7644 |
 | [EDDY 52 帧](../../docs/eddy/one_20261213/cuda_progress.json) | 独立 4/4 | 682.183 | 21.447 | 28.23× | 脑内 MAE 1.067492，r 0.998323，异常切片 Dice 0.6916 |
 | [BEDPOSTX 全脑短链](expanded/bedpostx-gpu.csv) | 标准 10/10 | 27.645 | 22.179 | 1.18× | 2,434,733 个脑内体素，逐人 f1、f2 相关系数中位数分别为 0.9561 和 0.5658 |
 | [SynthSeg](../fsgpu_1213/README.md) | 标准 10/10 | 36.219 | 3.923 | 10.15× | 标签 Dice 0.99993767 |
