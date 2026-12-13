@@ -1,6 +1,6 @@
 # 四类脑亚区分割：`FNIT_fs_segment_subregions`
 
-[返回首页](../../README.md) · [完整旧文档与更早证据](../../validation/subregions/readme_archive_20261005.md)
+[返回首页](../../README.md) · [真实数据复测和运行方法](../../validation/gems_h200/README.md)
 
 | 项目 | 内容 |
 |---|---|
@@ -52,7 +52,6 @@ subregion_result = FNIT_fs_segment_subregions(
     synthseg_parc_weights=None,                # 输入：可选的 SynthSeg+ 皮层权重文件或目录
     device="cuda:0",                           # 输入：GPU 设备；也支持 "cpu"
     threads=4,                                 # 输入：PyTorch CPU 线程数
-    optimization="fast",                       # 输入：速度优先配置；另一选项为 "balanced"
     parallel_regions=False,                    # 输入：CUDA 上并行独立区域；默认 False 保持顺序
     max_parallel_regions=2,                    # 输入：并行 worker 上限；显存不足时保持 2 或改为 1
     output_dir="/absolute/path/sub-01_subregions",  # 输出：标签、体积表和报告目录
@@ -87,7 +86,6 @@ print(native_label_path)
 | `synthseg_parc_weights` | 否 | `str 或 Path 或 None` | `None` | 自动初始化的 SynthSeg 皮层分区模型文件或目录 |
 | `device` | 否 | `str 或 torch.device` | `'cuda:0'` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `threads` | 否 | `int 或 None` | `4` | 正整数CPU线程预算；具体每阶段并行度及恢复见输入说明 |
-| `optimization` | 否 | `str` | `'fast'` | fast 速度优先；balanced 增加拟合迭代预算 |
 | `parallel_regions` | 否 | `bool` | `False` | 仅 CUDA 生效；用独立 stream 重叠区域 recipe，最终仍按固定顺序合并；CPU 或单结构自动顺序执行 |
 | `max_parallel_regions` | 否 | `int` | `2` | 并行 worker 上限；必须为正整数，需结合整批显存峰值设置 |
 | `output_dir` | 否 | `str 或 Path 或 None` | `None` | 结果或调试文件的目录；具体自动保存范围见输出 |
@@ -176,7 +174,6 @@ fnit segment-4-subregions --i subject_T1w.nii.gz --o results/subregions_native.n
 | `--report-json` | `报告保存路径` | 另存处理报告JSON |
 | `--device` | `device` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `--threads` | `threads` | 正整数CPU线程预算，默认4；CPU调用恢复Torch/Numba设置 |
-| `--optimization` | `optimization` | fast 速度优先；balanced 增加拟合迭代预算 |
 | `--parallel-regions` | `parallel_regions` | CUDA 上启用独立区域 stream 并行；默认关闭 |
 | `--max-parallel-regions` | `max_parallel_regions` | 并行 worker 上限，默认 2 |
 
@@ -201,7 +198,7 @@ segment_subregions hippo-amygdala --cross sub01 --sd reference/subjects --thread
 | t1 raw | 原软件recon-all的输入T1 |
 | coarse_segmentation / wmparc | 官方aseg.mgz / wmparc.mgz；t1使用norm.mgz作stage对照 |
 | threads | --threads；原始前段-openmp |
-| optimization / output_dir / save_* | FNIT流程预算与结果保存，无一对一原开关 |
+| output_dir / save_* | FNIT 结果保存，无一对一原开关 |
 
 对应四结构、110亚区统计；Python自动前段与官方recon-all前段不同，粗标签/白质代理不是官方aseg/wmparc。图谱拟合按固定官方先验移植，整体结构靠近不能替代逐核团精度。参数对齐、对照来源和完整步骤见[官方协议](../../validation/subregions/ten_public_t1_20261002/official_protocol.md)。
 
@@ -210,7 +207,6 @@ segment_subregions hippo-amygdala --cross sub01 --sd reference/subjects --thread
 <a id="--output-root保存四类图谱的根目录省略时使用-fnit-缓存"></a>
 <a id="--device图谱准备计算设备--asset-dir-可另指定已经校验的资产目录"></a>
 <a id="--i原始-t1--o原网格合并标签--structure结构可重复指定"></a>
-<a id="--devicecpugpu--threadscpu-线程数--optimizationfast-或-balanced"></a>
 <a id="--output-dir标签表体积表和报告目录--save-highres保存工作网格标签"></a>
 <a id="-i同一公开-t1-ssubject-名-sd独立-subjects-目录"></a>
 <a id="-all完整官方预处理-openmp每例-cpu-线程数"></a>
@@ -227,48 +223,40 @@ segment_subregions hippo-amygdala --cross sub01 --sd reference/subjects --thread
 
 ## 5. 最新精度和运行时间
 
-2026-10-05 的[CPU 网格数据项诊断](../../validation/smri_cpu/gems_cpu_objective_20261005/README.md)确认，平滑阶段的零质量 alpha 会使额外 prior 归一化改变梯度。验证性 raw 闭包在真实阶段 initial/1/3/37 的同点评分通过，但 37 步轨迹仍与官方不同，未进入默认实现或完整亚区分割。它还依赖 CPU epsilon、FP64 几何和私有线搜索等共同前提；当前主版本不能通过单改归一化获得该结果。下面的最终分割指标仍属于其注明的历史源码，没有以同点梯度门替代逐区 Dice/体积验收。
+2026 年 12 月 13 日，使用公开 ds000114 v1.0.2 的 10 人 T1 复测。基线为 [f773fb87](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/f773fb87c59e66c3de8080c7e4c8cd623f168868)。程序按结构复用图谱与空间索引，对候选四面体数量相近的网格块分组计算，保留浮点计算的批次边界。用户只需选择结构和设备。
 
-2026-10-06 的[Double 状态有限续段](../../validation/smri_cpu/gems_cpu_double_continuation_20261006/README.md)保留真实 Double point、QR、Gaussian 和优化历史。同点评分门通过后，显式 CPU 候选已经完成一次[右侧海马/杏仁核完整 recipe](../../validation/smri_cpu/gems_native_cpu_rha_failure_20261006/README.md)：API 3110.729 秒、峰值 RSS 11.838 GB；28 区中 native 9 区、HR 6 区同时满足 Dice≥0.95、硬体积差≤5%，未通过完整精度。候选源码 `7e9d511a` 没有接入 main 默认 CPU/GPU；报告中的 `cpu_mesh_profile` 示例仅用于复现该冻结候选。官方同节点新墙钟缺失，不能形成速度比。逐区 CSV、五阶段时钟和脑图均已保存并[独立核验](../../validation/smri_cpu/gems_native_cpu_rha_failure_20261006/ROOT_REVIEW.json)。
+| 输入与版本 | H200 秒 | 原软件 CPU 秒 | 逐人加速比中位数 | 原网格等权 Dice 均值 | 体积加权 Dice 均值 | 通过 / 可评 |
+|---|---:|---:|---:|---:|---:|---:|
+| 共享重建，修复前 | 306.44 | 1068.92 | 3.83× | 0.86046 | 0.95659 | 251 / 1053 |
+| 共享重建，本次 | 144.83 | 1068.92 | 7.16× | 0.86556 | 0.95971 | 262 / 1053 |
+| 原始 T1，修复前 | 229.67 | 7745.33 | 跨主机 | 0.76497 | 0.91319 | 24 / 1054 |
+| 原始 T1，本次 | 207.80 | 7745.33 | 跨主机 | 0.76497 | 0.91319 | 24 / 1054 |
 
-最新2026-10-04 raw CPU全结构正式测量使用公开CC0 ds000114 snapshot1.0.2一例原始T1，冻结00fedf3544/v5，参考FreeSurfer8.2.0-1保存亚区输出；其norm/aseg/wmparc已与本轮同T1官方CPU recon核验数组/几何同。CPU评测节点 Xeon Gold6418H同8物理核、Torch/Numba8线程、CPUfloat32并保留既有FP64累加；源码1257文件和图谱权重SHA见[身份及结果](../../validation/smri_cpu/task5/raw_all_cpu_v5/README.md)。
+共享重建使用同一人的 norm、aseg 和 wmparc。CPU 沿用核对过输入和输出摘要的 FreeSurfer 8.2.0 同机计时。原始 T1 的原版计时包含另一台主机上的 recon-all，因此只列时长。每人每项运行一次，耗时取中位数，Dice 先按人计算再求均值。共享 GPU 的其他任务会影响耗时。
 
-新增[首次目标函数同状态诊断](../../validation/smri_cpu/gems_first_state_20261004/README.md)：官方在 `Σ prior × likelihood` 后加 `1e-15`，生产 compact objective 原来缺少该项。相同 FP32 输入上，左/右 HA 原完整梯度相对差为 0.377/0.252；加入 epsilon 后约为 6.27e−6/1.37e−4。剩余小 prior 的误差会放大，CPU 混合内部几何探针将梯度差降到约 4e−8。该报告仅含隔离诊断；CPU 混合内部精度完整候选已跑完但未通过逐区验收，未接入默认，详见[全部 recipe 报告](../../validation/smri_cpu/gems_cpu_epsilon_20261004/README.md)，原 GPU fallback/Triton 的同项差异也尚未修复。 早期首状态的部分梯度差还包含参考适配器的负行列式 tet 换序遗漏，后续[同点核验](../../validation/smri_cpu/gems_first_trial_20261005/README.md)已经更正；该项不能归因为生产 prior 符号错误。
+第 10 人在两个方向的体素尺寸多出约 1.19×10⁻⁷ mm。旧版向上取整后，脑干与丘脑的工作网格在这两个方向上各多出一层，采样位置偏移半个高分辨率体素。修复后两轴偏移均小于 0.00001 个体素，原网格等权 Dice 从 0.80591 升至 0.85690，体积加权 Dice 从 0.92959 升至 0.96085。共享重建的 10 人均快于原版 CPU。与旧版 FNIT 相比，9 人更快，第 10 人从 206.96 秒增至 282.54 秒。其余 9 人及全部原始 T1 对照的两种网格逐区评分与修复前一致。原始 T1 流程使用 FNIT 自动粗分割，仍存在明显的局部边界差异。
 
-### 端到端 benchmark
-
-| 指标 | FNIT | 原软件 | 差异 |
-|---|---|---|---|
-| raw全进程wall | 6241.435 s | 未测单次同范围raw全链 | 不相加不同官方命令计时 |
-| raw API / 采样RSS | 6238.458 s /21.647GB | 保存参考用于评分 | 13项约定输出齐全 |
-| 原网格110区门 | 4通过 /101未通过 /5双方空NA | Dice≥0.95及硬体积差≤5% | raw未通过逐区等价 |
-| HR110区门 | 5通过 /102未通过 /3NA | 同固定门 | 不剔除小区 |
-| 官方检查点stage脑干 / 丘脑 /海马完整wall | 764.691 /2464.294 /3455.410 s | 205.553 /275.893 /442.305 s | stage另范围；均未达到速度目标 |
+逐区通过需同时达到 Dice ≥ 0.95 和硬体积相对差 ≤ 5%。双方都为空的区域不计分，单侧为空时 Dice 为 0。
 
 ### 分步骤 benchmark
 
-| 阶段 | FNIT | 原软件 |
-|---|---|---|
-| raw共享预处理 | 162.214 s | 未记录同边界 |
-| raw脑干 /丘脑 | 643.776 /2245.035 s | stage计时不能替代raw |
-| raw左 /右海马杏仁核 | 1583.290 /1563.757 s | 未记录同边界 |
-| raw保存 | 29.235 s | 未记录同边界 |
+| 步骤 | 共享重建 H200 秒 | 同机原版 CPU 秒 | 原始 T1 H200 秒 | 既有原版 CPU 秒 |
+|---|---:|---:|---:|---:|
+| 共享预处理 | 0.44 | 已完成 | 7.27 | recon-all 6126.22 |
+| 脑干 | 17.69 | 225.23 | 14.74 | 330.46 |
+| 丘脑 | 47.08 | 319.54 | 69.72 | 447.60 |
+| 双侧海马与杏仁核 | 78.20 | 512.76 | 106.44 | 739.34 |
+| 输出写盘 | 0.42 | 计入各命令 | 0.40 | 计入各命令 |
 
-父阶段包含子步骤，不能重复累加。stage脑干4/4区通过，丘脑29/45非空区、左右海马杏仁核3/28及1/28区通过；raw差异包含自动预处理及拟合。GPU完整旧新回归峰值allocated/reserved5.649/6.954GB属于冻结v2，不能代替v5全结构GPU正式验收。旧十例GPU结果仅按f436de5/ac692bb保留第6节链接。
+CPU 含进程启动与写盘，FNIT 计接口进入至同步和写盘完成。共享预处理、合并与结构计时的范围不同，各步骤的中位数不能直接相加。单阶段已分配显存峰值在共享重建和原始 T1 下分别为 11.31 和 16.85 GiB。
 
-![真实raw CPU丘脑官方/FNIT及标签差图](../../validation/smri_cpu/task5/raw_all_cpu_v5/raw_all_thalamus.png)
+[逐人、逐区评分与参考命令](../../validation/gems_h200/RESULTS.md) · [一键运行与参数说明](../../validation/gems_h200/README.md)
 
-![同例双侧海马杏仁核官方/FNIT及差图](../../validation/smri_cpu/task5/raw_all_cpu_v5/raw_all_hippo-amygdala.png)
-
-<a id="最近版本-benchmark-记录"></a>
-
-
-<!-- FNIT-UNIFIED-BENCHMARK-20261008 -->
-### 本轮统一 benchmark 摘要（2026-10-08）
-
-脑干拟合约占 API **91%**；优化后后验和拟合状态相同，API 降低 **8.76%**，但仍未达到官方速度。原始 T1 全亚区 FNIT **104.02 min**；原网格 4/105、高分辨率 5/105 分区通过，官方同范围完整时钟缺失。GPU 本轮没有新的完整端到端时钟。见 [统一 benchmark 索引](../BENCHMARK_INDEX.md)。
+![第 10 人原版与 FNIT 四组结构，橙色为差异](../../validation/gems_h200/brain.png)
 
 ## 6. 最近版本和 benchmark
+
+2026-12-13 修复工作网格的浮点进位，复用图谱和空间索引，按候选四面体数量分组查询体素归属，统一完整分辨率拟合。高分辨率海马仍采用 0.33333 mm，非整数范围仍向上取整。当前 Python 和 CLI 均不再提供速度或精度版本选择。
 
 - 2026-10-16：公开入口统一为 `FNIT_fs_segment_subregions`，与既有分割函数为同一对象；科学计算、默认参数和结果结构保持。独立准备 helper 从当前库删除，不属于该分割的计算路径。本次命名变更不重算历史 benchmark。
 

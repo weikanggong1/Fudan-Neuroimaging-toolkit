@@ -1,5 +1,7 @@
 # FNIT 三模态配对基准
 
+**2026-12-13 单入口复测**　[亚区分割 10 人 × 两类输入](../gems_h200/RESULTS.md) · [newMSM 20 个半球](../../docs/msm/README.md#5-最新精度和运行时间) · [FAST 80 张图](../../docs/fast/README.md#5-最新精度和运行时间) · [VBM 复核](../../docs/fast_vbm/README.md#5-最新精度和运行时间) · [MMORF 与 EDDY 各 14 人](independent/README.md)。各专项结果页列出本次时间和误差，早期覆盖表沿用各自测量时的提交。
+
 [独立复测 MMORF 和 EDDY](independent/README.md)可在四名新参与者上单独执行一个函数，复现 CPU 与 H200 的配对计时、位移场和异常切片对比。
 
 可单独复测[亚区分割](../gems_h200/README.md)、[连接组解剖步骤](../connectome_1213/README.md)和[字典学习](group.md)。连接组的解剖步骤只评估组织图、灰白质界面和图谱重编码，完整追踪与连接矩阵还需独立验证。
