@@ -111,6 +111,25 @@ def test_regular_cuda_fits_array_without_cpu_training_or_hdf5(monkeypatch):
     np.testing.assert_allclose(actual["real"], reference["real"], atol=1e-8, rtol=1e-8)
 
 
+@pytest.mark.skipif(not torch_backend.torch.cuda.is_available(), reason="CUDA required")
+def test_small_streaming_cuda_matches_array_with_partial_batch(tmp_path, monkeypatch):
+    values = np.random.RandomState(32).randn(101, 18)
+    with torch_backend.h5py.File(tmp_path / "bold_projected.h5", "w") as handle:
+        handle.create_dataset("data", data=values, chunks=(11, 18))
+    expected = cpu.fit_dicl({"bold": values}, 8, max_iter=2, device="cuda:0")
+    solver = torch_backend._SparseCodesBPDN
+    modes = {}
+
+    def record(batch, *args, **kwargs):
+        modes[batch] = kwargs.get("compatibility_mode")
+        return solver(batch, *args, **kwargs)
+
+    monkeypatch.setattr(torch_backend, "_SparseCodesBPDN", record)
+    actual = torch_backend.fit_dicl_gpu_streaming(tmp_path, ["bold"], 8, max_iter=2)
+    assert modes == {32: True, 5: True}
+    np.testing.assert_allclose(actual["bold"], expected["bold"], atol=1e-8, rtol=1e-8)
+
+
 def test_cuda_unavailable_never_runs_cpu(monkeypatch):
     monkeypatch.setattr(torch_backend.torch.cuda, "is_available", lambda: False)
     with pytest.raises(ValueError, match="CUDA"):

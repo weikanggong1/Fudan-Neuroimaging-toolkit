@@ -1133,12 +1133,12 @@ def _fit_projected_gpu(name, projected, backend, atom_updaters, dicl_dim, max_it
                                           device=backend, dtype=torch.float64)
                 samples = ((samples - mean_gpu) / std_gpu)[torch.argsort(undo).to(backend)]
             size = end - start
-            # On small in-memory dictionaries, direct LARS avoids the long
-            # ADMM iterations and preserves sklearn's path near sparse knots.
+            # Use the same solver for small dictionaries regardless of storage.
+            # Direct LARS avoids building an ADMM graph and polishing each batch.
             if size not in sparse_solvers:
                 sparse_solvers[size] = _SparseCodesBPDN(
                     size, dicl_dim, backend, torch.float64, alpha,
-                    compatibility_mode=isinstance(projected, np.ndarray) and dicl_dim <= 16)
+                    compatibility_mode=dicl_dim <= 16)
             code = sparse_solvers[size](samples, dictionary, alpha,
                                         sparse_iterations)
             cost = (0.5 * (samples - code @ dictionary).square().sum() +
