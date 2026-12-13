@@ -163,10 +163,15 @@ NIfTI结果以float32写出，moved和两类Jacobian的shape为reference.shape�
 - **求解与强度**　LM 拒绝一步后复用当前点的梯度与法方程，仅更新阻尼。联合拟合按原多项式参数的残差范数停止。偏置先在全分辨率上拟合常数，再变换至各级网格。固定强度的级别不再加偏置惩罚。SCG 只求梯度时跳过多余的能量计算。各预设的层数、迭代上限与 PCG 容差保持不变。
 - **拓扑**　先约束含仿射的完整变换，再将场拟合回样条。对仍越界的体素，FNIT 额外沿最差点的行列式梯度修正局部系数，最多 32 步。只接受全图越界平方和下降的更新。由修正后的系数重算位移、图像和导数。每层 `qc["levels"][i]["topology_projection"]` 的 `range_after_refit`、`coefficient_repairs`、`range`、`succeeded` 分别记录修正前范围、接受步数、最终范围与达标状态。未达标时默认告警，底层类可设 `strict_topology=True` 中止。网格上全部为正仍不能保证连续空间处处可逆。
 - **调制**　FastVBM 选择 FNIRT 时，CPU 与 GPU 都用解析非线性 Jacobian 调制 GM。稠密场有限差分保留作质控。`jout` 不含仿射，和上述拓扑检查的量不同。
+- **BOLD 的视野边界**　同一倾斜网格的单位初值保留精确的 FSL scaled-mm 坐标，真实的微小平移照常生效。空间梯度按图像头记录的各轴体素尺寸相除。目标函数只用视野内的有效点。输出 `iout` 时，跨越边界的三线性插值仍保留视野内邻点的贡献，域外邻点取零。用 `applywarp` 回放时请在共同有效区域比较。
+- **GM 和 T1 的稳定性**　只要输入图像有一个轴的体素间距不是 2 的整数次幂，且至少一级有迭代，这两个预设就会独立计算两次。一次将空间梯度乘以体素间距的倒数，另一次直接相除。将已约束的辅助系数与直接解末级系数、对应强度参数分别等权平均，再检查拓扑并重算输出。两次使用同一目标函数。CPU 和 `reference` 也遵循此规则。BOLD 的 `default`、FA 的 `tbss` 都只计算一次。
+- **质控记录**　`qc["gradient_evaluations"]` 给出梯度计算顺序，`reciprocal_levels` 记录辅助解的迭代，单次求解时为空。合并时末级的 `direct_before_merge` 记录直接解合并前的代价与残差平方和。PCG 和收敛状态反映各自的求解过程，末级代价和残差平方和按最终估计重算。
 
 ### GPU 执行方式
 
-默认 `execution="optimized"`。Triton 合并三线性采样和求导，以 6 个对称权重计算空间法方程乘积，按原遍历顺序只处理需限制的角点。缺少 Triton 时用 PyTorch 张量运算。较长的固定 PCG 系统使用 CUDA Graph 重放，每组最多 4 步，设备端保留首次停止时的解。每个线程在每张卡复用一条流和独立显存池，求解不同系统时重新捕获。小系统、CPU、需要梯度的求解和其他模块的普通 PCG 回调保留直接执行。
+默认 `execution="optimized"`。单个 CUDA 模块同时提供平滑、三线性采样与求导、空间法方程、样条弯曲能和拓扑约束的计算。样条 Gram 矩阵只需处理七条非零对角线。小网格批量执行 FFT，长 PCG 系统用 CUDA Graph 重放，保留首次达到停止条件的解。使用环境中的 NVRTC 与 CUDA 驱动，不要求另行安装 CUDA 编译工具链。缺少兼容的运行时编译器时使用 PyTorch 张量操作。
+
+Linux 上从新进程运行单例命令并显式指定 `--device cuda:0` 时，默认在导入 PyTorch 期间初始化所选 GPU 和编译内核。更换卡号即可选择其他可见设备。CPU、已导入 PyTorch 的进程、自动选择设备以及 `--execution reference` 保留普通启动方式。两种方式的读写、求解精度和迭代上限相同。
 
 `execution="reference"` 用于对照 PyTorch 执行策略。它保留逐偏移平滑、逐次主机判断和稠密弯曲能量算子，同样采用当前几何和强度模型。两种模式均不调用原软件。图像为 FP32，优化器、样条、法方程累加和关键归约保留 FP64，默认允许 TF32。未新增依赖。
 
@@ -207,6 +212,35 @@ python -m fnit.fnirt \
 Python 配置另可设置 `process_stages` 和逐级 `warp_resolution_schedule_mm`。
 
 基础参数`--in/--ref/--aff/--cout/--iout/--jout/--refmask/--config/--device/--execution/--overwrite`逐项对应`input/reference/affine/cout/iout/jout/refmask/config/device/execution/overwrite`。配置覆盖项只接受上表已实现参数；GM/T1掩膜必须显式给出。
+
+### 批量命令
+
+多名受试者可以共用一个进程。以下清单按顺序处理一个 BOLD 配对和一张 T1。将它保存为 UTF-8 编码的 `cases.json`，相对路径以清单所在目录为准。
+
+```json
+[
+  {"name": "bold-01", "input": "bold/frame_1.nii", "reference": "bold/mean_2_10.nii"},
+  {"name": "t1-02", "input": "anat/T1_brain.nii", "reference": "mni/T1_2mm.nii",
+   "config": "t1", "affine": "anat/T1_to_MNI.mat", "refmask": "mni/brain_mask.nii"}
+]
+```
+
+| 参数 | 含义 |
+|---|---|
+| `name` | 唯一的结果子目录名，可以用字母、数字、下划线和短横线 |
+| `input`、`reference` | 待配准和参考三维 NIfTI 文件。四维 BOLD 需先提取指定帧或均值 |
+| `config` | 可选 `default`、`gm`、`t1`、`tbss`，默认 `default` |
+| `affine` | 可选的 FLIRT scaled-mm 初始矩阵文件，输入指向参考。省略时用单位矩阵 |
+| `refmask` | 参考网格上的二值掩膜。GM 和 T1 必填 |
+| `--manifest`、`--output-dir` | JSON 清单路径和将要创建的结果根目录，拒绝覆盖已有目录 |
+| `--device` | 默认 `cuda:0`，也可传入 `cpu` 或其他可见的 CUDA 设备 |
+
+```bash
+# 在仓库根目录执行。time 统计从启动到退出的完整耗时
+time python tools/fnirt_batch.py --manifest cases.json --output-dir results --device cuda:0
+```
+
+每例在 `results/<name>/` 下保存 `coef.nii`、`out.nii`、`jac.nii` 和 `summary.json`，依次为样条系数、参考网格上的配准图、非线性 Jacobian 行列式和该例执行记录。根目录 `summary.json` 的 `cases` 逐例记录状态与秒数，`sum_case_seconds` 为各例耗时之和，`batch_seconds` 从清单校验后开始，包含初始化和写盘。进程导入、退出耗时单独用 `time` 计入。单例失败后写入错误并停止。
 
 ## 4. 原软件调用
 
@@ -250,23 +284,46 @@ fnirt --in=T1_brain.nii.gz --ref=MNI152_T1_2mm_brain.nii.gz \
 
 ## 5. 最新精度和运行时间
 
-使用单张共享 H200 和 OpenNeuro ds000114。GM、T1、FA 各 1 对，短 BOLD 为 10 人。原生使用单线程 FSL FNIRT 2203.2。新进程计时包含 Python 启动、导入、CUDA 初始化、配准、三项文件输出和退出，保留已有磁盘缓存。API 在同一进程内预热后计时，包含读写和 GPU 同步。两列分别取三次中位数。BOLD 汇总先对每人求比值，再取 10 人中位数。
+[41 组实测与逐例误差](../../validation/nonlinear_registration/README.md)覆盖 10 名真实受试者，两个 BOLD 时间窗来自同一批人。五组在已安装环境中首次运行的加速比中位数均超过 10×，有 37/41 组单例超过 10×。若重建全部 Python 字节码，两个 BOLD 时间窗分别达到 9.73× 和 6.94×。
 
-| 输入与预设 | FSL 秒 | 新进程秒 | 新进程加速 | 预热 API 秒 | 预热加速 |
-|---|---:|---:|---:|---:|---:|
-| VBM 灰质 · `gm` | 155.25 | 6.06 | **25.60×** | 3.11 | 49.88× |
-| fMRI 的 T1 → MNI · `t1` | 246.24 | 11.79 | **20.89×** | 7.93 | 31.06× |
-| 扩散 FA → FMRIB58 · `tbss` | 846.29 | 9.12 | **92.74×** | 5.45 | 155.27× |
-| BOLD 第 1 帧 → 第 2–10 帧均值 · `default` | 83.06 | 8.45 | **9.45×** | 3.55 | 25.54× |
+每次都从一个全新的命令行进程开始。计时从创建进程到退出，包含 Python 导入、CUDA 初始化、内核编译、配准、GPU 同步和三个 NIfTI 文件的读写。没有预热，也没有扣除首例。两种启动条件均在各自的新目录运行。
 
-短 BOLD 逐人启动时有 2/10 达到 10×，预热后有 10/10 达到 10×。在一个新进程内顺序处理 10 人，含启动与退出的总用时为 29.79 秒，较原生快 28.02×。表中只计非线性配准，仿射初始化与完整预处理另计。
+- **首次运行**使用已安装的 Python 环境和依赖自带的字节码。显式指定 `--device cuda:0`，启动时并行导入和编译，绑定同一 NUMA 节点的四个 CPU 核。BOLD 每例启动三次，先取该例中位数。GM、T1 和 FA 每例测一次。FNIT 从源码加载。CUDA、Triton、Numba、Torch 扩展与 TorchInductor 缓存均为空。
+- **全空缓存**是额外的压力测试。使用同一数值求解器，串行启动，不绑定 CPU 核，每例测一次。强制 Python 把第三方库和标准库的字节码重新生成到独立空目录，额外开销计入总时长。两种测试都未清除操作系统文件缓存。
 
-首次使用全新编译缓存时，GM、T1、FA 各测一次，分别为 7.50×、8.18× 和 33.44×。
+各列取受试者中位数。倍数先用同一受试者的原版时间除以 FNIT 时间，再取中位数。FSL 使用单线程。两端读相同的仿射初值，FLIRT 耗时单列。
 
-相对 FSL 的全图采样位置 RMS 差距，GM 从 2.934 降至 0.244 mm，T1 从 0.147 降至 0.075 mm，FA 从 0.096 降至 0.074 mm。短 BOLD 的 10 人均值从 1.247 增至 1.316 mm，非正 Jacobian 体素总数从 28 降至 0。见[新缓存、逐例结果、管线分段和复跑命令](../../validation/nonlinear_registration/README.md)。
+| 任务 | 配对数 | FSL 秒 | 首次运行秒 | 首次加速 | 超过 10× | 全空缓存秒 | 全空缓存加速 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BOLD 第 1 帧 | 10 | 83.06 | 5.89 | **14.46×** | 10/10 | 8.62 | 9.73× |
+| BOLD 第 91 帧 | 10 | 48.73 | 4.54 | **10.41×** | 6/10 | 6.51 | 6.94× |
+| GM → 灰质模板 | 8 | 158.67 | 6.93 | **22.77×** | 8/8 | 7.53 | 20.74× |
+| T1 → MNI | 8 | 224.13 | 8.71 | **24.82×** | 8/8 | 10.04 | 22.31× |
+| FA → FMRIB58 | 5 | 881.61 | 7.55 | **112.13×** | 5/5 | 7.92 | 110.88× |
 
-![原生与 FNIT 配准图、误差和非线性 Jacobian](../../validation/nonlinear_registration/comparison.png)
+与 [760d6eea 旧版](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/760d6eea8b92750520e550832e6e720bbfbde445/validation/nonlinear_registration) 相比，五组图像和非线性 Jacobian 的平均相关性都提高了。下表的采样差由两端系数和逆仿射展开后计算，越小越接近 FSL。J 为不含仿射的 Jacobian 行列式。
 
+| 任务 | 图像 r 旧 → 新 | J 的 r 旧 → 新 | 采样差 RMS 旧 → 新，mm | RMS 下降例数 |
+|---|---:|---:|---:|---:|
+| BOLD 第 1 帧 | 0.996040 → 0.998295 | 0.815797 → 0.837216 | 1.3157 → 1.0818 | 8/10 |
+| BOLD 第 91 帧 | 0.996871 → 0.999982 | 0.699040 → 0.862942 | 1.5544 → 0.7053 | 9/10 |
+| GM → 灰质模板 | 0.993214 → 0.994003 | 0.996163 → 0.996896 | 0.1876 → 0.1746 | 6/8 |
+| T1 → MNI | 0.998846 → 0.999143 | 0.994562 → 0.996597 | 0.2605 → 0.2114 | 7/8 |
+| FA → FMRIB58 | 0.999095 → 0.999380 | 0.996065 → 0.997511 | 0.1396 → 0.1040 | 5/5 |
+
+![五组真实影像和原生结果的差异](../../validation/nonlinear_registration/comparison.png)
+
+### 整批运行
+
+原版按例累计秒数。清单命令和直接循环调用 API 的脚本各自从创建进程计到退出，均重建 Python 字节码与 GPU 缓存，含首例。
+
+| 任务 | 原版总秒 | 清单命令总秒 | 整批加速 | API 脚本总秒 | API 脚本加速 | 核对输出数 |
+|---|---:|---:|---:|---:|---:|---:|
+| BOLD 第 1 帧 | 834.76 | 18.40 | 45.37× | 18.69 | 44.66× | 30 |
+| BOLD 第 91 帧 | 472.64 | 14.67 | 32.22× | 13.79 | 34.27× | 30 |
+| GM → 灰质模板 | 1318.20 | 22.98 | 57.36× | 22.79 | 57.85× | 24 |
+| T1 → MNI | 1743.40 | 44.16 | 39.48× | 41.17 | 42.35× | 24 |
+| FA → FMRIB58 | 4381.75 | 18.43 | 237.77× | 16.35 | 268.06× | 15 |
 
 <details>
 <summary>2026 年 10 月的历史 CPU 实验与误差定位</summary>
@@ -339,7 +396,8 @@ GPU为共享H100、TF32、20GB上限，完整TBSS保存16次，与FNIT基线1d31
 
 | 日期 | 更新与验收 |
 |---|---|
-| 2026-12-13，H200 | 统一样条方向、偏置场、PCG 判停与 CUDA 加速。补齐统一命令行的 `--execution` 透传。用解析 Jacobian 做 GPU GM 调制。[三种配准与十例 BOLD](../../validation/nonlinear_registration/README.md) |
+| 2026-12-13，第二轮 | 修正倾斜网格、BOLD 边界和空间导数。GM/T1 合并两种舍入顺序的估计。新增批量清单命令、启动并行和 41 组配对核查。[耗时与误差](../../validation/nonlinear_registration/README.md) |
+| 2026-12-13，第一轮 | 统一样条方向、偏置场、PCG 判停与 CUDA 加速。补齐统一命令行的 `--execution` 透传。用解析 Jacobian 做 GPU GM 调制。[当时的 13 组配对](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/760d6eea8b92750520e550832e6e720bbfbde445/validation/nonlinear_registration) |
 | 2026-10-07，系数文件单位 | 修复 `make_fsl_coefficient_image` 未写空间／时间单位的问题，按 NEWIMAGE 写出 mm／sec（`xyzt_units=10`）；两项已有 I/O 测试通过。既有真实系数文件核对确认原候选为 0、官方为 10；没有重跑配准或新增速度结论。另明确完整 GM 对照的 moved／调制参考来自后续 `applywarp`／`fslmaths`，不是 FNIRT `--iout`。[保存合同与对照范围](../../validation/fnirt_output_header_20261007/README.md)。 |
 | 2026-10-06，有限共享系统 | 固定真实H/RHS的69轮算术恢复、第二接受点组装定位；生产与GPU未改，[报告](../../validation/fnirt_shared_followup_20261006/README.md)。这不是新的完整FNIRT benchmark。 |
 | 2026-10-06，自有CPU归约 | Numba/llvmlite的465项标量、186项相对范数及69轮保存系统轨迹逐位通过；生产未接入，[报告](../../validation/fnirt_cpu_reductions_20261006/README.md)。完整组装和非线性配准仍待验收。 |

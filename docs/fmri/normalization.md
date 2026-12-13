@@ -241,7 +241,9 @@ SynthMorph 使用学习得到的 deform 网络。PyTorch FNIRT 复用 FNIT 的 B
 
 ## 最新真实数据精度、耗时与脑图
 
-[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)分别记录独立配准和 fMRI 调用路径。后者由 `register_t1_to_mni` 自行估计仿射和形变，保存 RAS 位移场后再应用到 T1 图像，用于检查方向和重采样。完整 BOLD 处理还包括 BBR、运动估计及相应的图像处理，历史记录如下。
+[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)包含 8 组 T1 到 MNI 和 10 人的两个 BOLD 时间窗。独立 T1 配准与 FSL 的平均采样位置差从 0.261 降至 0.211 mm。BOLD 试验只检查单帧配准到相邻帧均值，不等同于整段时序的空间标准化。
+
+另对其中 1 人用 `register_t1_to_mni` 估计仿射和非线性形变。先检查 T1 回放，再将该位移场与已估计的 BBR 矩阵用于 184 帧 BOLD。重采样用时 9.03 秒，抽查第 1、93、184 帧与相同坐标下 SciPy 插值的相对 RMSE 为 1.63e-07。此项未计运动估计和去噪。下文保留此前完整流程的测试。
 
 ### 历史公共入口与完整 volume
 

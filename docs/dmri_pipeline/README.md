@@ -262,6 +262,8 @@ MMORF完整原命令/config与driver见[十人协议](../../validation/dmri_pipe
 
 [FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)覆盖 FA 预处理、加权 FLIRT、三阶段 FNIRT 及六张 DTI 图的传播。该计时从已有参数图开始，不含原始 DWI 校正、NODDI 或骨架掩膜步骤。
 
+独立配准对照扩至 5 人。相同初始仿射下，FA 形变与 FSL 的平均采样位置差从 0.140 降至 0.104 mm，5 人均下降。另对其中 1 人完整检查六张图的传播。FA、L3、MO 相关性提高，L1、L2、MD 略降。
+
 ### 2026-10-03 十人完整流程记录
 
 [固定十人对照](../../validation/dmri_pipeline/public10_20261002/README.md)使用 OpenNeuro ds003138 v1.0.1（CC0）首十人的 ses-1，包括 117 帧 AP、PA b0 及配对 T1。候选绑定 `bf339a0368a7711d2c6ca3477c8d7dc1fc17e75a` 和 433 文件清单 SHA `f13a4098…`。

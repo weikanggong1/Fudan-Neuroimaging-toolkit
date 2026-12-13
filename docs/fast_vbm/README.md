@@ -235,6 +235,8 @@ fslmaths reference/T1_GM_to_template_GM -mul reference/T1_GM_JAC_nl \
 
 [FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)记录了从已有 GM 部分容积图开始的配准和调制，比较配准后的 GM、非线性 Jacobian 与调制 GM。该计时从分割之后开始，完整 T1 流程还需计入脑提取和 FAST。
 
+独立配准对照扩至 8 人。相同初始仿射下，GM 形变与 FSL 的平均采样位置差从 0.188 降至 0.175 mm。新版在体素间距需要时合并两种舍入顺序的解，耗时已含两次计算。另对其中 1 人重跑配准和调制，FNIRT 用时减少，计入 FLIRT 的总耗时从 7.10 变为 7.43 秒。
+
 ### 2026-10-04 完整 CPU 流程记录
 
 该次 CPU 对照以公开 ds003138 v1.0.1 的真实原始 T1（224×288×288）为输入，固定同一 GM 模板、参考 mask 和权重。两端使用同一组 8 个物理核、8 线程配置，串行运行；节点同时有其他任务。基线为 `1d31e7baaebbb644ab199471f7fe6282721455fd`，显式选择 `fast_execution="fsl"`。该配置使用 FNIT 内部 CPU 顺序分割实现，运行时不调用原版 FAST。先测冻结 v2，再以最终整合 v4（源码 head `6f1e2b38`）从原始 T1、新目录补测两条完整链。v4 各 13 图的数据、几何、17 个科学 header 字段及扩展与 v2 相同；两条链均返回 0。旧参考没有重跑，两版时间不属于紧邻配对。初次独立对照的源码 hash、负载和线程见[CPU 报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/README.md)及[机器报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/report.public.json)。
