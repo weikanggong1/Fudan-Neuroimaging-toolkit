@@ -324,7 +324,8 @@ def _fsl_gaussian_blur(volume, fwhm_mm, voxel_sizes):
         except ImportError:
             pass
         else:
-            return gaussian_blur_cuda(volume, _fsl_gaussian_kernels(fwhm_mm, voxel_sizes))
+            with torch.cuda.device(volume.device):
+                return gaussian_blur_cuda(volume, _fsl_gaussian_kernels(fwhm_mm, voxel_sizes))
     if volume.device.type == "cpu" and not volume.requires_grad:
         return _fsl_gaussian_blur_cpu(volume, fwhm_mm, voxel_sizes)
     return _fsl_gaussian_blur_reference(volume, fwhm_mm, voxel_sizes)
@@ -514,15 +515,25 @@ def _take_integer_grid(volume, positions):
 def _trilinear_sample(volume, coordinates, *, derivatives=True):
     """Trilinear values and optional piecewise voxel-coordinate derivatives.
 
-    Value-only calls retain the interpolation arithmetic and return ``None``
-    for the unused gradient. The default keeps the existing derivative API.
+    Value-only calls follow NEWIMAGE's plain interpolation. Requests for
+    gradients use interp3partial, whose intermediate roundings differ.
     """
     if volume.ndim != 3 or coordinates.shape[0] != 3:
         raise ValueError("invalid trilinear input shapes")
+    if (volume.is_cuda and coordinates.device == volume.device
+            and volume.dtype == coordinates.dtype == torch.float32
+            and not volume.requires_grad and not coordinates.requires_grad
+            and coordinates.numel() and coordinates.numel() < 2**31
+            and sum((n-1)*s for n, s in zip(volume.shape, volume.stride())) < 2**31):
+        try:
+            from ._registration_cuda import sample
+        except ImportError:
+            pass
+        else:
+            return sample(volume, coordinates, derivatives)
     if (volume.device.type == "cpu" and coordinates.device.type == "cpu"
             and volume.dtype == torch.float32 and coordinates.dtype == torch.float32
             and not volume.requires_grad and not coordinates.requires_grad):
-        # CUDA retains its tensor operations and never imports this CPU module.
         # The helper returns None for unsupported/exceptional tensor semantics.
         from ._sampling_cpu import try_sample_cpu
         result = try_sample_cpu(volume, coordinates, derivatives=derivatives)
@@ -576,26 +587,34 @@ def _trilinear_sample(volume, coordinates, *, derivatives=True):
     v110 = take(x1, y1, z0)
     v111 = take(x1, y1, z1)
 
-    # Keep the operation order of newimage::volume<float>::interp3partial.
-    # The intermediate float roundings affect FNIRT's truncated PCG path.
-    one_minus_z = 1.0 - wz
-    one_minus_y = 1.0 - wy
     if derivatives:
+        # NEWIMAGE interp3partial promotes only the left term containing
+        # (1.0 - dx) to double and stores the result back as an image value.
+        one_minus_z = 1.0 - wz
+        one_minus_y = 1.0 - wy
+        left = 1.0 - wx.double()
         tmp11 = one_minus_z * v000 + wz * v001
         tmp12 = one_minus_z * v010 + wz * v011
         tmp13 = one_minus_z * v100 + wz * v101
         tmp14 = one_minus_z * v110 + wz * v111
         derivative_x = one_minus_y * (tmp13 - tmp11) + wy * (tmp14 - tmp12)
-        derivative_y = (1.0 - wx) * (tmp12 - tmp11) + wx * (tmp14 - tmp13)
-    tmp11 = one_minus_y * v000 + wy * v010
-    tmp12 = one_minus_y * v001 + wy * v011
-    tmp13 = one_minus_y * v100 + wy * v110
-    tmp14 = one_minus_y * v101 + wy * v111
-    tmp21 = (1.0 - wx) * tmp11 + wx * tmp13
-    tmp22 = (1.0 - wx) * tmp12 + wx * tmp14
-    if derivatives:
+        derivative_y = (left * (tmp12 - tmp11) + wx * (tmp14 - tmp13)).to(tmp11.dtype)
+        tmp11 = one_minus_y * v000 + wy * v010
+        tmp12 = one_minus_y * v001 + wy * v011
+        tmp13 = one_minus_y * v100 + wy * v110
+        tmp14 = one_minus_y * v101 + wy * v111
+        tmp21 = (left * tmp11 + wx * tmp13).to(tmp11.dtype)
+        tmp22 = (left * tmp12 + wx * tmp14).to(tmp11.dtype)
         derivative_z = tmp22 - tmp21
-    sampled = one_minus_z * tmp21 + wz * tmp22
+        sampled = one_minus_z * tmp21 + wz * tmp22
+    else:
+        x00 = v000 + (v100 - v000) * wx
+        x01 = v001 + (v101 - v001) * wx
+        x10 = v010 + (v110 - v010) * wx
+        x11 = v011 + (v111 - v011) * wx
+        y0 = x00 + (x10 - x00) * wy
+        y1 = x01 + (x11 - x01) * wy
+        sampled = y0 + (y1 - y0) * wz
     valid_float = valid.to(volume.dtype)
     sampled = (sampled * valid_float).reshape(spatial_shape)
     gradient = None
@@ -701,7 +720,6 @@ def _spline_jacobian(
         derivative_columns.append(
             expand_coefficients(coefficients, derivative_bases)
         )
-    matrix = torch.stack(derivative_columns, dim=-1).movedim(0, -2)
     if affine_pull_linear is None:
         base = torch.eye(
             3, device=coefficients.device, dtype=coefficients.dtype
@@ -710,7 +728,67 @@ def _spline_jacobian(
         base = affine_pull_linear.to(
             device=coefficients.device, dtype=coefficients.dtype
         )
-    return torch.linalg.det(matrix + base[None, None, None])
+    # A determinant per voxel needs only three vector products. Avoid
+    # allocating a dense batch of 3x3 matrices and its LU factors.
+    dx, dy, dz = (
+        values + base[:, axis, None, None, None]
+        for axis, values in enumerate(derivative_columns)
+    )
+    return (
+        dx[0] * (dy[1] * dz[2] - dy[2] * dz[1])
+        - dy[0] * (dx[1] * dz[2] - dx[2] * dz[1])
+        + dz[0] * (dx[1] * dy[2] - dx[2] * dy[1])
+    )
+
+
+def _repair_extrema(coefficients, shape, spacing, sizes, linear, jacobian, lower, upper):
+    """Correct residual violations after refitting the constrained dense field.
+
+    A dense-to-spline fit can reintroduce folds. At the worst voxel, the
+    determinant derivative is the cofactor times the three spline derivatives.
+    Project along this normal for the smallest linearized coefficient change.
+    Recheck the entire analytic field, never clip an exported determinant.
+    """
+    axes = []
+    for direction in range(3):
+        axes.append(spline_bases(
+            shape, spacing, sizes, device=coefficients.device, dtype=coefficients.dtype,
+            derivatives=tuple(int(axis == direction) for axis in range(3)),
+        ))
+    steps = 0
+    # The correction targets isolated residuals. Do not try to fix arbitrary
+    # invalid transforms or spend unbounded time on infeasible constraints.
+    while steps < 32:
+        error = (jacobian.clamp(lower, upper) - jacobian).reshape(-1)
+        worst = error.abs().argmax()
+        gap = error[worst]
+        if not torch.isfinite(gap) or gap == 0:
+            break
+        index = torch.unravel_index(worst, shape)
+        design = torch.stack([
+            torch.einsum("i,j,k->ijk", *(basis[axis] for basis, axis in zip(bases, index)))
+            for bases in axes
+        ]).flatten(1)
+        matrix = linear + coefficients.flatten(1) @ design.T
+        cofactor = torch.linalg.cross(matrix.roll(-1, 1), matrix.roll(1, 1), dim=0)
+        normal = (cofactor @ design).reshape_as(coefficients)
+        scale = normal.square().sum()
+        if not torch.isfinite(scale) or scale <= torch.finfo(scale.dtype).eps:
+            break
+        # A small margin avoids repeatedly landing on the boundary after
+        # rounding NIfTI coefficients to float32.
+        margin = min(1.e-4, (upper - lower) / 4)
+        update = normal * ((gap + gap.sign() * margin) / scale)
+        trial = coefficients + update
+        candidate = _spline_jacobian(
+            trial, shape, spacing, sizes, affine_pull_linear=linear,
+        )
+        violation = candidate.clamp(lower, upper) - candidate
+        if not (violation.square().sum() < error.square().sum()):
+            break
+        coefficients, jacobian = trial, candidate
+        steps += 1
+    return coefficients, jacobian, steps
 
 
 def _force_jacobian_range(
@@ -722,6 +800,7 @@ def _force_jacobian_range(
     minimum,
     maximum,
     max_tries,
+    initial=None,
 ):
     """Apply FNIRT ``ForceJacobianRange`` and refit spline coefficients."""
     shape = tuple(int(value) for value in shape)
@@ -734,14 +813,14 @@ def _force_jacobian_range(
     field_dtype = torch.float32
     lower, upper = float(minimum), float(maximum)
 
-    full_jacobian = _spline_jacobian(
-        coefficients,
-        shape,
-        knot_spacing,
-        voxel_sizes,
-        affine_pull_linear=affine_pull[:3, :3],
-    )
-    jacobian_range = (float(full_jacobian.min()), float(full_jacobian.max()))
+    if initial is None:
+        full_jacobian = _spline_jacobian(
+            coefficients, shape, knot_spacing, voxel_sizes,
+            affine_pull_linear=affine_pull[:3, :3],
+        )
+        jacobian_range = (float(full_jacobian.min()), float(full_jacobian.max()))
+    else:
+        full_jacobian, jacobian_range = initial
     last_range = jacobian_range
     calls = []
     while (
@@ -826,8 +905,18 @@ def _force_jacobian_range(
             break
         last_range = jacobian_range
 
+    refit_range = jacobian_range
+    repairs = 0
+    if calls and (jacobian_range[0] < lower or jacobian_range[1] > upper):
+        coefficients, full_jacobian, repairs = _repair_extrema(
+            coefficients, shape, knot_spacing, voxel_sizes, affine_pull[:3, :3],
+            full_jacobian, lower, upper,
+        )
+        jacobian_range = (float(full_jacobian.min()), float(full_jacobian.max()))
     return coefficients, full_jacobian, {
         "required": bool(calls),
+        "range_after_refit": list(refit_range),
+        "coefficient_repairs": repairs,
         "calls": calls,
         "range": list(jacobian_range),
         "succeeded": jacobian_range[0] >= lower and jacobian_range[1] <= upper,
@@ -863,6 +952,7 @@ class _LevelSystem:
         self.bending = bending
         self.regularization = float(regularization)
         self.ssd_weighted_lambda = bool(ssd_weighted_lambda)
+        self.linearization_ssd = None
         self.estimate_scale = bool(estimate_scale)
         self.affine_grid = (
             None if coordinate_affine is None
@@ -919,13 +1009,16 @@ class _LevelSystem:
         ssd = (residual.square() * weight).sum(dtype=torch.float64) / count
         effective_lambda = self.regularization
         if self.ssd_weighted_lambda:
-            effective_lambda *= float(ssd.detach())
+            # LM uses the last value-only objective for the SSD-dependent
+            # weight, even though derivative interpolation rounds differently.
+            objective_ssd = self.linearization_ssd if derivatives else None
+            effective_lambda *= float(ssd.detach() if objective_ssd is None else objective_ssd)
         if _compute_cost:
             bend = self.bending.energy(coefficients)
             cost = ssd + effective_lambda * bend / count
         else:
-            if not derivatives or coefficients.device.type != "cpu":
-                raise ValueError("discarded SCG cost is CPU derivative-only")
+            if not derivatives:
+                raise ValueError("discarded SCG cost requires a derivative-only call")
             bend, cost = None, None
         state = {
             "field": field,
@@ -952,7 +1045,7 @@ class _LevelSystem:
         The override reproduces stateful latest_ssd behavior in SCG because a
         finite-difference gradient does not itself update that value.
         """
-        skip_cost = bool(_skip_cost and coefficients.device.type == "cpu")
+        skip_cost = bool(_skip_cost)
         if skip_cost:
             values = (coefficients, scale, self.moving, self.fixed, self.moving_mask,
                 self.reference_mask, self.moving_fsl2vox, self.target_fsl,
@@ -969,16 +1062,7 @@ class _LevelSystem:
         state = self.evaluate(coefficients, scale, derivatives=True, _compute_cost=not skip_cost)
         mask = state["mask"].to(state["residual"].dtype)
         count = state["count"]
-        weighted = state["residual"] * mask / count
-        coefficient_gradient = adjoint_field(
-            (state["gradient_fsl"] * weighted[None]).to(coefficients.dtype),
-            self.bases,
-        )
-        scale_gradient = None
-        if self.estimate_scale:
-            scale_gradient = -(
-                self.fixed * weighted
-            ).sum(dtype=coefficients.dtype)
+        coefficient_gradient, scale_gradient = self._data_gradient(state, mask, coefficients.dtype)
         if effective_lambda is None:
             effective_lambda = state["effective_lambda"]
         bend_factor = effective_lambda / count
@@ -990,27 +1074,25 @@ class _LevelSystem:
         # the finite-difference curvature and lambda updates in SCG.
         return state, 2.0 * _pack(coefficient_gradient, scale_gradient)
 
+    def _data_gradient(self, state, mask, dtype):
+        # The image product is formed at FP32, as in splinefield::Jte.
+        # Divide after the FP64 projection, once for the entire volume.
+        residual = state["residual"] * mask
+        spatial = adjoint_field(
+            (state["gradient_fsl"] * residual[None]).to(dtype), self.bases
+        ) / state["count"]
+        intensity = None
+        if self.estimate_scale:
+            intensity = -(self.fixed * residual).sum(dtype=dtype) / state["count"]
+        return spatial, intensity
+
     def linearize(self, coefficients, scale):
         state = self.evaluate(coefficients, scale, derivatives=True)
         mask = state["mask"].to(state["residual"].dtype)
         count = state["count"]
-        normalizer = math.sqrt(count)
         gradient_fsl = state["gradient_fsl"]
         coefficient_shape = tuple(coefficients.shape[1:])
         bend_factor = state["effective_lambda"] / count
-
-        def adjoint(value):
-            weighted = value * mask / normalizer
-            dense = gradient_fsl * weighted[None]
-            coefficient_gradient = adjoint_field(
-                dense.to(coefficients.dtype), self.bases
-            )
-            scale_gradient = None
-            if self.estimate_scale:
-                scale_gradient = -(
-                    self.fixed * weighted
-                ).sum(dtype=coefficients.dtype)
-            return _pack(coefficient_gradient, scale_gradient)
 
         def bend_normal(vector):
             delta_coefficients, _ = _unpack(
@@ -1020,8 +1102,7 @@ class _LevelSystem:
             scale_zero = coefficients.new_zeros(()) if self.estimate_scale else None
             return _pack(result, scale_zero)
 
-        residual = state["residual"] * mask / normalizer
-        gradient = adjoint(residual) + bend_normal(
+        gradient = _pack(*self._data_gradient(state, mask, coefficients.dtype)) + bend_normal(
             _pack(coefficients, scale if self.estimate_scale else None)
         )
 
@@ -1029,19 +1110,45 @@ class _LevelSystem:
         # float volume before assembling its double sparse Hessian.  Form the
         # same float Hadamard products here; composing forward/adjoint in
         # double would silently use different weights after the first warp.
-        spatial_weights = tuple(
-            tuple((mask * gradient_fsl[row] * gradient_fsl[column]).to(coefficients.dtype) for column in range(3))
-            for row in range(3)
-        )
+        cuda_normal = None
+        if (coefficients.is_cuda and coefficients.dtype == torch.float64
+                and self.bending.execution == "optimized" and not coefficients.requires_grad
+                and gradient_fsl.dtype == torch.float32 and not gradient_fsl.requires_grad
+                and not self.fixed.requires_grad and self.fixed.numel() < 2**28):
+            try:
+                from ._registration_cuda import normal_product
+            except ImportError:
+                pass
+            else:
+                cuda_normal = normal_product
+
+        if cuda_normal is not None:
+            symmetric_weights = torch.stack([
+                mask * gradient_fsl[i] * gradient_fsl[j]
+                for i in range(3) for j in range(i, 3)
+            ])
+            # The differentiable fallback can index the same six tensors.
+            # Avoid retaining a second 3x3 volume of FP64 weights.
+            a, b, c, d, e, f = symmetric_weights.unbind()
+            spatial_weights = ((a, b, c), (b, d, e), (c, e, f))
+        else:
+            spatial_weights = tuple(
+                tuple((mask * row * column).to(coefficients.dtype) for column in gradient_fsl)
+                for row in gradient_fsl
+            )
         cross_weights = None
         scale_weight = None
         if self.estimate_scale:
-            cross_weights = tuple(
-                (-(mask * gradient_fsl[axis] * self.fixed)).to(coefficients.dtype) for axis in range(3)
-            )
-            scale_weight = (mask * self.fixed * self.fixed).sum(
-                dtype=coefficients.dtype
-            ) / count
+            if cuda_normal is not None:
+                cross = (-(mask * gradient_fsl * self.fixed)).double().contiguous()
+                cross_weights = cross.unbind()
+            else:
+                cross_weights = tuple(
+                    (-(mask * row * self.fixed)).to(coefficients.dtype) for row in gradient_fsl
+                )
+            scale_weight = (mask * self.fixed * self.fixed).sum(dtype=coefficients.dtype) / count
+        else:
+            cross = None
 
         cpu_normal = None
         if (coefficients.device.type == "cpu" and coefficients.dtype == torch.float64
@@ -1057,7 +1164,10 @@ class _LevelSystem:
             )
             if delta_field is None:
                 delta_field = expand_coefficients(delta_coefficients, self.bases)
-            if cpu_normal is not None and not delta_field.requires_grad and (delta_scale is None or not delta_scale.requires_grad):
+            if cuda_normal is not None and not delta_field.requires_grad:
+                dense = cuda_normal(delta_field, symmetric_weights, cross, delta_scale, count)
+                coefficient_result = adjoint_field(dense, self.bases)
+            elif cpu_normal is not None and not delta_field.requires_grad and (delta_scale is None or not delta_scale.requires_grad):
                 # Final division follows the original FP64 additions. CUDA and
                 # differentiable/reference CPU calls keep the existing path.
                 dense = cpu_normal(delta_field, delta_scale)
@@ -1105,6 +1215,19 @@ class _LevelSystem:
         return state, gradient, matvec, diagonal
 
 
+def _joint_residual_scale(vector, order):
+    """Undo the power-basis change of variables for the stopping norm only.
+
+    Our kth column is 100**(1-k) * ref**k. FSL's joint model uses ref**k.
+    Gradients and residuals transform as covectors. The Jacobi-conditioned
+    solve remains in the stable basis, with only the convergence test in
+    FSL's original parameter coordinates.
+    """
+    scale = torch.ones_like(vector)
+    scale[-order:] = vector.new_tensor([100. ** (k - 1) for k in range(order)])
+    return scale
+
+
 def _pack_t1(coefficients, bias_coefficients, polynomial):
     return torch.cat((
         _pack(coefficients),
@@ -1131,21 +1254,65 @@ class _JointT1System:
         self.bias_bases = bias_bases
         self.bias_bending = bias_bending
         self.bias_lambda = float(bias_lambda)
-        reference = deformation.fixed
-        x = reference / 100.0
-        self.powers = torch.stack(
-            [100.0 * x.pow(degree) for degree in range(polynomial_order)],
-            dim=0,
+        self.reference = deformation.fixed
+        self.order = polynomial_order
+        # Keep the well-scaled solver basis. Reconstruct the physical
+        # polynomial before the two distinct NEWIMAGE rounding paths.
+        self.column_scale = self.reference.new_tensor(
+            [100.0 ** (1 - k) for k in range(polynomial_order)], dtype=torch.float64
         )
+        powers = [torch.ones_like(self.reference), self.reference]
+        for _ in range(2, self.order):
+            powers.append(powers[-1] * self.reference)
+        self.powers = tuple(powers)
 
     def _mapping(self, polynomial, bias_coefficients):
-        bias = expand_coefficients(bias_coefficients, self.bias_bases)[0].to(
-            self.powers.dtype
-        )
-        global_map = torch.einsum(
-            "ixyz,i->xyz", self.powers, polynomial.to(self.powers.dtype)
-        )
-        return global_map * bias, global_map, bias
+        # ScaleMe computes each term in double and writes its partial sum
+        # into a float volume. The bias multiplier is a double spline value.
+        bias = expand_coefficients(bias_coefficients, self.bias_bases)[0]
+        physical = polynomial * self.column_scale
+        mapped = physical[0].float()
+        weights = mapped
+        power = self.reference.double()
+        for k in range(1, self.order):
+            if k > 1:
+                power = power * self.reference
+            mapped = (mapped.double() + physical[k] * power).float()
+            # The bias derivative instead uses float powers and a float sum.
+            weights = weights + physical[k].float() * self.powers[k]
+        return (mapped.double() * bias).float(), weights, bias.float()
+
+    def _polynomial_blocks(self, bias, global_map, gradient_fsl, residual, mask, count):
+        # Form the small global block and its cross products once per LM
+        # system. Each PCG iteration then uses only coefficient-space GEMVs.
+        scale = self.column_scale
+        bias64 = bias.double()
+        residual64 = residual.double()
+        gradient = [(bias * residual).sum(dtype=torch.float64)]
+        rows = []
+        for k, power in enumerate(self.powers):
+            if k:
+                gradient.append((power.double() * bias64 * residual64).sum())
+            # Jte multiplies its two images as float before the double
+            # projection. The bias and deformation products differ in order.
+            spatial = -adjoint_field(
+                (gradient_fsl * (bias * power * mask)[None]).double(), self.deformation.bases
+            )
+            local = adjoint_field(
+                (global_map * bias * power * mask)[None].double(), self.bias_bases
+            )
+            rows.append(torch.cat((_pack(spatial), _pack(local))))
+        cross = torch.stack(rows) * scale[:, None] / count
+        # FSL powerdotproduct computes the moments of the unrounded
+        # monomials in double, including both factors of the float bias.
+        moment = bias64.square() * mask
+        moments = [moment.sum()]
+        for _ in range(2 * self.order - 2):
+            moment = moment * self.reference
+            moments.append(moment.sum())
+        gram = torch.stack(moments).unfold(0, self.order, 1)
+        gram = gram * (scale[:, None] * scale[None, :]) / count
+        return -torch.stack(gradient) * scale / count, gram, cross
 
     def evaluate(self, coefficients, polynomial, bias_coefficients, *, derivatives=False):
         mapped, global_map, bias = self._mapping(polynomial, bias_coefficients)
@@ -1172,60 +1339,45 @@ class _JointT1System:
         if not fit_intensity:
             return state, deformation_gradient, deformation_matvec, deformation_diagonal
 
-        mask = state["mask"].to(self.powers.dtype)
+        mask = state["mask"].to(global_map.dtype)
         count = state["count"]
         gradient_fsl = state["gradient_fsl"]
-        polynomial_images = self.powers * bias[None]
-        residual = state["residual"] * mask / count
+        residual = state["residual"] * mask
         bias_factor = self.bias_lambda / count
         bias_gradient = -adjoint_field(
-            (global_map * residual)[None].to(coefficients.dtype), self.bias_bases
-        ) + bias_factor * self.bias_bending.normal(bias_coefficients)
-        polynomial_gradient = -torch.einsum(
-            "ixyz,xyz->i", polynomial_images, residual
-        ).to(coefficients.dtype)
+            (global_map * residual)[None].double(), self.bias_bases
+        ) / count + bias_factor * self.bias_bending.normal(bias_coefficients)
+        polynomial_gradient, gram, cross = self._polynomial_blocks(
+            bias, global_map, gradient_fsl, residual, mask, count
+        )
+        # Both off-diagonal products use the same stored weights. These
+        # are float Hadamard products in FSL's double-precision Hessian.
+        spatial_bias = -(gradient_fsl * (global_map * mask)[None]).double() / count
+        bias_weight = (global_map.square() * mask).double() / count
         def_shape = tuple(coefficients.shape[1:])
         bias_shape = tuple(bias_coefficients.shape[1:])
+
         def matvec(vector):
             def_coefficients, bias_part, polynomial_part = _unpack_t1(
                 vector, def_shape, bias_shape
             )
-            def_part = _pack(def_coefficients)
-            deformation_field = expand_coefficients(
-                def_coefficients, self.deformation.bases
-            )
-            # Reuse the original double expansion in the deformation normal
-            # equation. Its float image copy is only for the intensity block.
-            delta_field = deformation_field.to(self.powers.dtype)
-            delta_map = (
-                torch.einsum("ixyz,i->xyz", polynomial_images, polynomial_part.to(self.powers.dtype))
-                + global_map * expand_coefficients(bias_part, self.bias_bases)[0].to(self.powers.dtype)
-            )
-            total = (gradient_fsl * delta_field).sum(0) - delta_map
-            weighted = total * mask / count
-            def_result = deformation_matvec(def_part, delta_field=deformation_field) - _pack(adjoint_field(
-                (gradient_fsl * (delta_map * mask / count)[None]).to(coefficients.dtype),
-                self.deformation.bases,
-            ))
-            bias_result = -adjoint_field(
-                (global_map * weighted)[None].to(coefficients.dtype), self.bias_bases
+            deformation_field = expand_coefficients(def_coefficients, self.deformation.bases)
+            bias_field = expand_coefficients(bias_part, self.bias_bases)[0]
+            def_result = deformation_matvec(
+                vector[:coefficients.numel()], delta_field=deformation_field
+            ) + _pack(adjoint_field(spatial_bias * bias_field, self.deformation.bases))
+            bias_result = adjoint_field(
+                ((spatial_bias * deformation_field).sum(0) + bias_weight * bias_field)[None],
+                self.bias_bases,
             ) + bias_factor * self.bias_bending.normal(bias_part)
-            polynomial_result = -torch.einsum(
-                "ixyz,xyz->i", polynomial_images, weighted
-            ).to(coefficients.dtype)
-            return torch.cat((
-                def_result,
-                bias_result.permute(0, 3, 2, 1).reshape(-1),
-                polynomial_result,
-            ))
+            local_result = torch.cat((def_result, _pack(bias_result))) + cross.T @ polynomial_part
+            polynomial_result = cross @ vector[:-self.order] + gram @ polynomial_part
+            return torch.cat((local_result, polynomial_result))
 
         bias_diagonal = design_diagonal(
-            (global_map.square() * mask / count).to(coefficients.dtype),
-            self.bias_bases,
+            bias_weight, self.bias_bases
         )[None] + bias_factor * self.bias_bending.diagonal()[None]
-        polynomial_diagonal = (
-            polynomial_images.square() * mask[None]
-        ).flatten(1).sum(1, dtype=coefficients.dtype) / count
+        polynomial_diagonal = gram.diagonal()
         gradient = torch.cat((
             deformation_gradient,
             bias_gradient.permute(0, 3, 2, 1).reshape(-1),
@@ -1237,6 +1389,16 @@ class _JointT1System:
             polynomial_diagonal,
         ))
         return state, gradient, matvec, diagonal
+
+
+def _radiological_grid(data, affine):
+    """Return NEWIMAGE's internal X order and its matching voxel-to-world map."""
+    if np.linalg.det(np.asarray(affine)[:3, :3]) <= 0:
+        return data, affine, False
+    voxel_flip = np.eye(4)
+    voxel_flip[0, 0] = -1.
+    voxel_flip[0, 3] = data.shape[0] - 1
+    return data[::-1], affine @ voxel_flip, True
 
 
 class TorchFNIRT:
@@ -1313,6 +1475,12 @@ class TorchFNIRT:
         fixed_voxel_sizes = tuple(float(value) for value in fixed.header.get_zooms()[:3])
         image_dtype = torch.float32
         dtype = torch.float64
+        # FSL spline coefficients are indexed in radiological scaled-mm
+        # order even when the NIfTI reference stores x in the other direction.
+        moving_data, moving_grid, _ = _radiological_grid(moving_data, moving.affine)
+        fixed_data, fixed_grid, reverse_output = _radiological_grid(fixed_data, fixed.affine)
+        if reverse_output and mask_data is not None:
+            mask_data = mask_data[::-1]
         moving_raw = torch.from_numpy(moving_data.copy()).to(device)
         moving_mean = spm_like_mean(moving_data)
         fixed_mean = spm_like_mean(fixed_data)
@@ -1345,10 +1513,10 @@ class TorchFNIRT:
         )
 
         moving_fsl_array = voxel_to_fsl_scaled_mm(
-            moving.affine, moving_data.shape, moving_voxel_sizes
+            moving_grid, moving_data.shape, moving_voxel_sizes
         )
         fixed_fsl_array = voxel_to_fsl_scaled_mm(
-            fixed.affine, fixed_data.shape, fixed_voxel_sizes
+            fixed_grid, fixed_data.shape, fixed_voxel_sizes
         )
         forward_array = world_to_flirt_affine(
             initial,
@@ -1517,10 +1685,25 @@ class TorchFNIRT:
                         self.config.intensity_order, device=device, dtype=dtype
                     )
                     t1_polynomial[1] = 1.0
-                    t1_bias_coefficients = torch.ones(
-                        (1, *fsl_control_shape(level_shape, next_bias_spacing)),
-                        device=device, dtype=dtype,
+                    # SetToConstant fits a unit volume at native resolution.
+                    # NewSubSampling subsequently changes voxel size first,
+                    # then knot spacing. A lattice of ones has a different
+                    # boundary field for FSL's cubic control-grid dimensions.
+                    native_spacing = tuple(stride * size for size in next_bias_spacing)
+                    t1_bias_coefficients = fit_field_coefficients(
+                        torch.ones((1, *fixed_shape), device=device, dtype=dtype),
+                        native_spacing, fixed_voxel_sizes,
                     )
+                    if stride != 1:
+                        t1_bias_coefficients = zoom_coefficients(
+                            t1_bias_coefficients, level_shape, native_spacing,
+                            fixed_voxel_sizes, level_voxel_sizes,
+                        )
+                        t1_bias_coefficients = zoom_coefficients(
+                            t1_bias_coefficients, level_shape, next_bias_spacing,
+                            level_voxel_sizes, level_voxel_sizes,
+                            old_knot_spacing=native_spacing,
+                        )
                 elif stride != previous_stride:
                     t1_bias_coefficients = zoom_coefficients(
                         t1_bias_coefficients,
@@ -1615,12 +1798,15 @@ class TorchFNIRT:
             if self.config.intensity_model == "global_non_linear_with_bias":
                 joint_system = _JointT1System(
                     system, bias_bases, bias_bending,
-                    self.config.bias_regularization,
+                    # FSL freezes the mapping at --estint=0 and removes its
+                    # penalty. The overlap count can still vary by trial.
+                    self.config.bias_regularization if estimate_intensity else 0.0,
                     self.config.intensity_order,
                 )
                 scale = torch.ones((), device=device, dtype=dtype)
             optimize_scale = estimate_intensity and self.config.intensity_model == "global_linear"
 
+            residual_scale = None
             lm_lambda = self.initial_lm_lambda
             accepted = 0
             attempts = 0
@@ -1668,7 +1854,7 @@ class TorchFNIRT:
                         current_coefficients,
                         current_scale,
                         effective_lambda=effective_lambda,
-                        _skip_cost=self.device.type == "cpu",
+                        _skip_cost=self.device.type == "cpu" or self.execution == "optimized",
                     )
                     return value
 
@@ -1688,37 +1874,45 @@ class TorchFNIRT:
                 lm_lambda = scg.lambda_final
                 scg_history = list(scg.history)
             else:
+                rebuild = True
                 while accepted < maximum_iterations and attempts < 10 * max(
                     1, maximum_iterations
                 ):
                     attempts += 1
-                    if joint_system is None:
-                        state, gradient, matvec, diagonal = system.linearize(
-                            coefficients, scale
+                    # Rejected trials only change damping. Keep the Hessian,
+                    # gradient and previous accepted objective for the retry.
+                    if rebuild:
+                        system.linearization_ssd = float(state["ssd"])
+                        if joint_system is None:
+                            _, gradient, matvec, diagonal = system.linearize(
+                                coefficients, scale
+                            )
+                        else:
+                            _, gradient, matvec, diagonal = joint_system.linearize(
+                                coefficients, t1_polynomial, t1_bias_coefficients,
+                                fit_intensity=estimate_intensity,
+                            )
+                        if joint_system is not None and estimate_intensity and residual_scale is None:
+                            residual_scale = _joint_residual_scale(gradient, self.config.intensity_order)
+                        damping_diagonal = diagonal.clamp_min(
+                            torch.finfo(dtype).eps
+                            * diagonal.abs().mean().clamp_min(1)
                         )
-                    else:
-                        state, gradient, matvec, diagonal = joint_system.linearize(
-                            coefficients, t1_polynomial, t1_bias_coefficients,
-                            fit_intensity=estimate_intensity,
-                        )
-                    damping_diagonal = diagonal.clamp_min(
-                        torch.finfo(dtype).eps
-                        * diagonal.abs().mean().clamp_min(1)
-                    )
+
+                        rebuild = False
+                    damping = lm_lambda * damping_diagonal
 
                     def damped(value):
-                        return (
-                            matvec(value)
-                            + lm_lambda * damping_diagonal * value
-                        )
+                        return matvec(value) + damping * value
 
                     step, pcg = preconditioned_conjugate_gradient(
                         damped,
                         -gradient,
                         diagonal=(1 + lm_lambda) * damping_diagonal,
                         tolerance=self.pcg_tolerance,
+                        residual_scale=residual_scale,
                         max_iterations=self.pcg_max_iterations,
-                        execution=self.execution,
+                        execution=self.execution, cuda_graph=True,
                     )
                     pcg_reports.append(
                         {
@@ -1769,6 +1963,7 @@ class TorchFNIRT:
                         t1_polynomial = candidate_polynomial
                         t1_bias_coefficients = candidate_bias
                         state = candidate
+                        rebuild = True
                         accepted += 1
                         lm_lambda /= 10.0
                         converged = (
@@ -1808,7 +2003,8 @@ class TorchFNIRT:
                 affine_pull_exact,
                 lower,
                 upper,
-                5 if level == 1 else 10,
+                5 if level == 1 or stage_boundary else 10,
+                (full_jacobian, (jacobian_min, jacobian_max)),
             )
             if topology_qc["required"]:
                 state = (
@@ -1926,7 +2122,7 @@ class TorchFNIRT:
                 field[0], affine_pull_exact @ fixed_fsl_exact,
                 moving_fsl2vox,
             )
-            moved, _, _ = _trilinear_sample(moving_raw, source_voxels)
+            moved, _, _ = _trilinear_sample(moving_raw, source_voxels, derivatives=False)
 
             nonlinear_jacobian = _spline_jacobian(
                 constrained_coefficients,
@@ -1936,11 +2132,11 @@ class TorchFNIRT:
             )
 
             fixed_world = torch.as_tensor(
-                np.array(fixed.affine, dtype=np.float32, copy=True),
+                np.array(fixed_grid, dtype=np.float32, copy=True),
                 device=device,
             )
             moving_world = torch.as_tensor(
-                np.array(moving.affine, dtype=np.float32, copy=True),
+                np.array(moving_grid, dtype=np.float32, copy=True),
                 device=device,
             )
             target_world = _coordinate_grid(fixed_world, full_positions)
@@ -1951,6 +2147,13 @@ class TorchFNIRT:
                 + moving_world[:3, 3, None, None, None]
             )
             displacement = (source_world - target_world).movedim(0, -1)
+            if reverse_output:
+                # Only the sampled maps are stored in the user's reference
+                # voxel order. World vector components and coefficients remain
+                # in their own coordinate systems.
+                moved = moved.flip(0)
+                nonlinear_jacobian = nonlinear_jacobian.flip(0)
+                displacement = displacement.flip(0)
 
         displacement_array = displacement.cpu().numpy().astype(np.float32)
         pull_transform = DenseWarp(
@@ -2029,7 +2232,7 @@ class TorchFNIRT:
             ),
             "topology_projection_matches_fsl": False,
             "topology_projection": (
-                "FSL 2203.0 algorithm ported; external numerical gate pending"
+                "FSL 2203.0 approach with additional spline coefficient repairs after refitting"
             ),
             "strict_topology": self.strict_topology,
             "topology_projection_required": any(

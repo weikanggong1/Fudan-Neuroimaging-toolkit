@@ -70,7 +70,7 @@ vbm_result = vbm_pipeline.run(
 
 省略 `reference_mask` 时，FastVBM 从 `template > 0` 构造显式 mask，并在 QC 中标记为派生 mask。复现某次 FSL/UKB 运行时，应传入该运行实际使用的 reference mask；任意 mask 或派生 mask 都不能作为与 FSL 数值等价的证据。
 
-全部影像具有有效4×4 affine与空间单位mm，不需用户重排orientation。T1与GM模板可不同网格；模板应位于明确的MNI或其他目标空间。输入强度无固定物理单位，GM模板为连续GM值。mask非零视为真，不可直接传错网格标签。None时reference_mask由template>0派生；与FSL复现应给当次实际mask。
+影像需有有效的 4×4 仿射矩阵，空间单位为 mm。T1 与 GM 模板可以使用不同网格，模板应在明确的目标空间。输入 T1 强度无固定物理单位，GM 模板应为连续值。FNIRT 在内部处理图像的左右存储顺序，调用者可保留原始 NIfTI 方向。
 
 ### pipeline构造
 
@@ -90,7 +90,7 @@ vbm_result = vbm_pipeline.run(
 | `fnirt_steps` | 否 | `tuple[int, ...]` | `(5, 5, 10, 5)` | 四层 Gauss–Newton 最大更新次数 |
 | `fnirt_input_fwhm_mm` | 否 | `tuple[float, ...]` | `(6.0, 4.0, 2.0, 2.0)` | 四层 moving GM 平滑 FWHM，mm |
 | `fnirt_reference_fwhm_mm` | 否 | `tuple[float, ...]` | `(4.0, 2.0, 0.0, 0.0)` | 四层 fixed GM 平滑 FWHM，mm |
-| `fnirt_warp_resolution_mm` | 否 | `float` | `10.0` | FNIRT 三次 B-spline 控制点间距，mm |
+| `fnirt_warp_resolution_mm` | 否 | `float` 或三个浮点数 | `10.0` | 三次 B 样条控制点间距，单位 mm。单个值用于三个方向，Python 也可按 x、y、z 分别指定。 |
 | `fnirt_regularization` | 否 | `tuple[float, ...]` | `(150.0, 75.0, 50.0, 30.0)` | 四层 bending-energy 正则化权重 |
 
 ### run输入与保存参数
@@ -150,7 +150,16 @@ results/sub-01/
 
 脑图保留输入dtype，mask uint8，三种分类int32；PVE/bias/restore及三模板连续图float32。原生10图shape/affine与T1同，末三图shape/affine与GM模板同。PVE及Jacobian无量纲，modulated GM=warped GM×nonlinear Jacobian；数值体积另可用体素体积积分，单位mm³。
 
-内部forward affine为moving-world→fixed-world；采样为fixed→moving pull，nonlinear Jacobian不含FLIRT affine determinant。CPU FNIRT用已计算的解析coefficient Jacobian，其余路径保留dense-field定义。pipeline不另写warp/coefficient；需要这些用[独立FNIRT](../fnirt/README.md)。FastVBM(...)()与run输入角色相同但无output_dir/overwrite，只返回内存；result.save(output_dir,overwrite=False,report=True)三个保存参数。
+### 配准和灰质调制
+
+默认后端为 SynthMorph。上例的 `registration_backend="fnirt"` 先用 `TorchFLIRT` 求个体 GM 到模板的仿射，再用共享的 `TorchFNIRT` 拟合 GM 形变。指定 CUDA 设备后自动使用优化路径。默认四级配置在最后一级使用 `reference_mask`。
+
+`TorchApplyWarp` 用含仿射的稠密位移场从模板网格反查个体 GM，生成 `warped_gm`。调制只乘非线性部分的 Jacobian，不含 FLIRT 仿射行列式。
+
+- **FNIRT** 在 CPU 和 CUDA 上都对最终三次 B 样条系数求解析导数，按 FSL `fnirt --jout` 的定义输出 `jacobian` 并计算 `modulated_gm`。从稠密残差场差分得到的 Jacobian 仅用于质控，差异记录在 `vbm_result.registration.qc["native_jacobian_comparison"]`。
+- **SynthMorph** 继续用稠密残差场的有限差分计算调制因子。
+
+FastVBM 不另存位移场或系数文件。需要这些文件时可用[独立 FNIRT](../fnirt/README.md)。直接调用 `vbm_pipeline(...)` 时省略 `output_dir` 和 `overwrite`，结果保留在内存中，可用 `vbm_result.save(output_dir, overwrite=False, report=True)` 保存。
 
 ## 3. 命令行调用
 
@@ -187,7 +196,7 @@ fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
 | `--no-bias` | `bias_fwhm_mm=0` | 关闭偏置校正 |
 | `--overwrite` | `overwrite` | 已有任何同名结果时是否覆盖 |
 
-CLI与Python默认差异：两者device=cpu、threads=None、registration_backend=synthmorph、fast_execution=tensor；示例显式fnirt/fsl。
+CLI 和 Python 均默认使用 `device="cpu"`、`threads=None`、`registration_backend="synthmorph"`、`fast_execution="tensor"`。示例中的 `--fast-execution fsl` 只控制 FAST 组织分割的扫描顺序，FNIRT 的 GPU 加速无需另加开关。
 
 ## 4. 原软件调用
 
@@ -211,7 +220,7 @@ fslmaths reference/T1_GM_to_template_GM -mul reference/T1_GM_JAC_nl \
 | warped_gm / jacobian / modulated_gm | fsl_reg输出 / --jout / fslmaths -mul |
 | registration_backend=synthmorph | FreeSurfer mri_synthmorph deform，替换非线性估计器 |
 
-示例原命令从已有brain开始；完整UKB初始化还包含视野裁剪、BET及标准mask回投。FNIT用SynthStrip或显式mask，未复刻其BET前段，官方两条本轮完整参考也采用SynthStrip。公开FastVBM始终用TorchFLIRT，不接受外部affine。FNIRT无权重；SynthMorph不消费reference_mask，两后端不能声称同一估计方法。
+示例原命令从已有brain开始；完整UKB初始化还包含视野裁剪、BET及标准mask回投。FNIT用SynthStrip或显式mask，未复刻其BET前段，历史完整流程对照的两条参考也采用 SynthStrip。公开FastVBM始终用TorchFLIRT，不接受外部affine。FNIRT无权重；SynthMorph不消费reference_mask，两后端不能声称同一估计方法。
 
 <a id="两个非线性后端"></a>
 <a id="fnirt-gm-掩膜"></a>
@@ -224,7 +233,11 @@ fslmaths reference/T1_GM_to_template_GM -mul reference/T1_GM_JAC_nl \
 
 ## 5. 最新精度和运行时间
 
-本次以公开 ds003138 v1.0.1 的真实原始 T1（224×288×288）为输入，固定同一 GM 模板、参考 mask 和权重。CPU评测节点 两端使用同一组 8 个物理核、8 线程配置，串行运行；节点同时有其他任务。基线为 `1d31e7baaebbb644ab199471f7fe6282721455fd`，显式选择 `fast_execution="fsl"`。该配置使用 FNIT 内部 CPU 顺序分割实现，运行时不调用原版 FAST。先测冻结 v2，再以最终整合 v4（源码 head `6f1e2b38`）从原始 T1、新目录补测两条完整链。v4 各 13 图的数据、几何、17 个科学 header 字段及扩展与 v2 相同；两条链均返回 0。旧参考没有重跑，两版时间不属于紧邻配对。初次独立对照的源码 hash、负载和线程见[CPU 报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/README.md)及[机器报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/report.public.json)。
+[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)记录了从已有 GM 部分容积图开始的配准和调制，比较配准后的 GM、非线性 Jacobian 与调制 GM。该计时从分割之后开始，完整 T1 流程还需计入脑提取和 FAST。
+
+### 2026-10-04 完整 CPU 流程记录
+
+该次 CPU 对照以公开 ds003138 v1.0.1 的真实原始 T1（224×288×288）为输入，固定同一 GM 模板、参考 mask 和权重。两端使用同一组 8 个物理核、8 线程配置，串行运行；节点同时有其他任务。基线为 `1d31e7baaebbb644ab199471f7fe6282721455fd`，显式选择 `fast_execution="fsl"`。该配置使用 FNIT 内部 CPU 顺序分割实现，运行时不调用原版 FAST。先测冻结 v2，再以最终整合 v4（源码 head `6f1e2b38`）从原始 T1、新目录补测两条完整链。v4 各 13 图的数据、几何、17 个科学 header 字段及扩展与 v2 相同；两条链均返回 0。旧参考没有重跑，两版时间不属于紧邻配对。初次独立对照的源码 hash、负载和线程见[CPU 报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/README.md)及[机器报告](../../validation/smri_cpu_20261004/task04/fast_vbm_cpu_20261004/report.public.json)。
 
 | 分支与处理范围 | FNIT 实际完整 CLI 墙钟 | 官方参考时间与范围 |
 |---|---:|---|
@@ -245,7 +258,7 @@ FNIRT 完整链尚未数值等价，测得的时间差不能称为等价重建�
 
 13 图 shape、dtype、affine、sform 和空间 pixdim 相同，native qform 最大差 **2.98×10⁻⁹ mm**。非空间 header 仍有差：原空间候选 pixdim[5:8] 为 0、官方为 1；warped/mod 图候选 pixdim[4] 为 1、官方为 2.4（均为 3D 图）。本轮未重跑完整FastVBM GPU pipeline；历史GPU结果仅在证据页保留。
 
-### 分步骤 benchmark
+### 2026-10-04 CPU 分步骤 benchmark
 
 | 阶段 | FNIT v4 | 原软件 |
 |---|---|---|
@@ -263,12 +276,13 @@ CPU为Xeon Gold6418H，GPU不可见、张量float32，最终v4采样RSS为FNIRT5
 
 | 日期 | commit / version | 变化 | benchmark |
 |---|---|---|---|
-| 2026-10-04 | CPU FNIRT Jacobian修复SHA | 解析nonlinear-only Jacobian | [固定系数及stage/GPU回归](../../validation/smri_cpu/fnirt_jacobian_20261004/README.md) |
+| 2026-12-13 | FNIRT 配准与调制 | 复用共享 CUDA 求解器，修正正行列式图像的样条坐标顺序，CUDA 与 CPU 统一用解析 Jacobian 调制。公共 RAS 到 FSL 坐标换算改为 FP64，避免 TF32 开关改变重采样坐标。 | [GM 配准与调制对照](../../validation/nonlinear_registration/README.md) |
+| 2026-10-04 | CPU FNIRT Jacobian 修复 | 解析nonlinear-only Jacobian | [固定系数及stage/GPU回归](../../validation/smri_cpu/fnirt_jacobian_20261004/README.md) |
 | 2026-10-04 | 6f1e2b38/v4 | 原始T1两完整CPU链与原序FAST | 上节正式全链；后续组件不改标 |
 | 2026-10-02 | registration_lossless冻结 | FNIRT梯度/坐标复用 | [完整18图无损回归](../../validation/registration_lossless_20261002/README.md) |
 | 2026-09-30 | f958121 | raw T1至全部13图两分支 | [历史完整FSL对照](../../validation/fast_vbm/e2e.public.json) |
 
-每条记录保留真实冻结源码、输入与时间边界；逐例、debug/profiling和更早脑图见[完整归档](../../validation/fast_vbm/readme_archive_20261005.md)。文档整理不重跑MRI，不把执行成功或--help核验作为精度benchmark。
+每条记录对应各自的源码、输入和计时范围。逐例结果、性能分析和更早脑图见[完整归档](../../validation/fast_vbm/readme_archive_20261005.md)。
 
 <a id="权重和模板"></a>
 <a id="7-参考文献与原实现"></a>

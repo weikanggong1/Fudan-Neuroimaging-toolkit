@@ -9,8 +9,8 @@ raw T1w
   -> SynthStrip 或显式 input-grid brain mask
   -> TorchFAST 三组织 PVE + bias correction
   -> TorchFLIRT 12-DOF correlation ratio
-  -> PyTorch SynthMorph deform 或 PyTorch TorchFNIRT GM config
-  -> FSL relative pull conversion + GPU TorchApplyWarp
+  -> SynthMorph deform 或 TorchFNIRT GM 配置
+  -> FSL relative pull conversion + TorchApplyWarp
   -> nonlinear-only Jacobian
   -> warped GM * Jacobian
 ```
@@ -64,7 +64,7 @@ fnit fast-vbm \
 
 ## 后端与 mask
 
-两后端共用 TorchFAST GM、TorchFLIRT、坐标转换、TorchApplyWarp、Jacobian 和 modulation。SynthMorph 运行官方 deform 网络，不消费 reference mask。TorchFNIRT 使用 cubic B-spline GM schedule：
+两种后端共用 TorchFAST、TorchFLIRT 和 TorchApplyWarp。默认 SynthMorph 不使用参考掩膜。选择 `registration_backend="fnirt"` 或 `--registration-backend fnirt` 后，流程调用共享的 `TorchFNIRT`。CUDA 上自动启用优化路径，`fnirt_*` 参数控制 GM 预设的采样步长、迭代上限、平滑、控制点间距和正则化。
 
 - 与 FSL GM 配置一致，关闭 implicit reference 和 input mask；零值不自动排除；
 - 显式 `reference_mask` 在默认 GM schedule 的最后一级使用。
@@ -91,7 +91,7 @@ fnit fast-vbm \
 | `jacobian` | `T1_GM_JAC_nl.nii.gz` | GM template |
 | `modulated_gm` | `T1_GM_to_template_GM_mod.nii.gz` | GM template |
 
-另写 `fast_vbm_report.json`。`jacobian` 排除 FLIRT affine determinant，`modulated_gm = warped_gm * jacobian`。
+另写 `fast_vbm_report.json`。完整稠密位移场用于重采样 GM。`modulated_gm = warped_gm * jacobian` 只计非线性形变。内置 FNIRT 在 CPU 和 CUDA 上都直接使用样条系数的解析 Jacobian，稠密残差场的差分结果仅写入质控比较。SynthMorph 仍使用差分 Jacobian 调制。
 
 ## UKB/FSL 对应命令
 
@@ -108,4 +108,4 @@ UKB 命令从已有 FSL FAST GM 开始；FastVBM 从 raw T1w 开始。文件角�
 
 ## 当前验证状态
 
-单例固定 FSL GM 输入的掩膜诊断及本版原始 T1w 完整链复测见[验证页](../../../validation/fast_vbm/README.md)。旧配置下的 FNIRT 数值报告不适用于本版；当前源码尚未完成多例配对 benchmark。
+2026-12-13 的 [FNIRT 性能与精度对照](../../../validation/nonlinear_registration/README.md)从 GM 部分容积图开始，覆盖配准、重采样和调制。既有掩膜诊断及从原始 T1w 开始的历史完整流程见[验证页](../../../validation/fast_vbm/README.md)。

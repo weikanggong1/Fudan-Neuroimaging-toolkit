@@ -31,6 +31,12 @@ flowchart LR
     I --> K[九张standard图]
 ```
 
+### FA 配准与参数图传播
+
+默认 `registration_backend="tbss"`。流程在 FA 上估计一次配准，无需 T1w。先将 FA 上限设为 1，腐蚀非零区域并清除边缘，再用生成的权重图作为 `TorchFLIRT` 的 `inweight`。共享的 `TorchFNIRT` 从该仿射开始，默认采用 Oxford 三阶段预设。第一阶段用 LM 求解，后两阶段沿用强度尺度并用缩放共轭梯度细化形变。CUDA 上自动启用优化实现。
+
+`TorchApplyWarp` 用同一份含仿射的样条系数对九张图做三线性重采样，同网格的图复用采样坐标。FA 使用预处理后的图，其余八张使用各自的原生参数图。标准 FA 与模板 FA 的非零交集限定有效区域，流程再与固定骨架阈值掩膜取交集，生成九张骨架掩膜图。MMORF 使用独立的 T1 和张量配准路径。
+
 ## 2. Python 调用
 
 ```python
@@ -125,7 +131,7 @@ multimodal_result = multimodal_pipeline.run_bids(
 |---|---|---|---|---|
 | `device` | 否 | `str/torch.device/None` | `None` | PyTorch 设备；None 自动选择可用 CUDA，否则 CPU。 |
 | `registration_backend` | 否 | `str` | `'tbss'` | 选择配准分支；pipeline为tbss/mmorf，追踪另允许auto。 |
-| `fnirt_config` | 否 | `FNIRTConfig/str或None` | `None` | FNIRTConfig 或 preset 字符串；None 使用 TBSSFNIRTConfig。 |
+| `fnirt_config` | 否 | `FNIRTConfig/str或None` | `None` | 仅 TBSS 分支接受。省略或指定 `"tbss"` 使用 `TBSSFNIRTConfig`，传入其他[预设或配置对象](../fnirt/README.md)可更改配准参数。 |
 | `synthstrip_weights` | 否 | `str/PathLike或None` | `None` | 已校验的 SynthStrip 权重路径/目录；None 用包内本地解析器。 |
 | `dti_shell` | 否 | `int` | `1000` | DTI使用的目标shell，单位 s/mm²。 |
 | `dti_tolerance` | 否 | `int` | `100` | DTI shell选择容差，单位 s/mm²。 |
@@ -176,7 +182,9 @@ sub-001_tbss/
 ├── native/dti_{FA,MD,L1,L2,L3,MO,tensor}.nii.gz
 ├── native/NODDI_{ICVF,OD,ISOVF}.nii.gz
 ├── registration/dti_FA_to_MNI_affine.mat
-├── registration/dti_FA_to_MNI_warp.nii.gz  # TBSS系数含affine
+├── registration/dti_FA_to_MNI_warp.nii.gz  # TBSS 系数，含仿射
+├── registration/dti_FA_to_MNI_jacobian.nii.gz  # 仅非线性部分的 Jacobian
+├── registration/tbss_report.json            # FA 配准及传播质控
 ├── registration/mmorf_warp.nii.gz          # MMORF场，另一分支才有
 ├── registration/standard/{FA,MD,L1,L2,L3,MO,ICVF,OD,ISOVF}.nii.gz
 ├── registration/skeleton/{...}.nii.gz     # 仅TBSS
@@ -193,6 +201,7 @@ sub-001_tbss/
 | MD/L1/L2/L3 | mm²/s，特征值降序。 |
 | tensor | `[X,Y,Z,6]` float32，Dxx/Dxy/Dxz/Dyy/Dyz/Dzz，mm²/s，不计九图。 |
 | affine/warp | diffusion FA→MNI scaled-mm矩阵；TBSS为含affine FNIRT系数，MMORF为参考图像轴mm场。 |
+| TBSS Jacobian | FA 模板网格的 3D float32 图，来自 FNIRT 样条系数的解析导数。仅记录非线性体积变化，参数图传播不乘该图。 |
 | DMRIPipelineResult | native_maps/standard_maps九名→nibabel图，实际backend、output_dir和qc。 |
 
 形变的文件网格和pull采样约定与普通方向图不同。TBSS系数不能再叠加同affine；MMORF用于FSL格式时需按[ConvertWarp](../convertwarp/README.md)规则转换。概率追踪可直接传结果根给 `TorchProbtrackX.run(dmri_pipeline_dir=...)`，先反场再最近邻映射mask。
@@ -213,7 +222,7 @@ MMORF将backend改mmorf，去掉fa-skeleton，增加--t1-template和--tensor-tem
 | --subject / --session / --run / --acquisition / --direction | run_bids同名 | BIDS单被试选择 |
 | -o/--output-dir / --overwrite | output_dir / overwrite | 输出和覆盖 |
 | --registration-backend | 构造registration_backend | tbss/mmorf |
-| --fnirt-preset | fnirt_config字符串 | default/gm/t1/tbss；只TBSS接受 |
+| `--fnirt-preset` | `fnirt_config` 字符串 | TBSS 分支省略时使用 `tbss`。显式选择 `default`、`gm` 或 `t1` 会更换预设。 |
 | --synthstrip-weights | synthstrip_weights | 本地标准权重 |
 | --dti-shell / --dti-tolerance / --bvec-source | 同名下划线构造参数 | DTI与梯度策略 |
 | --noddi-fit-method / --eddy-gp-seed / --device | 同名下划线构造参数 | NODDI、种子和设备 |
@@ -251,7 +260,11 @@ MMORF完整原命令/config与driver见[十人协议](../../validation/dmri_pipe
 
 ## 5. 最新精度和运行时间
 
-最新正式真实整链为[2026-10-03固定十人](../../validation/dmri_pipeline/public10_20261002/README.md)：OpenNeuro ds003138 v1.0.1，CC0，首十人ses-1，117帧AP、PA b0及配对T1。候选绑定 `bf339a0368a7711d2c6ca3477c8d7dc1fc17e75a` 和433文件清单SHA `f13a4098…`，不是140c3739新实测；本轮只核对源码和文档。
+[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)覆盖 FA 预处理、加权 FLIRT、三阶段 FNIRT 及六张 DTI 图的传播。该计时从已有参数图开始，不含原始 DWI 校正、NODDI 或骨架掩膜步骤。
+
+### 2026-10-03 十人完整流程记录
+
+[固定十人对照](../../validation/dmri_pipeline/public10_20261002/README.md)使用 OpenNeuro ds003138 v1.0.1（CC0）首十人的 ses-1，包括 117 帧 AP、PA b0 及配对 T1。候选绑定 `bf339a0368a7711d2c6ca3477c8d7dc1fc17e75a` 和 433 文件清单 SHA `f13a4098…`。
 
 参考FSL6.0.7.4/eddy_cuda10.2、GPU MMORF0.3.2、官方SynthStrip8.2.0-1、AMICO2.0.3。两侧8CPU线程，单共享H100串行锁；FNIT保留float32/float64及TF32策略，无半精度。完整命令含启动、导入、处理、输出及QC，不含输入下载/无损拼接、排队和锁等待。
 
@@ -289,7 +302,7 @@ MMORF候选阶段n=10、参考n=9；父/嵌套边界不同不重复相加。各�
 
 
 <!-- FNIT-UNIFIED-BENCHMARK-20261008 -->
-### 本轮统一 benchmark 摘要（2026-10-08）
+### 统一 benchmark 历史摘要（2026-10-08）
 
 原始 DWI→TBSS 的 CPU8 完整链由 **36,821.45 s 降至 25,313.29 s**；47 张影像逐位一致，另 19 个结果科学内容一致。EDDY 累计约 24,460 s 受共享节点竞争影响，仅作观察。TOPUP GPU 新版场图 RMSE 为 0.0108 Hz、API 中位数 10.82 s，完整链观察约 6.75 min；标准空间九张图相关 0.9880–0.9987，仍不是逐体素等价。十人正式整链和本轮 CPU 报告见 [统一 benchmark 索引](../BENCHMARK_INDEX.md)及本页已有验证链接。
 
@@ -300,6 +313,7 @@ MMORF候选阶段n=10、参考n=9；父/嵌套边界不同不重复相加。各�
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | TBSS 配准 | 加权 FLIRT 后复用共享 FNIRT 的 CUDA 实现，保留 Oxford 三阶段预设和 MMORF 分支。 | [FA 配准与 DTI 图传播](../../validation/nonlinear_registration/README.md) |
 | 2026-10-03 | a81ffcef | TOPUP最终接受评分修复与发布十人报告 | 评分30/30；完整结果仍bf339a0冻结 |
 | 2026-10-02 | bf339a03 | AMICO成熟solver工作区OOM修复 | 接口/模型/精度保持，20/20流程完成 |
 | 2026-10-02 | 5d84c7dd / b3ccafe0 | SynthStrip b0整合及同raw配对 | 433源码绑定，单例27图；非十人版本 |

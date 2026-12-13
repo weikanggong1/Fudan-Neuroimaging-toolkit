@@ -19,7 +19,8 @@ def _det3(a00, a01, a02, a10, a11, a12, a20, a21, a22):
 @triton.jit
 def _limit_gradient_serial_kernel(
     gradient,
-    jacobians,
+    active,
+    count,
     nx: tl.constexpr,
     ny: tl.constexpr,
     nz: tl.constexpr,
@@ -30,97 +31,65 @@ def _limit_gradient_serial_kernel(
     cube_y: tl.constexpr = ny - 1
     cube_z: tl.constexpr = nz - 1
     spatial: tl.constexpr = nx * ny * nz
-    cubes: tl.constexpr = cube_x * cube_y * cube_z
-    # One program deliberately preserves warpfns' z/y/x/corner update order.
-    for linear in tl.range(0, cubes, num_stages=1):
-        z = linear // (cube_x * cube_y)
-        remainder = linear - z * cube_x * cube_y
-        y = remainder // cube_x
-        x = remainder - y * cube_x
-        cube_index = x * cube_y * cube_z + y * cube_z + z
-        for corner in tl.static_range(8):
-            jacobian = tl.load(jacobians + corner * cubes + cube_index)
-            invalid = (jacobian < minimum) | (jacobian > maximum)
-            if invalid:
-                if corner == 0:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 0; z0: tl.constexpr = 0
-                    x1: tl.constexpr = 0; y1: tl.constexpr = 0; z1: tl.constexpr = 0
-                    x2: tl.constexpr = 0; y2: tl.constexpr = 0; z2: tl.constexpr = 0
-                elif corner == 1:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 0; z0: tl.constexpr = 0
-                    x1: tl.constexpr = 1; y1: tl.constexpr = 0; z1: tl.constexpr = 0
-                    x2: tl.constexpr = 1; y2: tl.constexpr = 0; z2: tl.constexpr = 0
-                elif corner == 2:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 1; z0: tl.constexpr = 0
-                    x1: tl.constexpr = 0; y1: tl.constexpr = 0; z1: tl.constexpr = 0
-                    x2: tl.constexpr = 0; y2: tl.constexpr = 1; z2: tl.constexpr = 0
-                elif corner == 3:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 0; z0: tl.constexpr = 1
-                    x1: tl.constexpr = 0; y1: tl.constexpr = 0; z1: tl.constexpr = 1
-                    x2: tl.constexpr = 0; y2: tl.constexpr = 0; z2: tl.constexpr = 0
-                elif corner == 4:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 1; z0: tl.constexpr = 1
-                    x1: tl.constexpr = 0; y1: tl.constexpr = 0; z1: tl.constexpr = 1
-                    x2: tl.constexpr = 0; y2: tl.constexpr = 1; z2: tl.constexpr = 0
-                elif corner == 5:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 0; z0: tl.constexpr = 1
-                    x1: tl.constexpr = 1; y1: tl.constexpr = 0; z1: tl.constexpr = 1
-                    x2: tl.constexpr = 1; y2: tl.constexpr = 0; z2: tl.constexpr = 0
-                elif corner == 6:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 1; z0: tl.constexpr = 0
-                    x1: tl.constexpr = 1; y1: tl.constexpr = 0; z1: tl.constexpr = 0
-                    x2: tl.constexpr = 1; y2: tl.constexpr = 1; z2: tl.constexpr = 0
-                else:
-                    x0: tl.constexpr = 0; y0: tl.constexpr = 1; z0: tl.constexpr = 1
-                    x1: tl.constexpr = 1; y1: tl.constexpr = 0; z1: tl.constexpr = 1
-                    x2: tl.constexpr = 1; y2: tl.constexpr = 1; z2: tl.constexpr = 0
-
-                p0 = (x + x0) * ny * nz + (y + y0) * nz + z + z0
-                p1 = (x + x1) * ny * nz + (y + y1) * nz + z + z1
-                p2 = (x + x2) * ny * nz + (y + y2) * nz + z + z2
-                a00 = tl.load(gradient + 0 * spatial + p0).to(tl.float64)
-                a10 = tl.load(gradient + 3 * spatial + p0).to(tl.float64)
-                a20 = tl.load(gradient + 6 * spatial + p0).to(tl.float64)
-                a01 = tl.load(gradient + 1 * spatial + p1).to(tl.float64)
-                a11 = tl.load(gradient + 4 * spatial + p1).to(tl.float64)
-                a21 = tl.load(gradient + 7 * spatial + p1).to(tl.float64)
-                a02 = tl.load(gradient + 2 * spatial + p2).to(tl.float64)
-                a12 = tl.load(gradient + 5 * spatial + p2).to(tl.float64)
-                a22 = tl.load(gradient + 8 * spatial + p2).to(tl.float64)
-                alpha = tl.zeros((), tl.float32)
-                determinant = _det3(
-                    a00, a01, a02, a10, a11, a12, a20, a21, a22
-                )
-                for _ in tl.static_range(10):
-                    outside = (determinant < minimum) | (determinant > maximum)
-                    next_alpha = tl.minimum(alpha + 0.1, 1.0)
-                    alpha = tl.where(outside, next_alpha, alpha)
-                    one_minus = (1.0 - alpha).to(tl.float64)
-                    alpha64 = alpha.to(tl.float64)
-                    candidate = _det3(
-                        one_minus * a00 + alpha64,
-                        one_minus * a01,
-                        one_minus * a02,
-                        one_minus * a10,
-                        one_minus * a11 + alpha64,
-                        one_minus * a12,
-                        one_minus * a20,
-                        one_minus * a21,
-                        one_minus * a22 + alpha64,
-                    )
-                    determinant = tl.where(outside, candidate, determinant)
-                alpha = tl.minimum(alpha + 0.1, 1.0)
-                one_minus = (1.0 - alpha).to(tl.float64)
-                alpha64 = alpha.to(tl.float64)
-                tl.store(gradient + 0 * spatial + p0, one_minus * a00 + alpha64)
-                tl.store(gradient + 3 * spatial + p0, one_minus * a10)
-                tl.store(gradient + 6 * spatial + p0, one_minus * a20)
-                tl.store(gradient + 1 * spatial + p1, one_minus * a01)
-                tl.store(gradient + 4 * spatial + p1, one_minus * a11 + alpha64)
-                tl.store(gradient + 7 * spatial + p1, one_minus * a21)
-                tl.store(gradient + 2 * spatial + p2, one_minus * a02)
-                tl.store(gradient + 5 * spatial + p2, one_minus * a12)
-                tl.store(gradient + 8 * spatial + p2, one_minus * a22 + alpha64)
+    # Checks are immutable during a limiter pass. Traversing the stable
+    # list preserves z/y/x/corner order, including overlapping updates.
+    for i in tl.range(0, count, num_stages=1):
+        entry = tl.load(active + i)
+        corner = entry % 8
+        voxel = entry // 8
+        x = voxel % cube_x
+        y = (voxel // cube_x) % cube_y
+        z = voxel // (cube_x * cube_y)
+        dx = ((corner == 1) | (corner >= 5)).to(tl.int32)
+        dy = ((corner == 2) | (corner == 4) | (corner >= 6)).to(tl.int32)
+        dz = ((corner == 3) | (corner == 4) | (corner == 5) | (corner == 7)).to(tl.int32)
+        base = (x * ny + y) * nz + z
+        p0 = base + dy * nz + dz
+        p1 = base + dx * ny * nz + dz
+        p2 = base + dx * ny * nz + dy * nz
+        a00 = tl.load(gradient + 0 * spatial + p0).to(tl.float64)
+        a10 = tl.load(gradient + 3 * spatial + p0).to(tl.float64)
+        a20 = tl.load(gradient + 6 * spatial + p0).to(tl.float64)
+        a01 = tl.load(gradient + 1 * spatial + p1).to(tl.float64)
+        a11 = tl.load(gradient + 4 * spatial + p1).to(tl.float64)
+        a21 = tl.load(gradient + 7 * spatial + p1).to(tl.float64)
+        a02 = tl.load(gradient + 2 * spatial + p2).to(tl.float64)
+        a12 = tl.load(gradient + 5 * spatial + p2).to(tl.float64)
+        a22 = tl.load(gradient + 8 * spatial + p2).to(tl.float64)
+        alpha = tl.zeros((), tl.float32)
+        determinant = _det3(
+            a00, a01, a02, a10, a11, a12, a20, a21, a22
+        )
+        for _ in tl.static_range(10):
+            outside = (determinant < minimum) | (determinant > maximum)
+            next_alpha = tl.minimum(alpha + 0.1, 1.0)
+            alpha = tl.where(outside, next_alpha, alpha)
+            one_minus = (1.0 - alpha).to(tl.float64)
+            alpha64 = alpha.to(tl.float64)
+            candidate = _det3(
+                one_minus * a00 + alpha64,
+                one_minus * a01,
+                one_minus * a02,
+                one_minus * a10,
+                one_minus * a11 + alpha64,
+                one_minus * a12,
+                one_minus * a20,
+                one_minus * a21,
+                one_minus * a22 + alpha64,
+            )
+            determinant = tl.where(outside, candidate, determinant)
+        alpha = tl.minimum(alpha + 0.1, 1.0)
+        one_minus = (1.0 - alpha).to(tl.float64)
+        alpha64 = alpha.to(tl.float64)
+        tl.store(gradient + 0 * spatial + p0, one_minus * a00 + alpha64)
+        tl.store(gradient + 3 * spatial + p0, one_minus * a10)
+        tl.store(gradient + 6 * spatial + p0, one_minus * a20)
+        tl.store(gradient + 1 * spatial + p1, one_minus * a01)
+        tl.store(gradient + 4 * spatial + p1, one_minus * a11 + alpha64)
+        tl.store(gradient + 7 * spatial + p1, one_minus * a21)
+        tl.store(gradient + 2 * spatial + p2, one_minus * a02)
+        tl.store(gradient + 5 * spatial + p2, one_minus * a12)
+        tl.store(gradient + 8 * spatial + p2, one_minus * a22 + alpha64)
 
 
 def limit_gradient_serial_cuda(gradient, jacobians, minimum, maximum):
@@ -129,18 +98,19 @@ def limit_gradient_serial_cuda(gradient, jacobians, minimum, maximum):
     if gradient.dtype != torch.float32 or jacobians.dtype != torch.float32:
         raise ValueError("Triton topology limiter requires float32 tensors")
     gradient = gradient.contiguous()
-    jacobians = jacobians.contiguous()
+    # Filter in parallel and keep the original serial order for writes.
+    # torch.nonzero on this flattened view returns ascending indices.
+    invalid = (jacobians < minimum) | (jacobians > maximum)
+    active = invalid.permute(3, 2, 1, 0).reshape(-1).nonzero().flatten()
+    if not active.numel():
+        return gradient
     nx, ny, nz = (int(value) for value in gradient.shape[1:])
-    _limit_gradient_serial_kernel[(1,)](
-        gradient,
-        jacobians,
-        nx=nx,
-        ny=ny,
-        nz=nz,
-        minimum=float(minimum),
-        maximum=float(maximum),
-        num_warps=1,
-    )
+    with torch.cuda.device(gradient.device):
+        _limit_gradient_serial_kernel[(1,)](
+            gradient, active, active.numel(),
+            nx=nx, ny=ny, nz=nz,
+            minimum=float(minimum), maximum=float(maximum), num_warps=1,
+        )
     return gradient
 
 

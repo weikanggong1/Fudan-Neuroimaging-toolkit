@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import nibabel as nib
 import numpy as np
 import torch
+import pytest
 
 from fnit._nib import new_image
 
@@ -151,8 +152,10 @@ def test_common_dense_jacobian_uses_fsl_residual_and_excludes_affine():
     )
 
 
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="CUDA required"))])
 def test_real_backend_dispatch_uses_the_same_default_flirt_and_common_tail(
-    monkeypatch,
+    monkeypatch, device,
 ):
     moving = _volume()
     fixed = _volume(
@@ -294,7 +297,7 @@ def test_real_backend_dispatch_uses_the_same_default_flirt_and_common_tail(
     synth_result = _register_gm(
         moving,
         fixed,
-        device="cpu",
+        device=device,
         reference_mask=reference_mask,
         registration_backend="synthmorph",
         deform_model=FakeSynthMorph(),
@@ -302,7 +305,7 @@ def test_real_backend_dispatch_uses_the_same_default_flirt_and_common_tail(
     fnirt_result = _register_gm(
         moving,
         fixed,
-        device="cpu",
+        device=device,
         reference_mask=reference_mask,
         registration_backend="fnirt",
         deform_model=FakeFNIRT(),
@@ -327,7 +330,7 @@ def test_real_backend_dispatch_uses_the_same_default_flirt_and_common_tail(
     )
     assert not np.allclose(synth_result.jacobian.data, 1.0)
     # The fixed nonzero residual has a dense Jacobian different from the
-    # FNIRT fixture's declared analytic output. CPU must select the latter;
+    # FNIRT fixture's declared analytic output. Both devices must select the latter.
     # it must preserve the same warped GM and multiply by the selected map.
     np.testing.assert_array_equal(
         fnirt_result.jacobian.data, np.ones(fixed.shape[:3], dtype=np.float32)

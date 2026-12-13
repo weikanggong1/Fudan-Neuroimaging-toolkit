@@ -14,7 +14,7 @@
 
 `TorchFNIRT` 是 FNIT 的 PyTorch FNIRT 非线性配准核心。直接调用且不传配置时，
 使用 FSL `fnirt` **不带 `--config`** 的参数默认值；GM、T1w 和 UKB TBSS
-各有独立预设。FNIT 配准运行时不启动 FSL。
+各有独立预设。FNIT 配准运行时不启动 FSL。可查看[单次命令、批量耗时与脑图](../../validation/nonlinear_registration/README.md)。
 
 CUDA 默认允许 TF32 matmul 和 cuDNN，但图像和写出的 coefficient NIfTI 为 float32，优化器内部 coefficient state 和
 主计算为 float64；不使用 float16 或 bfloat16。实际设置写入
@@ -148,39 +148,33 @@ NIfTI结果以float32写出，moved和两类Jacobian的shape为reference.shape�
 | `inwarp`/`intin` process handoff | 在内存中执行 float32 coefficient/header、10 位 intensity 交接 |
 | `FullResKsp` 与 `ZoomField` | 按每个进程最后 subsampling 计算 full-grid spacing |
 | coefficient NIfTI | 输出 FSL intent 2007，shape、spacing、sform 契约已验证 |
-| `ForceJacobianRange` | 已移植；外部逐步 topology oracle 仍未通过 |
+| `ForceJacobianRange` | 移植稠密场约束，另加系数级修正。仍有数值差异 |
 
 独立 GM schedule 为 `subsampling=4,2,1,1`、`maxiter=5,5,10,5`、input FWHM
 `6,4,2,2 mm`、reference FWHM `4,2,0,0 mm`、bending lambda
 `150,75,50,30`、10 mm warp resolution，四层使用 LM。dMRI/TBSS schedule 见
 [dMRI 页面](../dmri_pipeline/README.md#ukb-tbss-对应关系)。
 
-### CPU 平滑方向候选与验证（2026-10-04）
+### 计算、精度与质控
 
-成熟子函数的首差定位发现：NEWIMAGE 读取 affine 行列式为正的 NIfTI 时先在内部翻转 X，再按该方向累计 FP32 Gaussian 卷积；FNIT CPU 在 nibabel 数组原方向累计，产生末位差。隔离候选分别检查 moving 和 template 的实际 affine，必要时翻转 X、调用原平滑函数、再翻回；隐式 moving mask 同步翻转。候选保留影像网格、header、thread budget 和原 CUDA 分支，FP64 coefficients、gradient、solver 和 objective 未降低精度。
+独立 Python 函数与命令行会优先使用 CUDA。直接构造 `TorchFNIRT` 时可传 `device="cuda:0"`，底层类保留 CPU 默认值。FastVBM 的 `fnirt` 分支、fMRI 的 T1 到 MNI 分支、dMRI 的 TBSS 和独立入口共用同一求解器。调用方指定的后端与设备保持有效。
 
-同一真实官方 GM 的完整 `224×288×288` 平滑图中，原 CPU 最大差 `3.8147e-5`（归一化强度）；按内部方向累计后与官方逐值相同。但固定官方 GM/FLIRT/template/mask 的完整 CPU 配对中，warped GM 脑区 RMSE 从 `0.020061` 增至 `0.031622`，非线性 Jacobian 从 `0.013270` 增至 `0.020135`，用时从 `365.786` 增至 `422.257 s`。因此未采纳候选，默认源码保持原路径；独立 patch、完整 QC 和脑图见[阶段报告](../../validation/smri_cpu/fnirt_cpu_orientation_20261004/README.md)。首次接受更新及共享系数网格转换的证据另见[首差诊断](../../validation/smri_cpu/fnirt_first_diff_20261004/README.md)。完整 nonlinear estimation 仍未通过官方等价门。
+- **坐标与插值**　分别检查 moving 和 reference 的存储方向。内部在 FSL 放射学坐标中平滑、估计和写系数。输出图、掩膜与世界坐标位移按参考图存储顺序对齐。只取值和同时取梯度分别遵循 NEWIMAGE 的舍入顺序。读取旧结果时可用 `TorchApplyWarp` 回放系数检查方向。
+- **求解与强度**　LM 拒绝一步后复用当前点的梯度与法方程，仅更新阻尼。联合拟合按原多项式参数的残差范数停止。偏置先在全分辨率上拟合常数，再变换至各级网格。固定强度的级别不再加偏置惩罚。SCG 只求梯度时跳过多余的能量计算。各预设的层数、迭代上限与 PCG 容差保持不变。
+- **拓扑**　先约束含仿射的完整变换，再将场拟合回样条。对仍越界的体素，FNIT 额外沿最差点的行列式梯度修正局部系数，最多 32 步。只接受全图越界平方和下降的更新。由修正后的系数重算位移、图像和导数。每层 `qc["levels"][i]["topology_projection"]` 的 `range_after_refit`、`coefficient_repairs`、`range`、`succeeded` 分别记录修正前范围、接受步数、最终范围与达标状态。未达标时默认告警，底层类可设 `strict_topology=True` 中止。网格上全部为正仍不能保证连续空间处处可逆。
+- **调制**　FastVBM 选择 FNIRT 时，CPU 与 GPU 都用解析非线性 Jacobian 调制 GM。稠密场有限差分保留作质控。`jout` 不含仿射，和上述拓扑检查的量不同。
 
 ### GPU 执行方式
 
-`TorchFNIRT(..., execution="optimized")`、`run_fnirt(..., execution="optimized")` 与 CLI `--execution optimized` 默认启用：
+默认 `execution="optimized"`。Triton 合并三线性采样和求导，以 6 个对称权重计算空间法方程乘积，按原遍历顺序只处理需限制的角点。缺少 Triton 时用 PyTorch 张量运算。较长的固定 PCG 系统使用 CUDA Graph 重放，每组最多 4 步，设备端保留首次停止时的解。每个线程在每张卡复用一条流和独立显存池，求解不同系统时重新捕获。小系统、CPU、需要梯度的求解和其他模块的普通 PCG 回调保留直接执行。
 
-- 每个方向一个 Gaussian kernel，保留官方零填充、核生成和每个偏移赋值回 float32 的舍入顺序。未安装 Triton 时自动使用原张量平滑。
-- PCG 每轮合并分母与残差标量的 GPU→CPU 传输；每轮仍检查相同停止条件，无效分母不接受试算更新，不跳过迭代检查。
-- 缓存分辨率层内的 affine 网格、固定张量类型转换和 bending diagonal。
-- bending Hessian 在系数空间计算 `BᵀB` 的三个方向 Gram 乘积，避免每轮展开六张全网格导数场；energy 保留原 dense 算法及求和顺序。
-
-本轮继续减少重复计算：只在需要导数时计算 trilinear 梯度；T1 联合 linearization 复用已算好的强度多项式和 bias；每次联合 PCG matvec 只展开一次 FP64 形变增量，图像线性项仍按原路径转换为 FP32。上述三个改动保留原浮点运算和求和顺序，按冻结 optimized 基线逐位验证。
-
-`execution="reference"` 保留逐偏移平滑、逐标量 PCG 主机判断和 dense bending Hessian，用于检查执行改动。两条路径都采用修正后的 header `pixdim`、相同 cubic spline、SSD、强度模型、LM/SCG、PCG 容差、Jacobian 约束和配置。Gram 改变 FP64 求和顺序，不能称为逐 bit 相同；固定 FSL basisfield oracle 和真实 T1 配对用于验收。
-
-图像与插值为 float32；系数、法方程、Gram、PCG、强度模型及关键归约保留 float64。不使用 FP16/BF16。GPU 默认允许 TF32，不降低 FP64 算子的精度。上述优化使用主页环境已有的 PyTorch/Triton，无新增编译依赖，也不启动 FSL。对应原软件没有 `--execution` 或 `--device` 选项。
+`execution="reference"` 用于对照 PyTorch 执行策略。它保留逐偏移平滑、逐次主机判断和稠密弯曲能量算子，同样采用当前几何和强度模型。两种模式均不调用原软件。图像为 FP32，优化器、样条、法方程累加和关键归约保留 FP64，默认允许 TF32。未新增依赖。
 
 ### CPU 执行方式
 
 `device="cpu", execution="optimized"` 使用设备对应的保序平滑、弯曲能量、角点筛选和法方程缓冲。空间法方程在每次线性化时固定权重布局，PCG 中按原 FP64 运算顺序处理八个体素；尾部、非连续布局和非有限值块使用原标量算式。函数遵循调用方的 CPU 线程预算，不自行修改全局线程数。没有新增运行依赖，CPU helper 使用主页环境已有的 Numba；CUDA、需要梯度的 CPU 张量和 `execution="reference"` 保留各自路径。布局内存、逐位门槛、真实精度及速度见 [CPU 专页](CPU_BENCHMARK.md)。
 
-最新 v27 的 CPU 采样合并图像值、FOV 判定与所需梯度，SCG 梯度跳过未使用的代价计算；原插值舍入、真实 cost、有效 lambda 和 CUDA 路径保持原方式。当前组合源 v28 保留该注册器和采样 helper 的相同 SHA。[完整真实 SCG 阶段检查](CPU_BENCHMARK.md#v27-的完整-scg-阶段检查)记录了输出与迭代轨迹的逐位一致性；[完整功能报告](assets/cpu-functional-v27-node8-20261004.public.json)包含 13 项预设/参数分支在 1/8 线程预算的 26 项完整输出检查及八项新官方配对。
+历史 v27 的 CPU 采样合并图像值、FOV 判定与所需梯度，SCG 梯度跳过未使用的代价计算。当时的原插值舍入、真实 cost、有效 lambda 和 CUDA 路径保持原方式。当前组合源 v28 保留该注册器和采样 helper 的相同 SHA。[完整真实 SCG 阶段检查](CPU_BENCHMARK.md#v27-的完整-scg-阶段检查)记录了输出与迭代轨迹的逐位一致性；[完整功能报告](assets/cpu-functional-v27-node8-20261004.public.json)包含 13 项预设/参数分支在 1/8 线程预算的 26 项完整输出检查及八项新官方配对。
 
 ## 3. 命令行调用
 
@@ -256,6 +250,12 @@ fnirt --in=T1_brain.nii.gz --ref=MNI152_T1_2mm_brain.nii.gz \
 
 ## 5. 最新精度和运行时间
 
+<!-- h200-summary -->
+
+<details>
+<summary>2026 年 10 月的历史 CPU 实验与误差定位</summary>
+
+
 2026-10-06 新增[共享真实系统的有限诊断](../../validation/fnirt_shared_followup_20261006/README.md)：严格 CSC 乘法、直接除法与独立官方算术上下文配套后，固定 Hessian 的 PCG 自然停止于69轮，每轮向量／标量及最终1177个Double解逐位同官方。该算术进程只用于隔离benchmark，生产不得依赖它或安装FSL。当前FNIT第二个接受点的完整H相对差1.03e−9、RHS相对差8.36e−7；只改变Jte顺序降至7.37e−7，未解决完整组装差异。本轮未改生产、重跑完整配准或测GPU；以下完整精度／时间仍绑定原版本。
 
 随后[自有 Numba/llvmlite 求和候选](../../validation/fnirt_cpu_reductions_20261006/README.md)复现了这一保存系统：93行的465项标量和186项相对范数逐位相同，动态求解自然停止于69轮，逐轮向量与最终解不同bit数均为0。自有计算不调用FSL算术桥；运行前后503项输入/源码绑定通过。范数按原 `sqrt(SumSquare)` 两链平方累加实现，点积按现场观察的COOPERLAKE FMA顺序实现。这里只通过一个保存线性系统的核验，尚未接入生产矩阵自由回调，其他CPU/BLAS分支及完整组装、配准仍待验证；原CUDA分支未修改。
@@ -317,10 +317,13 @@ GPU为共享H100、TF32、20GB上限，完整TBSS保存16次，与FNIT基线1d31
 
 新增的 saved-basis 有限对照包含 **392** 项累加：最大绝对误差 `1.1926e-18`、relative L2 `3.2073e-15`，参考计算约 **1.074 s**、监督总计约 **1.468 s**。该范围不含完整 1177 项 Hessian、PCG、采样和最终非线性配准；生产 CPU/GPU 路径未因该诊断改变，因此不能外推为完整 FNIRT 等价或速度结论。见 [有限阶段报告](../../validation/fnirt_bending_saved_basis_first392_20261007/README.md)和[统一 benchmark 索引](../BENCHMARK_INDEX.md)。
 
+</details>
+
 ## 6. 最近版本和 benchmark
 
 | 日期 | 更新与验收 |
 |---|---|
+| 2026-12-13，H200 | 统一样条方向、偏置场、PCG 判停与 CUDA 加速。补齐统一命令行的 `--execution` 透传。用解析 Jacobian 做 GPU GM 调制。[三种配准与十例 BOLD](../../validation/nonlinear_registration/README.md) |
 | 2026-10-07，系数文件单位 | 修复 `make_fsl_coefficient_image` 未写空间／时间单位的问题，按 NEWIMAGE 写出 mm／sec（`xyzt_units=10`）；两项已有 I/O 测试通过。既有真实系数文件核对确认原候选为 0、官方为 10；没有重跑配准或新增速度结论。另明确完整 GM 对照的 moved／调制参考来自后续 `applywarp`／`fslmaths`，不是 FNIRT `--iout`。[保存合同与对照范围](../../validation/fnirt_output_header_20261007/README.md)。 |
 | 2026-10-06，有限共享系统 | 固定真实H/RHS的69轮算术恢复、第二接受点组装定位；生产与GPU未改，[报告](../../validation/fnirt_shared_followup_20261006/README.md)。这不是新的完整FNIRT benchmark。 |
 | 2026-10-06，自有CPU归约 | Numba/llvmlite的465项标量、186项相对范数及69轮保存系统轨迹逐位通过；生产未接入，[报告](../../validation/fnirt_cpu_reductions_20261006/README.md)。完整组装和非线性配准仍待验收。 |

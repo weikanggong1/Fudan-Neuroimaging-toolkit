@@ -44,7 +44,7 @@
 | `recon-all` | 历史CPU完整T1：官方4600.035 s、FNIT4829.697 s，68区厚度MAE0.017 mm；保留原版本。 | 2026-10-17同H100/四线程，两例CLI2398.175→2299.843 s、2198.098→2131.620 s，观察缩短4.10%/3.02%；四次138输出及生产基本网格通过。 | 同期分割/最终几何/脑区量保持，局部GPU图零容差失败保留；官方厚度MAE0.01681/0.01904 mm、严格14/138和23/138。局部穿越仍在，整体等效与自有20 GB未判定；非同环境官方速度配对。见[当前完整报告](../validation/recon_all/optimizations/20261017_sphere_normals/WHOLE_RESULTS.md)。 |
 | `segment_subregions` / `segment_nuclei` | 脑干拟合占约 91% API；优化后后验/拟合状态相同，API 降低 8.76%。原始 T1 全亚区 104.02 min；官方同范围完整时钟缺失。 | 本轮没有新的完整 GPU 端到端时钟。 | 原网格仅 4/105、高分辨率 5/105 分区通过，不能外推完整亚区等价。见 [亚区页](subregions/README.md)。 |
 | `robust_register` | 真实安装包 20/20 精度门通过；冷 API 2.254 s，导入另计 1.594 s；官方冷 CLI 更快。 | 未测完整 GPU 速度。 | RAS/几何/保存字段合同通过，保持“不宣称提速”。见 [robust register 页](robust_register/README.md)。 |
-| `TorchFNIRT` | 2026-10-07 新增 392 项 saved-basis 有限对照：max abs 1.1926×10⁻¹⁸、relative L2 3.2073×10⁻¹⁵；参考 1.074 s、监督总计 1.468 s。 | 原 CUDA 路径未改，本轮没有新完整 GPU 计时。 | 仅为 392 项累加，不包含完整 1177/Hessian/PCG/采样/最终配准，不能写成完整 FNIRT 等价。见 [FNIRT 页](fnirt/README.md)。 |
+| `TorchFNIRT` | 2026-10 的 CPU 分项见[历史记录](fnirt/README.md)。 | 2026-12-13 完成 H200 的 GM、T1、FA 及 10 例 BOLD 的独立进程与预热测量。 | 三个专用预设与原生形变的差距缩小。短 BOLD 的非正 Jacobian 减少，与 FSL 的一致性略降。[按例记录与脑图](../validation/nonlinear_registration/README.md) |
 
 ## 可追溯报告
 

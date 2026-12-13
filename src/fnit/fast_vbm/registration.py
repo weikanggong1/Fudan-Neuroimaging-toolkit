@@ -351,16 +351,18 @@ def _pull_ras_to_fsl_fields(pull, moving, fixed, flirt_matrix, *, device):
         np.linalg.norm(fixed_world[:3, :3], axis=0),
     )
 
+    # Geometry must be independent of TF32 state, even when an earlier
+    # applywarp call enabled it. Quantize once after subtracting positions.
     axes = torch.meshgrid(
         *(
-            torch.arange(size, dtype=torch.float32, device=device)
+            torch.arange(size, dtype=torch.float64, device=device)
             for size in shape
         ),
         indexing="ij",
     )
     target_voxels = torch.stack(axes).reshape(3, -1)
     fixed_world_tensor = torch.as_tensor(
-        fixed_world, dtype=torch.float32, device=device
+        fixed_world, dtype=torch.float64, device=device
     )
     target_world = (
         fixed_world_tensor[:3, :3] @ target_voxels
@@ -368,23 +370,23 @@ def _pull_ras_to_fsl_fields(pull, moving, fixed, flirt_matrix, *, device):
     )
     displacement_tensor = torch.as_tensor(
         np.moveaxis(displacement, -1, 0).copy(),
-        dtype=torch.float32,
+        dtype=torch.float64,
         device=device,
     ).reshape(3, -1)
     source_world = target_world + displacement_tensor
 
     moving_world_to_voxel = torch.as_tensor(
-        np.linalg.inv(moving_world), dtype=torch.float32, device=device
+        np.linalg.inv(moving_world), dtype=torch.float64, device=device
     )
     source_voxels = (
         moving_world_to_voxel[:3, :3] @ source_world
         + moving_world_to_voxel[:3, 3:4]
     )
     moving_fsl_tensor = torch.as_tensor(
-        moving_fsl, dtype=torch.float32, device=device
+        moving_fsl, dtype=torch.float64, device=device
     )
     fixed_fsl_tensor = torch.as_tensor(
-        fixed_fsl, dtype=torch.float32, device=device
+        fixed_fsl, dtype=torch.float64, device=device
     )
     source_fsl = (
         moving_fsl_tensor[:3, :3] @ source_voxels
@@ -395,7 +397,7 @@ def _pull_ras_to_fsl_fields(pull, moving, fixed, flirt_matrix, *, device):
         + fixed_fsl_tensor[:3, 3:4]
     )
     affine_pull = torch.linalg.inv(
-        torch.as_tensor(flirt_matrix, dtype=torch.float32, device=device)
+        torch.as_tensor(flirt_matrix, dtype=torch.float64, device=device)
     )
     affine_source_fsl = (
         affine_pull[:3, :3] @ target_fsl + affine_pull[:3, 3:4]
@@ -403,8 +405,8 @@ def _pull_ras_to_fsl_fields(pull, moving, fixed, flirt_matrix, *, device):
     residual = (source_fsl - affine_source_fsl).reshape(3, *shape)
     dense_relative = (source_fsl - target_fsl).reshape(3, *shape)
     return (
-        residual.movedim(0, -1).contiguous(),
-        dense_relative.movedim(0, -1).contiguous(),
+        residual.movedim(0, -1).float().contiguous(),
+        dense_relative.movedim(0, -1).float().contiguous(),
         fixed_fsl,
     )
 
@@ -499,15 +501,13 @@ def _register_gm(
 ):
     """Register one GM PVE image to a GM template and compute modulation.
 
-    Both public backends use the same GM arrays, FSL-correlation-ratio FLIRT
-    stage, reference grid, RAS-to-FSL warp conversion, GPU ``applywarp``
-    resampling and modulation. CPU FNIRT uses the estimator's analytic
-    coefficient Jacobian, matching FSL ``fnirt --jout``. CUDA FNIRT and
-    SynthMorph retain the dense nonlinear-only Jacobian. Nonlinear pull
-    estimation uses SynthMorph deform or :class:`~fnit.fnirt.TorchFNIRT`.
-
-    The affine preparation stage always runs the package TorchFLIRT
-    implementation.
+    Both backends use TorchFLIRT for affine initialization and TorchApplyWarp
+    to resample the GM image with the full dense relative pull. Modulation
+    excludes the affine determinant. On both CPU and CUDA, TorchFNIRT supplies
+    the analytic nonlinear Jacobian of its spline coefficients, following the
+    FSL ``fnirt --jout`` convention. The finite-difference estimate from the
+    residual field serves as a QC comparison for TorchFNIRT and as the
+    modulation factor for the default SynthMorph backend.
     """
     device = torch.device(device)
     if device.type == "cuda" and not torch.cuda.is_available():
@@ -629,10 +629,10 @@ def _register_gm(
                 jacobian, native_jacobian
             ),
         }
-    use_analytic_jacobian = package_fnirt and device.type == "cpu"
+    use_analytic_jacobian = package_fnirt
     if use_analytic_jacobian:
         if native_jacobian is None or not np.isfinite(native_jacobian).all():
-            raise ValueError("CPU FNIRT requires a finite analytic nonlinear Jacobian")
+            raise ValueError("FNIRT requires a finite analytic nonlinear Jacobian")
         # TorchFNIRT already evaluated the final spline coefficients with
         # their physical voxel sizes. Avoid replacing that FSL --jout
         # definition with finite differences of the sampled pull field.

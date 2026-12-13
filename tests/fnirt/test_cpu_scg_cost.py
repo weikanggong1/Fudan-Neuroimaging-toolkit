@@ -205,7 +205,7 @@ def test_original_failures_and_cpu_private_guard():
         with pytest.raises(RuntimeError, match="fewer than eight"):
             system.gradient(coefficients, scale, **kwargs)
     candidate, b, t, _ = fixture(new)
-    with pytest.raises(ValueError, match="CPU derivative-only"):
+    with pytest.raises(ValueError, match="derivative-only"):
         candidate.evaluate(b, t, derivatives=False, _compute_cost=False)
     for system, coefficients, scale in ((original, a, s), (candidate, b, t)):
         system.reference_mask.fill_(True)
@@ -270,10 +270,10 @@ def test_cpu_complete_public_api_uses_skip_only_in_scg_and_keeps_outputs(threads
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="actual CUDA required")
 @pytest.mark.parametrize("scale_fit", [False, True])
-def test_cuda_cost_and_gradient_body_unchanged(scale_fit):
+def test_cuda_gradient_skips_only_unused_energy(scale_fit):
     original, a, s, _ = fixture(old, device="cuda", scale_fit=scale_fit)
     candidate, b, t, calls = fixture(new, device="cuda", scale_fit=scale_fit)
     expected_state, expected = original.gradient(a, s)
     actual_state, actual = candidate.gradient(b, t, _skip_cost=True)
-    bits(actual, expected); state_equal(actual_state, expected_state)
-    assert calls["energy"] == 1
+    bits(actual, expected); state_equal(actual_state, expected_state, skipped=True)
+    assert calls["energy"] == 0

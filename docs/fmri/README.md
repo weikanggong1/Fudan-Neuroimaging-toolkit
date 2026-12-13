@@ -17,10 +17,9 @@
 `clean` 在 FEAT 分支加入强度缩放、高通、PICA/ICA-AROMA 及可选混杂回归。
 运行时复用 FNIT 模块，不执行 FSL、FreeSurfer、AFNI 或 fMRIPrep。
 
-BOLD→T1w 使用初始线性配准和 BBR；
-T1w→MNI 使用所选 SynthMorph，或 TorchFLIRT 仿射接 TorchFNIRT。
-因此 BBR 属于 BOLD→T1w，T1w→MNI 的 FNIRT 分支是 FLIRT＋FNIRT。
-接口默认 `registration_backend="synthmorph"`；下方例子明确选择 FNIRT。
+BOLD 参考图到 T1w 的配准使用线性初值和 [BBR](bbr.md)。
+T1w 到 MNI 的两种后端都先用 `TorchFLIRT` 求仿射，再用默认的 SynthMorph 或可选的 `TorchFNIRT` 估计非线性形变。
+下例选择 `registration_backend="fnirt"`。CUDA 默认使用共享 FNIRT 优化器，按 T1 预设处理去颅骨的 T1w 和 MNI 脑模板。
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryTextColor": "#000000", "primaryBorderColor": "#000000", "lineColor": "#000000", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff"}}}%%
@@ -39,9 +38,9 @@ flowchart TD
     subgraph ANAT[解剖与标准空间准备]
         B0[T1w 脑提取<br/>生成源空间 brain mask]:::fnit
         B1[载入 MNI152NLin6Asym 2 mm<br/>模板与可选目标 mask]:::fnit
-        B2{registration_backend}:::decision
+        B2{TorchFLIRT 仿射后<br/>选择非线性后端}:::decision
         B3[SynthMorph<br/>T1w→MNI 非线性变换]:::fnit
-        B4[TorchFLIRT 仿射初始化<br/>+ TorchFNIRT 非线性变换]:::fnit
+        B4[TorchFNIRT<br/>T1w→MNI 非线性变换]:::fnit
         B0 --> B2
         B1 --> B2
         B2 -->|synthmorph| B3
@@ -189,10 +188,11 @@ bids/
 | `overwrite` | 否 | bool | `False` | 允许替换该 run 最终输出；False 拒绝已有最终文件。 |
 | `reuse_anatomical` | 否 | bool | `True` | 核验来源后复用该被试/会话的解剖缓存。 |
 | `bbr_execution` | 否 | str | `'auto'` | [BBR](bbr.md) 在 CUDA 上默认使用快速 FLIRT 初值及批量边界搜索。CPU 默认批量评估候选，`reference` 可选逐项评估。 |
-| `fnirt_execution` | 否 | str | `'optimized'` | optimized 或 reference；仅 FNIRT 分支。 |
+| `fnirt_execution` | 否 | str | `'optimized'` | FNIRT 默认使用优化实现。选择 `reference` 可核对 FNIT 内部算子，两种模式都不调用 FSL。 |
 
 `clean` 的回归、ICA 和滤波选项不会作用于 `preproc`。
-`fnirt_config` 只适用于 FNIRT 分支；预设及配置对象见 [FNIRT 手册](../fnirt/README.md)。
+`fnirt_config` 只适用于 FNIRT 分支。省略它会使用 `t1`，显式传入 `"default"` 则切换为通用预设。详见 [FNIRT 手册](../fnirt/README.md)。
+解剖缓存命中时复用既有 T1w→MNI 结果。重新估计配准可设 `reuse_anatomical=False` 或传入 `--no-anatomical-cache`。形变文件的坐标约定和 BOLD 的一次插值步骤见[标准化与重采样](normalization.md)。
 更换参数后应使用新的输出目录，或明确选择覆盖；不能通过改 JSON 把旧结果标成新处理。
 
 ### 输出
@@ -269,7 +269,7 @@ fnit-fmri volume --bids-root /data/bids \
 | `--t1w-image` | `t1w_image` | 明确选择同被试 T1w；多个候选时必须指定。 |
 | `--mni-brain-mask` | `mni_brain_mask` | 与模板同网格的脑掩膜；未给出时提取模板脑区。 |
 | `--registration-backend` | `registration_backend` | T1w→MNI 选择 synthmorph 或 fnirt；BOLD→T1w 均使用 BBR。 |
-| `--fnirt-preset` | `fnirt_config` | FNIRT 配置；None 在 fnirt 分支解析为 t1 预设。 |
+| `--fnirt-preset` | `fnirt_config` | FNIRT 分支省略时使用 `t1`。可选 `default`、`gm`、`t1`、`tbss`。 |
 | `--synthstrip-weights` | `synthstrip_weights` | SynthStrip 权重；None 从配置解析。 |
 | `--synthmorph-weights` | `synthmorph_weights` | SynthMorph 权重目录；仅 synthmorph 分支使用。 |
 | `--ica-n-components` | `ica_n_components` | PICA 成分数；None 自动定阶。 |
@@ -331,10 +331,9 @@ apptainer run --cleanenv \
 
 ## 5. 最新精度和运行时间
 
-本次资源与文档整理没有重跑 MRI。下列结果保留各自冻结源码、样本量和时钟边界；
-完整旧章、逐输出差异、CPU profiling 和原始报告见 [benchmark 详情](../../validation/fmri/readme_benchmark_details_20261006.md)。
+[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)记录了 T1w→MNI 的 FLIRT 初值、FNIRT 估计及用已保存的位移场重采样 T1w。该段不含 BBR、逐帧 BOLD 处理或去噪。下列历史完整流程按各自的源码、样本量和计时范围列出。逐输出差异和 CPU 性能分析见 [benchmark 详情](../../validation/fmri/readme_benchmark_details_20261006.md)。
 
-### 最新完整 volume 验证：单例、完整180帧
+### 2026-10-06 完整 volume 验证，单例 180 帧
 
 2026-10-06 的真实公开单例对照使用 FNIT 基线 `6f624040`、候选 `98019133` 和官方
 fMRIPrep25.2.4。STC 关闭；CPU1/CPU8，PyTorch interop=1。FNIT 优化前后绑定同一组物理核，
@@ -414,9 +413,9 @@ NRMSE以各对参照端RMS归一；FNIT API与冷容器时钟边界不同，见[
 
 
 <!-- FNIT-UNIFIED-BENCHMARK-20261008 -->
-### 本轮统一 benchmark 摘要（2026-10-08）
+### 统一 benchmark 历史摘要（2026-10-08）
 
-当前 H100 完整 volume API 为 **1225.84 s**，PyTorch peak allocation **13.31 GB**；FEAT **700.033 s**、PICA/ICA-AROMA/混杂回归 **171.502 s**、clean MNI 重采样 **47.151 s**、T1w/MNI 单次插值与写出 **254.356 s**。本轮使用 95 个 ICA 成分、37 次迭代和 39 个 AROMA 噪声成分。fMRIPrep 25.2.4 体积-only、STC 关闭、8 线程的一次完整 wall clock 为 **3775.517 s**；硬件、缓存与流程范围不同，不能直接换算通用加速比。FNIT 优化前后十项科学输出共 395,140,404 个值逐值一致。CPU 的 FNIRT/SynthMorph 1/8 线程和 MNI 全网格误差保留在本节原表；统一入口见 [benchmark 索引](../BENCHMARK_INDEX.md)。
+该次 H100 完整 volume API 为 **1225.84 s**，PyTorch peak allocation **13.31 GB**；FEAT **700.033 s**、PICA/ICA-AROMA/混杂回归 **171.502 s**、clean MNI 重采样 **47.151 s**、T1w/MNI 单次插值与写出 **254.356 s**。本轮使用 95 个 ICA 成分、37 次迭代和 39 个 AROMA 噪声成分。fMRIPrep 25.2.4 体积-only、STC 关闭、8 线程的一次完整 wall clock 为 **3775.517 s**；硬件、缓存与流程范围不同，不能直接换算通用加速比。FNIT 优化前后十项科学输出共 395,140,404 个值逐值一致。CPU 的 FNIRT/SynthMorph 1/8 线程和 MNI 全网格误差保留在本节原表；统一入口见 [benchmark 索引](../BENCHMARK_INDEX.md)。
 
 ## 6. 最近版本和 benchmark
 
@@ -430,6 +429,7 @@ NRMSE以各对参照端RMS归一；FNIT API与冷容器时钟边界不同，见[
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | T1w→MNI 配准 | 函数与 volume 共用优化后的 `TorchFNIRT`，保留默认 SynthMorph 和原有 BBR 路径。 | [T1 配准与位移场重采样](../../validation/nonlinear_registration/README.md) |
 | 2026-12-13 | CUDA 默认执行方式 | 自动使用快速 MCFLIRT、FLIRT 和 BBR。运行记录中 `bbr_execution_requested` 为传入选项，`bbr_execution` 为实际执行方式。 | [线性配准分项实测](../../validation/linear_registration/README.md)，不含完整体积流程。 |
 | 2026-10-06 | `_save_mask`／源码 `3e55f787…` | 继承 reference 的 xyz 单位，修复保存的 mask 空间单位丢失。 | [四份完整真实 mask 的值/网格/其他头字节一致；独立官方 Dice](../../validation/fmri_cpu_20261004/task05_volume/mask_units_writer_replay_v1.public.json)。 |
 | 2026-10-06 | `6f624040`→`98019133` | 两后端 CPU1/CPU8 的完整 first/warm 优化比较。 | [16 次正常 API；旧、新及缓存十科学输出逐值精确](../../validation/fmri_cpu_20261004/task05_volume/final_merged_cpu_v1.public.json)。 |

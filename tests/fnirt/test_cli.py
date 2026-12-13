@@ -478,7 +478,8 @@ def test_cli_allows_fsl_default_affine_cout_and_device(monkeypatch):
     }
 
 
-def test_root_cli_dispatches_to_the_same_fnirt_wrapper(monkeypatch):
+@pytest.mark.parametrize("execution", [None, "reference"])
+def test_root_cli_dispatches_to_the_same_fnirt_wrapper(monkeypatch, execution):
     captured = {}
 
     def fake_run(*args, **kwargs):
@@ -497,6 +498,7 @@ def test_root_cli_dispatches_to_the_same_fnirt_wrapper(monkeypatch):
             "--jout", "jacobian.nii.gz",
             "--refmask", "mask.nii.gz",
             "--device", "cuda:1",
+            *([] if execution is None else ["--execution", execution]),
         ]
     )
     assert captured["args"] == (
@@ -509,5 +511,6 @@ def test_root_cli_dispatches_to_the_same_fnirt_wrapper(monkeypatch):
         "refmask": "mask.nii.gz",
         "config": FNIRTConfig(),
         "device": "cuda:1",
+        "execution": execution or "optimized",
         "overwrite": False,
     }

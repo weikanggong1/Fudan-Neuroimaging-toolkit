@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import os
 
 import torch
 
@@ -31,8 +32,10 @@ def preconditioned_conjugate_gradient(
     *,
     diagonal: torch.Tensor | None = None,
     tolerance: float = 1e-3,
+    residual_scale: torch.Tensor | None = None,
     max_iterations: int = 500,
     execution: str = "optimized",
+    cuda_graph: bool = False,
 ):
     """Solve a symmetric positive-definite system using matrix-free PCG.
 
@@ -40,6 +43,10 @@ def preconditioned_conjugate_gradient(
     ``1e-3`` and at most 500 iterations.  The stopping rule here uses the
     unpreconditioned residual norm relative to the right-hand-side norm.  This
     is the stopping rule in the IML++ ``CG`` routine used by FSL 6.0.7.4.
+
+    ``cuda_graph=True`` is for a fixed, capture-safe, side-effect-free linear
+    operator. The optimized CUDA solver checks several replays at once and
+    keeps the first stopping state. Stateful callbacks should use the default.
     """
     if tolerance <= 0 or max_iterations < 1:
         raise ValueError("invalid PCG stopping parameters")
@@ -55,9 +62,19 @@ def preconditioned_conjugate_gradient(
         floor = torch.finfo(rhs.dtype).eps * diagonal.abs().mean().clamp_min(1)
         inverse_diagonal = diagonal.clamp_min(floor).reciprocal()
 
+    # Only the stopping criterion changes under a parameter basis change.
+    # The preconditioner, Krylov products and updates keep the original units.
+    if residual_scale is not None and (residual_scale.shape != rhs.shape
+                                       or residual_scale.dtype != rhs.dtype
+                                       or residual_scale.device != rhs.device):
+        raise ValueError("residual_scale must match rhs shape, dtype and device")
+
+    def residual_norm(value):
+        return torch.linalg.vector_norm(value if residual_scale is None else value * residual_scale)
+
     solution = torch.zeros_like(rhs)
     residual = rhs.clone()
-    rhs_norm = torch.linalg.vector_norm(rhs)
+    rhs_norm = residual_norm(rhs)
     if float(rhs_norm) == 0:
         return solution, PCGReport(0, True, 0.0)
     preconditioned = inverse_diagonal * residual
@@ -77,7 +94,7 @@ def preconditioned_conjugate_gradient(
             candidate_residual = residual - alpha * product
             denominator_value, candidate_relative = torch.stack((
                 denominator,
-                torch.linalg.vector_norm(candidate_residual) / rhs_norm,
+                residual_norm(candidate_residual) / rhs_norm,
             )).detach().cpu().tolist()
             if not math.isfinite(denominator_value) or denominator_value <= 0:
                 return solution, PCGReport(iteration - 1, False, relative)
@@ -89,7 +106,7 @@ def preconditioned_conjugate_gradient(
             alpha = rz / denominator
             solution = solution + alpha * direction
             residual = residual - alpha * product
-            relative = float(torch.linalg.vector_norm(residual) / rhs_norm)
+            relative = float(residual_norm(residual) / rhs_norm)
         if relative <= tolerance:
             return solution, PCGReport(iteration, True, relative)
         preconditioned = inverse_diagonal * residual
@@ -97,6 +114,21 @@ def preconditioned_conjugate_gradient(
         beta = new_rz / rz.clamp_min(torch.finfo(rhs.dtype).tiny)
         direction = preconditioned + beta * direction
         rz = new_rz
+        # Ordinary PCG callbacks may have observable side effects (TOPUP or
+        # user-supplied operators). Only FNIRT's fixed LM operator opts in.
+        # The first four genuine iterations also warm up the spline kernels.
+        if (iteration == 4 and cuda_graph and rhs.is_cuda and execution == "optimized"
+                and max_iterations - iteration >= 8
+                and rhs.dtype in (torch.float32, torch.float64)
+                and not (solution.requires_grad or direction.requires_grad or rhs_norm.requires_grad)
+                and "PYTORCH_NO_CUDA_MEMORY_CACHING" not in os.environ):
+            from ._pcg_cuda import finish_pcg
+
+            return finish_pcg(
+                matvec, solution, residual, direction, rz, inverse_diagonal, rhs_norm,
+                iteration, relative, tolerance, max_iterations,
+                residual_scale=residual_scale,
+            )
     return solution, PCGReport(max_iterations, False, relative)
 
 

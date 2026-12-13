@@ -4,6 +4,8 @@
 
 `register_t1_to_mni` 先用 FNIT `TorchFLIRT` 求 T1→模板的 12 自由度初始矩阵，再从 `SynthMorph` 或 `TorchFNIRT` 中选择非线性配准。两者都输出 **MNI 网格上指向 T1 的 RAS 毫米位移场**。
 
+独立函数使用 `backend="fnirt"`，完整 volume 使用 `registration_backend="fnirt"` 或 `--registration-backend fnirt`。两者的默认后端仍为 SynthMorph。选择 FNIRT 后，省略 `fnirt_config` 会使用 `t1` 预设。完整流程在解剖缓存未命中时调用此函数，输入去颅骨的个体 T1、MNI 脑模板和对应的模板掩膜。
+
 volume 的四个最终空间采样节点随配准后端调用公共组件：FNIRT 分支使用 `TorchApplyWarp.run_world` / `apply_world`，SynthMorph 分支使用 `apply_transform(WorldTransformChain)`。两种入口共用从成熟 fMRI 实现抽出的 `fnit._world_resampling.resample_world_image`，按原顺序组合形变、BBR 与逐帧运动，只对源 BOLD 插值一次。运行时由 nibabel 读写、NumPy/PyTorch 计算，不调用 FSL、FreeSurfer 或 fMRIPrep。
 
 ```mermaid
@@ -50,7 +52,7 @@ FNIT 默认关闭 STC；显式开启时，minimal BOLD 是已完成 STC、尚未
 | `synthmorph_weights` | deform 权重文件的绝对路径；只对 `backend="synthmorph"` 有效。`None` 时按 FNIT 权重配置解析。 |
 | `reference_mask` | 可选的 `mni_brain` 网格二值掩膜，只供 PyTorch FNIRT 使用；SynthMorph 不读取它。 |
 | `fnirt_config` | FNIRT 预设名称或 `FNIRTConfig` 对象；`backend="fnirt"` 时默认 `"t1"`。可用 `dataclasses.replace(T1FNIRTConfig(), ...)` 更改参数；SynthMorph 分支不接收此选项。 |
-| `fnirt_execution` | `"optimized"`（默认）用缓存、GPU 平滑与系数空间算子；`"reference"` 保留串行平滑、dense 弯曲算子及原 PCG 执行方式。两者使用相同配置、精度和停止准则；切换只适用于 FNIRT。 |
+| `fnirt_execution` | 默认 `"optimized"`。CUDA 上复用共享 FNIRT 的平滑、样条和线性方程求解优化。可用 `"reference"` 核对 FNIT 内部参考实现，两者使用相同配准配置，都不启动 FSL。 |
 | `device` | 如 `"cuda:0"` 或 `"cpu"`；`None` 时优先 CUDA。GPU 默认允许 TF32，图像与形变使用 float32，不启用 float16。 |
 
 返回 `T1MNIResult`。`affine` 是 **T1→MNI 的 FSL scaled-mm 初始矩阵文件** `T1_to_MNI152_2mm_affine.mat`；`moving_to_fixed_world` 是对应的 RAS world 4×4 NumPy 数组。`pull_ras` 是 `MNI152_2mm_to_T1_pull_ras.nii.gz`，shape 为 MNI `X×Y×Z×3`，三个分量单位是 RAS 毫米。对某个 MNI world 坐标 `p`，对应 T1 world 坐标为 `p + pull_ras(p)`。这个位移场已经包含初始仿射与非线性形变；应用它时**不要再叠加 `affine`**。`backend` 记录选择的方法；`qc` 在 FNIRT 分支返回逐层优化、强度多项式、偏置场范围和显存精度设置，SynthMorph 分支为 `None`。`timing_seconds` 分开返回 `t1_to_mni_affine`、`t1_to_mni_nonlinear`、`warp_conversion`，仅在阶段边界同步 GPU。完整流程在 BIDS BOLD 的 JSON 中记录 QC 与这些阶段耗时。
@@ -91,7 +93,7 @@ FNIT 默认关闭 STC；显式开启时，minimal BOLD 是已完成 STC、尚未
 
 `grid-constant` 样条先在三个空间轴补 12 个零体素，再用 float64 镜像系统求系数和查询；源图像及输出仍为 float32。`linear`/`nearest` 使用零扩展的 `grid_sample`，该分支不夹回微小图像外坐标。`periodic` 样条保留 float32 周期系数，三种插值均将 `[−1e-6, N−1+1e-6]` 内的舍入偏差夹回源 FOV，更远位置置零。mask 仍按原乘法应用，保留零的符号位。
 
-world 路径默认每批 8 帧、每批空间查询 262,144 点，不沿时间轴做系数滤波。样条的 FP64 系数、FFT 和查询缓冲按原数据流分块；它不采用独立线性 sampler 的 8 GiB 自动帧预算。本轮 <20 GB 验收的 allocated/reserved 峰值由新验证报告记录。
+world 路径默认每批 8 帧、每批空间查询 262,144 点，不沿时间轴做系数滤波。样条的 FP64 系数、FFT 和查询缓冲按原数据流分块；它不采用独立线性 sampler 的 8 GiB 自动帧预算。独立配准和完整 volume 的峰值显存须按各自的计时范围查看。
 
 ### FNIRT 分支：配准与 clean 公共调用
 
@@ -239,26 +241,28 @@ SynthMorph 使用学习得到的 deform 网络。PyTorch FNIRT 复用 FNIT 的 B
 
 ## 最新真实数据精度、耗时与脑图
 
-### 当前公共入口与完整 volume
+[FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)分别记录独立配准和 fMRI 调用路径。后者由 `register_t1_to_mni` 自行估计仿射和形变，保存 RAS 位移场后再应用到 T1 图像，用于检查方向和重采样。完整 BOLD 处理还包括 BBR、运动估计及相应的图像处理，历史记录如下。
 
-`81f1bb3` 的 FNIRT/SynthMorph 四个最终节点实际路由、完整 **490 帧**新旧 FNIT 逐位精度、分步骤时间和 allocated/reserved 均已验证，集中见[volume 当前实测](README.md#latest-real-benchmark)与[独立报告](../../validation/fmri/public_resamplers_20261002/README.md)。FNIRT API 含保存为 **542.12 s**，SynthMorph 为 **461.54 s**；峰值 allocated 为 **6.50 / 13.31 GB**。此入口重构保留原有机制，不新增官方等价结论。
+### 历史公共入口与完整 volume
 
-![当前 FNIRT volume 公共入口：首帧与零差](../../validation/fmri/public_resamplers_20261002/figures/volume_fnirt.png)
+`81f1bb3` 的 FNIRT/SynthMorph 四个最终节点实际路由、完整 **490 帧**新旧 FNIT 逐位精度、分步骤时间和 allocated/reserved 均已验证，集中见[volume 历史记录](README.md#latest-real-benchmark)与[独立报告](../../validation/fmri/public_resamplers_20261002/README.md)。FNIRT API 含保存为 **542.12 s**，SynthMorph 为 **461.54 s**；峰值 allocated 为 **6.50 / 13.31 GB**。此入口重构保留原有机制，不新增官方等价结论。
+
+![2026-10-02 FNIRT volume 公共入口首帧与零差](../../validation/fmri/public_resamplers_20261002/figures/volume_fnirt.png)
 
 ### 官方配准与固定变换采样
 
 | 验证范围 | 指标与计时 | 报告 |
 |---|---|---|
-| 2026-10-01，同一真实已处理 T1、FSL 初始 affine 和 mask，仅六级 FNIRT | 当时 optimized 首次/热调用 **32.595 / 30.422 s**；FSL CPU **217.558 s**。warped T1 r **0.99771788**、RMSE **16.83218**；pull median/p95 **0.05176 / 0.23294 mm**，脑支持 Dice **0.99922162**。 | [配准报告](../../validation/fmri/registration_gpu.current.public.json)、[FNIRT 独立页](../fnirt/README.md#t1w-专用预设当前-gpu-修复版) |
+| 2026-10-01，同一真实已处理 T1、FSL 初始 affine 和 mask，仅六级 FNIRT | 当时 optimized 首次/热调用 **32.595 / 30.422 s**；FSL CPU **217.558 s**。warped T1 r **0.99771788**、RMSE **16.83218**；pull median/p95 **0.05176 / 0.23294 mm**，脑支持 Dice **0.99922162**。 | [配准报告](../../validation/fmri/registration_gpu.current.public.json)、[FNIRT 独立页](../fnirt/README.md) |
 | 2026-10-02，FNIRT 无损算子优化 | 三条完整 pipeline 实际执行 FNIRT；完整 volume 对此前候选和集成版科学输出逐位相同。 | [版本绑定的完整报告](../../validation/registration_lossless_20261002/README.md) |
 | 固定 FNIT 变换与目标网格，490 帧 preproc 对官方串行函数 | T1w **37.97 s**、MNI **99.19 s**（含读写）；两者最大差 **0.00048828125**，原数值门通过。 | [全帧控制](../../validation/fmri/fmriprep/native_float32_resampler_invariance_full490.public.json) |
 | 固定官方实际目标与变换，490 帧 preproc | T1w **32.96 s**，max **0.0009765625**，通过；MNI **107.94 s**，RMSE **33.6142**、max **22930.4144**，未通过。 | [实际节点报告](../../validation/fmri/fmriprep/actual_node_interpolation_full490.public.json) |
 
-FNIRT CPU 命令包括启动和读写；FNIT 函数计时排除最终写盘；共享资源与计时范围不同。固定 T1 的更早处理来源未知，也不等于扫描仪原始 T1。最新 FNIRT 性能与 profile 应读取版本绑定的独立功能页，不用旧单函数时间代替完整 pipeline。
+FNIRT CPU 命令包括启动和读写；FNIT 函数计时排除最终写盘；共享资源与计时范围不同。固定 T1 的更早处理来源未知，也不等于扫描仪原始 T1。这些历史计时只适用于表中对应的版本和输入范围。
 
 官方实际 MNI 产物有 **12/490 帧**不等于同输入串行源码回放，原因仍未确定；FNIT 对串行回放最大差 **0.000244140625**。保留实际产物未通过的门，见[失败诊断](../../validation/fmri/fmriprep/actual_node_mni_replay_failure.public.json)。
 
-当前 clean 的周期系数边界、World 最近邻半整数取偶与 FSL 对应规则不同；SynthMorph World 样条也不是官方默认线性 apply。固定 warp 的历史高度相关结果不能关闭这些机制差异，详见[重采样审计](../../validation/fmri/resampling_audit_20261002/README.md)。本次整理保持原算法。
+当前 clean 的周期系数边界、World 最近邻半整数取偶与 FSL 对应规则不同；SynthMorph World 样条也不是官方默认线性 apply。固定 warp 的历史高度相关结果不能关闭这些机制差异，详见[重采样审计](../../validation/fmri/resampling_audit_20261002/README.md)。
 
 跨 run 解剖缓存的真实测试：首次 **41.118 s**，哈希核验命中 **0.0785 s**，产物 SHA 相同。缓存包括本包 FLIRT 初始化，不是固定 FSL affine 的 FNIRT 控制；范围与失效条件见[volume 输出](README.md#输出结构与来源)。
 
@@ -266,7 +270,8 @@ FNIRT CPU 命令包括启动和读写；FNIT 函数计时排除最终写盘；�
 
 | 版本/日期 | 更新与保留证据 |
 |---|---|
-| 2026-10-02 文档整理 | 统一当前公共入口及参数说明；历史表转专属报告，算法不变。 |
+| 2026-12-13 | T1 配准接入共享 FNIRT 的 CUDA 求解器，保留原有仿射文件和 MNI→T1 RAS 位移场输出。见[性能与精度对照](../../validation/nonlinear_registration/README.md)。 |
+| 2026-10-02 文档整理 | 统一当时的公共入口及参数说明，历史表转专属报告。 |
 | `81f1bb3` | FNIRT 用 `TorchApplyWarp.run_world`，SynthMorph 用 `apply_transform(WorldTransformChain)`；四个最终节点与原 FNIT 完整输出逐位相同。 |
 | 2026-10-02 FNIRT 优化 | 固定输入及真实 volume/fastvbm/dMRI 连续调用验收，见[统一报告](../../validation/registration_lossless_20261002/README.md)。 |
 | 2026-10-01 共享采样子函数修正 | 保留 RAS mm 单位、外部 float64 场精度及长度 1/2 的镜像/周期短轴支持；原生 float32 场的完整 490 帧输出不变。见[全帧报告](../../validation/fmri/fmriprep/native_float32_resampler_invariance_full490.public.json)、[短轴控制](../../tests/test_spline_small_axes.py)。 |

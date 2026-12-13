@@ -225,6 +225,7 @@ def _run_fnirt(args):
         refmask=args.refmask,
         config=_effective_config(args),
         device=args.device,
+        execution=args.execution,
         overwrite=args.overwrite,
     )
 

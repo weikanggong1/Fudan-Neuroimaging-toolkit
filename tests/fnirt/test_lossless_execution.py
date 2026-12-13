@@ -1,5 +1,6 @@
 """Unused work must not change FNIRT samples, normal equations or decisions."""
 
+import numpy as np
 import pytest
 import torch
 
@@ -14,7 +15,7 @@ DEVICES = ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
 
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
-def test_value_only_trilinear_keeps_sample_and_boundary_bits(device, dtype):
+def test_plain_and_partial_keep_boundary_and_validity_contract(device, dtype):
     generator = torch.Generator().manual_seed(73)
     volume = torch.randn((5, 6, 7), generator=generator, dtype=dtype).to(device)
     coordinates = torch.rand((3, 41), generator=generator, dtype=dtype).to(device)
@@ -29,11 +30,43 @@ def test_value_only_trilinear_keeps_sample_and_boundary_bits(device, dtype):
     actual, actual_valid, omitted = registration._trilinear_sample(
         volume, coordinates, derivatives=False
     )
-    bits = torch.int32 if dtype == torch.float32 else torch.int64
-    assert torch.equal(actual.view(bits), expected.view(bits))
+    # Both paths use the same support with different last-bit roundings.
+    torch.testing.assert_close(actual, expected, atol=4 * torch.finfo(dtype).eps, rtol=0)
     assert torch.equal(actual_valid, expected_valid)
     assert gradient.shape == coordinates.shape
     assert omitted is None
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_plain_and_partial_match_independent_rounding_rules(device):
+    # Use coordinates strictly inside one cell. Compute the plain value
+    # along x, y, z and the partials from their respective face differences.
+    rng = np.random.default_rng(159)
+    data = rng.normal(0.0, 60.0, (2, 2, 2)).astype(np.float32)
+    points = rng.random((3, 83)).astype(np.float32)
+    x, y, z = points
+    mix_x = data[0, ..., None] + (data[1] - data[0])[..., None] * x
+    mix_y = mix_x[0] + (mix_x[1] - mix_x[0]) * y
+    plain = mix_y[0] + (mix_y[1] - mix_y[0]) * z
+    by_z = (1 - z) * data[:, :, 0, None] + z * data[:, :, 1, None]
+    by_y = (1 - y) * data[:, 0, :, None] + y * data[:, 1, :, None]
+    left = 1 - x.astype(np.float64)
+    faces = (left * by_y[0] + x * by_y[1]).astype(np.float32)
+    partial = (1 - z) * faces[0] + z * faces[1]
+    gx = (1 - y) * (by_z[1, 0] - by_z[0, 0]) + y * (by_z[1, 1] - by_z[0, 1])
+    gy = (left * (by_z[0, 1] - by_z[0, 0]) + x * (by_z[1, 1] - by_z[1, 0])).astype(np.float32)
+    gz = faces[1] - faces[0]
+    assert np.any(plain != partial)
+    source = torch.from_numpy(data).to(device)
+    query = torch.from_numpy(points).to(device)
+    for derivatives, expected in ((False, plain), (True, partial)):
+        values, valid, gradient = registration._trilinear_sample(source, query, derivatives=derivatives)
+        assert valid.all()
+        np.testing.assert_array_equal(values.cpu().numpy(), expected)
+        if derivatives:
+            np.testing.assert_array_equal(gradient.cpu().numpy(), np.stack((gx, gy, gz)))
+        else:
+            assert gradient is None
 
 
 def _case(device):

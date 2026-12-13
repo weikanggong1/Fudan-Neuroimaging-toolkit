@@ -22,6 +22,8 @@
 
 ## 用法、真实验证与最近修复
 
+2026-12-13 更新了 [T1w→MNI 配准](../../../docs/fmri/normalization.md)的 FNIRT 分支。volume 传入 `registration_backend="fnirt"`，独立调用 `register_t1_to_mni` 时传入 `backend="fnirt"`。两者默认仍用 SynthMorph。FNIRT 分支默认采用 `t1` 预设和 `fnirt_execution="optimized"`，从 `TorchFLIRT` 仿射开始，输出含仿射的 MNI→T1 RAS 位移场。BBR 单独估计 BOLD→T1w 变换。[性能与精度对照](../../../validation/nonlinear_registration/README.md)覆盖 T1 配准和位移场回读，完整 volume 耗时另列。
+
 按统一七项结构阅读[volume 文档](../../../docs/fmri/README.md)和[surface 文档](../../../docs/fmri/surface.md)：功能/流程、Python 与输入输出、CLI、原软件调用、最新真实精度与耗时/脑图、版本与 benchmark 记录、参考来源。真实整链、固定输入控制及历史测量分开记录在[验证索引](../../../validation/fmri/README.md)。
 
 2026-10-01 已修复 FEAT 子入口覆盖较短 run 时遗留旧 `MAT_*` 运动矩阵的问题。只有当前拟合成功后，才替换本函数写出的矩阵文件，保留其他用户文件；不改变运动估计、矩阵定义和 BOLD 插值。触发条件、回归检查及既有真实精度/耗时见[FEAT 子功能说明](../../../docs/fmri/feat.md)。完整 volume 每次使用独立临时 FEAT 目录，原整链 benchmark 不受此旧文件问题影响。

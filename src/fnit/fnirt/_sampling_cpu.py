@@ -3,7 +3,7 @@
 The optional fast path returns values, validity and explicit voxel gradients.
 Unsupported tensors retain registration's tensor sampler. CUDA callers do
 not import this module. No image or coordinate values are cached between
-calls; finite checks, allocation and the original FP32 products remain local.
+calls; the value and derivative paths preserve NEWIMAGE's distinct rounding.
 """
 import numpy as np
 import torch
@@ -42,26 +42,35 @@ def _point(data, coordinates, index, sx, sy, sz, bounds, derivatives):
     v101 = np.float32(data[b10 + iz1] * np.float32(vx1 and vy0 and vz1))
     v110 = np.float32(data[b11 + iz0] * np.float32(vx1 and vy1 and vz0))
     v111 = np.float32(data[b11 + iz1] * np.float32(vx1 and vy1 and vz1))
-    omz, omy = np.float32(F1 - wz), np.float32(F1 - wy)
     gx, gy, gz = F0, F0, F0
     if derivatives:
-        t11 = np.float32(np.float32(omz * v000) + np.float32(wz * v001))
-        t12 = np.float32(np.float32(omz * v010) + np.float32(wz * v011))
-        t13 = np.float32(np.float32(omz * v100) + np.float32(wz * v101))
-        t14 = np.float32(np.float32(omz * v110) + np.float32(wz * v111))
-        gx = np.float32(np.float32(omy * np.float32(t13 - t11))
-                        + np.float32(wy * np.float32(t14 - t12)))
-        gy = np.float32(np.float32(np.float32(F1 - wx) * np.float32(t12 - t11))
-                        + np.float32(wx * np.float32(t14 - t13)))
-    t11 = np.float32(np.float32(omy * v000) + np.float32(wy * v010))
-    t12 = np.float32(np.float32(omy * v001) + np.float32(wy * v011))
-    t13 = np.float32(np.float32(omy * v100) + np.float32(wy * v110))
-    t14 = np.float32(np.float32(omy * v101) + np.float32(wy * v111))
-    t21 = np.float32(np.float32(np.float32(F1 - wx) * t11) + np.float32(wx * t13))
-    t22 = np.float32(np.float32(np.float32(F1 - wx) * t12) + np.float32(wx * t14))
-    if derivatives:
-        gz = np.float32(t22 - t21)
-    value = np.float32(np.float32(omz * t21) + np.float32(wz * t22))
+        omz, omy = np.float32(F1 - wz), np.float32(F1 - wy)
+        # Three expressions in interp3partial use a double left term and
+        # a float right term. Round back after addition.
+        left = 1.0 - np.float64(wx)
+        t11 = omz * v000 + wz * v001
+        t12 = omz * v010 + wz * v011
+        t13 = omz * v100 + wz * v101
+        t14 = omz * v110 + wz * v111
+        gx = omy * (t13 - t11) + wy * (t14 - t12)
+        gy = np.float32(left * (t12 - t11) + wx * (t14 - t13))
+        t11 = omy * v000 + wy * v010
+        t12 = omy * v001 + wy * v011
+        t13 = omy * v100 + wy * v110
+        t14 = omy * v101 + wy * v111
+        t21 = np.float32(left * t11 + wx * t13)
+        t22 = np.float32(left * t12 + wx * t14)
+        gz = t22 - t21
+        value = omz * t21 + wz * t22
+    else:
+        # Plain interpolation mixes first differences along x, y, z.
+        x00 = v000 + (v100 - v000) * wx
+        x01 = v001 + (v101 - v001) * wx
+        x10 = v010 + (v110 - v010) * wx
+        x11 = v011 + (v111 - v011) * wx
+        y0 = x00 + (x10 - x00) * wy
+        y1 = x01 + (x11 - x01) * wy
+        value = y0 + (y1 - y0) * wz
     valid_float = np.float32(valid)
     value = np.float32(value * valid_float)
     if derivatives:
