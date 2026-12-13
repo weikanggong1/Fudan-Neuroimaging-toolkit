@@ -1,15 +1,14 @@
 """GPU FNIRT registration components."""
 
-from .io import (
-    FSL_CUBIC_SPLINE_COEFFICIENTS,
-    FSLFNIRTCoefficients,
-    load_fsl_coefficients,
-    make_fsl_coefficient_image,
-    save_fsl_coefficients,
-)
-
 
 def __getattr__(name):
+    if name in {
+        "FSL_CUBIC_SPLINE_COEFFICIENTS", "FSLFNIRTCoefficients",
+        "load_fsl_coefficients", "make_fsl_coefficient_image",
+        "save_fsl_coefficients",
+    }:
+        from . import io
+        return getattr(io, name)
     if name == "FNIT_fnirt":
         from .standalone import run_fnirt
         return run_fnirt

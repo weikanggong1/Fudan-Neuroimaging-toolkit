@@ -4,7 +4,6 @@ Compiled together with the Gaussian and topology operators to avoid launching
 a separate compiler for each image shape and solver variant.
 """
 
-import torch
 
 
 SOURCE = r"""
@@ -121,6 +120,7 @@ extern "C" __global__ void fnirt_normal(
 
 
 def sample(volume, coordinates, derivatives, retain_extrapolated=False):
+    import torch
     from ._cuda import launch
 
     points = coordinates.contiguous()
@@ -140,6 +140,7 @@ def sample(volume, coordinates, derivatives, retain_extrapolated=False):
 
 
 def normal_product(field, weights, cross, delta, count):
+    import torch
     from ._cuda import launch
 
     field = field.contiguous()

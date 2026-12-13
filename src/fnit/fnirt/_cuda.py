@@ -7,7 +7,6 @@ from pathlib import Path
 import sys
 import threading
 
-import torch
 
 
 _SOURCE = r"""
@@ -138,7 +137,8 @@ class CudaUnavailable(ImportError):
 def _nvrtc():
     # PyTorch bundles NVRTC either beside torch or in the nvidia namespace.
     # Some Conda installs only have versioned sonames.
-    root = Path(torch.__file__).parent
+    from importlib.util import find_spec
+    root = Path(find_spec("torch").origin).parent
     paths = [root/"lib", root.parent/"nvidia"/"cuda_nvrtc"/"lib",
              root.parent/"nvidia"/"cu13"/"lib", Path(sys.prefix)/"lib"]
     names = [str(p) for d in paths for p in d.glob("libnvrtc.so*")]
@@ -191,6 +191,7 @@ _modules = {}
 
 
 def _module(device):
+    import torch
     # One process-local module per PyTorch primary context. Lock only during
     # initialization, not during a PCG step or graph capture.
     key = os.getpid(), device.index
@@ -215,6 +216,7 @@ def _module(device):
 
 
 def available(device):
+    import torch
     device = torch.device(device)
     if device.type != "cuda":
         return False
@@ -231,6 +233,7 @@ def _dim3(value):
 
 
 def _argument(value):
+    import torch
     if isinstance(value, torch.Tensor):
         return ct.c_void_p(value.data_ptr())
     if isinstance(value, int):
@@ -243,6 +246,7 @@ def _argument(value):
 
 
 def launch(name, grid, block, *args, shared=0):
+    import torch
     tensors = [arg for arg in args if isinstance(arg, torch.Tensor)]
     device = tensors[0].device
     if device.type != "cuda" or any(arg.device != device for arg in tensors):
@@ -265,6 +269,7 @@ def launch(name, grid, block, *args, shared=0):
 
 def gaussian_blur_cuda(volume, kernels):
     """Apply ordered Gaussian filters without CPU scalar reads or GPU copies of weights."""
+    import torch
     if not volume.is_cuda or volume.dtype != torch.float32 or volume.ndim != 5:
         raise ValueError("FNIRT fused smoothing requires a CUDA float32 [N,C,X,Y,Z] volume")
     result = volume.contiguous()
@@ -284,6 +289,7 @@ def gaussian_blur_cuda(volume, kernels):
 
 def limit_gradient_serial_cuda(gradient, jacobians, minimum, maximum):
     """Use fixed-size buffers so filtering itself never synchronizes with the host."""
+    import torch
     if (not gradient.is_cuda or gradient.device != jacobians.device or
             gradient.dtype != torch.float32 or jacobians.dtype != torch.float32):
         raise ValueError("FNIRT topology limiter requires CUDA float32 tensors on one device")

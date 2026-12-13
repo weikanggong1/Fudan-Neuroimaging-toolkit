@@ -212,7 +212,9 @@ def _run_flirt(args):
 
 
 def _run_fnirt(args):
-    from .fnirt.cli import _effective_config
+    from .fnirt.cli import _effective_config, prepare_cuda
+
+    prepare_cuda(args.device, args.execution)
     from .fnirt.standalone import run_fnirt
 
     return run_fnirt(

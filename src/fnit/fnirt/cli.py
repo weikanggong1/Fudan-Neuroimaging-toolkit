@@ -4,7 +4,12 @@ import argparse
 from dataclasses import replace
 import sys
 
-from .standalone import _validate_config, run_fnirt
+from ._startup import prepare_cuda
+
+
+def run_fnirt(*args, **kwargs):
+    from .standalone import run_fnirt as run
+    return run(*args, **kwargs)
 
 
 def _csv(text, cast=float):
@@ -43,6 +48,7 @@ def _pair(text):
 
 
 def _effective_config(args):
+    from .standalone import _validate_config
     config = _validate_config(args.config)
     if args.ssqlambda is False and args.lambda_values is None:
         raise ValueError("--ssqlambda=0 requires --lambda; FSL changes its default lambda")
@@ -160,6 +166,7 @@ def add_arguments(parser):
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    prepare_cuda(args.device, args.execution)
     try:
         run_fnirt(
             args.input,
