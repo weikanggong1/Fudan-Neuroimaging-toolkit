@@ -136,6 +136,12 @@ def _sample_trilinear(volume: torch.Tensor, ijk: torch.Tensor) -> torch.Tensor:
                     weight = fraction[..., 0] * fraction[..., 1]
                     weight = weight * fraction[..., 2]
                     term = weight * torch.where(valid, voxel, 0)
+                elif dx == dy == 1:
+                    # The two positive offsets multiply in float32 before
+                    # the complement of z promotes the product to float64.
+                    xy = fraction[..., 0] * fraction[..., 1]
+                    weight = xy.to(torch.float64) * inverse64[..., 2]
+                    term = weight * torch.where(valid, voxel, 0)
                 else:
                     weight = (fraction64[..., 0] if dx else inverse64[..., 0])
                     weight = weight * (fraction64[..., 1] if dy else inverse64[..., 1])

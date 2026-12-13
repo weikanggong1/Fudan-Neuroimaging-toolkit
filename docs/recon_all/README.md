@@ -447,6 +447,23 @@ recon-all -i subject_T1w.nii.gz -s sub01 -sd reference/subjects -all -openmp 4
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-14　十人 T1w 构像的三线性插值复验
+
+从 ds000114 1.0.2 的 10 个原始 T1w 重新生成 `mri/orig/001.mgz`、`mri/rawavg.mgz` 和 `mri/orig.mgz`。每例构像为 256³。前一版 [045d6e8d](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/045d6e8d08b6aaeaeb4bb28e274cd45c634b7bbb) 已修复视野字段，第 8、9、10 人仍各有 2、1、2 个体素相差 1 级灰度。它们都接近半整数取整边界。现在三线性插值的邻点（偏移 1、1、0）先以 FP32 计算 x、y 两项小数部分的乘积，再以 FP64 乘 z 轴余量。其他七个邻点、仿射、数据类型和取整规则保持原样。没有按受试者或体素位置设置例外。
+
+| 核对项目 | 修改前 | 修改后 |
+|---|---:|---:|
+| 对照十人历史原版，体素、类型、仿射和 MGH 头均通过 | 27/30 | 30/30 |
+| 十人构像差异体素，共 167772160 个 | 5 | 0 |
+| 对照同机原版前七人，前三个文件 | 21/21 | 21/21 |
+| FNIT 四核 CPU 输入阶段用时中位数，秒 | 4.051 | 3.772 |
+
+本次两版使用同一台 H200 主机的相同四个 CPU 核，时间包含读取、计算、复制和写盘。初次验收到第 4 人时，评估脚本读到了不完整的历史目录。复验先核对完整回执、T1w 和三个文件的 SHA-256。第 1 至 3 人也在相同 CPU 核上重新计时。两组参考含同一批被试，样本总数为 10。第 8 至 10 人参与问题定位。
+
+同机前七人，FreeSurfer 8.2.0 两次 `mri_convert` 和一次 `mri_add_xform_to_header` 的日志秒数之和取中位数为 6.850 秒，FNIT 输入链中位数为 3.929 秒，逐人时间比中位数为 1.694×。原版命令合计不含单独复制、信息读取和调度间隔。只比较这些输入操作，完整重建的耗时和 Dice 另行记录。
+
+[逐人时间和差异数](../../validation/recon_all/optimizations/20261214_conform_fov/sampling.json) · [插值实现](../../src/fnit/recon_all/conform_gpu.py) · [边界回归测试](../../tests/recon_all/test_conform_gpu.py)
+
 ### 2026-12-14　构像后更新视野
 
 [构像步骤](../../src/fnit/recon_all/conform_gpu.py)把原始 T1w 重采样为 1 mm 各向同性的立方网格。此前输出 MGZ 的 `fov` 沿用了采集时第一轴的视野。现在按输出宽度和 1 mm 体素大小重新写入，以毫米计。扫描参数、采样坐标、原始图像和调用方式保持不变。

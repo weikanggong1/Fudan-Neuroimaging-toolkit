@@ -63,3 +63,18 @@ def test_conform_fov_tracks_resampled_width_and_preserves_acquisition():
         assert header['fov'] == width
         assert header['tr'] == image.header['tr']
         assert image.header.binaryblock == initial
+
+
+def test_mixed_trilinear_terms_on_both_sides_of_half_integer():
+    # Real ds000114 trilinear weights, reduced to the eight adjacent voxels.
+    cases = [
+        ([12, 17, 13, 14, 13, 14, 14, 15], [0.8110962, 0.8369217, 0.7585144], 15),
+        ([44, 29, 51, 47, 34, 22, 52, 49], [0.40811157, 0.78897095, 0.08422852], 48),
+        ([65, 58, 70, 60, 64, 57, 70, 62], [0.8594055, 0.7140198, 0.35684204], 66),
+        ([8, 6, 8, 7, 7, 8, 8, 7], [0.79478455, 0.7640686, 0.4640503], 8),
+        ([90, 88, 91, 92, 89, 93, 88, 90], [0.84732056, 0.9110832, 0.50079346], 90),
+    ]
+    for neighbors, point, expected in cases:
+        volume = torch.tensor(neighbors, dtype=torch.uint8).reshape(2, 2, 2)
+        xyz = torch.tensor([point], dtype=torch.float32)
+        assert _sample_trilinear(volume, xyz).item() == expected
