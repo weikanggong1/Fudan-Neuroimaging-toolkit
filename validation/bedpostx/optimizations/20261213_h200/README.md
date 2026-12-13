@@ -51,6 +51,8 @@ python "$V/plot.py" --out "$WORK/fnit" --reference "$WORK/fsl" \
 
 ## 复现默认三纤维模型
 
+已用 [EDDY 6c4ea9e9 的新版输出](../../../eddy/optimizations/20261213_h200/README.md#核对-bedpostx-的上游输入)核对这次双壳输入，校正信号、旋转梯度、b 值和掩膜共 4 份 SHA-256 均匹配。
+
 另测 [OpenNeuro ds003138 v1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 第 1 人。按[双壳输入说明](../../../standard/advanced_dwi.md)取得原始 52 帧并进行 FNIT EDDY 校正。`--prepare` 要求与该次记录的信号、旋转梯度、b 值及掩膜哈希相同。更新 EDDY 后应保留或在原版本重建这套固定输入，不能将新数据当成本次对照。双方使用全部 52 帧和中央 512 个有效体素。模型 2、三纤维、1000 + 1250 步，每 25 步保存。
 
 ```bash

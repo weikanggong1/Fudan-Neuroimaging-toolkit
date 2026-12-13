@@ -1,5 +1,7 @@
 # 额外双壳采集的 TOPUP、EDDY 和 NODDI
 
+**后续复测**　[EDDY 优化报告](../eddy/optimizations/20261213_h200/README.md)补齐下文首轮超时的 52 帧原版对照，附三次新旧配对和端点规则对比。[BEDPOSTX 双壳对照](../bedpostx/optimizations/20261213_h200/README.md)使用同一例的固定校正信号及旋转梯度。下表保留初次运行的时间和输出。
+
 标准十人来自 ds000114，缺少反向相位编码、完整读出参数和第二个扩散加权壳层。本页独立使用 [OpenNeuro ds003138 v1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 的首例 `ses-1`。该公开数据采用 CC0 许可。参与本页三项测试的只有一人，不能合并到标准十人的分母。[冻结清单及数据说明](../dmri_pipeline/public10_20261002/DATASET.md)记录了选择规则、原作者和下载地址。
 
 ## 准备与复测

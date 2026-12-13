@@ -4,6 +4,58 @@
 
 本次使用 [OpenNeuro ds003138 v1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 第一人的同一次检查。全视野输入为 120×120×68、52 帧，前景 149,071 个体素。裁切输入为 48×120×24、22 帧，前景 76,932 个体素。两组共享一部分信号，只计一人。前景沿用准备脚本的固定掩膜，不按两端输出中较高或非零的信号再筛选。
 
+## 新旧 FNIT 与独立 FSL
+
+[6c4ea9e9](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/6c4ea9e9e559aa821bdb839ed21fbb20899d05e8) 在默认视野规则下，6 对两轮结果共 54 份科研输出与旧版逐文件相同。每张表格按行对比同一输入，时间以秒为单位。每次测量均启动新 Python 进程，计时从调用 API 前开始。
+
+| 输入 | 旧版三次 | 新版三次 | 旧版 → 新版中位数 | 逐对提速中位数 | FSL CPU | FSL / 新版中位数 |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| [52 帧](full52.json) | 116.316、91.133、108.060 | 50.966、40.636、53.667 | 108.060 → 50.966 | 2.24× | 1636.089 | 32.10× |
+| [22 帧](crop22.json) | 32.387、61.739、49.687 | 27.099、28.141、8.496 | 49.687 → 27.099 | 2.19× | 303.728 | 11.21× |
+
+每对的旧版用时除以新版用时，再对三个比值取中位数。共享卡负载会随时间改变，22 帧第三次新版用时明显较短。这个单次值不能代表稳定吞吐量。
+
+| 指标 | 52 帧全视野 | 22 帧裁切 |
+| --- | ---: | ---: |
+| 固定前景信号数 | 7,751,692 | 1,692,504 |
+| 默认前景 Pearson r | 0.998278 | 0.988467 |
+| 默认 MAE / RMSE | 0.9214 / 1.9850 | 0.7631 / 6.0102 |
+| 默认第 99 百分位 / 最大绝对误差 | 8.205 / 167.504 | 7.401 / 524.057 |
+| `fsl_cpu` 视野 r / MAE / RMSE | 0.998278 / 0.9214 / 1.9850 | 0.998662 / 0.3888 / 2.0415 |
+| `fsl_cpu` 视野一次完整调用秒数 | 53.706 | 25.341 |
+| 平移 MAE（mm） | 0.04638 | 0.03989 |
+| 旋转 MAE（rad） | 0.001515 | 0.000555 |
+| 旋转梯度分量 MAE | 0.001410 | 0.000420 |
+| 离群条目 FNIT / FSL | 9 / 8 | 4 / 1 |
+| 两端判断不同 / 全部条目 | 9 / 3,536 | 5 / 528 |
+
+两种边界规则在这两组输入上的 8 份非影像科研文件均逐字节一致。保留端点能减少裁切边界的误差，离群判断的差异仍然存在。
+
+### 核对 BEDPOSTX 的上游输入
+
+取第三对新版 52 帧的默认结果。将影像按单文件 NIfTI 序列化后，连同旋转梯度、b 值、掩膜共 4 份 SHA-256，与 [BEDPOSTX 双壳报告](../../../bedpostx/optimizations/20261213_h200/multishell.json)中的输入全部匹配。校正数据的数组和空间矩阵逐值相同。该核验将两次实测关联到同一份校正信号。
+
+## 分步骤耗时
+
+| FNIT 步骤 | 52 帧旧 → 新，秒 | 22 帧旧 → 新，秒 |
+| --- | ---: | ---: |
+| 扫描空间到模型空间 | 15.596 → 3.466 | 4.817 → 1.733 |
+| 参数更新 | 33.535 → 9.605 | 13.738 → 2.168 |
+| 高斯过程拟合 | 4.347 → 4.646 | 4.972 → 5.623 |
+| 高斯过程预测 | 0.669 → 0.791 | 0.279 → 0.250 |
+| 模型空间到扫描空间 | 5.821 → 0.791 | 1.944 → 0.276 |
+| 切片离群检测 | 0.047 → 0.060 | 0.062 → 0.030 |
+| 壳间配准 | 38.600 → 23.065 | 22.739 → 14.926 |
+| 运动位移 RMS | 0.568 → 0.507 | 0.237 → 0.047 |
+
+每个步骤独立取三次中位数，表内不含读写和未标记的处理，不能直接加和为端到端时间。新版两轮全视野的 PyTorch 分配 / 保留峰值为 3.160 / 5.589 GB，裁切为 0.271 / 0.692 GB。全视野旧版为 3.136 / 3.886 GB，缓存图会增加显存保留量。
+
+## 带 TOPUP 的默认八轮
+
+复用[同一例的 FNIT TOPUP 结果](../../../standard/advanced_dwi.md)，只计 EDDY 的读取、拟合和写盘。全视野 52 帧采用默认的 10、8、4、2、0、0、0、0 mm 平滑序列。旧版 305.685 秒，新版 73.690 秒，单对耗时比为 4.15×。9 份科研输出的 SHA-256 均匹配，连同两轮协议共核验 63 份。新版峰值分配 / 保留为 3.167 / 5.916 GB。[八轮记录](topup8.json)中有两份 TOPUP 输入的哈希和全部分步骤耗时。
+
+参数更新从 159.473 秒降至 29.751 秒，扫描空间到模型空间从 49.240 秒降至 5.402 秒，壳间配准从 31.065 秒降至 18.052 秒。未改算法的 GP 拟合也从 23.715 秒变为 4.807 秒，说明共享负载可能放大了此次整体加速。此处只比较两版 FNIT，未测 FSL 八轮参考。
+
 ## 加速方法和复核范围
 
 * 将三次样条的同轴递推分配到不同线并行执行。保持双精度递推顺序，沿每一轴输出 float32。CPU、需梯度或缺少 Triton 的情形保留原 PyTorch 实现。两组数据逐轴共核验 161,879,040 个系数。
@@ -46,6 +98,12 @@ crop_dir=$(python -m validation.standard.prepare_advanced_dwi --case 1 \
 NATIVE_THREADS=2 bash "$validation_dir/benchmark.sh" "$crop_dir" "$work_dir/pair22"
 NATIVE_THREADS=8 bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/pair52"
 
+# 默认八轮仅比较新旧 FNIT，先用同一组反向相位编码 b0 准备场系数。
+python -m validation.standard.run --extras "$full_dir" --out "$work_dir/field" \
+  --function FNIT_topup --device cuda:0 --timeout 7200
+topup_prefix="$work_dir/field/$(basename "$full_dir")/FNIT_topup/fnit"
+bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/topup8" "$topup_prefix"
+
 # 绘制同一轮的裁切边界误差。
 python "$validation_dir/plot.py" --reference "$work_dir/pair22/fsl/native.nii" \
   --default "$work_dir/pair22/after-1/1/fnit.nii.gz" \
@@ -54,6 +112,33 @@ python "$validation_dir/plot.py" --reference "$work_dir/pair22/fsl/native.nii" \
 ```
 
 第一个参数是含 `dwi.nii`、`mask.nii`、`bval`、`bvec`、`index.txt` 和 `acqparams.txt` 的目录。第二个参数是新建的工作目录。每组生成 `fsl`、`before-序号`、`after-序号`、`cpu-fov` 及 `report.json`。该 JSON 记录每轮秒数、分步骤中位数、显存峰值、输入输出与源码 SHA-256、误差和速度比。可选第三个参数是匹配本次输入的 TOPUP 前缀，提供时只对比新旧 FNIT 的默认八轮，读取 `_fieldcoef.nii.gz` 与 `_movpar.txt`，不混入两轮 FSL 参考。
+
+可用下列命令核对双壳 BEDPOSTX 的固定输入。若重新生成的序列化头或信号有变化，此检查会报出不匹配的文件。
+
+```bash
+python - "$work_dir/pair52/after-3/1" "$full_dir" <<'PY'
+from pathlib import Path
+from hashlib import sha256
+import json, sys
+import nibabel as nib
+from validation.standard.anatomy import digest
+
+result, inputs = map(Path, sys.argv[1:])
+report = Path("validation/bedpostx/optimizations/20261213_h200/multishell.json")
+expected = json.loads(report.read_text())["source_sha256"]
+corrected = nib.load(result / "fnit.nii.gz")
+measured = {
+    "corrected.nii": sha256(corrected.to_bytes()).hexdigest(),
+    "corrected.bvec": digest(result / "fnit.eddy_rotated_bvecs"),
+    "bval": digest(inputs / "bval"),
+    "mask.nii": digest(inputs / "mask.nii"),
+}
+for name, value in measured.items():
+    if value != expected[name]:
+        raise ValueError(name)
+print("4/4")
+PY
+```
 
 ## 单独复查
 
