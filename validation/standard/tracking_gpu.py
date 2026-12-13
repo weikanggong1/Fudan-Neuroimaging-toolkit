@@ -11,6 +11,7 @@ import nibabel as nib
 import numpy as np
 
 from .gpu_reference import observe
+from .short_gpu import observe_short
 
 BINARIES = {
     "xfibres_gpu": "bb255b3fccf82f2ad46ba15011dcfedf06b400a3d145bb4952e5f3fadd0c1944",
@@ -48,7 +49,7 @@ def run_cuda(argv, folder, record, timeout, slot=None):
     )
     with (folder / "reference.log").open("w") as log:
         if argv[0] == "probtrackx2_gpu":
-            code = observe(argv, folder, env, log, device, timeout=timeout)
+            code = observe_short(argv, folder, env, log, device, timeout=timeout)
             if code:
                 raise subprocess.CalledProcessError(code, argv)
             return device["seconds"]

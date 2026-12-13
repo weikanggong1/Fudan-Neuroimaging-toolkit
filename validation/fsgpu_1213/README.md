@@ -68,7 +68,7 @@ mri_synthmorph register -g -m affine -o moved.nii.gz "$moving_t1" "$fixed_t1"
 
 - `native.nii.gz` 为官方结果，`reference.log` 保留该进程的原始日志。
 - `execution.json` 记录框架、显卡、卷积证据和分配峰值。PyTorch 逐个检查 Conv3d 输入、输出的设备和输出精度。TensorFlow 核查 GPU 上的 Conv3D 放置日志及实际分配峰值。两者的计数定义不同。
-- `timing.json` 仅在命令成功、输入和输出摘要有效、实测分配和预留显存不超过对应上限 且有 GPU 卷积证据时生成。记录官方命令、实际启动参数、脚本、权重和设备标识。原始回执可能包含本机路径，请留在评估环境。
+- `timing.json` 仅在命令成功、输入和输出摘要有效、实测分配和预留显存不超过对应上限且有 GPU 卷积证据时生成。记录官方命令、实际启动参数、脚本、权重和设备标识。原始回执可能包含本机路径，请留在评估环境。
 - `validation.standard.run` 的 `--fs-reference` 接收这里的 `--out` 根目录。导入前同时核对原始图像 SHA-256、受试者和方法。仅有 CUDA 环境变量或可见 GPU 不能证明使用 GPU。
 
 Python 可单独核查已有测量，再调用标准接口独立评分。
@@ -88,11 +88,24 @@ fnit_mask = Path("/data/fnit") / subject / function_name / "1" / "fnit.nii.gz"
 print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 ```
 
+## 全视野 SynthSeg 的显存与复验
+
+2026-12-13 在 H200 上使用 TensorFlow 2.13.1 运行第 2 人时，填充后的网格为 224 × 288 × 288。原版 SynthSeg 合并特征时需要一块连续的 4.98 GiB 显存。原版 SynthSegPlus 也在合并特征或计算皮层分区概率时遇到显存不足。单纯把 TensorFlow 分配池从 17,200 MiB 增至 18,432 MiB 仍会失败。
+
+评估器在导入 TensorFlow 前将 `mri_synthseg` 子进程的 `TF_CUDNN_WORKSPACE_LIMIT_IN_MB` 设为 256。普通分割的分配池为 18,432 MiB，带 `--parc` 的分区为 18,880 MiB。两个上限均低于 20,000,000,000 字节。其他 TensorFlow 方法维持 17,200 MiB。回执的 `pool_limit_mib` 记录分配池上限，`cudnn_workspace_limit_mib` 记录分割的卷积工作区上限。官方模型、命令、输入、视野、精度和线程数保持一致。
+
+以下为第 2 人单例复验。显存按框架报告的实际分配峰值统计，未包括 CUDA 上下文。第 1 人在调整前已经完成，两项均保留原来 17,200 MiB 的回执，汇总时需注明这一区别。失败的尝试不计入时间或精度。
+
+| 方法 | 原版 GPU 用时 | FNIT GPU 用时 | 原版 / FNIT | 平均标签 Dice | 原版分配峰值 |
+|---|---:|---:|---:|---:|---:|
+| SynthSeg | 34.765 s | 5.146 s | 6.756× | 0.999953 | 13.965 GB |
+| SynthSegPlus | 45.234 s | 4.552 s | 9.937× | 0.999680 | 18.046 GB |
+
 ## 全视野 WMH 的显存限制
 
 2026-12-13 在 H200 上核对第 1 人时，官方 WMH 已执行 16 次 GPU 三维卷积，随后申请额外的 10.50 GiB 显存失败。当时已分配的张量占 13.70 GiB，合计需求超过 20 GB。该脚本会自行捕获错误并打印完成提示，实际没有写出图像。评估器保留日志和设备证据，拒绝生成成功回执。该例未计入速度或精度。裁切会改变视野，无法与全视野结果直接配对。
 
-若使用原版全视野 WMH 的额外预算，先独立重试第 1 人。通过后再运行其余受试者。保留原失败目录，重新选择输出目录。回执中的 `free_mib_samples` 为两次可用显存，`reference_limit_bytes` 为原版上限，`proof.allocated` 和 `proof.reserved` 为 PyTorch 分配与预留的字节峰值。再次失败即停止该协议。
+本次仅为原版全视野 WMH 单独重试第 1 人。分配上限提高到 32 GiB 后，PyTorch 已分配 27.70 GiB，另预留 1.53 GiB，申请额外 3.50 GiB 仍失败。因此停止该项，其余受试者未运行。复现该情况时请保留原失败目录，重新选择输出目录。回执中的 `free_mib_samples` 为两次可用显存，`reference_limit_bytes` 为原版上限，`proof.allocated` 和 `proof.reserved` 为 PyTorch 分配与预留的字节峰值。再次失败即停止该协议。
 
 ```bash
 wmh_reference_root=$(mktemp -d)

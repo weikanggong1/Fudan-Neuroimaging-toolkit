@@ -104,3 +104,51 @@ def test_large_wmh_does_not_change_default_limit(tmp_path):
     (tmp_path / "execution.json").write_text(json.dumps(record["proof"]))
     with pytest.raises(ValueError):
         validate_receipt(record, name, "sub-01", tmp_path)
+
+
+@pytest.mark.parametrize("script,args,pool_mib", [
+    ("mri_synthseg", [], 18432),
+    ("mri_synthseg", ["--parc"], 18880),
+    ("mri_synthsr", [], 17200),
+    ("mri_synthmorph", [], 17200),
+])
+def test_tf_pool_stays_under_20gb(script, args, pool_mib, tmp_path, monkeypatch):
+    """Configuration control only. No real device or inference is involved."""
+    import sys
+    from types import SimpleNamespace
+    from . import gpu
+
+    configured = []
+    experimental = SimpleNamespace(
+        get_device_details=lambda _: {"device_name": "NVIDIA H200"},
+        tensor_float_32_execution_enabled=lambda: True,
+        get_memory_info=lambda _: {"peak": 1},
+    )
+    config = SimpleNamespace(
+        experimental=experimental, list_physical_devices=lambda _: [0],
+        set_logical_device_configuration=lambda _, values: configured.extend(values),
+        LogicalDeviceConfiguration=lambda memory_limit: memory_limit,
+    )
+    fake = SimpleNamespace(
+        config=config, __version__="test",
+        debugging=SimpleNamespace(set_log_device_placement=lambda _: None),
+    )
+    monkeypatch.setitem(sys.modules, "tensorflow", fake)
+    monkeypatch.setattr(sys, "argv", ["gpu.py", script, "tensorflow", *args])
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "unit-test")
+    monkeypatch.setenv("TF_CUDNN_WORKSPACE_LIMIT_IN_MB", "1024")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(gpu.runpy, "run_path", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="wrote no output"):
+        gpu.main()
+    proof = json.loads((tmp_path / "execution.json").read_text())
+    assert sys.argv == [script, *args]
+    assert configured == [pool_mib] == [proof["pool_limit_mib"]]
+    assert pool_mib * 2**20 < 20_000_000_000
+    if script == "mri_synthseg":
+        assert proof["cudnn_workspace_limit_mib"] == 256
+        assert gpu.os.environ["TF_CUDNN_WORKSPACE_LIMIT_IN_MB"] == "256"
+    else:
+        assert "cudnn_workspace_limit_mib" not in proof
+        assert gpu.os.environ["TF_CUDNN_WORKSPACE_LIMIT_IN_MB"] == "1024"

@@ -55,14 +55,23 @@ def main():
 
         torch.nn.modules.module.register_module_forward_hook(verify)
     elif framework == "tensorflow":
+        if Path(script).name == "mri_synthseg":
+            os.environ["TF_CUDNN_WORKSPACE_LIMIT_IN_MB"] = "256"
+            proof["cudnn_workspace_limit_mib"] = 256
         import tensorflow as tf
 
         physical = tf.config.list_physical_devices("GPU")
         if len(physical) != 1:
             raise RuntimeError("Expected one visible TensorFlow GPU")
         props = tf.config.experimental.get_device_details(physical[0])
+        # Leave room for the CUDA context. The two full-grid segmentation
+        # methods also need a contiguous final concatenation / softmax buffer.
+        pool_mib = 17200
+        if Path(script).name == "mri_synthseg":
+            pool_mib = 18880 if "--parc" in args else 18432
+        proof["pool_limit_mib"] = pool_mib
         tf.config.set_logical_device_configuration(
-            physical[0], [tf.config.LogicalDeviceConfiguration(memory_limit=17200)]
+            physical[0], [tf.config.LogicalDeviceConfiguration(memory_limit=pool_mib)]
         )
         tf.debugging.set_log_device_placement(True)
         proof.update(version=tf.__version__, gpu=props["device_name"],
