@@ -98,3 +98,40 @@ def test_line_search_uses_native_vertex_order_for_mean_gradient():
             xyz[:, 1].astype(np.float64) ** 2))})
     assert result["mean_delta"] == native_sum / n
     assert result["mean_delta"] != float(np.sum(lengths, dtype=np.float64) / n)
+
+
+def test_large_real_step_brackets_retain_only_measured_samples():
+    # ds000114, first subject, second initial-repair update on each hemisphere.
+    brackets = [
+        ([96879397.27958801, 193758794.55917603, 290638191.8387641],
+         [19.305678307348764, 14.549881510265966, 15.88320716287462]),
+        ([79608717.70945357, 159217435.41890714, 238826153.1283607],
+         [19.27834534549411, 20.925491839401975, 75.43909885961088]),
+    ]
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        for times, scores in brackets:
+            assert _quadratic_fit_float32(times, scores) is None
+        assert _quadratic_fit_float32([1., 1., 1.], [1., 2., 3.]) is None
+
+
+def test_line_search_without_interpolation_still_ranks_the_sampled_steps(monkeypatch):
+    from fnit.recon_all import sphere_standard_line_search as search
+
+    monkeypatch.setattr(search, "_quadratic_fit_float32", lambda times, scores: None)
+    scores = iter([9., 8., 7., 2., 5., 6., 1., 3.])
+    result = first_epoch_line_search(
+        np.asarray([[100, 0, 0]], np.float32),
+        np.asarray([[0, 1, 0]], np.float32),
+        np.empty((0, 3), np.int32), np.zeros(2, np.int64),
+        np.empty(0, np.int32), np.empty(0, np.float32),
+        np.empty(0, np.float32), np.float32(1),
+        objective=lambda xyz: {"total": next(scores)})
+    assert result["quadratic"] is None
+    assert len(result["candidates"]) == 4
+    assert result["selected_index"] == 0
+    assert result["selected_dt"] == 0.05
+
+
+def test_nonfinite_samples_are_not_treated_as_a_failed_interpolation():
+    with np.testing.assert_raises(ValueError):
+        _quadratic_fit_float32([1., 2., 3.], [1., np.nan, 3.])

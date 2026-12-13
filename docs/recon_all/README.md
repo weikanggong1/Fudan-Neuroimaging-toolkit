@@ -445,7 +445,31 @@ recon-all -i subject_T1w.nii.gz -s sub01 -sd reference/subjects -all -openmp 4
 
 ## 5. 最新精度和运行时间
 
-2026-10-17最新同机配对见上方[球面优化完整结果](../../validation/recon_all/optimizations/20261017_sphere_normals/WHOLE_RESULTS.md)：
+### 2026-12-14 同机 H200 首例（1/10）
+
+使用 ds000114 的 sub-01、ses-test 原始 T1w，两个空输出目录各自独立处理。FNIT 冻结于 [575feaf4](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/575feaf4c0064312fe4ac8f68981baf3e03cbd56)，使用 `backend="python"`、`topology_backend="python-ga"`、`device="cuda:0"`、`threads=4`。FreeSurfer 8.2.0 参考使用 `recon-all -i "$T1" -s sub-01 -sd "$SUBJECTS_DIR" -all -openmp 4 -gpu`。原版的 SynthStrip 和 SynthSeg 均有 GPU 进程采样，其余步骤包含 CPU 计算。两次测量在同一台主机的不同 H200 卡上分时运行，包含启动到退出，不含等卡和离线评分。
+
+| 范围 | FreeSurfer 秒 | FNIT 秒 |
+|---|---:|---:|
+| 完整重建 | 3,700.308 | 19,540.608 |
+| 左侧拓扑修复阶段与 FNIT 遗传搜索 | 约 94 | 17,932.395 |
+| 右侧拓扑修复阶段与 FNIT 遗传搜索 | 约 572 | 7,587.862 |
+
+首例原版与 FNIT 的耗时比为 **0.189 倍**，FNIT 用时为原版的 **5.28 倍**。原版分步时间按日志中相邻的 Fix Topology 与 Smooth2 起点估计。FNIT 两侧并行，搜索分别处理 17 和 9 个缺陷，评估 9,241 和 4,707 个候选。双侧表面阶段墙钟为 18,363.762 秒，左侧搜索占整例用时的 91.77%。两端分步范围不同，不能直接按行计算加速比。
+
+两端均写出 138 项，严格逐文件检查通过 **8/138** 项。差异包括标签值、数据类型及表面顶点数量。分割 Dice 在相同网格上按两端出现过的非零标签计算，宏平均对标签等权，微平均汇总各标签交集和体素数。
+
+| 分割 | 标签数 | 宏 Dice | 微 Dice |
+|---|---:|---:|---:|
+| aseg | 37 | 0.997830 | 0.989552 |
+| aparc+aseg | 103 | 0.959254 | 0.982452 |
+| wmparc | 171 | 0.951769 | 0.973102 |
+
+双侧 68 个皮层区的平均厚度 MAE 为 0.02162 mm。白质和软脑膜表面的双向最近邻均距分别为 0.30356 和 0.34291 mm，不能按原顶点编号解释。首例结果尚未覆盖十人，且计时发生在[球面二次拟合修复复验](SPHERE_STANDARD_PRECISION_20261010.md)之前。
+
+### 历史完整流程评估
+
+2026-10-17 同机配对见上方[球面优化完整结果](../../validation/recon_all/optimizations/20261017_sphere_normals/WHOLE_RESULTS.md)：
 四次科学运行及四评估均完成，CLI观察缩短4.10%/3.02%，未达10分钟目标。
 以下旧结果保留其冻结版本，不作为本轮基线或新的同环境官方时间。
 
@@ -497,6 +521,7 @@ recon-all -i subject_T1w.nii.gz -s sub01 -sd reference/subjects -all -openmp 4
 
 | 日期 | commit / version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-14 | 标准球面步长搜索 | 处理 FP32 二次拟合溢出 | 左右共 400 步与 211,691 个顶点逐值一致 |
 | 2026-10-16 | cbaffa99 / 独立 Python 配方 | 两例原始 T1 空目录完整执行；GA 双侧并行 | [两例整例和 v2 事后评估](../../validation/recon_all/optimizations/20261016_accelerator-a-1_cbaffa_two_case/README.md)：两例各 138/138 输出、生产网格门通过；严格诊断 14/138、23/138，整体指标等效与同环境提速未判定 |
 | 2026-10-10 | 79a41cdd / A100 | 完整有序Gibbs与remesh容器候选；默认不变 | [两例真实完整对照/官方评分](../../validation/recon_all/optimizations/20261010_whole_gcsa_remesh_a100_79a41cdd/README.md)：2718.390/2653.001秒，本组慢28–29%，同序几何/分区/统计保持，因果未隔离 |
 | 2026-10-10 | e34a1829 / A100 | 完整dense GPU球面收尾；其余规则保持 | [两例原始T1完整对照与实际官方评分](../../validation/recon_all/optimizations/20261010_whole_sphere_finish_a100_e34a1829/README.md)：2122.900/2056.372秒，无可靠整例提速，指标/有序几何保持 |

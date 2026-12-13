@@ -122,7 +122,22 @@ def _matrix_multiply_float32(left: np.ndarray, right: np.ndarray) -> np.ndarray:
     return output
 
 
-def _quadratic_fit_float32(times: list[float], scores: list[float]) -> tuple[float, float, float]:
+def _quadratic_fit_float32(
+    times: list[float], scores: list[float],
+) -> tuple[float, float, float] | None:
+    """Fit an optional quadratic, retaining the measured trials if FP32 overflows."""
+    if not all(math.isfinite(v) for v in (*times, *scores)):
+        raise ValueError("Non-finite sphere line-search samples")
+    # Very large time steps can overflow the normal equations even when all
+    # measured samples are valid. Never rank a non-finite interpolated step.
+    try:
+        with np.errstate(over="raise", divide="raise", invalid="raise"):
+            return _solve_quadratic_float32(times, scores)
+    except FloatingPointError:
+        return None
+
+
+def _solve_quadratic_float32(times: list[float], scores: list[float]) -> tuple[float, float, float]:
     x = np.asarray([[dt * dt, 2 * dt, 1] for dt in times], np.float32)
     y = np.asarray(scores, np.float32).reshape(3, 1)
     normal = _matrix_multiply_float32(x.T, x)
@@ -201,19 +216,24 @@ def first_epoch_line_search(vertices: np.ndarray, gradient: np.ndarray,
     bracket_dt = [best_dt / 2, best_dt, best_dt * 1.5]
     bracket_sse = [trial(bracket_dt[0])["total"], best_sse,
                    trial(bracket_dt[2])["total"]]
-    a, b, c = _quadratic_fit_float32(bracket_dt, bracket_sse)
+    fit = _quadratic_fit_float32(bracket_dt, bracket_sse)
     candidates = [{"dt": t, "sse": s} for t, s in zip(bracket_dt, bracket_sse)]
     candidates.append({"dt": 0.0, "sse": starting["total"]})
-    predicted_dt = float(np.float32(-b / a)) if a else float("nan")
-    if _quadratic_candidate_allowed(a, predicted_dt, best_dt):
-        candidates.append({"dt": predicted_dt, "sse": trial(predicted_dt)["total"]})
+    quadratic = None
+    if fit is not None:
+        a, b, c = fit
+        raw_dt = -b / a if a else math.nan
+        predicted_dt = (float(np.float32(raw_dt))
+                        if abs(raw_dt) <= float(np.finfo(np.float32).max) else None)
+        quadratic = {"a": a, "b": b, "c": c, "predicted_dt": predicted_dt}
+        if predicted_dt is not None and _quadratic_candidate_allowed(a, predicted_dt, best_dt):
+            candidates.append({"dt": predicted_dt, "sse": trial(predicted_dt)["total"]})
     selected_index = int(np.argmin([entry["sse"] for entry in candidates]))
     return {"mean_delta": mean_delta, "max_delta": max_delta,
             "min_dt": min_dt, "max_dt": max_dt,
             "starting_sse": starting,
             "initial_candidates": initial_candidates,
-            "quadratic": {"a": a, "b": b, "c": c,
-                          "predicted_dt": predicted_dt},
+            "quadratic": quadratic,
             "candidates": candidates,
             "selected_index": selected_index,
             "selected_dt": candidates[selected_index]["dt"]}
