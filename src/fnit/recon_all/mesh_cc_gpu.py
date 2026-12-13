@@ -315,6 +315,7 @@ def segment_cc(labels, t1):
     if not sum(counts):
         raise ValueError("no callosal voxels after inverse transform")
     report.update(best_slice=best, changed_voxels=int(sum(counts)),
+                  voxel_rotation=rot.tolist(), voxel_translation=trans.tolist(),
                   label_voxels={str(i): int(v) for i, v in enumerate(counts, 251)},
                   device=str(labels.device), status="experimental",
                   differences=["threshold applied to conformed T1 instead of norm",

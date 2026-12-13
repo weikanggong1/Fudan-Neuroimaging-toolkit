@@ -1,5 +1,4 @@
 """Contracts of the research profile. Benchmarks always use real T1w images."""
-from types import SimpleNamespace
 
 import nibabel as nib
 import numpy as np
@@ -55,17 +54,6 @@ def test_periodic_chart_values_and_gradient():
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), points)[0],
                                torch.autograd.grad(expected.sum(), points)[0])
-
-
-def test_defects_separate_disconnected_patches():
-    pytest.importorskip("triton")
-    from fnit.recon_all.mesh_refinement_gpu import _component_labels
-    ids = torch.arange(8)
-    neighbors = torch.stack([ids.roll(k) for k in (1, -1, 0, 0, 0, 0)], 1)
-    graph = SimpleNamespace(neighbors={7: (neighbors, torch.full_like(ids, 6))})
-    mask = torch.tensor([1, 1, 0, 1, 1, 1, 0, 0], dtype=torch.bool)
-    assert _component_labels(mask, graph).tolist() == [1, 1, 0, 2, 2, 2, 0, 0]
-    assert not _component_labels(mask & False, graph).any()
 
 
 @cuda

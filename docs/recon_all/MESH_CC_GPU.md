@@ -1,5 +1,7 @@
 # CUDA 胼胝体五分区
 
+扩展模式保存本次估计的 `voxel_rotation`（3 × 3）和 `voxel_translation`（三维平移）。两者在 1 mm LIA 网格上作用于列向量，用于[写入 cc_up.lta](MESH_TRANSFORMS_GPU.md)。五分区计算及原有返回值不变。
+
 ## 1. 功能与流程
 
 `segment_cc` 针对单幅 T1w 的 LIA 构像网格，从双侧大脑皮层和白质标签估计正中矢状面，沿前后主轴把胼胝体划分为五区。计算由 PyTorch CUDA 执行，Python 控制搜索和收敛并读取汇总标量。代码沿用 FNIT 的切面搜索、种子扩张和穹隆分离规则。

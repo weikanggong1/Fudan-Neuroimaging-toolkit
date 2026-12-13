@@ -12,7 +12,7 @@ import torch
 
 
 @torch.inference_mode()
-def compare(candidate, reference, device="cuda:0"):
+def compare(candidate, reference, device="cuda:0", *, verify_native=False):
     grid = nib.load(candidate / "mri/orig.mgz")
 
     def read(root, name):
@@ -22,9 +22,20 @@ def compare(candidate, reference, device="cuda:0"):
             raise ValueError(f"{name}: inconsistent image geometry")
         return torch.as_tensor(np.array(image.dataobj, dtype=np.float32), device=device)
 
-    if not torch.equal(read(candidate, "orig"), read(reference, "orig")):
-        raise ValueError("conformed original volumes differ; check subject and session")
+    first, second = read(candidate, "orig"), read(reference, "orig")
     stats = {}
+    if verify_native:
+        for name in ("rawavg.mgz", "orig/001.mgz"):
+            a, b = (nib.load(root / "mri" / name) for root in (candidate, reference))
+            if (a.shape != b.shape or not np.allclose(a.affine, b.affine, atol=1e-4, rtol=0)
+                    or not np.array_equal(np.asanyarray(a.dataobj), np.asanyarray(b.dataobj))):
+                raise ValueError(f"native volumes differ: {name}")
+        if first.shape != second.shape or first.ndim != 3 or not (first-second).abs().le(1).all():
+            raise ValueError("invalid conformed volume or difference larger than one intensity unit")
+        stats["orig"] = {"verified_native": True, "unequal": int((first != second).sum()),
+                         "max_abs": float((first-second).abs().max())}
+    elif not torch.equal(first, second):
+        raise ValueError("conformed original volumes differ; check subject and session")
     for key in ("synthstrip", "nu", "T1", "brainmask", "norm", "brain", "antsdn.brain"):
         x, y = read(candidate, key), read(reference, key)
         if (x.shape != y.shape or x.ndim != 3 or not torch.isfinite(x).all()
@@ -109,8 +120,10 @@ if __name__ == "__main__":
     parser.add_argument("reference", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--verify-native", action="store_true",
+                        help="Require matching native images and report conform differences up to one level")
     args = parser.parse_args()
-    result = compare(args.candidate, args.reference, args.device)
+    result = compare(args.candidate, args.reference, args.device, verify_native=args.verify_native)
     with args.output.open("x", encoding="utf-8") as out:
         json.dump(result, out, indent=2, allow_nan=False)
         out.write("\n")

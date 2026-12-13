@@ -86,7 +86,9 @@ def _segment(image):
         mask &= ~drop
     else:
         raise RuntimeError("WM strand pruning did not converge")
-    return result.masked_fill(~mask, 0), {"wm_low": low, "gray_hi": high, "prune_passes": i}
+    return result.masked_fill(~mask, 0), {
+        "wm_low": low, "gray_hi": high, "prune_passes": i,
+        "wm_mean": float(wm), "wm_std": float(sw), "gm_mean": float(gm), "gm_std": float(sg)}
 
 
 def _edit(initial, aseg, ento, ribbon, brain, low):

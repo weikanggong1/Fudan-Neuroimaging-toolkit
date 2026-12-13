@@ -7,7 +7,6 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from .defects_label_volume_torch import project_defects
 from .mesh_deform_gpu import normals
 from .mesh_folding_gpu import _Context
 
@@ -19,26 +18,6 @@ def _geometry(root, filename, vertices, faces, header):
                 cras=header["Pxyz_c"])
     fs.write_geometry(root/"surf"/filename, vertices.cpu().numpy(), faces.cpu().numpy(),
                       create_stamp="FNIT CUDA T1 mesh", volume_info=info)
-
-
-def _component_labels(mask, graph):
-    """Number connected patches of intersecting vertices before surface repair."""
-    ids = torch.where(mask)[0]
-    result = torch.zeros(len(mask), dtype=torch.long, device=mask.device)
-    if not len(ids):
-        return result
-    adjacency, degree = graph.neighbors[7]
-    neighbors = adjacency[ids].clone()
-    neighbors[:, -1] = torch.where(degree[ids] == 6, neighbors[:, -1], ids)
-    root = torch.full_like(result, len(mask))
-    root[ids] = ids
-    for _ in range(len(ids)):
-        new = torch.minimum(root[ids], root[neighbors].amin(1))
-        if torch.equal(root[ids], new):
-            break
-        root[ids] = new
-    result[ids] = torch.unique(root[ids], sorted=True, return_inverse=True)[1] + 1
-    return result
 
 
 def _sample(volume, positions):
@@ -79,7 +58,31 @@ def _refine(white, pial, volume, solver):
             move = torch.lerp(move, graph.mean(move, 7), .55)
         output.append(xyz + direction*move)
         summary[name] = {"median_signal": anchor.tolist(), "mean_step_mm": move.mean(1).flatten().tolist()}
-    corrected, qc = solver.finish((white, pial), output)
+    # Re-evaluate the T1 column on the first corrected surface. A centered
+    # second difference detects asymmetry around the white/grey transition.
+    first, first_qc = solver.finish((white, pial), output, refinement=True)
+    summary["first_screen"] = first_qc
+    gate = ((first[1]-first[0]).norm(dim=-1) - .75).div(.6).clamp(0, 1)
+    refined = []
+    for xyz, name in zip(first, ("white", "pial")):
+        axis = normals(xyz, graph)
+        pos = xyz.new_tensor([-1., -.5, 0., .5, 1.])
+        a, b, c, d, e = _sample(volume, xyz[:, :, None] + axis[:, :, None]*pos[:, None]).unbind(-1)
+        def center(signal):
+            return signal - torch.stack([side.median() for side in signal])[:, None]
+        if name == "white":
+            delta = .010 * center(2*c-a-e) - .006 * center(b-d)
+            support = ((b-d-2)/10).clamp(0, 1)
+        else:
+            residual = center(c)
+            delta = .012 * residual + .006 * (c - residual - 35) + .02
+            support = ((b-d+3)/12).clamp(0, 1)
+        step = (delta.clamp(-.22, .24) * gate * support)[..., None]
+        for _ in range(3):
+            step = torch.lerp(step, graph.mean(step, 7), .55)
+        summary[name]["second_step_mm"] = step.mean(1).flatten().tolist()
+        refined.append(xyz + step*axis)
+    corrected, qc = solver.finish(first, refined, refinement=True)
     return corrected, summary, qc
 
 
@@ -88,16 +91,12 @@ def refine_subject(root, image, solver, orig, white, pial, volume):
     root = Path(root)
     graph = solver.graph
     ctx = _Context(graph.faces, len(white[0]))
-    defects = torch.zeros((256, 256, 256), device=white.device, dtype=torch.int32)
-    world = white.new_tensor([[-1,0,0,128],[0,0,-1,128],[0,1,0,128],[0,0,0,1]])
     report = {}
     corrected, details, qc = _refine(white, pial, volume, solver)
     for i, h in enumerate(("lh", "rh")):
         x = orig[i]
         bad = solver.intersections(x)
-        ids = _component_labels(bad, graph)
-        defects = project_defects(x, graph.faces, ids, defects, world,
-                                  offset=1000*(i+1), voxel_size_x=1., merge=bool(i))
+        initial_hits = int(bad.sum())
         # The displacement network already has genus-zero connectivity.
         # Only the geometry of locally crossing triangles needs repair.
         for _ in range(24):
@@ -113,8 +112,6 @@ def refine_subject(root, image, solver, orig, white, pial, volume):
             fs.write_morph_data(root/"surf"/f"{h}.white.preaparc.{key}",
                                 value.cpu().numpy(), fnum=len(graph.faces))
         _geometry(root, h+".pial.T1", corrected[1][i], graph.faces, image.header)
-        report[h] = dict(initial_defect_vertices=int((ids > 0).sum()), patches=int(ids.max()))
-    nib.save(nib.MGHImage(defects.cpu().numpy(), image.affine), root/"mri/surface.defects.mgz")
-    report.update(profiles=details, defect_voxels=int((defects > 0).sum()),
-                  defect_type="geometric intersections of initial neural mesh; not volumetric handles")
+        report[h] = {"initial_intersection_vertices": initial_hits}
+    report["profiles"] = details
     return corrected, report, qc

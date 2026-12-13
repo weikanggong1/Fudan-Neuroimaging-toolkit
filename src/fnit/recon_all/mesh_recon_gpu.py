@@ -64,7 +64,7 @@ def _write_hemi(root, hemi, graph, white, pial, labels, header):
 
 @torch.inference_mode()
 def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cuda:0", extended=False):
-    """Generate the 61-path or extended 138-path profile in an empty directory."""
+    """Generate the 61-path or extended 261-path profile in an empty directory."""
     target = torch.device(device)
     if target.type != "cuda" or target.index is None or not torch.cuda.is_available():
         raise ValueError("A CUDA device with explicit ordinal is required")
@@ -97,11 +97,14 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
         from .mesh_atlas_gpu import run_atlases
         from .mesh_stats_gpu import run_stats
         from .mesh_more_metrics_gpu import run_more_metrics
+        from .mesh_transforms_gpu import run_transforms
+        from .mesh_topology_gpu import run_topology
+        from .mesh_labels_gpu import run_labels, write_ctabs
+        from .mesh_outputs import extended_paths, validate_outputs, write_run_log
         report["profile"] = "experimental-mesh-extended"
         report["limitations"] = [
-            "Tissue-based normalization, not GCA control points",
-            "Neural surface intersections, not volumetric topology defects",
-            "No surface hole counts in statistics",
+            "Approximate GCA registration, control selection and bias smoothing",
+            "Volume-derived Euler counts and approximate defect masks",
             "Approximate spherical fit and atlas probabilities",
             "Intersection screen is per hemisphere only",
         ]
@@ -146,7 +149,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             nib.save(nib.MGHImage(presurf.cpu().numpy(), image.affine), root / "mri/aseg.presurf.mgz")
             stage("callosum")
             if extended:
-                report["anatomy"] = run_anatomy(root, weights, device)
+                report["anatomy"] = run_anatomy(root, weights, device, use_gca=True)
                 stage("anatomy")
                 report["auxiliary"] = run_auxiliary(root, weights, target)
                 stage("auxiliary")
@@ -174,6 +177,10 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
                 report["white_matter"] = run_wm(root, target)
                 report["placement"], volume = run_placement_images(root, target, return_tensor=True)
                 stage("white_matter")
+                report["transforms"] = run_transforms(
+                    root, target, weights_dir=weights, callosum=report["callosum"],
+                    white_matter=report["white_matter"], gca_report=report["anatomy"]["gca_fit"])
+                stage("transforms")
                 # Index accumulation in normals and sphere gradients can
                 # otherwise move atlas boundaries even for identical T1w.
                 torch.use_deterministic_algorithms(True)
@@ -217,7 +224,14 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             if extended:
                 report["registration"] = register_spheres(root, assets, weights, target)
                 stage("registration")
+                torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
+                report["topology"] = run_topology(root, target)
+                stage("topology")
+                report["labels"] = run_labels(root, weights, target)
+                stage("label_projection")
+                torch.use_deterministic_algorithms(True)
                 report["atlases"] = run_atlases(root, weights, target)
+                report["labels"]["ctabs"] = write_ctabs(root)
                 stage("atlases")
                 torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
                 report["morphometry_extra"] = run_more_metrics(root, target)
@@ -230,11 +244,15 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir=None, device="cud
             if extended:
                 torch.use_deterministic_algorithms(ordered, warn_only=warn_only)
             torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = previous
-    report["generated"] = [s for s in paths() if (root / s).is_file()]
-    report["missing"] = [s for s in paths() if s not in report["generated"]]
+    expected = extended_paths() if extended else paths()
+    report["generated"] = [s for s in expected if (root / s).is_file() and (root / s).stat().st_size]
+    report["missing"] = [s for s in expected if s not in report["generated"]]
     report["all_paths_present"] = not report["missing"]
     if extended and report["missing"]:
         raise RuntimeError(f"Missing extended outputs: {report['missing']}")
+    if extended:
+        validate_outputs(root, report)
+        write_run_log(root, report)
     report["total_seconds"] = time.perf_counter() - begin
     (root / "mesh_report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     return report

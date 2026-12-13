@@ -1,8 +1,8 @@
 """CUDA-based anatomy for the experimental FNIT mesh profile.
 
 The affine, N4, strip network, propagation, smoothing and NLM reuse FNIT.
-The tissue-based intensity normalization is an experimental replacement for
-the GCA-dependent path. See docs/recon_all/MESH_ANATOMY_GPU.md.
+The extended mesh pipeline selects controls in the registered GCA and
+normalizes using WM medial ridges. See docs/recon_all/MESH_ANATOMY_GPU.md.
 """
 from __future__ import annotations
 
@@ -330,8 +330,47 @@ def _tissue_norm(nu, brainmask, seg):
     return x.byte(), torch.stack(points + means, -1), counts
 
 
-def _brain(norm, brainmask, wm):
+def _wm_ridge(mask, source):
+    """Approximate WM medial ridges by a separable Euclidean distance transform."""
+    if mask.shape != (256,)*3 or not source.is_cuda or mask.device != source.device:
+        raise ValueError('Expected 256³ WM mask and intensity on one CUDA device')
+    grid = torch.arange(256, device=source.device)
+    d2 = (grid[:, None]-grid).square()
+    dist = mask.int() * (3*256**2)
+    for dim in (2, 1, 0):
+        rows = dist.transpose(2, dim).contiguous().view(-1, 256)
+        for chunk in rows.split(1024):
+            chunk.copy_((chunk[:, None] + d2).amin(2))
+        dist = rows.view(256, 256, 256).transpose(2, dim)
+    dist = dist.float().sqrt()
+    xyz = (dist > 1).nonzero()
+    if not len(xyz):
+        raise ValueError('No interior white matter to estimate the ridge')
+    grad = torch.stack([(dist[tuple((xyz+v).clamp_max(255).T)] -
+                         dist[tuple((xyz-v).clamp_min(0).T)])
+                        for v in torch.eye(3, device=dist.device, dtype=torch.long)], 1)
+    step = grad / grad.abs().amax(1, keepdim=True).clamp_min(1e-7)
+    grid = (torch.stack([xyz-step, xyz+step]).flip(-1)*(2/255)-1)
+    samples = F.grid_sample(dist[None,None], grid[None,None], align_corners=True,
+                            padding_mode="border")[0,0,0]
+    selected = xyz[dist[tuple(xyz.T)] >= samples.amax(0) - 1e-4]
+    keep = torch.zeros_like(mask)
+    keep[tuple(selected.T)] = True
+    if not keep.any():
+        raise ValueError("No WM medial ridge")
+    peak = torch.bincount(source[keep].long(), minlength=256)[1:].argmax()+1
+    peak_image = torch.where(keep, source, 0)[None,None]
+    for k in ((11,1,1),(1,11,1),(1,1,11)):
+        peak_image = F.max_pool3d(peak_image, k, 1, tuple(i//2 for i in k))
+    return keep & ((source >= peak-15) | (source+15 >= peak_image[0,0]))
+
+
+def _brain(norm, brainmask, wm, *, medial=False):
     x = mask_tensor(norm, brainmask).float()
+    if medial:
+        controls = _wm_ridge(wm, x)
+        initial = x * (110.0 / _field(x, controls, 8).clamp_min(1))
+        return _normalize(initial)
     interior = _window(wm, 3) & (x > 0)
     peak = x[interior].median()
     # Deep WM controls favor local maxima and exclude dark partial volumes.
@@ -366,7 +405,7 @@ def _inputs(root, weights, device):
 
 
 @torch.inference_mode()
-def run_anatomy(root, weights_dir, device):
+def run_anatomy(root, weights_dir, device, *, use_gca=False):
     """Write conformed MRI derivatives. Requires orig, synthseg.rca and aseg.presurf."""
     from .ants_denoise_triton import denoise_tensor
     root, weights, target = Path(root), Path(weights_dir), torch.device(device)
@@ -377,7 +416,10 @@ def run_anatomy(root, weights_dir, device):
         "synthstrip", "nu", "T1", "brainmask", "norm", "ctrl_pts", "brain", "antsdn.brain")]
     tal, lta = transforms / "talairach.xfm", transforms / "synthmorph.mni305/aff.lta"
     vox = transforms / "talairach.xfm.lta"
-    if any(p.exists() for p in (*paths, tal, lta, vox)):
+    destinations = [*paths, tal, lta, vox]
+    if use_gca:
+        destinations.append(transforms / "talairach.lta")
+    if any(p.exists() or p.is_symlink() for p in destinations):
         raise FileExistsError("refusing to overwrite anatomy outputs")
     begin = tick = perf_counter()
     results = {"device": str(device), "seconds": {}, "normalization": "experimental tissue controls",
@@ -425,12 +467,24 @@ def run_anatomy(root, weights_dir, device):
         brainmask = mask_tensor(t1, strip)
         save(3, brainmask)
         stage("T1_and_brainmask")
-        norm, controls, results["norm_controls"] = _tissue_norm(nu, brainmask, tissue)
+        if use_gca:
+            from .mesh_transforms_gpu import fit_gca
+            from .mesh_gca_gpu import normalize_gca
+            matrix, atlas, info = fit_gca(root, target, weights_dir=weights)
+            results.update(gca_registration=True, gca_fit=info,
+                           normalization="GCA regional controls on CUDA")
+            stage("gca_fit")
+            norm, controls, results["norm_controls"] = normalize_gca(
+                nu, brainmask, matrix, atlas, info["intensity_scale"])
+            del atlas
+        else:
+            norm, controls, results["norm_controls"] = _tissue_norm(nu, brainmask, tissue)
         save(4, norm)
         save(5, controls)
         del controls
         stage("norm_and_controls")
-        brain, results["brain_controls"] = _brain(norm, brainmask, (presurf == 2) | (presurf == 41))
+        brain, results["brain_controls"] = _brain(
+            norm, brainmask, (presurf == 2) | (presurf == 41), medial=use_gca)
         save(6, brain)
         stage("brain")
         save(7, _u8(denoise_tensor(brain)))
@@ -444,8 +498,10 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--weights-dir", type=Path, required=True)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--use-gca", action="store_true",
+                        help="Use the registered RB_all atlas and medial WM controls")
     args = parser.parse_args()
-    print(json.dumps(run_anatomy(args.root, args.weights_dir, args.device), indent=2, allow_nan=False))
+    print(json.dumps(run_anatomy(**vars(args)), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

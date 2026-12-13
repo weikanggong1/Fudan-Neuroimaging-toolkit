@@ -1,5 +1,7 @@
 # CUDA 组织、白质分区和全脑体积统计
 
+[当前扩展模式](MESH_EXTENDED.md)对三例从 T1w 开始重新生成网格和体积，再对照 23 份统计文件。下文的 v6 单步试验保留用于说明强度来源及缺少上游数据的影响。
+
 ## 1. 功能和计算流程
 
 `run_stats` 从 FNIT 已生成的分割、构像强度图和皮层表面计算三张统计表。它沿用[现有 FNIT 体积与强度统计](SEGMENTATION_STATS.md)的标签选择和部分容积规则，用 PyTorch CUDA 处理邻域、分区和三角面，不调用外部重建程序。NiBabel 负责影像和表面读写。
@@ -59,7 +61,7 @@ print(statistics_report["intensity_source"], statistics_report["omitted_measures
 
 前两表每行依次为序号、标签、硬分割体素数、部分容积校正后的体积（mm³）、结构名、强度均值、样本标准差、最小值、最大值和极差。单体素区的标准差为 0。强度列按来源标为 `norm`、`brain` 或 `orig`。体积保留一位小数，强度保留四位小数。
 
-返回的 JSON 兼容字典中，`tables` 记录总行数和非空行数，`brainvol` 与 `additional_measures` 是全局统计，`surface_signed_mm3` 保存各面带符号的体积，`timings` 是分步骤时间，`total_seconds` 含读写，`outputs` 是相对路径，`omitted_measures` 明确列出缺失项。当前版本不产生拓扑修复前的孔数，状态固定为 `experimental_partial`。
+返回的 JSON 兼容字典中，`tables` 记录总行数和非空行数，`brainvol` 与 `additional_measures` 是全局统计，`surface_signed_mm3` 保存各面带符号的体积，`timings` 是分步骤时间，`total_seconds` 含读写，`outputs` 是相对路径，`omitted_measures` 明确列出缺失项。[拓扑模块](MESH_TOPOLOGY_GPU.md)生成双侧 `surf/*.orig.nofix` 后，按三角网格的欧拉示性数计算 `lhSurfaceHoles`、`rhSurfaceHoles` 和 `SurfaceHoles`。缺少任一半球时，相应字段与总数列入缺失清单。没有缺失时状态为 `experimental`，有缺失时为 `experimental_partial`。
 
 ## 3. 命令行与离线对照
 

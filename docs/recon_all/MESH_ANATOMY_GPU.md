@@ -1,8 +1,10 @@
 # GPU 结构像预处理与白质强度归一化
 
+[扩展重建](MESH_EXTENDED.md)使用 `use_gca=True`。独立调用默认保留原有的纯组织控制点路径，下文的双例早期对照对应这个默认值。
+
 ## 1. 功能
 
-[run_anatomy](../../src/fnit/recon_all/mesh_anatomy_gpu.py) 从 1 mm T1w 和两幅 FNIT 组织标签图生成去颅骨影像、Talairach 仿射变换、偏场校正影像、白质强度归一化影像及去噪结果。两例公开数据中，去颅骨影像与 FreeSurfer 8.2 逐体素相同，最终 `brain.mgz` 的平均绝对强度误差为 1.09 和 1.05。**组织控制点与原版差异明显**，需要 GCA 配准或原版控制点的分析请使用[完整流程](README.md)。
+[run_anatomy](../../src/fnit/recon_all/mesh_anatomy_gpu.py) 从 1 mm T1w 和两幅 FNIT 组织标签图生成去颅骨影像、Talairach 仿射变换、偏场校正影像、白质强度归一化影像及去噪结果。两例公开数据中，去颅骨影像与 FreeSurfer 8.2 逐体素相同，最终 `brain.mgz` 的平均绝对强度误差为 1.09 和 1.05。**组织控制点与原版差异明显**，需要复现原顺序控制点选取时请使用[完整流程](README.md)。
 
 ```mermaid
 flowchart TD
@@ -31,6 +33,22 @@ flowchart TD
 - `norm` 使用大脑白质、小脑白质和脑干内部的均匀体素，按 2 mm 间隔抽样并估计三轮平滑偏场。每轮将大脑白质第 90 百分位强度调整到 110。此实验算法省略 GCA 图谱和 EM 配准。`brain` 另在 `aseg.presurf` 白质内部选择局部高强度点，再次校正。
 - 稠密体积运算使用 CUDA。CPU 负责文件、模型载入、头信息、少量参数与流程控制。沿用 FNIT 的 TF32 策略，SynthStrip 卷积与 SynthMorph 前向保留 FP32，部分统计和变换计算用 FP64。函数退出时恢复调用者的精度设置。去噪复用 [FNIT Triton 算子](ANTS_DENOISE_CUDA.md)。
 
+### GCA 控制点和白质脊线
+
+```mermaid
+flowchart LR
+    A[nu 和 brainmask] --> B[初始化并拟合 GCA 仿射]
+    B --> C[筛选高先验组织及均匀邻域]
+    C --> D[三轮区域强度校正]
+    D --> E[norm 与六帧 ctrl_pts]
+    E --> F[沿白质距离梯度寻找局部极大值]
+    F --> G[白质偏场修正和去噪]
+```
+
+- [控制点选取](../../src/fnit/recon_all/mesh_gca_gpu.py)在 2 mm 先验网格和 4 mm 节点网格上读取 GCA 的标签、均值及方差。使用标签 2、41、7、46 和 16。中心先验至少 0.6，周围 3³ 先验至少 0.5。把候选点通过 [nu 到图谱的仿射](MESH_TRANSFORMS_GPU.md)逆变换映回个体空间。
+- 将每种组织的范围依次分成每轴 1、2 和 3 个区域，按局部强度极差和组织方差剔除离群点。每区至少 8 点。用图谱均值与观测强度的比值传播并平滑偏场。`ctrl_pts.mgz` 前三帧为保留点的组织编号，后三帧为图谱目标均值。局部均匀性使用并行最小极差筛查，和原程序的顺序搜索不同。区域直方图使用候选点中心位置的强度估计区域峰值。报告与六帧图保留筛选出的控制点，平滑偏场时另外剔除强度比超出四个标准差的点。
+- `brain.mgz` 的初始校正使用 `aseg.presurf` 的白质掩膜，按三个轴计算平方欧氏距离变换，在局部梯度的正反两侧做线性插值和非极大值抑制，再筛除局部暗点。该距离近似替代快速行进法。模型、控制点、距离和偏场计算使用 CUDA，CPU 处理图谱解码、少量几何和文件读写。
+
 ## 2. Python 调用、资源和输入输出
 
 按[项目主页](../../README.md)安装带 CUDA 和 Triton 的环境。阅读 [FreeSurfer 许可](../../licenses/FreeSurfer.txt)后，按 [FNIT 权重](../../src/fnit/weights.py)与[模板清单](../../src/fnit/recon_all/assets.py)从固定 Release 安装。可给两条命令追加 `--verify-only` 仅核验已有文件。
@@ -49,11 +67,12 @@ anatomy_report = run_anatomy(
     root=Path("/data/fnit/sub-06"),       # 已生成下表中三个输入的被试目录
     weights_dir=Path("/data/weights"),    # 模型和模板的共同根目录
     device="cuda:0",                       # 当前进程可见的第一张 GPU
+    use_gca=True,                          # 配准图谱并从白质内侧脊线估计偏场
 )
 print(anatomy_report["seconds"], anatomy_report["norm_controls"])
 ```
 
-三个 Python 参数均必填。`root` 是被试根目录，`weights_dir` 下需有 `synthstrip.1.pt`、`synthmorph.affine.2.h5` 和 `average/mni305.cor.stripped.mgz`。每次运行核验大小及 SHA-256。`device` 须明确指定 CUDA 编号。下列路径相对于 `root/mri`。所有影像均保留 `orig` 的 256³、1 mm LIA 网格。单帧强度图为 uint8。
+前三个参数必填。可选的 `use_gca` 默认 False，设为 True 时还需同一构像网格上的 `aseg.auto_noCCseg.mgz` 和经校验的 `average/RB_all_2020-01-02.gca`，另写 `mri/transforms/talairach.lta`，报告中的 `gca_fit` 记录仿射矩阵、拟合残差和耗时。`root` 是被试根目录，`weights_dir` 下需有 `synthstrip.1.pt`、`synthmorph.affine.2.h5` 和 `average/mni305.cor.stripped.mgz`。每次运行核验大小及 SHA-256。`device` 须明确指定 CUDA 编号。下列路径相对于 `root/mri`。所有影像均保留 `orig` 的 256³、1 mm LIA 网格。单帧强度图为 uint8。
 
 | 文件 | 方向与内容 |
 | --- | --- |
@@ -74,6 +93,14 @@ print(anatomy_report["seconds"], anatomy_report["norm_controls"])
 ## 3. 命令行与独立核对
 
 ```bash
+# 安装带 SHA-256 校验的图谱，使用已生成上游输入的新被试目录
+fnit-setup-recon-all-assets --asset average/RB_all_2020-01-02.gca --dest /data/weights
+python -m fnit.recon_all.mesh_anatomy_gpu /data/fnit/sub-06 --weights-dir /data/weights --device cuda:0 --use-gca
+```
+
+上一条与下列默认模式二选一。
+
+```bash
 # 与 Python 示例任选一种。位置参数为 root，--weights-dir 必填，--device 默认 cuda:0
 python -m fnit.recon_all.mesh_anatomy_gpu /data/fnit/sub-06 \
   --weights-dir /data/weights --device cuda:0
@@ -84,7 +111,7 @@ python tools/compare_mesh_anatomy.py /data/fnit/sub-06 /data/fs/sub-06 \
   /data/check/anatomy-06.json --device cuda:0
 ```
 
-[对照工具](../../tools/compare_mesh_anatomy.py)先检查原始构像逐体素一致及各幅影像网格一致，再计算误差、相关系数、非零区 Dice 和控制点数量。对两例分别核对后，可用 Matplotlib 离线生成下图。
+[对照工具](../../tools/compare_mesh_anatomy.py)默认要求原始构像逐体素一致。可选 `--verify-native` 与 Python 的 `verify_native=True` 要求两边的 `rawavg.mgz`、`orig/001.mgz` 原始体素逐值相等且网格一致，另报告构像的差异体素数和最大灰度差。构像差异超过 1 级仍中止。两种模式都检查各幅影像网格，再计算误差、相关系数、非零区 Dice 和控制点数量。对两例分别核对后，可用 Matplotlib 离线生成下图。
 
 ```python
 from pathlib import Path
@@ -105,7 +132,11 @@ export SUBJECTS_DIR=/data/fs
 recon-all -s sub-06 -i /data/sub-06_ses-test_T1w.nii.gz -all -openmp 4 -seed 1234
 ```
 
-## 5. 两例真实数据
+## 5. 真实数据
+
+[三例扩展流程](MESH_EXTENDED.md)列出 GCA 配准和归一化的分步时间、脑组织与控制点误差、相关原版命令时间及图像。固定输入下的仿射检查见[变换对照](MESH_TRANSFORMS_GPU.md)。
+
+### 早期两例独立组织控制点
 
 使用 [OpenNeuro ds000114 v1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 sub-06 和 sub-07，均为 ses-test。两例均参与开发。输入来自 FNIT 生成的 `orig`、`synthseg.rca` 和 `aseg.presurf`。参考为同一 T1w 的 FreeSurfer 8.2.0（d932c45）历史结果。各行按 sub-06 / sub-07 排列。平均绝对误差（MAE）统计参考影像大于 0 的体素，最大绝对误差覆盖全图，单位均为灰度级。
 
@@ -147,6 +178,8 @@ recon-all -s sub-06 -i /data/sub-06_ses-test_T1w.nii.gz -all -openmp 4 -seed 123
 PyTorch 峰值已分配显存为 6.69 / 5.06 GB。FreeSurfer 完整 `recon-all` 历史耗时为 5,735.36 / 6,138.30 秒，环境不同且无对应子步骤独立计时，不能据此估算本模块的加速倍数。完整入口的覆盖范围和耗时见[网格重建报告](MESH_GPU.md)。
 
 ## 6. 开发记录
+
+2026-12-13，v12 引入 GCA 控制点，v13 加入白质脊线和低强度正值保护。
 
 以下版本均用上面两例调试，缓存与负载可能不同。保留记录以区分算法改动和运行时间波动。
 

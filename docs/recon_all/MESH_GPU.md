@@ -1,12 +1,12 @@
 # 单张 GPU 从 T1w 重建皮层并计算 68 区形态指标
 
-本文介绍默认的 61 项模式。需要 MNI 变换、球面配准和多图谱结果时，见 [138 项扩展模式](MESH_EXTENDED.md)。
+本文介绍默认的 61 项模式。需要 MNI 变换、球面配准和多图谱结果时，见 [261 项扩展模式](MESH_EXTENDED.md)。
 
 ## 1. 适用范围
 
 `fnit-recon-all-mesh` 是面向非商业学术研究的独立实验入口。输入一幅 T1w，输出皮层与皮层下分割、双侧白质面和软脑膜面、逐顶点形态图和 Desikan–Killiany（DK）脑区统计。两例均生成 [FNIT 标准清单](../../src/fnit/recon_all/expected_outputs.py)中的 **61/138 项**。文件覆盖数只统计存在的路径，不能说明数值等效。
 
-默认模式未生成其余 77 项。希望保留原方法时请使用[原有完整入口](README.md)，可另行启用[GPU 去噪](ANTS_DENOISE_CUDA.md)。
+默认模式沿用原 138 项清单中的 61 项。添加 `--extended` 后另生成 200 项。希望保留原方法时请使用[原有完整入口](README.md)，可另行启用[GPU 去噪](ANTS_DENOISE_CUDA.md)。
 
 ```mermaid
 flowchart TD

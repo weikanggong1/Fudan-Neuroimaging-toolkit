@@ -1,5 +1,7 @@
 # GPU 白质分割和半球填充
 
+当前 `thresholds` 还返回 `wm_mean`、`wm_std`、`gm_mean`、`gm_std`，分别是白质和灰质交界样本的均值与总体标准差，单位为去噪后影像强度。[变换与分割记录](MESH_TRANSFORMS_GPU.md)据此写入本例的 `segment.dat`。
+
 ## 1. 功能
 
 `run_wm` 根据单幅 T1w 的强度图、初步解剖分割和初步皮层带，生成白质分割、按解剖标签编辑的白质、局部连接修复结果与左右半球填充图。它在初步皮层带之后运行，白质面精修可直接使用生成的 `wm.mgz`。不需要最终的 aseg、aparc+aseg 或 wmparc。

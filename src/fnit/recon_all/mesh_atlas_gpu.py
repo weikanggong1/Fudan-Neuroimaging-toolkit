@@ -8,7 +8,7 @@ import torch
 from torch.nn import functional as F
 
 from .gcsa_initial import read_initial_atlas
-from .label2annot_python import _color_table
+from .mesh_labels_gpu import mapped_annotation
 from .mesh_metrics_gpu import _areas, _stats
 from .mesh_metrics_gpu import _adjacency
 from .mesh_wm_labels_gpu import closest, voxel_tkr
@@ -58,7 +58,8 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
     mu, var = model[classifier_ids].unbind(-1)
     valid = (var > 0) & (prob > 0)
     var = var.clamp_min(1e-6)
-    score = prob.clamp_min(1e-8).log() - .5 * ((mu-curvature[:, None]).square()/var + var.log())
+    weight = .25 if "CDaparc" in path.name else .5
+    score = prob.clamp_min(1e-8).log() - weight * ((mu-curvature[:, None]).square()/var + var.log())
     score.masked_fill_(~valid, -30.)
     allowed = prob.sum(0) > 0
     allowed[0] = False
@@ -72,31 +73,12 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj):
     for _ in range(8):
         neighbors = labels[adj]
         votes = torch.zeros_like(score).scatter_add_(1, neighbors, (neighbors > 0).float())
-        update = (score + .9*votes).argmax(1)
+        update = (score + (.6 if "CDaparc" in path.name else .9)*votes).argmax(1)
         vote = votes.argmax(1)
         update = torch.where((votes.amax(1) >= 5) | (labels == 0), vote, update)
         labels = torch.where(cortex, update, 0)
     # Interior holes with no non-medial GCS mass receive the nearest
     # classified cortical vertex on this subject's sphere in the caller.
-    return labels, names, colors
-
-
-def _mapped_labels(weights, hemi, index, suffix, device):
-    table = _color_table(weights / "average" / ("colortable_" + suffix + ".txt"))
-    if 0 not in table:
-        table[0] = ("unknown", (0, 0, 0, 0))
-    names = [table[i][0] for i in range(len(table))]
-    colors = [table[i][1] for i in range(len(table))]
-    labels = torch.zeros(len(index), dtype=torch.long, device=device)
-    best = torch.zeros(len(index), device=device)
-    for i, name in enumerate(names[1:], start=1):
-        path = weights / "subjects/fsaverage/label" / f"{hemi}.{name}.label"
-        ids, values = fs.read_label(path, read_scalars=True)
-        stat = best.new_full((len(index),), -torch.inf)
-        stat[torch.as_tensor(ids, device=device).long()] = torch.as_tensor(values, device=device).float()
-        value = stat[index]
-        labels[value >= best] = i
-        best = torch.maximum(best, value)
     return labels, names, colors
 
 
@@ -159,14 +141,16 @@ def run_atlases(root, weights, device):
         mask = second < len(white)
         second = second.masked_fill(~mask, 0)
         principal = _principal_curvatures_tensor(white, _normals(white, faces), second, mask)
-        curvature = principal.mean(1)
+        # GCSA classifies curvature on smoothwm; the anatomical tables
+        # above use unsmoothed final white-surface principal curvatures.
+        smooth, _ = _surface(root, hemi, "smoothwm", device)
+        curvature = _principal_curvatures_tensor(
+            smooth, _normals(smooth, faces), second, mask).mean(1)
         for _ in range(5):
             curvature = (curvature + (curvature[adj]*valid).sum(1)) / (1+valid.sum(1))
         wt, area = _areas(white, faces)
         pt = _areas(pial, faces)[0]
         prior_ids = _map(sphere, ico7)
-        avg = fs.read_geometry(weights / "subjects/fsaverage/surf" / f"{hemi}.sphere.reg")[0]
-        avg_ids = _map(sphere, torch.as_tensor(avg.astype("f"), device=device))
         points = torch.nonzero(aseg == (3 if side == 0 else 42))
         for name, tag in (("aparc.DKTatlas", "DKT"), ("aparc.a2009s", "CD"),
                           ("BA_exvivo", "BA"), ("BA_exvivo.thresh", "BA_thresh"),
@@ -182,7 +166,7 @@ def run_atlases(root, weights, device):
                 base = (1000 if tag == "DKT" else 11100) + 1000*side
                 _project(volumes[name], points, white, pial, faces, labels, base)
             else:
-                labels, names, colors = _mapped_labels(weights, hemi, avg_ids, tag, device)
+                labels, names, colors = mapped_annotation(root, weights, hemi, tag, device)
             outname = f"{hemi}.{name}"
             annotation = labels.cpu().numpy()
             if name in volumes:

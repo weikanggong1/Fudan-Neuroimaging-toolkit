@@ -141,11 +141,13 @@ class Solver:
         updated[ids] = torch.lerp(x[ids], values.sum(1) / degree[ids, None], 0.55)
         return updated
 
-    def separate(self, w, p):
+    def separate(self, w, p, *, previous=None):
         """Move touching tissue boundaries apart locally and recheck both shells."""
         from .mesh_deform_gpu import normals
         history = []
-        for j in range(33):
+        limit = 32 if previous is None else 41
+        restored = torch.zeros_like(w[:, 0], dtype=torch.bool)
+        for j in range(limit + 1):
             a, b = Grid(w, self.faces), Grid(p, self.faces)
             wi, pi = self.intersections(w, b, same=False)
             pj, wj = self.intersections(p, a, same=False)
@@ -153,8 +155,20 @@ class Solver:
             wm, pm = wi | wj, pi | pj
             counts = [int(t.sum()) for t in (wm, pm, ws, ps)]
             history.append(counts)
-            if max(counts) == 0 or j == 32:
+            if max(counts) == 0 or j == limit:
                 break
+            if j >= 32:
+                # Refinement may fold a thin, high-curvature patch. Restore
+                # both shells in a growing neighborhood of the residual
+                # crossings, then test the seam and both whole surfaces again.
+                restored |= wm | pm | ws | ps
+                for _ in range(2):
+                    restored |= self.graph.mean(restored[None, :, None].float(), 7)[0, :, 0] > 0
+                if j == limit - 1:
+                    restored.fill_(True)
+                w, p = (torch.where(restored[:, None], old, new)
+                        for old, new in zip(previous, (w, p)))
+                continue
             def move(x, cross, self_hit, sign):
                 # Spread the displacement to the 1-ring to avoid a discontinuous crease.
                 amount = cross.float()
@@ -164,9 +178,9 @@ class Solver:
                 return self._smooth(v, self_hit | (cross if j >= 4 else False))
             w = move(w, wm, ws, -1)
             p = move(p, pm, ps, 1)
-        return w, p, history
+        return w, p, history, int(restored.sum())
 
-    def finish(self, base, proposed):
+    def finish(self, base, proposed, *, refinement=False):
         report = {}
         result = [[], []]
         for h, hemi in enumerate(("lh", "rh")):
@@ -186,10 +200,11 @@ class Solver:
                 report[hemi + "." + name] = dict(initial_vertices=int(start.sum()),
                                                  residual_vertices=int(bad.sum()))
             w, p = (r[-1] for r in result)
-            w, p, history = self.separate(w, p)
+            prev = (base[0][h], base[1][h]) if refinement else None
+            w, p, history, restored = self.separate(w, p, previous=prev)
             result[0][-1], result[1][-1] = w, p
             report[hemi + ".between"] = dict(initial=history[0], final=history[-1],
-                                              passes=len(history)-1)
+                                              passes=len(history)-1, restored_vertices=restored)
             for name, count in zip(("white", "pial"), history[-1][2:]):
                 report[hemi + "." + name]["residual_vertices"] = count
         return tuple(torch.stack(r) for r in result), report

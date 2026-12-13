@@ -249,7 +249,20 @@ def _brain(root, template, seg, counts, lookup, voxel):
         extras["sTIV"] = float(stiv.read_text().split()[0])
     else:
         absent.append("sTIV")
-    absent.extend(["lhSurfaceHoles", "rhSurfaceHoles", "SurfaceHoles"])
+    # mri_segstats --euler uses the pre-correction meshes only. The
+    # genus-zero registered or white surfaces cannot replace these inputs.
+    for hemi in ("lh", "rh"):
+        path = root/"surf"/f"{hemi}.orig.nofix"
+        key = hemi+"SurfaceHoles"
+        if path.is_file():
+            from .mesh_topology_gpu import surface_holes
+            extras[key] = surface_holes(path, device)
+        else:
+            absent.append(key)
+    if "lhSurfaceHoles" in extras and "rhSurfaceHoles" in extras:
+        extras["SurfaceHoles"] = extras["lhSurfaceHoles"] + extras["rhSurfaceHoles"]
+    else:
+        absent.append("SurfaceHoles")
     values = {k: float(v) for k, v in values.items()}
     extras = {k: float(v) for k, v in extras.items()}
     if not all(math.isfinite(v) for v in (*values.values(), *extras.values())):
@@ -260,6 +273,9 @@ def _brain(root, template, seg, counts, lookup, voxel):
 def _measures(values):
     meta = {key: (group, desc, "mm^3") for group, key, desc in _MEASURES}
     meta.update({
+        "lhSurfaceHoles": ("lhSurfaceHoles", "Number of defect holes in lh surfaces prior to fixing", "unitless"),
+        "rhSurfaceHoles": ("rhSurfaceHoles", "Number of defect holes in rh surfaces prior to fixing", "unitless"),
+        "SurfaceHoles": ("SurfaceHoles", "Total number of defect holes in surfaces prior to fixing", "unitless"),
         "SupraTentorialVolNotVentVox": ("SupraTentorialNotVentVox", "Supratentorial volume voxel count", "unitless"),
         "BrainSegVolNotVentSurf": ("BrainSegNotVentSurf", "Brain Segmentation Volume Without Ventricles from Surf", "mm^3"),
         "eTIV": ("EstimatedTotalIntraCranialVol", "Estimated Total Intracranial Volume", "mm^3"),
@@ -274,7 +290,7 @@ def _table(subject, kind, rows, names, intensity, voxel, measures, missing):
     columns = ["Index", "SegId", "NVoxels", "Volume_mm3", "StructName"]
     columns += [intensity+s for s in ("Mean", "StdDev", "Min", "Max", "Range")]
     lines = ["# Title Segmentation Statistics", "# generating_program FNIT mesh_stats_gpu",
-             "# anatomy_type volume", "# experimental_partial_output true",
+             "# anatomy_type volume", "# experimental_partial_output "+str(bool(missing)).lower(),
              "# subjectname "+subject, "# SegVolFile mri/"+kind+".mgz",
              "# InVolFile mri/"+intensity+".mgz", "# PVVolFile mri/"+intensity+".mgz",
              "# VoxelVolume_mm3 "+str(voxel), "# MissingGlobalMeasures "+" ".join(missing)]
@@ -346,5 +362,7 @@ def run_stats(root, device, *, weights_dir=None):
     for kind, contents in text.items():
         (output/(kind+".stats")).write_text(contents, encoding="utf-8")
     report["outputs"] = ["stats/"+k+".stats" for k in text]
+    if not report["omitted_measures"]:
+        report["status"] = "experimental"
     report["total_seconds"] = time.perf_counter()-tick
     return report

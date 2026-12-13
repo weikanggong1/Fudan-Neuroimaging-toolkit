@@ -137,7 +137,7 @@ def _fit(unit, parents, faces, subject, target=None):
             length = (source[start]-source[end]).norm(dim=1)
             length = (length / length.mean()).clamp(.45, 1.85)
             edge0 = edge0 * (.40 + .60 * length)
-        iterations = 46 if k < 5 else 32
+        iterations = (75 if k < 5 else 54) if target is not None else (46 if k < 5 else 32)
         m, v = torch.zeros_like(x), torch.zeros_like(x)
         for t in range(iterations):
             x = x.detach().requires_grad_()
@@ -149,9 +149,11 @@ def _fit(unit, parents, faces, subject, target=None):
                 samples = _sample(y, chart)
                 diff = samples - features
                 data = (diff[:, 0].square().mean() + weight*diff[:, 1].square().mean()
-                        + .8*diff[:, 2:].square().sum(1).mean())
-                loss = (data + 1.8*strain.square().mean() + .5*(ratio-1).square().mean()
-                        + 32*barrier + 5*(y-ref).square().sum(1).mean())
+                        + diff[:, 2:].square().sum(1).mean())
+                # Penalize local stretch and changes of area more strongly than
+                # the absolute template position, especially around small parcels.
+                loss = (data + 4.5*strain.square().mean() + 2*(ratio-1).square().mean()
+                        + 32*barrier + 3*(y-ref).square().sum(1).mean())
             else:
                 loss = (strain.square().mean() + .12*(ratio-1).square().mean()
                         + 16*barrier + 1.8*(y-directions).square().sum(1).mean())
