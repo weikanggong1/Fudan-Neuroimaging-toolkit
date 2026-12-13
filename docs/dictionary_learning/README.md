@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 输入 | 模态名→样本×特征矩阵；GPU用HDF5 data |
+| 输入 | 模态名→样本×特征矩阵；流式入口用 HDF5 data |
 | 输出 | 每模态原子×特征归一化字典 |
 | 对应原软件 | sklearn MiniBatchDictionaryLearning；原BigFLICA用SPAMS |
 | Python / CLI | fit_dictionary_learning / fit_dictionary_learning_streaming；无CLI |
@@ -10,7 +10,7 @@
 
 ## 1. 功能简介
 
-`fnit.dictionary_learning` 对一个或多个样本×特征矩阵分别拟合稀疏字典。CPU入口读取内存NumPy数组，GPU入口读取分块HDF5，返回每个模态的归一化字典。函数不做影像配准、mMIGP或FLICA；[BigFLICA](../bigflica/README.md)压缩阶段复用同一模块。
+`fnit.dictionary_learning` 对一个或多个样本×特征矩阵分别拟合稀疏字典。普通入口可在 CPU 或 CUDA 上拟合内存 NumPy 数组，流式 CUDA 入口读取分块 HDF5，返回每个模态的归一化字典。函数不做影像配准、mMIGP或FLICA；[BigFLICA](../bigflica/README.md)压缩阶段复用同一模块。
 
 CPU使用scikit-learn MiniBatchDictionaryLearning，GPU使用项目PyTorch求解与顺序原子更新；Triton不可用时更新回到PyTorch。GPU统计/训练采用float64，TF32对该精度不提速，不自动用FP16/BF16。所有依赖已纳入主页Conda环境，不需要权重或模板。
 
@@ -24,7 +24,8 @@ modality_matrices = {
     "modality_01": np.load("/data/features/modality_01.npy", allow_pickle=False),
 }  # 每个真实输入是有限值二维样本×特征矩阵
 modality_dictionaries = fit_dictionary_learning(
-    projected=modality_matrices,  # CPU内存输入
+    projected=modality_matrices,  # 内存中准备好的二维样本矩阵
+    device="cuda:0",  # 在第一张可见 GPU 上求解，省略时用 CPU
     dicl_dim=200,  # 字典原子数，不能超过样本数
     max_iter=1000,  # 最大epoch数，支持提前停止
     random_state=0,  # 固定初始化和shuffle种子
@@ -32,7 +33,7 @@ modality_dictionaries = fit_dictionary_learning(
 np.save("/data/results/modality_01_dictionary.npy", modality_dictionaries["modality_01"])
 ```
 
-GPU使用相同矩阵结构的HDF5文件，不要求输入一定来自mMIGP：
+流式 GPU 入口使用相同矩阵结构的 HDF5 文件，不要求输入一定来自mMIGP：
 
 ```python
 import numpy as np
@@ -56,8 +57,8 @@ np.save("/data/results/modality_01_gpu_dictionary.npy", gpu_dictionaries["modali
 
 ### 输入数据格式
 
-- CPU：`Mapping[str, np.ndarray]`，每个数组`[Nsamples,Nfeatures]`、float32或float64、有限值；不同模态的行列数可不同。
-- GPU：`<modality>_projected.h5`中二维dataset `data`，float32或float64；特征数至少2。sample对应行、feature对应列。
+- 数组入口（CPU 或 CUDA）读取 `Mapping[str, np.ndarray]`，每个数组`[Nsamples,Nfeatures]`、float32或float64、有限值；不同模态的行列数可不同。
+- 流式 GPU 入口读取 `<modality>_projected.h5`中二维dataset `data`，float32或float64；特征数至少2。sample对应行、feature对应列。
 - 字典原子数至少2，不能超过该模态样本数；允许过完备字典，因此可超过特征数。
 - 这些是矩阵接口，没有affine、orientation或MRI单位。BigFLICA投影中行是mask体素、列是mMIGP坐标，不能与被试×体素混淆。
 - 逐特征跨样本标准化；零标准差替换成0.1。CPU产生整模态标准化数组，需相应RAM；GPU流式统计和预加载。
@@ -85,6 +86,7 @@ with h5py.File("/data/projected/modality_01_projected.h5", "w") as projection_fi
 
 | 参数 | 必需 | 类型 | 默认值 | 含义 |
 |---|---|---|---|---|
+| `device` | 否 | `str` | `"cpu"` | 仅关键字参数。CPU 为原 scikit-learn 实现，`cuda:N` 使用 PyTorch。CUDA 有效输入为有限的 float32/float64 矩阵，特征数至少 2。 |
 | `projected` | 是 | `Mapping[str, np.ndarray]` | `—` | 模态名→有限二维NumPy样本×特征矩阵。 |
 | `dicl_dim` | 是 | `int` | `—` | 字典原子数≥2，不能超过各模态样本数。 |
 | `max_iter` | 否 | `int` | `1000` | 最大迭代/epoch数；正整数，可能按收敛规则提前结束。 |
@@ -127,7 +129,7 @@ GPU没有独立硬性显存上限参数。小于4GiB且小于空闲显存四分�
 
 | 配置目的 | Python入口 |
 |---|---|
-| NumPy数组CPU训练 | `fit_dictionary_learning` |
+| NumPy 数组 CPU / CUDA 训练 | `fit_dictionary_learning` |
 | HDF5流式CUDA训练 | `fit_dictionary_learning_streaming` |
 | 字典训练及FLICA/脑图全流程 | `fnit-bigflica fit`，见BigFLICA页 |
 
@@ -173,7 +175,9 @@ reference_dictionary = centered_dictionary / np.sqrt(np.mean(centered_dictionary
 
 ## 5. 最新精度和运行时间
 
-最新真实阶段记录为[2026-10-01同投影效果检查](../../validation/dictionary_learning/dicl_match_real1000_20261001.md)和[优化报告](../../validation/dictionary_learning/dicl_speed_optimization_real1000_20261001.md)：1000人、完整三模态mask、同一float64 R500投影、D200。源码角色与SHA分别绑定训练和评估，不能把评估器导入SHA当训练实现。
+[2026-12-13 十人实测](../../validation/gpu3_1213/README.md)在 H200 上对每人 512 × 184 个真实 BOLD 值训练 8 个原子。数组入口直接传入矩阵，不写 HDF5。小字典（原子数不超过 16）按现有兼容 LARS 路径求解，其余复用已验证的稀疏编码与有序原子更新。每人最多 3 轮、每批 32 行。FNIT 中位 0.1313 秒，原 scikit-learn 0.2879 秒，逐人耗时比中位数 2.05×，9/10 人更快。每人匹配原子的平均绝对相关均大于 0.99999999。此实测覆盖小矩阵字典拟合。
+
+更大规模的历史记录为[2026-10-01同投影效果检查](../../validation/dictionary_learning/dicl_match_real1000_20261001.md)和[优化报告](../../validation/dictionary_learning/dicl_speed_optimization_real1000_20261001.md)：1000人、完整三模态mask、同一float64 R500投影、D200。源码角色与SHA分别绑定训练和评估，不能把评估器导入SHA当训练实现。
 
 | 同投影字典阶段 | 保存CPU参考 | 历史GPU | 优化GPU |
 |---|---:|---:|---:|
@@ -192,6 +196,7 @@ H100共享GPU，CPU参考sklearn1.7.1，GPUfloat64；线程及分阶段观测见
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | H200 | 数组入口增加 CUDA，保留默认 CPU 与既有 HDF5 接口 | 10 人小字典同机对照 2.05× |
 | 2026-10-01 | fc76fb8f | 提取独立CPU/GPU模块并保留兼容别名 | 原函数AST未变；未重跑完整1000人 |
 | 2026-10-01 | 571fc9ea | 优化兼容稀疏求解和顺序字典更新 | 1000人同投影；OMP门槛仍未通过 |
 | 2026-10-01 | 945242c7 | 修正LARS停止及初始化内存 | 真实投影控制与定向回归 |

@@ -10,7 +10,7 @@ import gc
 import gzip
 import json
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
@@ -444,8 +444,9 @@ def run_bwas(bids_root: str | Path, participants_tsv: str | Path,
         raise ValueError("a prepared cache requires the measured fwhm")
     cache_context = (nullcontext(Path(_prepared_cache_dir)) if _prepared_cache_dir
                      else TemporaryDirectory(prefix="bwas-cache-", dir=cache_parent))
-    with cache_context as scratch:
+    with cache_context as scratch, ExitStack() as mappings:
         matrices, widths = [], []
+        mappings.callback(matrices.clear)
         def prepare_subject(item):
             subject, file = item
             data = np.asarray(nib.load(str(file)).dataobj, dtype=np.float32)
@@ -501,6 +502,9 @@ def run_bwas(bids_root: str | Path, participants_tsv: str | Path,
                     matrices, packed_dir, subject_block_size)
             matrices.clear()
             shards = open_packed_cache(packed_dir, len(ids), nvox, subject_block_size)
+            # The loader also retains this list. Release the memory maps before
+            # TemporaryDirectory unlinks the files, including on early exit.
+            mappings.callback(shards.clear)
             loader = PackedTileLoader(shards, dev, async_h2d=True, measure=True,
                                       cache_row=bool(gpu_row_cache))
         if loader is not None and (block_size is None or column_tiles is None or
@@ -641,7 +645,6 @@ def run_bwas(bids_root: str | Path, participants_tsv: str | Path,
                     if dev.type == "cuda" and direct_y is None:
                         del keep, selected
                 del xy_blocks, yy_blocks, direct_y
-        matrices.clear()
     cluster_start = perf_counter()
     labels, table = _clusters(edges, coords, cdt, width)
     stages["clustering"] = perf_counter()-cluster_start

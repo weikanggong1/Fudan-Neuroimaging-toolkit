@@ -1,6 +1,6 @@
 """Stable CPU dispatch for the validated arithmetic and original fallback.
 
-No patch to existing default/GPU module globals; this module is CPU engine only.
+CUDA inputs use the Torch implementation without applying CPU overrides.
 """
 from ._solver_torch import *
 from . import _solver_torch

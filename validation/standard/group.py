@@ -68,7 +68,7 @@ def build(name, inputs, out, device):
                 **parameters,
             )
         else:
-            result = FNIT_dictionary_learning(projected={"bold": samples}, **parameters)
+            result = FNIT_dictionary_learning(projected={"bold": samples}, device=device, **parameters)
         np.save(candidate, result["bold"], allow_pickle=False)
 
     return native, run, [("dictionary", candidate, reference, "atoms")]

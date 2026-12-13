@@ -44,7 +44,9 @@ def test_public_aliases_preserve_function_identity_and_arguments():
     assert dictionary_learning.fit_dictionary_learning_streaming is torch_backend.fit_dicl_gpu_streaming
     assert dictionary_learning.fit_dicl_gpu_streaming is torch_backend.fit_dicl_gpu_streaming
     cpu_parameters = inspect.signature(dictionary_learning.fit_dictionary_learning).parameters
-    assert list(cpu_parameters) == ["projected", "dicl_dim", "max_iter", "random_state"]
+    assert list(cpu_parameters) == ["projected", "dicl_dim", "max_iter", "random_state", "device"]
+    assert cpu_parameters["device"].default == "cpu"
+    assert cpu_parameters["device"].kind is inspect.Parameter.KEYWORD_ONLY
     assert cpu_parameters["max_iter"].default == 1000
     assert cpu_parameters["random_state"].default == 0
     gpu_parameters = inspect.signature(dictionary_learning.fit_dictionary_learning_streaming).parameters
@@ -93,3 +95,23 @@ def test_standalone_cpu_entry_uses_its_reference_module_and_output_contract(monk
 def test_standalone_cpu_parameter_validation(modalities, atoms, iterations):
     with pytest.raises(ValueError, match="DicL requires"):
         dictionary_learning.fit_dictionary_learning(modalities, atoms, max_iter=iterations)
+
+
+@pytest.mark.skipif(not torch_backend.torch.cuda.is_available(), reason="CUDA required")
+def test_regular_cuda_fits_array_without_cpu_training_or_hdf5(monkeypatch):
+    samples = np.random.RandomState(42).randn(96, 34)[:, ::2]
+    before = samples.copy()
+    reference = cpu.fit_dicl({"real": samples}, 4, max_iter=1)
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Array CUDA fit must not use HDF5 or the CPU estimator")
+    monkeypatch.setattr(cpu, "MiniBatchDictionaryLearning", forbidden)
+    monkeypatch.setattr(torch_backend.h5py, "File", forbidden)
+    actual = cpu.fit_dicl({"real": samples}, 4, max_iter=1, device="cuda:0")
+    np.testing.assert_array_equal(samples, before)
+    np.testing.assert_allclose(actual["real"], reference["real"], atol=1e-8, rtol=1e-8)
+
+
+def test_cuda_unavailable_never_runs_cpu(monkeypatch):
+    monkeypatch.setattr(torch_backend.torch.cuda, "is_available", lambda: False)
+    with pytest.raises(ValueError, match="CUDA"):
+        cpu.fit_dicl({"real": np.eye(4)}, 2, max_iter=1, device="cuda:0")

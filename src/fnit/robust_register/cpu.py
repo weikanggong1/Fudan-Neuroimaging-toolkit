@@ -63,14 +63,14 @@ def FNIT_mri_robust_register(
     saturation=50.0, iterations_per_level=5, stop_distance=0.01,
     initialize_translation=True, pyramid_min_size=16, pyramid_max_size=-1,
     highres_iterations=-1, spatial_chunk_size=131072, memory_budget_gb=20.0,
-    tf32=True,
+    tf32=True, ordered_cpu_irls=False,
 ):
-    """Register 3D images with the mature CPU rigid/affine implementation.
+    """Register 3D images with the CPU or CUDA rigid/affine implementation.
 
     ``mode="rigid-affine"`` requires a new ``stage_directory`` and retains
     the MGH save/reload boundary between the two stages. Single-stage calls
     return ``RobustRegistrationResult``; the pair returns the existing dict.
-    Device, parameter validation, arithmetic and caller state are unchanged.
+    CPU is the default. CUDA requests never fall back to CPU image arithmetic.
     """
     if mode not in {"rigid", "affine", "rigid-affine"}:
         raise ValueError("mode must be rigid, affine or rigid-affine")
@@ -86,6 +86,18 @@ def FNIT_mri_robust_register(
         highres_iterations=highres_iterations, spatial_chunk_size=spatial_chunk_size,
         memory_budget_gb=memory_budget_gb, tf32=tf32,
     )
+    import torch
+    if not isinstance(ordered_cpu_irls, bool):
+        raise ValueError("ordered_cpu_irls must be bool")
+    if torch.device(device).type == "cuda":
+        if ordered_cpu_irls:
+            parameters["ordered_cpu_irls"] = True
+        from ._cpu_engine.registration import robust_register, robust_rigid_affine
+        if mode == "rigid-affine":
+            return robust_rigid_affine(source, target, stage_directory=stage_directory, **parameters)
+        return robust_register(source, target, mode=mode, **parameters)
+    if ordered_cpu_irls:
+        raise ValueError("ordered_cpu_irls is an explicit CUDA / CPU hybrid option")
     with load_cpu_registration() as registration:
         if mode == "rigid-affine":
             return registration.cpu_robust_rigid_affine(

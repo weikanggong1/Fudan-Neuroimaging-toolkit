@@ -27,7 +27,7 @@ def test_single_stage_forwards_all_defaults_and_closes(monkeypatch):
     assert FNIT_mri_robust_register("source", "target") is sentinel
     parameters = inspect.signature(FNIT_mri_robust_register).parameters
     expected = {key: value.default for key, value in parameters.items()
-                if key not in {"source", "target", "stage_directory"}}
+                if key not in {"source", "target", "stage_directory", "ordered_cpu_irls"}}
     assert calls == [("source", "target", expected)]
     assert len(contexts) == 1 and contexts[0]._closed
 
@@ -70,14 +70,27 @@ def test_invalid_dispatch_rejected_before_model_construction(monkeypatch, option
         FNIT_mri_robust_register("missing-source", "missing-target", **options)
 
 
-def test_native_cpu_only_validation_is_preserved():
+def test_explicit_cuda_reaches_the_torch_engine(monkeypatch):
+    engine = import_module("fnit.robust_register._cpu_engine.registration")
+    calls = []
+    def sentinel(source, target, **kw):
+        calls.append(kw)
+        return "done"
+    monkeypatch.setattr(engine, "robust_register", sentinel)
+    assert FNIT_mri_robust_register("s", "t", device="cuda:0") == "done"
+    assert calls[0]["device"] == "cuda:0" and calls[0]["mode"] == "rigid"
+    assert not calls[0].get("ordered_cpu_irls", False)
+    FNIT_mri_robust_register("s", "t", device="cuda:0", ordered_cpu_irls=True)
+    assert calls[1]["ordered_cpu_irls"] is True
+    with pytest.raises(ValueError, match="hybrid"):
+        FNIT_mri_robust_register("s", "t", device="cpu", ordered_cpu_irls=True)
+
+
+def test_no_implicit_device_fallback(monkeypatch):
     import torch
-    initialized = torch.cuda.is_initialized()
-    flags = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
-    with pytest.raises(ValueError, match="only device=cpu"):
-        FNIT_mri_robust_register("missing-source", "missing-target", device="cuda:0")
-    assert torch.cuda.is_initialized() == initialized
-    assert flags == (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(RuntimeError, match="no CPU fallback"):
+        FNIT_mri_robust_register("s", "t", device="cuda:0")
 
 
 def test_exception_propagates_and_context_is_closed(monkeypatch):

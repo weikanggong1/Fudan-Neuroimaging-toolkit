@@ -25,19 +25,21 @@ def command(moving, fixed, output):
             "--maxit", "5", "--epsit", "0.01", "-verbose", "0"]
 
 
-def build(name, inputs, out, device):
+def build(name, inputs, out, device, *, ordered_cpu_irls=False):
     from fnit import FNIT_mri_robust_register
 
-    if name != NAME or device != "cpu":
-        raise ValueError(f"{NAME} supports CPU execution only")
+    if name != NAME:
+        raise ValueError(f"Unknown registration task {name}")
     moving, fixed = inputs["raw_t1"], inputs["fixed"]
     candidate, native = out / "fnit.lta", out / "native.lta"
 
     def run():
         result = FNIT_mri_robust_register(
-            moving, fixed, mode="rigid", device="cpu", saturation=SATURATION,
-            pyramid_max_size=MAX_SIZE, iterations_per_level=5, stop_distance=0.01,
+            moving, fixed, mode="rigid", device=device, saturation=SATURATION,
+            ordered_cpu_irls=ordered_cpu_irls, pyramid_max_size=MAX_SIZE, iterations_per_level=5, stop_distance=0.01,
         )
+        if str(device).startswith("cuda") and not result.report["device"].startswith("cuda"):
+            raise RuntimeError("Requested CUDA registration did not run on CUDA")
         result.transform.save(candidate)
 
     return command(moving, fixed, native), run, [("rigid_mm", candidate, native, "lta")]

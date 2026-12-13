@@ -134,12 +134,14 @@ if exit_code:
 | --- | --- |
 | `--data`、`--out` | 十人队列根目录和本次新建的输出目录。拒绝覆盖既有运行 |
 | `--subject`、`--function` | 可列多个值。省略时依次遍历 10 人及当前 [PUBLIC_APIS](../../src/fnit/_public_api.py)。`--list` 仅打印各接口条件 |
-| `--device` | 默认 `cuda:0`，可选 `cpu`。普通字典学习、粗层刚体配准和全视野 WMH 固定 CPU。流式字典学习要求 CUDA。PyTorch CUDA 分配器上限 20 GB，保留各算法精度，未启用半精度 |
+| `--device` | 默认 `cuda:0`，可选 `cpu`。普通字典学习、粗层刚体配准和全视野 WMH 遵循该选项，后者在 CUDA 使用末级分块。详见[十人复测](../gpu3_1213/README.md)。流式字典学习要求 CUDA。PyTorch CUDA 分配器上限 20 GB，保留各算法精度，未启用半精度 |
+| `--wmh-fp32` | 仅供单独运行 `FNIT_WMHSynthSeg` 的 CUDA 试验，关闭 cuDNN 卷积 TF32，保持全视野 |
+| `--ordered-cpu-irls` | 仅供单独运行 `FNIT_mri_robust_register` 的 CUDA 试验，图像在 GPU 上处理，紧凑回归系统使用 CPU 保序求解，作为混合路径单独报告 |
 | `--repeat` | 每人每函数的轮数，默认 1。每轮独立输出。按队列序号和轮次交替执行顺序 |
 | `--inputs` | 可共享的派生输入目录。默认在输出目录的 `inputs` 中。复用时核验源文件、配方及派生文件。首次建库用单一进程 |
 | `--gpu-lock` | 多个验证进程共享一张卡时指定同一 Linux 文件锁。计时排除排队 |
 | `--timeout` | 单个外部参考命令超时秒数，默认 3600，不限制 Python 函数 |
-| `--fs-reference` | 复用独立生成且经过哈希校验的 FreeSurfer 参考。不重复计时，跨主机不计算加速比 |
+| `--fs-reference` | 复用独立生成且经过哈希校验的 FreeSurfer 参考。不重复计时，回执主机名与当前主机相同才计算加速比 |
 | `--extras` | 独立多壳受试者目录，代替 `--data`，不与主队列合并 |
 | `--recipes` | 显式指定本地可信的 JSON，补充特定站点的原软件命令、FNIT 参数和输出映射，见[扩展规则](extensions.md) |
 | `--require-all` | 全量模式下存在任何不可用项即返回非零。单独点名不可用项、运行失败或评分失败均返回非零 |

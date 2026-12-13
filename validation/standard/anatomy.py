@@ -37,7 +37,7 @@ def command(name, t1, dest, fixed=None):
     raise KeyError(name)
 
 
-def build(name, inputs, out, device):
+def build(name, inputs, out, device, *, wmh_fp32=False):
     import fnit
     import nibabel as nib
     target = out / "fnit.nii.gz"
@@ -53,6 +53,9 @@ def build(name, inputs, out, device):
     def run():
         if name == "FNIT_SynthMorph":
             result = model(device=device, model="affine")(inputs["raw_t1"], fixed)
+        elif name == "FNIT_WMHSynthSeg" and str(device).startswith("cuda"):
+            result = model(device=device, full_view_blocks=True,
+                           cudnn_tf32=not wmh_fp32)(inputs["raw_t1"])
         elif name in ("FNIT_SynthSeg", "FNIT_SynthSegPlus"):
             # mri_synthseg without --keepgeom returns its working grid.
             result = model(device=device)(inputs["raw_t1"], keep_geometry=False)

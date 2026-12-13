@@ -10,13 +10,13 @@
 | 输出 | 脑结构/WMH标签、可选WMH概率和软体积 |
 | 对应原软件 | FreeSurfer mri_WMHsynthseg |
 | Python / CLI | fnit.WMHSynthSeg；fnit wmh-synthseg |
-| CPU / GPU | CPU或CUDA；20GB配置显式crop=True，full未达到20GB |
+| CPU / GPU | CPU 或 CUDA。全视野限显存调用使用 `full_view_blocks=True` |
 
 ## 1. 功能简介
 
 WMH-SynthSeg 同时分割脑结构和白质高信号（WMH，FreeSurfer 标签 **77**），支持 T1w、FLAIR 等对比度。**FreeSurfer 原版已使用 PyTorch**。本包基于已验证的源码与官方 `WMH-SynthSeg_v10_231110.pth`，提供独立安装、单被试 Python 和单被试命令行调用；推理不调用 FreeSurfer 程序。
 
-输入重排RAS并重采样1mm，crop=True先定位再裁脑周有限视野；裁剪可能移除视野边缘。输出使用处理后网格，通常不是输入shape。默认crop=False保留完整视野；当前GPU完整视野峰值仍超过20GB。
+输入重排RAS并重采样1mm，crop=True先定位再裁脑周有限视野；裁剪可能移除视野边缘。输出使用处理后网格，通常不是输入shape。默认 `crop=False` 保留完整视野。H200 复测在模型构造时启用 `full_view_blocks=True`，保持全视野。原完整视野路径仍可通过默认参数使用，原路径可能超过 20 GB。
 
 <a id="原版源码流程与输出几何"></a>
 
@@ -28,11 +28,13 @@ from fnit import FNIT_WMHSynthSeg
 wmh_segmentation_model = FNIT_WMHSynthSeg(
     weights=None,  # 权重：按 FNIT 配置顺序查找官方 checkpoint
     device="cuda:0",  # 设备：第一张可见 CUDA GPU
-    threads=4,  # CPU 线程：用于预处理和后处理
+    threads=4,  # CPU 线程数
+    full_view_blocks=True,  # 最后一层解码器分块卷积，保持整幅图像
+    cudnn_tf32=True,  # CUDA 卷积允许 TF32，False 用 FP32
 )
 wmh_segmentation_result = wmh_segmentation_model(
     image="case_FLAIR.nii.gz",  # 输入：单幅 3D FLAIR/T1w
-    crop=True,  # 裁剪：先定位脑区，再在有限视野内正式推理
+    crop=False,  # 保留完整视野
     save_lesion_probabilities=True,  # 输出：同时返回标签 77 的概率图
 )
 wmh_segmentation_result.segmentation.save(path="case_seg.nii.gz")  # 输出路径：脑结构与 WMH 硬分割
@@ -52,6 +54,8 @@ print(wmh_segmentation_result.volumes_mm3)
 |---|---|---|---|---|
 | `weights` | 否 | `str 或 Path 或 None` | `None` | 官方 checkpoint 文件或目录；省略时按显式配置、FNIT_WEIGHTS 和缓存查找 |
 | `device` | 否 | `str` | `'cpu'` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
+| `full_view_blocks` | 否 | `bool` | `False` | CUDA 全视野推理可设 True。仅分块执行末级卷积，保留全空间归一化并重叠边缘，输出网格不变。CPU 和 crop 模式不使用此选项。 |
+| `cudnn_tf32` | 否 | `bool 或 None` | `True` | True 允许 TF32，False 使用 FP32 卷积，None 继承当前 cuDNN 设置。执行后恢复。不同精度策略应串行调用。 |
 | `threads` | 否 | `int 或 None` | `None` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
 
 ### 单次调用
@@ -59,7 +63,7 @@ print(wmh_segmentation_result.volumes_mm3)
 | 参数 | 必需 | 类型 | 默认值 | 含义 |
 |---|---|---|---|---|
 | `image` | 是 | `str 或 Path 或 nibabel SpatialImage` | `—` | 输入影像，格式、维数与预处理约束见输入数据格式 |
-| `crop` | 否 | `bool` | `False` | 两遍定位并限制正式推理视野；20 GB GPU 配置显式设 True |
+| `crop` | 否 | `bool` | `False` | 两遍定位并限制正式推理视野，默认关闭 |
 | `save_lesion_probabilities` | 否 | `bool` | `False` | 另返回/保存 WMH 标签77的后验概率图 |
 
 ### 输出
@@ -103,7 +107,7 @@ print(segmentation_image.affine, wmh_soft_volume_mm3, wmh_hard_volume_mm3)
 
 ```bash
 fnit wmh-synthseg --i case_FLAIR.nii.gz --o case_seg.nii.gz \
-  --device cuda:0 --threads 4 --crop --save_lesion_probabilities --csv_vols case_volumes.csv
+  --device cuda:0 --threads 4 --full-view-blocks --save_lesion_probabilities --csv_vols case_volumes.csv
 ```
 
 ### fnit wmh-synthseg
@@ -115,11 +119,13 @@ fnit wmh-synthseg --i case_FLAIR.nii.gz --o case_seg.nii.gz \
 | `--csv_vols` / `--csv-vols` | `CLI CSV写出` | 写出软体积 CSV，mm³ |
 | `--device` | `device` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `--threads` | `threads` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
-| `--crop` | `crop` | 两遍定位并限制正式推理视野；20 GB GPU 配置显式设 True |
+| `--full-view-blocks` | `full_view_blocks` | CUDA 全视野末级解码分块 |
+| `--no-cudnn-tf32` | `cudnn_tf32=False` | 关闭卷积 TF32 |
+| `--crop` | `crop` | 两遍定位并限制正式推理视野，默认关闭 |
 | `--save_lesion_probabilities` / `--save-lesion-probabilities` | `save_lesion_probabilities` | 另返回/保存 WMH 标签77的后验概率图 |
 | `--weights` | `weights` | 官方 checkpoint 文件或目录；省略时按显式配置、FNIT_WEIGHTS 和缓存查找 |
 
-CLI与Python默认差异：Python threads=None，CLI为1；两者crop默认False，20GB示例显式True。
+CLI与Python默认差异：Python threads=None，CLI为1；两者 crop 默认 False，本例通过全视野分块控制显存。
 
 ## 4. 原软件调用
 
@@ -127,7 +133,7 @@ CLI与Python默认差异：Python threads=None，CLI为1；两者crop默认False
 
 ```bash
 mri_WMHsynthseg --i case_FLAIR.nii.gz --o reference/case_seg.nii.gz \
-  --device cpu --threads 4 --crop --save_lesion_probabilities --csv_vols reference/case_volumes.csv
+  --device cpu --threads 4 --save_lesion_probabilities --csv_vols reference/case_volumes.csv
 ```
 
 | FNIT参数 / 产物 | 原软件参数 / 产物 |
@@ -147,7 +153,9 @@ mri_WMHsynthseg --i case_FLAIR.nii.gz --o reference/case_seg.nii.gz \
 
 ## 5. 最新精度和运行时间
 
-最新2026-10-04生命周期修复基于f1cbdab1，最终冻结source_v10，model/pipeline源码SHA见[完整报告](../../validation/smri_cpu/synth_fixes_20261004/README.md)。输入为公开CC0 ds003138 v1.0.1一例原始T1，原224×288×288，crop输出179×224×178。原版FreeSurfer8.2.0-1；CPU评测节点 Xeon Gold6418H同8物理核/8线程、CPUfloat32。H100 GPU为float32、原TF32策略、无autocast。
+[2026-12-13 十人全视野实测和脑图](../../validation/gpu3_1213/README.md)使用 H200、原始 T1w 和同一权重。每个 GroupNorm 组在完整空间上归一化，最末级第一层卷积按深度 16 平面分块，两侧各留 2 平面边界，使用原始卷积权重。单图包含两次前向。10 人均完成，调用至写盘中位 6.54 秒，峰值分配 17.31 GB、预留 19.04 GB。原 FreeSurfer CPU 跨机参考中位 305.14 秒，非背景逐标签平均 Dice 中位 0.999969，标签 77 最低 0.999506。133,038,080 个体素中有 1,049 个标签不同。设 `cudnn_tf32=False` 复测，中位 7.65 秒，Dice 0.999980，297 个标签不同，10 人的标签 77 全部一致。该结果只覆盖此次网格与输入，其他尺寸需独立检查显存。
+
+历史 2026-10-04 生命周期修复基于f1cbdab1，最终冻结source_v10，model/pipeline源码SHA见[完整报告](../../validation/smri_cpu/synth_fixes_20261004/README.md)。输入为公开CC0 ds003138 v1.0.1一例原始T1，原224×288×288，crop输出179×224×178。原版FreeSurfer8.2.0-1；CPU评测节点 Xeon Gold6418H同8物理核/8线程、CPUfloat32。H100 GPU为float32、原TF32策略、无autocast。
 
 ### 端到端 benchmark
 
@@ -176,6 +184,7 @@ CPU时钟属于冻结v5算术路径；最终v10修改GPU缓存/模式调度，�
 
 | 日期 | commit / version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-13 | H200 | 全视野末级分块及可控卷积精度 | 10/10 人全视野完成 |
 | 2026-10-04 | source_v10 | GPU crop缓冲生命周期与full原路径分派 | 20GB crop三文件SHA及实际kernel同，full超预算 |
 | 2026-10-04 | t2_seg保存修复 | 新RAS网格输出header与XML扩展修复 | [FLAIR full/T1 crop逐值对照](../../validation/smri_cpu_20261004/t2_seg/wmh_output_header.public.json) |
 | 2026-09-27 | WMH报告源码SHA | 独立公开三例完整对照 | [历史报告](../../validation/wmh/report.public.json) |

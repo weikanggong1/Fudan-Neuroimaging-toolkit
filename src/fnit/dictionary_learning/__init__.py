@@ -1,6 +1,6 @@
 """Standalone dictionary learning for post analysis.
 
-``fit_dictionary_learning`` fits array inputs with scikit-learn on the CPU.
+``fit_dictionary_learning`` fits arrays on CPU (sklearn) or CUDA (PyTorch).
 ``fit_dictionary_learning_streaming`` fits HDF5 inputs with PyTorch on CUDA.
 Both return a mapping of modality names to atom by feature dictionaries.
 """

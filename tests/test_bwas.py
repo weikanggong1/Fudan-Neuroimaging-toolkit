@@ -143,7 +143,7 @@ def test_gpu_row_cache_preserves_fisher_values_across_columns_and_rows():
                 torch.testing.assert_close(a, b, atol=0, rtol=0)
 
 
-def test_prepared_voxel_major_cache_matches_normal_bids_run(tmp_path):
+def test_prepared_voxel_major_cache_matches_normal_bids_run(tmp_path, monkeypatch):
     affine = np.diag([2.0, 2.0, 2.0, 1.0])
     bids = tmp_path / "bids"
     bids.mkdir()
@@ -186,6 +186,24 @@ def test_prepared_voxel_major_cache_matches_normal_bids_run(tmp_path):
     np.testing.assert_array_equal(nib.load(ordinary.ma_map).get_fdata(),
                                   nib.load(resumed.ma_map).get_fdata())
     if torch.cuda.is_available():
+        # Make this observable even on local filesystems which can unlink
+        # an open mapping. Retain the list just like the GPU loader does.
+        from fnit.bwas import core
+        opened = []
+        original = core.open_packed_cache
+
+        def track(*args, **kwargs):
+            shards = original(*args, **kwargs)
+            opened.append(shards)
+            return shards
+
+        monkeypatch.setattr(core, "open_packed_cache", track)
+        run_bwas(bids, participants, mask_file, tmp_path / "temporary_gpu",
+                 phenotype="case", covariates=(), cdt=0.1, block_size=4,
+                 subject_block_size=2, device="cuda:0", fwhm=2.0,
+                 cache_root=tmp_path / "scratch")
+        assert opened == [[]]
+        assert not list((tmp_path / "scratch").iterdir())
         packed = run_bwas(bids, participants, mask_file, tmp_path / "packed_gpu",
                           phenotype="case", covariates=(), cdt=0.1,
                           block_size=4, subject_block_size=2, device="cuda:0",

@@ -1,4 +1,4 @@
-"""Independent CPU robust registration."""
+"""Independent CPU and CUDA robust registration."""
 
 from .cpu import CPURegistration, FNIT_mri_robust_register, load_cpu_registration
 

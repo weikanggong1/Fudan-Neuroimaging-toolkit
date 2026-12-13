@@ -1,4 +1,4 @@
-"""Array-based dictionary learning using scikit-learn's CPU reference."""
+"""Array-based dictionary learning on CPU or CUDA."""
 
 from __future__ import annotations
 
@@ -9,10 +9,18 @@ from sklearn.decomposition import MiniBatchDictionaryLearning
 
 
 def fit_dicl(projected: Mapping[str, np.ndarray], dicl_dim: int,
-             max_iter: int = 1000, random_state: int = 0) -> dict[str, np.ndarray]:
-    """Run the notebook's sklearn MiniBatchDictionaryLearning on each modality."""
+             max_iter: int = 1000, random_state: int = 0, *,
+             device: str = "cpu") -> dict[str, np.ndarray]:
+    """Fit array inputs. CPU uses sklearn; CUDA runs the shared PyTorch solver."""
     if not projected or dicl_dim < 2 or max_iter < 1:
         raise ValueError("DicL requires modalities, dicl_dim >= 2 and max_iter >= 1")
+    import torch
+    target = torch.device(device)
+    if target.type == "cuda":
+        from .torch_backend import fit_dicl_gpu_arrays
+        return fit_dicl_gpu_arrays(projected, dicl_dim, device, max_iter, random_state)
+    if target.type != "cpu":
+        raise ValueError("device must be cpu or cuda:N")
     result = {}
     for name, data in projected.items():
         if data.shape[0] < dicl_dim:

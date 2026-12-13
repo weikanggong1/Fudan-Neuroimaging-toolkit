@@ -134,3 +134,37 @@ def test_suite_selects_special_eddy_only():
     assert suite.route("FNIT_dtifit", args) == "standard"
     assert suite.route("FNIT_bwas", args) is None
     assert sum(bool(suite.route(n, args)) for n in suite.PUBLIC_APIS) == 26
+
+
+@pytest.mark.parametrize("task,flag", [
+    ("FNIT_mri_robust_register", "--ordered-cpu-irls"),
+    ("FNIT_WMHSynthSeg", "--wmh-fp32"),
+])
+def test_explicit_cuda_profile_rejects_cpu_or_wrong_task(tmp_path, task, flag):
+    options = ["--data", str(tmp_path), "--out", str(tmp_path / "run"), flag]
+    with pytest.raises(SystemExit):
+        run.main(options + ["--function", task, "--device", "cpu"])
+    with pytest.raises(SystemExit):
+        run.main(options + ["--function", "FNIT_dtifit", "--device", "cuda:0"])
+
+
+@pytest.mark.parametrize("host,expected", [(None, True), ("remote", True), ("local", False)])
+def test_reference_host_must_match_explicitly(tmp_path, monkeypatch, host, expected):
+    import json
+    name = "FNIT_WMHSynthSeg"
+    source = tmp_path / "sub-01" / name
+    source.mkdir(parents=True)
+    output = tmp_path / "output"
+    output.mkdir()
+    native = source / "native.nii.gz"
+    native.write_bytes(b"receipt fixture")
+    receipt = dict(function=name, subject="sub-01", returncode=0, seconds=1.5,
+                   inputs=[anatomy.digest(__file__)], output=anatomy.digest(native),
+                   argv=["mri_WMHsynthseg"], version="fixture", executable="hash")
+    if host is not None:
+        receipt["host"] = host
+    (source / "timing.json").write_text(json.dumps(receipt))
+    monkeypatch.setattr(run.platform, "node", lambda: "local")
+    record = {}
+    run.load_reference(tmp_path, {"raw_t1": __file__}, name, "sub-01", output, record)
+    assert record["separate_host"] is expected

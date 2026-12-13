@@ -254,7 +254,7 @@ def robust_register(
     source, target, *, mode="rigid", saturation=50., iterations_per_level=5,
     stop_distance=.01, initialize_translation=True, pyramid_min_size=16,
     pyramid_max_size=-1, highres_iterations=-1, device="cuda:0", tf32=True,
-    spatial_chunk_size=131072, memory_budget_gb=20.,
+    spatial_chunk_size=131072, memory_budget_gb=20., ordered_cpu_irls=False,
 ) -> RobustRegistrationResult:
     """Experimental symmetric robust registration of nonnegative 3D images.
 
@@ -368,7 +368,12 @@ def robust_register(
                 _sync(dev)
                 build_clock = monotonic() - build_start
                 solve_start = monotonic()
-                result = robust_regression(a, b, saturation=saturation)
+                if ordered_cpu_irls:
+                    # Only the compact system is copied. Both images, their
+                    # pyramids, resampling and derivatives remain on CUDA.
+                    result = robust_regression(a.cpu(), b.cpu(), saturation=saturation)
+                else:
+                    result = robust_regression(a, b, saturation=saturation)
                 _sync(dev)
                 solve_clock = monotonic() - solve_start
                 update = parameters_to_matrix(result.parameters, mode=mode)
@@ -416,6 +421,8 @@ def robust_register(
             "final_voxel_matrix": final_voxel.tolist(), "RAS_matrix": ras.tolist(),
             "source_data_resampled_in_header_output": False, "API_seconds": monotonic() - started,
         }
+    if dev.type == "cuda":
+        report["IRLS_device"] = "cpu" if ordered_cpu_irls else str(dev)
     return RobustRegistrationResult(transform, header_image, report)
 
 

@@ -1,8 +1,8 @@
-# FNIT_mri_robust_register：CPU 刚性／仿射配准
+# FNIT_mri_robust_register 刚性与仿射配准
 
 ## 1. 功能简介
 
-`FNIT_mri_robust_register` 在 CPU 上完成对称 robust 刚性或仿射配准。它使用 PyTorch 处理图像和金字塔，使用 Numba 保留原版 Float QR、残差和误差累计的运算顺序，使用 Double 处理质心及小矩阵。运行不需要 FreeSurfer、Surfa 或系统影像程序，不需要模型权重；依赖均已包含在主页 Conda 环境中。
+`FNIT_mri_robust_register` 支持 CPU 与 CUDA 上的对称 robust 刚性或仿射配准。CPU 路径沿用以下计算顺序。它使用 PyTorch 处理图像和金字塔，使用 Numba 保留原版 Float QR、残差和误差累计的运算顺序，使用 Double 处理质心及小矩阵。运行不需要 FreeSurfer、Surfa 或系统影像程序，不需要模型权重；依赖均已包含在主页 Conda 环境中。
 
 这是独立配准接口。GEMS 默认分割仍使用原有路径。已测的单例匹配范围为 `--sat 50` 的刚性6参数→仿射12参数；强度缩放、任意初始矩阵和随机抽样参数没有实现。更多输入和完整核团分割尚待验收。
 
@@ -33,7 +33,8 @@ registration_result = FNIT_mri_robust_register(
     target=target_image_path,
     mode="rigid-affine",           # 单阶段可选 "rigid" 或 "affine"
     stage_directory=stage_directory,  # 单阶段省略此参数
-    device="cpu",                 # 当前独立实现只接受CPU
+    device="cuda:0",              # 第一张可见 GPU，省略时采用 CPU
+    ordered_cpu_irls=False,       # False 在 GPU 上求解，True 将紧凑回归系统交给 CPU 保序计算
     saturation=50.0,              # Tukey权重阈值，与已测原命令相同
     iterations_per_level=5,        # 每层的配准更新上限
     stop_distance=0.01,            # 原版变换距离的停止阈值
@@ -43,13 +44,13 @@ registration_result = FNIT_mri_robust_register(
     highres_iterations=-1,         # 最高分辨率沿用每层迭代上限
     spatial_chunk_size=131072,     # 图像采样坐标分块
     memory_budget_gb=20.0,         # 十进制GB，保守缓冲预检
-    tf32=True,                    # 保留通用参数，CPU不使用TF32
+    tf32=True,                    # 允许 CUDA 矩阵乘法使用 TF32
 )
 combined_RAS_matrix = registration_result["combined_RAS_matrix"]
 affine_report = registration_result["affine"].report
 ```
 
-函数在独立 `CPURegistration` 上转发一次成熟实现，退出时关闭该实例；不改变运算、默认参数或调用者线程／精度状态。批量顺序复用仍可通过兼容的 `load_cpu_registration()` 与 `CPURegistration`；每一对使用不同的 `stage_directory`。`close()` 阻止后续调用，但不卸载进程内模块和 Numba JIT 缓存。新实例也可复用这些模块。实例锁只串行化该实例；多个实例首次 JIT 应由调用者串行安排。Python API 不修改调用者的线程数或 CUDA 精度标志。
+CPU 调用在独立 `CPURegistration` 上转发一次成熟实现，退出时关闭该实例；不改变运算、默认参数或调用者线程／精度状态。批量顺序复用仍可通过兼容的 `load_cpu_registration()` 与 `CPURegistration`；每一对使用不同的 `stage_directory`。`close()` 阻止后续调用，但不卸载进程内模块和 Numba JIT 缓存。新实例也可复用这些模块。实例锁只串行化该实例；多个实例首次 JIT 应由调用者串行安排。Python API 不修改调用者的线程数或 CUDA 精度标志。
 
 ### 输入与所有参数
 
@@ -60,8 +61,9 @@ affine_report = registration_result["affine"].report
 | 输入存储dtype | `uint8`、`int16`、`int32` 或 `float32`；读取后图像计算采用float32。需有效、有限、正体素大小及正交体素轴；非法几何、负强度或零质心质量明确报错。 |
 | `mode` | 默认 `"rigid"`；可选 `"affine"`、`"rigid-affine"`。两阶段固定先rigid再affine，并保留MGH保存／重读边界。 |
 | `stage_directory` | 默认 `None`；`mode="rigid-affine"` 必填新目录，存在时拒绝，包含阶段MGH和LTA。单阶段传入此参数会报错。 |
-| `device` | 默认 `"cpu"`，只接受CPU；CUDA请求在读图前报错。 |
-| `saturation` | 默认 `50.0`，有限正数。控制Tukey权重；6/12列且50时使用已验证的CPU保序求解，其它值保留原PyTorch求解，尚未做官方效果验收。 |
+| `device` | 默认 `"cpu"`，可显式选择 `"cuda:N"`。CUDA 不可用时直接报错。 |
+| `ordered_cpu_irls` | 默认 `False`。仅在 CUDA 下可设为 `True`，用 CPU 保序求解每步的紧凑回归系统。图像、重采样、导数及方程构建仍由 GPU 执行。 |
+| `saturation` | 默认 `50.0`，有限正数。控制Tukey权重；CPU 或混合模式在 6/12 列且阈值 50 时使用已验证的 CPU 保序求解，默认 CUDA 及其他条件走 PyTorch 求解，尚未做官方效果验收。 |
 | `iterations_per_level` | 默认 `5`，正整数，各金字塔层的更新上限。 |
 | `stop_distance` | 默认 `0.01`，有限正数；使用原版变换距离定义，不能直接解释为所有点的最大mm误差。 |
 | `initialize_translation` | 默认 `True`；质心差初始化。`False` 用图像头几何初始化。 |
@@ -70,7 +72,7 @@ affine_report = registration_result["affine"].report
 | `highres_iterations` | 默认 `-1`，沿用每层上限；`0` 跳过最高分辨率更新；正整数单独设置该层上限。 |
 | `spatial_chunk_size` | 默认 `131072`，正整数；控制查询缓冲，不改变采样定义。 |
 | `memory_budget_gb` | 默认 `20.0`，有限正数；按图像、金字塔和方程缓冲做保守预检，CPU预检上限32GB。这不是整个进程RSS的硬限制。 |
-| `tf32` | 默认 `True`，布尔值；CPU不使用TF32，也不设置CUDA全局标志。 |
+| `tf32` | 默认 `True`，允许 CUDA 矩阵乘法使用 TF32，退出时恢复设备精度策略。CPU 不使用 TF32。 |
 
 ### 输出结构
 
@@ -92,10 +94,10 @@ fnit-robust-register \
   --source atlas/AtlasDump.mgz \
   --target alignment/targetMask.mgz \
   --output-directory robust_registration \
-  --mode rigid-affine --saturation 50 --threads 8
+  --mode rigid-affine --device cuda:0 --saturation 50 --threads 8
 ```
 
-也可使用 `python -m fnit.robust_register`。CLI为单被试；批量调用使用Python。参数与上表一致，使用连字符名称；`--no-initialize-translation` 对应 `False`。CLI没有 `device`/`tf32` 选项，固定CPU；`--threads` 只设置Torch intra-op，省略时保持原设置。BLAS/OpenMP预算通过运行前的环境变量设置。单阶段目录含 `transform.lta`、`mapped.header.mgz` 和 `report.json`；两阶段目录另含上述四阶段文件和 `report.json`。
+也可使用 `python -m fnit.robust_register`。CLI为单被试；批量调用使用Python。参数与上表一致，使用连字符名称；`--no-initialize-translation` 对应 `False`。CLI 支持 `--device cuda:0` 和可选的 `--ordered-cpu-irls`。`--threads` 只设置Torch intra-op，省略时保持原设置。BLAS/OpenMP预算通过运行前的环境变量设置。单阶段目录含 `transform.lta`、`mapped.header.mgz` 和 `report.json`；两阶段目录另含上述四阶段文件和 `report.json`。
 
 ## 4. 原软件调用
 
@@ -109,6 +111,12 @@ mri_robust_register --mov rigid.header.mgz --dst target.mgz \
 官方比较使用FreeSurfer 8.2安装版。`--mapmovhdr`仅更新头信息。GEMS核团流程由[FNIT_fs_segment_subregions](../subregions/README.md)单独提供。这些原软件命令只用于独立benchmark，不由FNIT接口执行。
 
 ## 5. 最新精度、耗时与脑图
+
+### 2026-12-13 真实 T1w 粗层刚体配准
+
+[十人配对与误差图](../../validation/gpu3_1213/README.md)用 `pyramid_max_size=96`、`iterations_per_level=5`、`stop_distance=0.01` 对齐原版。H200 上图像、插值、导数和 QR 使用 PyTorch CUDA，小型几何矩阵用 CPU 双精度。完整调用至 LTA 写出中位 2.426 秒，125 个位置的平均变换差中位数 0.000614 mm。第 6 例偏差最大，平均 0.07172 mm。混合模式中位 1.909 秒、0.0000222 mm。两路径的回归归约与停止顺序不同。CPU 保序改善了此次对照，速度差也受共享负载影响。历史 FreeSurfer CPU 参考中位 47.415 秒，跨机不计算倍率。同机复测见链接。
+
+### 既有 CPU 双阶段验证
 
 正式wheel在已有Conda环境的独立目录安装后，已完成同一真实公开T1案例、同8物理核的刚性→保存重读→仿射对照。使用正常包内imports，沿用预先固定的20项门和既存官方输出；20/20通过。没有读取实验目录代码或在运行时改写AST。
 
@@ -152,6 +160,7 @@ GEMS初始对齐桥同例另通过20/20、133点及20,100个Double网格点0误�
 - 2026-10-06：前处理数据/几何逐位匹配；早期完整配准17/20，保留负结果。
 - 2026-10-07：保序Double质心、Float LINPACK QR、逐行残差和Float误差累计修正；同真实A/b的自然4轮IRLS全部记录逐位同；完整刚性/仿射20/20。
 - 2026-10-07：独立可复用适配器完成冷/热/新官方三组60/60；补评分沿保存输出，没有重复科学计算。
+- 2026-12-13 增加独立 CUDA 与显式混合路径，十人真实 T1w 粗层结果分别报告。
 - 2026-10-07：正式源码提供正常import、`CPURegistration`和单被试CLI，不读取validation文件、不做UUID/运行时AST改写。8项API/失败合同与既有36项前处理合同合计44项通过；完整wheel构建及独立安装成功，正常包内API的真实对照20/20，调用方线程及CUDA精度标志保持。GEMS初始对齐桥补验通过，完整核团仍未过。
 
 ## 7. 参考文献、源码与许可

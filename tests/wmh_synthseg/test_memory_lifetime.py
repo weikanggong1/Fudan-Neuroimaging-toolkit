@@ -140,3 +140,56 @@ def test_public_mode_is_restored_across_crop_full_and_failure(previous):
     with pytest.raises(ValueError, match='inference failed'):
         model('unused', crop=False)
     assert model.model._memory_efficient_inference == previous
+
+
+@pytest.mark.parametrize("channels", [(4, 8), (8, 4)])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="CUDA required"))])
+def test_full_view_group_norm_and_slab_boundaries(channels, device):
+    """An odd split across GN groups and impulses on both sides of a seam."""
+    from fnit.wmh_synthseg.model import _blocked_decoder_first
+    torch.manual_seed(6)
+    skip = torch.randn((1, channels[0], 14, 12, 8), device=device)
+    lower = torch.randn((1, channels[1], 7, 6, 4), device=device)
+    skip[:, :, 5:7] += 5
+    layer = _Decoder(12, 4, num_groups=4).basic_module.SingleConv1.to(device).eval()
+    with torch.no_grad():
+        joined = torch.cat((skip, torch.nn.functional.interpolate(lower, scale_factor=2,
+                            mode="nearest")), dim=1)
+        expected = layer(joined)
+        actual = _blocked_decoder_first(skip.clone(), lower.clone(), layer, block_depth=6)
+        torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+        with pytest.raises(ValueError, match="2:1"):
+            _blocked_decoder_first(skip[:, :, :-1], lower, layer)
+        with pytest.raises(ValueError, match="even"):
+            _blocked_decoder_first(skip, lower, layer, block_depth=3)
+
+
+def test_full_view_is_opt_in_and_context_is_restored():
+    model = WMHSynthSeg.__new__(WMHSynthSeg)
+    model.device = torch.device('cuda:0')
+    model.model = _small_network()
+    model.model._memory_efficient_inference = True
+    model.full_view_blocks = True
+    model._predict = lambda *args: model.model._block_full_view
+    assert model('unused')
+    assert not model('unused', crop=True)
+    assert not model.model._block_full_view
+
+def test_wmh_precision_scope_restores_caller_flags():
+    model = WMHSynthSeg.__new__(WMHSynthSeg)
+    model.device = torch.device('cuda:0')
+    model.model = _small_network()
+    model.model._memory_efficient_inference = False
+    model.full_view_blocks = True
+    model.cudnn_tf32 = False
+    prev = torch.backends.cudnn.allow_tf32
+    def expect_policy(*args):
+        assert not torch.backends.cudnn.allow_tf32
+        raise RuntimeError("stop")
+    model._predict = expect_policy
+    with pytest.raises(RuntimeError, match="stop"):
+        model("unused")
+    assert torch.backends.cudnn.allow_tf32 == prev
+    assert not model.model._memory_efficient_inference
+    assert not model.model._block_full_view

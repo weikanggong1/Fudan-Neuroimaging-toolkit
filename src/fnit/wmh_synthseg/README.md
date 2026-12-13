@@ -6,6 +6,6 @@
 
 原始公开T1完整GPU `crop=True` 在20,000,000,000 B限额下，allocated/reserved峰值18,373,921,792 /18,438,160,384 B，分割、WMH概率和匿名CSV文件SHA及57个实际卷积kernel均与旧GPU相同。compute-a-7同8核CPU标签、概率、33CSV数值和header/affine全同，完整官方172.064/107.942 s、候选77.134/83.876 s。共享负载使这些时间不能证明稳定性能保证。
 
-GPU默认 `crop=False` 保留原forward、decoder及概率调度，以保留旧GPU输出；原full allocated37,997,219,328 B，**仍未达到20 GB**。同实例full→crop→full输出SHA和模式恢复已验证。20 GB环境需显式 `crop=True`；裁剪可能移除视野边缘。完整时间分步、原型失败、权重/输入/源码SHA及复现见[本轮记录](../../../validation/smri_cpu/synth_fixes_20261004/README.md)。
+GPU默认 `crop=False` 保留原forward、decoder及概率调度，以保留旧GPU输出；原full allocated37,997,219,328 B，**仍未达到20 GB**。同实例full→crop→full输出SHA和模式恢复已验证。2026-12-13 新增 `full_view_blocks=True`，CUDA 全视野不裁剪，十人验证峰值分配 17.31 GB、预留 19.04 GB，详见[复测](../../../validation/gpu3_1213/README.md)。完整时间分步、原型失败、权重/输入/源码SHA及复现见[本轮记录](../../../validation/smri_cpu/synth_fixes_20261004/README.md)。
 
 上一轮保存头信息修复与历史真实脑图仍见[功能说明](../../../docs/wmh_synthseg/README.md)及[上一轮CPU记录](../../../validation/smri_cpu_20261004/t2_seg/README.md)；新输出网格使用原版默认float32 NIfTI header，保留该修复。

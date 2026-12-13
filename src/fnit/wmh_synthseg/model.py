@@ -92,6 +92,57 @@ def _join_upsampled_skip(skip, value, max_block_bytes=256 * 1024 ** 2):
     return joined
 
 
+def _blocked_decoder_first(skip, value, layer, block_depth=16):
+    """Normalize full spatial groups, then convolve slabs with two-plane halos.
+
+    Inference only. The skip and lower feature buffers are consumed in place.
+    The factor-two nearest upsample duplicates values before normalization.
+    GroupNorm applies one affine map per channel, so all eight copies remain
+    identical and one copy suffices until a convolution slab is assembled.
+    """
+    norm = layer.groupnorm
+    split = skip.shape[1]
+    channels = split + value.shape[1]
+    if tuple(2 * n for n in value.shape[2:]) != skip.shape[2:]:
+        raise ValueError("Expected a 2:1 decoder pyramid")
+    if torch.is_grad_enabled() or layer.training:
+        raise RuntimeError("Blocked decoder requires evaluation without gradients")
+    if block_depth < 2 or block_depth % 2:
+        raise ValueError("Expected an even slab depth")
+    width = channels // norm.num_groups
+    for start in range(0, channels, width):
+        stop = start + width
+        hi = skip[:, start:min(split, stop)]
+        lo = value[:, max(0, start - split):max(0, stop - split)]
+        block = hi
+        if lo.shape[1]:
+            up = F.interpolate(lo, scale_factor=2, mode="nearest")
+            block = torch.cat((hi, up), dim=1) if hi.shape[1] else up
+            del up
+        block = F.group_norm(block, 1, norm.weight[start:stop], norm.bias[start:stop], norm.eps)
+        if hi.shape[1]:
+            hi.copy_(block[:, :hi.shape[1]])
+        if lo.shape[1]:
+            lo.copy_(block[:, hi.shape[1]:, ::2, ::2, ::2])
+        del block
+    if skip.is_cuda:
+        with torch.cuda.device(skip.device):
+            torch.cuda.empty_cache()
+    depth = skip.shape[2]
+    result = skip.new_empty((skip.shape[0], layer.conv.out_channels, *skip.shape[2:]))
+    for start in range(0, depth, block_depth):
+        stop = min(depth, start + block_depth)
+        # Two extra planes on either side keep the coarse-grid phase aligned.
+        left, right = max(start - 2, 0), min(stop + 2, depth)
+        up = F.interpolate(value[:, :, left//2:right//2], scale_factor=2, mode="nearest")
+        patch = torch.cat((skip[:, :, left:right], up), dim=1)
+        del up
+        convolved = layer.conv(patch)
+        result[:, :, start:stop].copy_(convolved[:, :, start-left:stop-left])
+        del patch, convolved
+    return layer.LeakyReLU(result)
+
+
 class UNet3D(nn.Module):
     """The 1-input, 39-output, five-level WMH-SynthSeg v10 architecture."""
 
@@ -141,6 +192,11 @@ class UNet3D(nn.Module):
                 # the same operators in the same order, replacing x after
                 # each call so the preceding buffer can be freed immediately.
                 skip = encoded.pop(0)
+                if (getattr(self, '_block_full_view', False) and decoder is self.decoders[-1]):
+                    x = _blocked_decoder_first(skip, x, decoder.basic_module.SingleConv1)
+                    del skip
+                    x = decoder.basic_module.SingleConv2(x)
+                    continue
                 if x.device.type == 'cuda':
                     x = _join_upsampled_skip(skip, x)
                 else:

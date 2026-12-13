@@ -14,6 +14,7 @@ import nibabel as nib
 import torch
 
 from .._dmri import configure_device
+from ..synthseg_parc.precision import cuda_tf32_scope, validate_cudnn_tf32
 from .._nib import FNITNifti1Image, load_image
 from ..weights import resolve_weights
 from .model import UNet3D
@@ -66,8 +67,11 @@ def _write_volumes_csv(volumes_mm3, segmentation_path, csv_path):
 
 
 class WMHSynthSeg:
-    def __init__(self, weights=None, device='cpu', threads=None):
-        self.device = configure_device(device)
+    def __init__(self, weights=None, device='cpu', threads=None, *,
+                 full_view_blocks=False, cudnn_tf32=True):
+        validate_cudnn_tf32(cudnn_tf32)
+        self.cudnn_tf32 = cudnn_tf32
+        self.device = configure_device(device, configure_precision=False)
         if threads is not None:
             torch.set_num_threads(os.cpu_count() if threads < 0 else threads)
         checkpoint_path = resolve_weights('WMH-SynthSeg_v10_231110.pth', explicit=weights)
@@ -80,6 +84,7 @@ class WMHSynthSeg:
         del checkpoint
         self.model.to(self.device)
         self.model.eval()
+        self.full_view_blocks = full_view_blocks
         self.labels = torch.tensor(LABEL_IDS, device=self.device)
 
     def _release_cuda_cache(self):
@@ -94,11 +99,16 @@ class WMHSynthSeg:
         # to reproduce the existing result. Crop inference uses the verified
         # bounded schedule; restore the dispatch mode even when inference fails.
         previous = self.model._memory_efficient_inference
-        self.model._memory_efficient_inference = self.device.type != 'cuda' or crop
+        previous_blocks = getattr(self.model, '_block_full_view', False)
+        blocks = self.device.type == 'cuda' and not crop and getattr(self, 'full_view_blocks', False)
+        self.model._block_full_view = blocks
+        self.model._memory_efficient_inference = self.device.type != 'cuda' or crop or blocks
         try:
-            return self._predict(image, crop, save_lesion_probabilities)
+            with cuda_tf32_scope(self.device, getattr(self, 'cudnn_tf32', True)):
+                return self._predict(image, crop, save_lesion_probabilities)
         finally:
             self.model._memory_efficient_inference = previous
+            self.model._block_full_view = previous_blocks
 
     def _predict(self, image, crop, save_lesion_probabilities):
         volume = load_image(image)
@@ -127,7 +137,7 @@ class WMHSynthSeg:
         padded_shape = tuple((np.ceil(np.array(shape) / 32) * 32).astype(int))
         padded = torch.zeros(padded_shape, device=self.device)
         padded[:shape[0], :shape[1], :shape[2]] = upscaled
-        legacy_cuda = self.device.type == 'cuda' and not crop
+        legacy_cuda = self.device.type == 'cuda' and not self.model._memory_efficient_inference
         probabilities = None
         if self.device.type == 'cuda' and not legacy_cuda:
             # Allocate the retained probability buffer before the large CNN

@@ -98,7 +98,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_WMHSynthSeg](docs/wmh_synthseg/README.md) | FreeSurfer `mri_WMHsynthseg` | 分割脑结构和白质高信号。 |
 | [FNIT_fslfast](docs/fast/README.md) | FSL `fast` | 估计脑组织标签、部分体积分数和偏置场。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
-| [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 独立CPU刚性／仿射配准，正常安装包API与单被试CLI；已测单例算术匹配，完整GEMS仍待验收。 |
+| [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
 | [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成皮层表面、脑区标签和形态统计。 |
 | [实验性 GPU 皮层重建](docs/recon_all/MESH_EXTENDED.md) | `recon-all` 单 T1w | `--extended` 在单张 H200 上对 3 例公开 T1w 逐例用时 108.161 / 105.498 / 114.196 秒，均读回 261 项科研文件。含[运行时文件审计](docs/recon_all/MESH_NATIVE_AUDIT.md)。小结构、分区和拓扑仍有差异。[默认模式](docs/recon_all/MESH_GPU.md)保留 61 项。外部模型限非商业学术研究。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |

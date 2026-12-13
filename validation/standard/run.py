@@ -109,16 +109,21 @@ def load_reference(source, inputs, name, subject, folder, record):
         raise ValueError("invalid or mismatched external timing receipt")
     (folder / filename).symlink_to(output.resolve())
     record.update(reference=receipt["argv"][0], reference_version=receipt["version"],
-                  executable=receipt["executable"], command=receipt["argv"], separate_host=True,
+                  executable=receipt["executable"], command=receipt["argv"],
+                  separate_host=receipt.get("host") != platform.node(),
                   reference_receipt=digest(base / "timing.json"))
     return receipt["seconds"]
 
 
 def evaluate(name, subject, inputs, folder, args, record):
-    cpu_only = ("FNIT_dictionary_learning", "FNIT_mri_robust_register", "FNIT_WMHSynthSeg")
-    device = "cpu" if name in cpu_only else args.device
+    device = args.device
     gpu = device if device.startswith("cuda") else None
     record["device"] = device
+    if name == "FNIT_WMHSynthSeg":
+        record["full_view_blocks"] = bool(gpu)
+        record["wmh_fp32"] = getattr(args, "wmh_fp32", False)
+    if name == "FNIT_mri_robust_register":
+        record["ordered_cpu_irls"] = getattr(args, "ordered_cpu_irls", False)
     if gpu:
         torch.cuda.set_device(gpu)
         torch.cuda.empty_cache()
@@ -133,6 +138,11 @@ def evaluate(name, subject, inputs, folder, args, record):
             from .recipes import build
             argv, run, pairs = build(name, inputs, folder, device, plan, subject,
                                      args.data.resolve(), record)
+        elif name == "FNIT_WMHSynthSeg" and record["wmh_fp32"]:
+            argv, run, pairs = anatomy.build(name, inputs, folder, device, wmh_fp32=True)
+        elif name == "FNIT_mri_robust_register" and record["ordered_cpu_irls"]:
+            from . import robust
+            argv, run, pairs = robust.build(name, inputs, folder, device, ordered_cpu_irls=True)
         elif "extras" in inputs:
             argv, run, pairs = advanced_dwi.build(name, inputs, folder, device)
         else:
@@ -214,6 +224,10 @@ def main(argv=None):
     p.add_argument("--recipes", type=Path, help="Trusted local specs with external command arguments")
     p.add_argument("--gpu-lock", type=Path)
     p.add_argument("--device", default="cuda:0")
+    p.add_argument("--wmh-fp32", action="store_true",
+                   help="Disable TF32 convolutions for full-view CUDA WMH")
+    p.add_argument("--ordered-cpu-irls", action="store_true",
+                   help="Use ordered CPU IRLS for CUDA robust registration only")
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--timeout", type=int, default=3600)
     p.add_argument("--list", action="store_true")
@@ -228,6 +242,12 @@ def main(argv=None):
         return 0
     if bool(args.data) == bool(args.extras) or not args.out or args.repeat < 1 or args.timeout <= 0:
         p.error("specify exactly one of --data or --extras, --out and positive --repeat")
+    if args.wmh_fp32 and (not args.device.startswith("cuda") or
+                         args.function != ["FNIT_WMHSynthSeg"] or args.plans):
+        p.error("--wmh-fp32 requires CUDA and only FNIT_WMHSynthSeg")
+    if args.ordered_cpu_irls and (not args.device.startswith("cuda") or
+                                  args.function != ["FNIT_mri_robust_register"] or args.plans):
+        p.error("--ordered-cpu-irls requires CUDA and only FNIT_mri_robust_register")
     if args.extras:
         if args.subject is not SUBJECTS or args.plans:
             p.error("--extras selects its own acquisition without --subject or --recipes")
@@ -244,7 +264,7 @@ def main(argv=None):
     functions = args.function or list(PUBLIC_APIS)
     cache = (args.inputs or dest / "inputs").resolve()
     meta = dict(**provenance(), fnit=fnit.__version__, source=fnit.__file__, torch=torch.__version__,
-                hardware=platform.platform(), threads=torch.get_num_threads(),
+                host=platform.node(), hardware=platform.platform(), threads=torch.get_num_threads(),
                 affinity=sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
                 functions=functions, subjects=args.subject, repeat=args.repeat,
                 files={f.name: digest(f) for f in Path(__file__).parent.glob("*.py")})

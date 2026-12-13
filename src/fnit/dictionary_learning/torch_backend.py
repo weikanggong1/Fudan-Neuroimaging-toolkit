@@ -1059,94 +1059,120 @@ def fit_dicl_gpu_streaming(projected_dir: str | Path,
     output = {}
     atom_updaters = {}
     for name in modality_names:
-        # The cold LARS calls belong to each seeded modality fit. Sharing
-        # solver call counters changes the later modalities' encoding path.
-        sparse_solvers = {}
         with h5py.File(Path(projected_dir) / f"{name}_projected.h5", "r") as file:
-            projected = file["data"]
-            n_voxels, n_features = projected.shape
-            if n_voxels < dicl_dim:
-                raise ValueError(f"Too few masked voxels for DicL: {name}")
-            mean, std = _streaming_numpy_axis0_stats(projected, feature_block)
-            std[std == 0] = 0.1
-            mean_gpu = torch.as_tensor(mean, device=backend, dtype=torch.float64)
-            std_gpu = torch.as_tensor(std, device=backend, dtype=torch.float64)
-
-            projected_bytes = n_voxels * n_features * 8
-            keep_on_gpu = projected_bytes < min(4 * 2**30, torch.cuda.mem_get_info(backend)[0] // 4)
-            samples_gpu = None
-            if keep_on_gpu:
-                samples_gpu = _preload_standardized_projection(
-                    projected, mean_gpu, std_gpu, feature_block)
-            rng = np.random.RandomState(random_state)
-            dictionary = _randomized_svd_dictionary(
-                projected, samples_gpu, mean_gpu, std_gpu, dicl_dim, rng, feature_block)
-            inner_a = torch.zeros((dicl_dim, dicl_dim), device=backend,
-                                  dtype=torch.float64)
-            inner_b = torch.zeros((n_features, dicl_dim), device=backend,
-                                  dtype=torch.float64)
-            permutation = torch.as_tensor(rng.permutation(n_voxels).copy())
-            n_batches = (n_voxels + batch_size - 1) // batch_size
-            atom_key = (dicl_dim, n_features)
-            if atom_key not in atom_updaters:
-                atom_updaters[atom_key] = _DictionaryUpdater(
-                    dicl_dim, n_features, backend, torch.float64)
-            atom_updater = atom_updaters[atom_key]
-            step = 0
-            ewa_cost = None
-            best_cost = None
-            no_improvement = 0
-            converged = False
-            for _ in range(max_iter):
-                for batch_index in range(n_batches):
-                    start, end = batch_index * batch_size, min((batch_index + 1) * batch_size, n_voxels)
-                    indices = permutation[start:end]
-                    if samples_gpu is not None:
-                        samples = samples_gpu[indices.to(backend)]
-                    else:
-                        sorted_indices, undo = torch.sort(indices)
-                        samples = torch.as_tensor(projected[sorted_indices.numpy()],
-                                                  device=backend, dtype=torch.float64)
-                        samples = ((samples - mean_gpu) / std_gpu)[torch.argsort(undo).to(backend)]
-                    size = end - start
-                    if size not in sparse_solvers:
-                        sparse_solvers[size] = _SparseCodesBPDN(
-                            size, dicl_dim, backend, torch.float64, alpha)
-                    code = sparse_solvers[size](samples, dictionary, alpha,
-                                                sparse_iterations)
-                    cost = (0.5 * (samples - code @ dictionary).square().sum() +
-                            alpha * code.abs().sum()) / size
-                    old_dictionary = dictionary.clone()
-                    theta = ((step + 1) * size if step < size - 1
-                             else size ** 2 + step + 1 - size)
-                    beta = (theta + 1 - size) / (theta + 1)
-                    inner_a.mul_(beta).addmm_(code.T, code, alpha=1 / size)
-                    inner_b.mul_(beta).addmm_(samples.T, code, alpha=1 / size)
-                    # Atom order and dead-atom RNG draws follow sklearn.
-                    atom_updater(dictionary, inner_a, inner_b, samples, rng)
-                    step += 1
-                    if step <= min(100, n_voxels / size):
-                        continue
-                    current = float(cost)
-                    ewa_cost = current if ewa_cost is None else (
-                        ewa_cost * (1 - min(size / (n_voxels + 1), 1)) +
-                        current * min(size / (n_voxels + 1), 1))
-                    if torch.linalg.vector_norm(dictionary - old_dictionary) / dicl_dim <= 1e-3:
-                        converged = True
-                        break
-                    if best_cost is None or ewa_cost < best_cost:
-                        best_cost = ewa_cost
-                        no_improvement = 0
-                    else:
-                        no_improvement += 1
-                        if no_improvement >= 10:
-                            converged = True
-                            break
-                if converged:
-                    break
-            dictionary -= dictionary.mean(dim=1, keepdim=True)
-            scale = torch.sqrt(torch.mean(dictionary ** 2))
-            if not torch.isfinite(scale) or scale <= 0:
-                raise ValueError(f"Degenerate GPU dictionary: {name}")
-            output[name] = (dictionary / scale).cpu().numpy().astype(np.float64)
+            output[name] = _fit_projected_gpu(
+                name, file["data"], backend, atom_updaters, dicl_dim, max_iter,
+                batch_size, sparse_iterations, alpha, random_state, feature_block)
     return output
+
+
+def fit_dicl_gpu_arrays(projected, dicl_dim, device, max_iter, random_state):
+    """Fit in-memory projections directly without staging any HDF5 files."""
+    backend = _device(device)
+    if backend.type != "cuda":
+        raise ValueError("device must be cpu or cuda:N")
+    output = {}
+    atom_updaters = {}
+    for name, data in projected.items():
+        matrix = np.ascontiguousarray(data)
+        if matrix.ndim != 2:
+            raise ValueError("DicL expects a two-dimensional projection")
+        output[name] = _fit_projected_gpu(
+            name, matrix, backend, atom_updaters, dicl_dim, max_iter,
+            32, 1000, 1.0, random_state, 4096)
+    return output
+
+
+def _fit_projected_gpu(name, projected, backend, atom_updaters, dicl_dim, max_iter,
+                       batch_size, sparse_iterations, alpha, random_state, feature_block):
+    # The cold LARS calls belong to each seeded modality fit. Sharing solver
+    # call counters changes the encoding path for the later modalities.
+    sparse_solvers = {}
+    n_voxels, n_features = projected.shape
+    if n_voxels < dicl_dim:
+        raise ValueError(f"Too few masked voxels for DicL: {name}")
+    mean, std = _streaming_numpy_axis0_stats(projected, feature_block)
+    std[std == 0] = 0.1
+    mean_gpu = torch.as_tensor(mean, device=backend, dtype=torch.float64)
+    std_gpu = torch.as_tensor(std, device=backend, dtype=torch.float64)
+
+    projected_bytes = n_voxels * n_features * 8
+    keep_on_gpu = projected_bytes < min(4 * 2**30, torch.cuda.mem_get_info(backend)[0] // 4)
+    samples_gpu = None
+    if keep_on_gpu:
+        samples_gpu = _preload_standardized_projection(
+            projected, mean_gpu, std_gpu, feature_block)
+    rng = np.random.RandomState(random_state)
+    dictionary = _randomized_svd_dictionary(
+        projected, samples_gpu, mean_gpu, std_gpu, dicl_dim, rng, feature_block)
+    inner_a = torch.zeros((dicl_dim, dicl_dim), device=backend,
+                          dtype=torch.float64)
+    inner_b = torch.zeros((n_features, dicl_dim), device=backend,
+                          dtype=torch.float64)
+    permutation = torch.as_tensor(rng.permutation(n_voxels).copy())
+    n_batches = (n_voxels + batch_size - 1) // batch_size
+    atom_key = (dicl_dim, n_features)
+    if atom_key not in atom_updaters:
+        atom_updaters[atom_key] = _DictionaryUpdater(
+            dicl_dim, n_features, backend, torch.float64)
+    atom_updater = atom_updaters[atom_key]
+    step = 0
+    ewa_cost = None
+    best_cost = None
+    no_improvement = 0
+    converged = False
+    for _ in range(max_iter):
+        for batch_index in range(n_batches):
+            start, end = batch_index * batch_size, min((batch_index + 1) * batch_size, n_voxels)
+            indices = permutation[start:end]
+            if samples_gpu is not None:
+                samples = samples_gpu[indices.to(backend)]
+            else:
+                sorted_indices, undo = torch.sort(indices)
+                samples = torch.as_tensor(projected[sorted_indices.numpy()],
+                                          device=backend, dtype=torch.float64)
+                samples = ((samples - mean_gpu) / std_gpu)[torch.argsort(undo).to(backend)]
+            size = end - start
+            # On small in-memory dictionaries, direct LARS avoids the long
+            # ADMM iterations and preserves sklearn's path near sparse knots.
+            if size not in sparse_solvers:
+                sparse_solvers[size] = _SparseCodesBPDN(
+                    size, dicl_dim, backend, torch.float64, alpha,
+                    compatibility_mode=isinstance(projected, np.ndarray) and dicl_dim <= 16)
+            code = sparse_solvers[size](samples, dictionary, alpha,
+                                        sparse_iterations)
+            cost = (0.5 * (samples - code @ dictionary).square().sum() +
+                    alpha * code.abs().sum()) / size
+            old_dictionary = dictionary.clone()
+            theta = ((step + 1) * size if step < size - 1
+                     else size ** 2 + step + 1 - size)
+            beta = (theta + 1 - size) / (theta + 1)
+            inner_a.mul_(beta).addmm_(code.T, code, alpha=1 / size)
+            inner_b.mul_(beta).addmm_(samples.T, code, alpha=1 / size)
+            # Atom order and dead-atom RNG draws follow sklearn.
+            atom_updater(dictionary, inner_a, inner_b, samples, rng)
+            step += 1
+            if step <= min(100, n_voxels / size):
+                continue
+            current = float(cost)
+            ewa_cost = current if ewa_cost is None else (
+                ewa_cost * (1 - min(size / (n_voxels + 1), 1)) +
+                current * min(size / (n_voxels + 1), 1))
+            if torch.linalg.vector_norm(dictionary - old_dictionary) / dicl_dim <= 1e-3:
+                converged = True
+                break
+            if best_cost is None or ewa_cost < best_cost:
+                best_cost = ewa_cost
+                no_improvement = 0
+            else:
+                no_improvement += 1
+                if no_improvement >= 10:
+                    converged = True
+                    break
+        if converged:
+            break
+    dictionary -= dictionary.mean(dim=1, keepdim=True)
+    scale = torch.sqrt(torch.mean(dictionary ** 2))
+    if not torch.isfinite(scale) or scale <= 0:
+        raise ValueError(f"Degenerate GPU dictionary: {name}")
+    return (dictionary / scale).cpu().numpy().astype(np.float64)
