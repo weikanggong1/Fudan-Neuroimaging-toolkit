@@ -119,7 +119,10 @@ case "$stage" in
       for subdir in native topup eddy; do
         ln -s "$shared/$subdir" "$out/reference/$subdir"
       done
-      measure "$FNIT_AMICO_PYTHON" -IBu "$P/cpudriver/mmcpu8.py" \
+      # A prepared cohort may still contain an earlier derived driver.
+      # Generate from the pinned source outside the timing boundary.
+      python "$here/build_cpu.py" "$V/public10_20261002" "$out/drivers"
+      measure "$FNIT_AMICO_PYTHON" -IBu "$out/drivers/mmcpu8.py" \
       --native-dir "$shared/native" \
       --t1 "$I/T1w.nii.gz" \
       --fa-reference "$T/FMRIB58_FA_1mm.nii.gz" \

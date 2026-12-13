@@ -56,5 +56,6 @@ s=change(s,'"MMORF": "0.3.2", "MMORF_source_commit": MMORF_COMMIT','"MMORF": "CP
 s=change(s,'runner.run_mmorf([binaries["mmorf"], "--config", config])','runner.run([binaries["mmorf"], "--config", config], name="mmorf")')
 s=change(s,'runner.run([binaries["mmorf"], "--config", config], name="mmorf")',
          'runner.run([binaries["mmorf"], "--num_threads", str(arguments.threads), "--config", config], name="mmorf")')
-s=s.replace('"NULL"', '"NONE"')
+# MMORF CPU 1.0.1 accepts NULL for disabled inputs and bias output. Its
+# help text says NONE, which the input validator treats as a file name.
 (output/'mmcpu8.py').write_text(s)
