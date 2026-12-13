@@ -20,7 +20,7 @@ def test_public_entry_is_unique_and_uses_the_canonical_pipeline():
         assert not hasattr(gems, name) and not hasattr(fnit, name)
     parameters = inspect.signature(fnit.segment_4_subregions).parameters
     assert parameters["structures"].default == "all"
-    assert parameters["optimization"].default == "fast"
+    assert "optimization" not in parameters
     assert parameters["threads"].default == 4
     assert parameters["parallel_regions"].default is False
     assert parameters["max_parallel_regions"].default == 2

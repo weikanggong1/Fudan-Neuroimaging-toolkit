@@ -142,9 +142,7 @@ def audit_runs(args, queue, runtime, snapshot, manifest):
                 run["threads"] != 4 or run["physical_gpu"] != gpus[mode] or
                 run["cuda_visible_devices"] != gpus[mode]["uuid"]):
             raise ValueError("Final GPU/allocator/thread settings differ")
-        if (option(command, "--output-dir") != str(output) or
-                option(command, "--optimization") != report["optimization"] or
-                report["optimization"] != queue["optimization"]):
+        if option(command, "--output-dir") != str(output):
             raise ValueError("Final command/report configuration differs")
         if (report["source_sha256"] != runtime or report["input_sha256"] != inputs[mode] or
                 run["input_sha256"] != inputs[mode] or
@@ -202,7 +200,7 @@ def audit_runs(args, queue, runtime, snapshot, manifest):
                         raise ValueError("Incomplete observed preparation-array identity")
                 elif array["status"] != "not_available" or array["sha256"] is not None:
                     raise ValueError("Invalid absent preparation-array identity")
-        config = {key: report[key] for key in ("optimization", "torch_version", "cuda_version")}
+        config = {key: report[key] for key in ("torch_version", "cuda_version")}
         config.update(preprocessing=preprocessing_configuration(api), seed=run.get("seed"))
         if mode in configs and config != configs[mode]:
             raise ValueError("Final repeat scope/model choices/settings/recorded seed differ")

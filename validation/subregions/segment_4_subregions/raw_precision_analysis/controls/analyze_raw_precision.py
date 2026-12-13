@@ -135,7 +135,7 @@ def main():
         result = segment_4_subregions(
             image, atlas_root=root / "atlases", structures="thalamus",
             coarse_segmentation=coarse, wmparc=wmparc, device="cuda:0", threads=4,
-            optimization="fast", output_dir=args.output, save_highres=True)
+            output_dir=args.output, save_highres=True)
     finally:
         ThalamusRecipe.gaussian_hyperparameters = original_hyper
     labels = np.asarray(result.labels.dataobj, dtype=np.int32)

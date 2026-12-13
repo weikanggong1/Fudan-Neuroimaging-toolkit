@@ -57,7 +57,7 @@ class _FakeFAST:
 
 
 def _pipeline(monkeypatch):
-    monkeypatch.setattr(pipeline_module, "TorchFAST", _FakeFAST)
+    monkeypatch.setattr(pipeline_module, "_OrderedFAST", _FakeFAST)
     def fake_registration(moving, fixed, **_):
         warped = fixed.new(np.asarray(fixed.data, dtype=np.float32).copy())
         jacobian = fixed.new(np.ones(fixed.shape[:3], dtype=np.float32))
@@ -98,19 +98,15 @@ def test_public_pipeline_has_no_affine_bypass_or_ignored_retired_options():
     assert removed.isdisjoint(constructor | call | run)
 
 
-def test_vbm_source_ordered_fast_is_explicit_and_default_stays_tensor():
-    default = FastVBM(device="cpu")
-    ordered = FastVBM(device="cpu", fast_execution="fsl")
-    assert default.fast.config.execution == "tensor"
-    assert ordered.fast.config.execution == "fsl"
-    with pytest.raises(ValueError, match="fast_execution"):
-        FastVBM(device="cpu", fast_execution="invalid")
+def test_vbm_uses_ordered_fast_on_the_validated_pipeline_grid():
+    assert "fast_execution" not in inspect.signature(FastVBM).parameters
+    assert FastVBM(device="cpu").fast.config.execution == "fsl"
 
 
 def test_fnirt_pipeline_uses_fsl_topology_failure_semantics_by_default(
     monkeypatch,
 ):
-    monkeypatch.setattr(pipeline_module, "TorchFAST", _FakeFAST)
+    monkeypatch.setattr(pipeline_module, "_OrderedFAST", _FakeFAST)
     pipeline = FastVBM(
         device="cpu",
         registration_backend="fnirt",
@@ -219,7 +215,7 @@ def test_template_affine_must_be_invertible(monkeypatch):
 def test_fnirt_backend_is_reported_without_synthmorph_settings(monkeypatch):
     image = _volume()
     mask = image.new(np.ones(image.shape[:3], dtype=np.uint8))
-    monkeypatch.setattr(pipeline_module, "TorchFAST", _FakeFAST)
+    monkeypatch.setattr(pipeline_module, "_OrderedFAST", _FakeFAST)
 
     def fake_registration(moving, fixed, **options):
         assert options["registration_backend"] == "fnirt"

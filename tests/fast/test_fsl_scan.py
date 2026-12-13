@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from fnit.fast import TorchFAST
+from fnit.fast.pipeline import _OrderedFAST
 from fnit.fast.algorithm import FASTConfig, FASTTensorResult, _fsl_fractions, _fsl_moments
 from fnit.fast._fsl_scan import GlibcRandom, compatibility, icm, schedule, tanaka
 
@@ -54,7 +55,7 @@ def test_public_cpu_threads_bound_numba_and_restore_caller_on_exit(monkeypatch, 
     monkeypatch.setattr(algorithm, "_segment_t1_fsl", probe)
     try:
         numba.set_num_threads(caller_threads)
-        model = TorchFAST(device="cpu", threads=requested_threads, execution="fsl")
+        model = _OrderedFAST(device="cpu", threads=requested_threads)
         if fails:
             with pytest.raises(RuntimeError, match="thread budget probe"):
                 model(image)
@@ -158,6 +159,7 @@ def test_strict_moments_do_not_replace_nonpositive_variances():
 
 def test_default_remains_tensor_and_strict_geometry_uses_header(monkeypatch):
     assert FASTConfig().execution == "tensor"
+    assert TorchFAST(device="cpu").config.execution == "tensor"
     from fnit.fast import pipeline
 
     affine = np.diag((1.05, 1.15, 1.25, 1.))
@@ -171,7 +173,7 @@ def test_default_remains_tensor_and_strict_geometry_uses_header(monkeypatch):
 
     monkeypatch.setattr(pipeline, "segment_t1", capture)
     with pytest.raises(RuntimeError, match="captured"):
-        TorchFAST(execution="fsl")(image)
+        _OrderedFAST()(image)
     np.testing.assert_array_equal(captured["voxel_size"], image.header.get_zooms())
     assert captured["execution"] == "fsl"
 
@@ -203,7 +205,7 @@ def test_strict_adapter_preserves_newimage_internal_scan_direction(
         )
 
     monkeypatch.setattr(pipeline, "segment_t1", capture)
-    result = TorchFAST(execution=execution)(image, mask)
+    result = (_OrderedFAST if execution == "fsl" else TorchFAST)()(image, mask)
     for field in ("pve_csf", "pve_gm", "pve_wm", "hard_segmentation",
                   "pve_segmentation", "mixel_type", "bias_field", "restored"):
         np.testing.assert_array_equal(np.asarray(getattr(result, field).dataobj), data)

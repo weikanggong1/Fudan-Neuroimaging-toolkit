@@ -306,8 +306,7 @@ def audit_fnit(case: dict, mode: str, queue: dict, base: Path, canonical: dict, 
         raise ValueError("FNIT runtime source differs or uses incomplete schedules")
     command = run["command"]
     if (command.count("--structures") != 1 or command[command.index("--structures") + 1] != "all"
-            or "--quick" in command or command.count("--optimization") != 1
-            or command[command.index("--optimization") + 1] != report["optimization"]):
+            or "--quick" in command):
         raise ValueError("Executed FNIT command differs from full-scope API/profile")
     if mode == "raw" and any(value.startswith("--reference-") for value in command):
         raise ValueError("Raw fit must be run independently before loading official scoring references")
@@ -361,7 +360,7 @@ def audit_fnit(case: dict, mode: str, queue: dict, base: Path, canonical: dict, 
             raise ValueError(f"FNIT timing missing/nonfinite/negative: {key}")
     return {"api": api, "report": report, "run": run, "record": {
         "output": str(output), "api_report": identity(str(api_path), base), "report": identity(str(report_path), base),
-        "input_sha256": expected, "configuration": {key: report.get(key) for key in ("optimization", "torch_version", "cuda_version")},
+        "input_sha256": expected, "configuration": {key: report.get(key) for key in ("torch_version", "cuda_version")},
         "input_grid_and_valid_voxels": input_scan, "arrays": arrays, "gpu_monitor": audit_gpu(run, base),
         "fit_min_jacobians": jacobians,
         "numeric_gates": {"all_saved_native_and_hr_voxels_finite_integer": True, "labels_within_declared_support": True,
@@ -400,7 +399,7 @@ def audit_case(case: dict, queue: dict, base: Path, canonical: dict, runtime: di
         raise ValueError("No complete valid FNIT mode: " + json.dumps(mode_failures))
     configurations = {mode: output["record"]["configuration"] for mode, output in outputs.items()}
     if len(outputs) == 2 and configurations["raw"] != configurations["stage"]:
-        raise ValueError("Raw/stage source environment or optimization profiles differ")
+        raise ValueError("Raw/stage source environments differ")
     if ("stage" in outputs and official_runs["reconall"].get("finished_unix") is not None
             and outputs["stage"]["run"].get("started_unix") is not None
             and official_runs["reconall"]["finished_unix"] > outputs["stage"]["run"]["started_unix"]):
@@ -682,7 +681,6 @@ def audit_queue_metadata(queue: dict, manifest: dict, manifest_path: Path, sourc
                 or metadata["runtime_python_files"] != source_record["verified_runtime_python_files"]
                 or metadata["manifest"]["sha256"] != sha256(manifest_path)
                 or metadata["observer_changes_solver_options"] or metadata["reference_used_for_fitting"]
-                or metadata["optimization"] != manifest["fnit_configuration"]["optimization"]
                 or metadata["threads_per_process"] != manifest["fnit_configuration"]["threads"]
                 or metadata["own_memory_limit_mib"] != 19073):
             raise ValueError("FNIT queue source/full-scope/precision/thread/memory protocol differs from manifest")

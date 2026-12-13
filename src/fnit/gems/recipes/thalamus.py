@@ -30,8 +30,8 @@ _BASE = (
 class ThalamusRecipe(GEMSRecipe):
     # Fixed sparse quadrature displaced fine nuclei on repeated real stage
     # inputs. Keep every valid voxel in the mesh data integral at all levels,
-    # including the smoothed stages of the fast profile.
-    fast_mesh_sampling_stride = 1
+    # including the smoothed stages.
+    smoothed_mesh_sampling_stride = 1
 
     resolution_mm = 0.5
     alignment_ids = (10, 49, 28, 60)
@@ -111,6 +111,7 @@ class ThalamusRecipe(GEMSRecipe):
         coarse = self._recoded_segmentation(context.coarse_segmentation)
         radius = max(1, int(np.rint(1 / np.linalg.norm(context.image.affine[:3, :3], axis=0).mean())))
         neighborhood = spherical_neighborhood(radius)
+        positive = context.data > 0
         for group in range(len(means)):
             ids = atlas.label_ids[classes == group]
             if np.any(ids > 8225):
@@ -123,7 +124,7 @@ class ThalamusRecipe(GEMSRecipe):
                 target_ids = tuple(int(v) for v in ids)
             mask = ndimage.binary_erosion(np.isin(coarse, target_ids),
                                           structure=neighborhood, border_value=1)
-            samples = context.data[mask & (context.data > 0)]
+            samples = context.data[mask & positive]
             means[group] = float(np.median(samples)) if samples.size else 55
             counts[group] = (10 if np.any(ids == 28) else
                              10 + samples.size * voxel_volume / self.resolution_mm**3)
@@ -139,7 +140,8 @@ class ThalamusRecipe(GEMSRecipe):
 
     def postprocess(self, fit, context, atlas):
         raw = fit.labels.detach().cpu().numpy().astype(np.int32)
-        foreground = np.isin(raw, list(self.foreground_ids(atlas)))
+        allowed = self.foreground_ids(atlas)
+        foreground = np.isin(raw, list(allowed))
         keep = np.zeros(raw.shape, bool)
         for low, high in ((8100, 8200), (8200, 8300)):
             connected, count = ndimage.label(foreground & (raw >= low) & (raw < high))
@@ -158,6 +160,6 @@ class ThalamusRecipe(GEMSRecipe):
         posterior = fit.posterior.detach().cpu()
         volumes = {int(label): float(posterior[index].sum() * voxel_volume)
                    for index, label in enumerate(atlas.label_ids)
-                   if int(label) in self.foreground_ids(atlas)}
+                   if int(label) in allowed}
         return RecipeResult(fit, nib.Nifti1Image(labels, fit.affine),
                             native, native_conf, support, volumes, {})

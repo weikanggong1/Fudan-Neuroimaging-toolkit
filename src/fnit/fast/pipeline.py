@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from .._nib import FNITNifti1Image, load_image, new_image
-from .algorithm import FASTConfig, segment_t1
+from .algorithm import FASTConfig, _CompactConfig, _OrderedConfig, segment_t1
 
 
 @dataclass
@@ -51,15 +51,21 @@ class TorchFAST:
 
     The input should already be brain-extracted. If ``mask`` is omitted,
     positive input voxels define the brain. All image outputs preserve the
-    input shape and voxel-to-world geometry. The default "auto" runs
-    compact ordered updates on CUDA with Triton and synchronous tensor
-    updates elsewhere. Explicit "tensor" and "fsl" keep the original modes.
+    input shape and voxel-to-world geometry. CUDA uses compact ordered
+    updates with Triton. CPU-only environments use synchronous tensors.
     """
+
+    def _configuration(self):
+        if self.device.type == "cuda":
+            from ._fsl_scan import triton
+            if triton is not None:
+                return _CompactConfig
+        return FASTConfig
 
     def __init__(self, device="cpu", threads=None, *, init_iterations=15,
                  bias_iterations=4, fixed_iterations=4, bias_fwhm_mm=20.0,
                  init_mrf=0.02, mrf=0.1, mixel_mrf=0.3, pve_steps=100,
-                 mean_field_iterations=5, pve_chunk_size=8, execution="auto"):
+                 mean_field_iterations=5, pve_chunk_size=8):
         self.device = torch.device(device)
         if self.device.type == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("CUDA was requested but is not available")
@@ -72,15 +78,8 @@ class TorchFAST:
             torch.backends.cudnn.deterministic = True
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
-        if execution == "auto":
-            if self.device.type == "cuda":
-                from ._fsl_scan import triton
-
-                if triton is None:
-                    execution = "tensor"
-            else:
-                execution = "tensor"
-        self.config = FASTConfig(
+        config = self._configuration()
+        self.config = config(
             init_iterations=init_iterations,
             bias_iterations=bias_iterations,
             fixed_iterations=fixed_iterations,
@@ -91,7 +90,6 @@ class TorchFAST:
             pve_steps=pve_steps,
             mean_field_iterations=mean_field_iterations,
             pve_chunk_size=pve_chunk_size,
-            execution=execution,
         )
 
     @torch.inference_mode()
@@ -159,6 +157,20 @@ class TorchFAST:
             tissue_means=tuple(float(v) for v in result.tissue_means.cpu()),
             tissue_variances=tuple(float(v) for v in result.tissue_variances.cpu()),
         )
+
+
+class _BiasEstimator(TorchFAST):
+    """GEMS requires synchronous bias restoration on its native grid."""
+
+    def _configuration(self):
+        return FASTConfig
+
+
+class _OrderedFAST(TorchFAST):
+    """Keep the validated scan order and grid used by VBM and fMRI."""
+
+    def _configuration(self):
+        return _OrderedConfig
 
 
 __all__ = ["FASTResult", "TorchFAST"]

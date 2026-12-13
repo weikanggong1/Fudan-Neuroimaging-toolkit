@@ -43,7 +43,7 @@ def run(args):
     started = time.perf_counter()
     result = FNIT_fs_segment_subregions(
         **inputs, atlas_root=args.atlas, device="cuda:0", threads=args.threads,
-        optimization="fast", parallel_regions=False, save_highres=True,
+        parallel_regions=False, save_highres=True,
         save_posteriors=False, output_dir=target,
     )
     torch.cuda.synchronize()

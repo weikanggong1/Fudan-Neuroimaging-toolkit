@@ -202,7 +202,6 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
 | `overwrite` | 否 | bool | `False` | 只控制surface最终文件，不覆盖volume输入。 |
 | `registered_spheres` | 否 | 左右路径二元组/None | `None` | 现成的原生顶点顺序注册球面；给出时不重新估计MSM。 |
 | `msm_config` | 否 | MSMSulcConfig/路径/None | `None` | None为默认HCP四级配置；与provided球面互斥。 |
-| `msm_execution` | 否 | str | `'optimized'` | optimized或reference，同算法执行策略。 |
 | `msmsulc_qc_policy` | 否 | str | `report` | 前置 MSMSulc 输出球面 QC：report 保持官方插值，repair 显式修复翻折，error 拒绝写出。 |
 | `msmall_inputs` | 否 | dict/路径/None | `None` | 明确的L/R MSMAllInputs或JSON清单；提供后在MSMSulc后refine。 |
 | `msmall_config` | 否 | MSMAllConfig/路径/None | `None` | 默认三级refine；仅有msmall_inputs时可用。 |
@@ -352,7 +351,6 @@ Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型�
 | `--registered-spheres` | `registered_spheres` | 现成的原生顶点顺序注册球面；给出时不重新估计MSM。 |
 | `--goodvoxels` | `goodvoxels` | 额外三维volume ROI，须与T1w BOLD同网格。 |
 | `--msm-config` | `msm_config` | None为默认HCP四级配置；与provided球面互斥。 |
-| `--msm-execution` | `msm_execution` | optimized或reference，同算法执行策略。 |
 | `--msmsulc-qc-policy` | `msmsulc_qc_policy` | report/repair/error；前置 MSMSulc 输出球面的翻折策略。 |
 | `--msmall-inputs-json` | `msmall_inputs` | 明确的L/R MSMAllInputs或JSON清单；提供后在MSMSulc后refine。 |
 | `--msmall-config` | `msmall_config` | 默认三级refine；仅有msmall_inputs时可用。 |

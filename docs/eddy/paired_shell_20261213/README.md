@@ -1,10 +1,12 @@
-# EDDY 分壳离群检测的十人复测
+# 历史对照 · EDDY 全程分壳离群检测的十人复测
+
+全程分壳仅保留以下实验记录。当前入口在最后一次检查时按壳统计，见[现行用法](../README.md)。
 
 ## 结果
 
 在相同的 35,360 个帧与切片组合中，FNIT 与 FSL CPU 异常标记不一致的数量从 124 变为 10，减少 91.94%。只看被任一方标记的异常切片，合并 Dice 从 0.3673 变为 0.9398。FSL 参考总共只标记了 83 个异常。全体切片的一致率从 99.6493% 变为 99.9717%，容易掩盖异常切片本身的差异。
 
-本次只把 `outlier_statistics` 从 `pooled` 改成 `shell`。既有 `offset_model="linear"`、`output_fov="fsl_cuda"` 和其他数值设置均保持不变。两组结果使用了相同的 [FNIT 评分器](../../../validation/eddy/optimizations/20261213_h200/compare.py)。完整核验数据见 [逐人结果](cases.csv)、[分壳明细](shells.csv)、[汇总](summary.csv)和[输入、源文件与结果的校验值](paired.json)。
+本次历史对照比较合并统计与全程按壳统计，保留原线性场偏移处理和输出视野，以区分离群检测对后续运动估计的影响。
 
 | 数据 | 统计 | 不一致 / 总数 | FP / FN | 合并 Dice | 脑内 r | 图像 MAE | 平移 MAE (mm) | 旋转 MAE (rad) | bvec MAE |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -57,23 +59,4 @@ FSL `eddy_cpu` 2602.0 用 8 个 CPU 线程，中位 1551.90 秒。FNIT 在共享
 
 - 输入来自 [OpenNeuro ds003138 1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1)，10 人，每人 120 × 120 × 68 × 52，2 帧 b0、20 帧 b1000、30 帧 b2000。仅用 AP、不带 TOPUP。前 3 人用于开发，其余 7 人仅用于此次选项冻结后的复测。同一数据集的复测与独立新数据的验证分别报告。
 - 每人重新读取已冻结的 6 个输入文件。候选运行仅读取影像、脑掩膜、采集参数、索引和梯度。评分进程在候选输出完成后再核对同机 FSL 的相同输入、命令与 4 个输出 SHA-256。第 1 人核对 [原始记录](../../../validation/eddy/optimizations/20261213_h200/full52.json)，其他 9 人核对各自的参考记录。原有 FNIT 输出也单独重评。
-- 两轮平滑为 4 与 0 mm，GP 种子 12345，参考帧为 0。可复用[输入说明与原版命令](../README.md)。下例在文件所在目录中执行，每人使用独立输出前缀。
-
-```python
-from fnit import FNIT_eddy
-from fnit.eddy import EDDYConfig
-
-eddy_config = EDDYConfig(
-    niter=2, fwhm_mm=(4.0, 0.0),  # 两轮平滑宽度，单位毫米
-    outlier_statistics="shell",    # 旧设置为 pooled
-    offset_model="linear",         # 保持历史拟合方式
-    output_fov="fsl_cuda",         # 保持历史输出视野
-)
-eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
-    imain="dwi.nii", mask="mask.nii",        # DWI 及同一网格脑掩膜
-    acqp="acqparams.txt", index="index.txt", # 采集与帧索引
-    bvecs="bvec", bvals="bval",              # 3×52 梯度及 52 个 b 值
-    gp_seed=12345, ref_scan_no=0, topup=None,
-    out="fnit_shell",                        # 独立输出前缀
-)
-```
+- 两轮平滑为 4 与 0 mm，GP 种子 12345，参考帧为 0。可复用[输入说明与原版命令](../README.md)。

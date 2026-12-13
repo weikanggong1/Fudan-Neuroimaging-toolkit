@@ -19,6 +19,12 @@ class PrecisionLBFGS(torch.optim.LBFGS):
         if not isinstance(double_precision_state, bool):
             raise ValueError("double_precision_state must be a bool")
         self.double_precision_state = double_precision_state
+        # Newer PyTorch versions subtract the initial evaluation from
+        # max_eval before starting Wolfe. With max_iter=1 the inferred budget
+        # is only one. Preserve the previous 25 line-search iterations.
+        if (kwargs.get("max_iter") == 1 and kwargs.get("line_search_fn") == "strong_wolfe"
+                and kwargs.get("max_eval") is None):
+            kwargs["max_eval"] = 26
         super().__init__(params, **kwargs)
 
     def _gather_flat_grad(self):

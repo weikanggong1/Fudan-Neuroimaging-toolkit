@@ -1,4 +1,4 @@
-"""Only the final check may switch to shell statistics under final_shell."""
+"""Only the terminal outlier check uses shell statistics."""
 
 from types import SimpleNamespace
 
@@ -11,38 +11,10 @@ from fnit.eddy import EDDYConfig, TorchEDDY, cli
 from fnit.eddy.fsl2111_strict import pipeline
 
 
-def test_final_shell_cli_reaches_the_solver(monkeypatch):
-    seen = []
-
-    class Recorder:
-        def __init__(self, device, config):
-            seen.append(config)
-
-        def run(self, *args, **kwargs):
-            return SimpleNamespace(qc={})
-
-    monkeypatch.setattr(cli, "TorchEDDY", Recorder)
-    cli.main(
-        [
-            "--imain",
-            "img",
-            "--mask",
-            "mask",
-            "--acqp",
-            "acq",
-            "--index",
-            "idx",
-            "--bvecs",
-            "vec",
-            "--bvals",
-            "val",
-            "--out",
-            "result",
-            "--outlier-statistics",
-            "final_shell",
-        ]
-    )
-    assert seen == [EDDYConfig(outlier_statistics="final_shell")]
+@pytest.mark.parametrize("flag,value", [("--offset-model", "linear"), ("--outlier-statistics", "shell")])
+def test_legacy_policy_flags_are_rejected(flag, value):
+    with pytest.raises(SystemExit):
+        cli.main([flag, value])
 
 
 @pytest.mark.parametrize(
@@ -87,7 +59,6 @@ def test_only_final_check_uses_shells_and_restores_input(monkeypatch, device, tm
         fwhm_mm=(0.0, 0.0),
         gp_nm_maxiter=2,
         nvoxhp=8,
-        outlier_statistics="final_shell",
         enable_post_eddy_shell_alignment=False,
     )
     result = TorchEDDY(device=device, config=config)(
@@ -101,4 +72,4 @@ def test_only_final_check_uses_shells_and_restores_input(monkeypatch, device, tm
     assert len(before_replace) == 2
     assert torch.equal(*before_replace)
     assert result.outlier_map[1, 4] == 1 and result.outlier_map.sum() == 1
-    assert result.qc["outlier_statistics"] == "final_shell"
+    assert result.qc["outlier_check"] == "within_shell_after_registration"

@@ -37,7 +37,6 @@ def test_fast_retains_fine_input_mesh_and_all_thalamic_groups(tmp_path):
     context = SubregionContext(image, data, np.full(image.shape, 10, np.int32), None, None)
     recipe = Recipe("thalamus", tmp_path)
     recipe.calls = []
-    recipe.set_optimization_profile("fast")
     atlas = _atlas()
     _, output_image, report = recipe.fit_intensity_mesh(atlas, context, torch.device("cpu"))
     assert len(recipe.calls) == 1 and output_image is image
@@ -97,7 +96,6 @@ def test_real_crop_keeps_world_geometry_hyperprior_and_stage_statistics(tmp_path
     atlas = _atlas().transformed(shift)
     recipe = Recipe("test", tmp_path)
     recipe._reference_vertices = atlas.reference_vertices.copy()
-    recipe.set_optimization_profile("fast")
     fit, _, _ = recipe.fit_intensity_mesh(atlas, context, torch.device("cpu"))
     assert np.all((np.linalg.inv(affine) @ fit.affine)[:3, 3] > 0)
     np.testing.assert_allclose(_world(fit.vertices.numpy(), fit.affine),
@@ -111,7 +109,7 @@ def test_real_crop_keeps_world_geometry_hyperprior_and_stage_statistics(tmp_path
     assert all(call[2]["deformation_stop"] == .005 and call[2]["cost_stop_patience"] == 3 for call in calls)
     assert [call[2]["materialize_outputs"] for call in calls] == [False, False, True]
     # Both fine-label recipes integrate the complete valid voxel set in
-    # smoothed and final stages, while retaining the fast mesh budget.
+    # smoothed and final stages, while retaining the common mesh budget.
     assert [call[2]["mesh_sampling_stride"] for call in calls] == [1, 1, 1]
     assert all(call[2]["owner_hint_enabled"] for call in calls)
     assert all(call[2]["double_data_cost_accumulation"] for call in calls)
@@ -122,13 +120,9 @@ def test_real_crop_keeps_world_geometry_hyperprior_and_stage_statistics(tmp_path
     np.testing.assert_allclose(stats["total_seconds"], stats["preparation_seconds"] + stats["gems_fit_seconds"] + stats["post_fit_seconds"])
 
 
-def test_balanced_profile_preserves_existing_defaults(tmp_path):
+def test_full_schedules_share_one_mesh_budget(tmp_path):
     thalamus = ThalamusRecipe("thalamus", tmp_path)
     hippo = HippoAmygdalaRecipe("left", tmp_path)
-    assert thalamus.optimization_profile == hippo.optimization_profile == "balanced"
     assert thalamus.image_schedule == ((1.5, 7), (1.125, 5), (.75, 5), (0., 3))
     assert hippo.image_schedule == ((1.5, 7), (.75, 5), (0., 3))
-    assert thalamus.mesh_iterations == hippo.mesh_iterations == 30
-    assert thalamus.fast_mesh_iterations == hippo.fast_mesh_iterations == 20
-    with pytest.raises(ValueError, match="optimization profile"):
-        hippo.set_optimization_profile("invalid")
+    assert thalamus.mesh_iterations == hippo.mesh_iterations == 20

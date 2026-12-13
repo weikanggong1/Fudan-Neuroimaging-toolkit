@@ -114,7 +114,7 @@ noddi_model = FNIT_noddi(
 ### 合并选项与pipeline
 
 - `FNIT_newmsm(..., method="msmsulc"|"msmall")`：分别接收原有 `MSMSulcInputs` / `MSMAllInputs`；
-  保留配置、双侧并行、总线程、execution和QC。非法方法在读文件前报错。
+  可设置配准参数、双侧并行、线程总数和质量控制策略。非法方法在读文件前报错。
 - `FNIT_noddi(method="amico"|"classic")`：默认有效算法仍是AMICO；
   `method=None` 用于兼容旧 `fit_method`；两种写法冲突时报错。
   classic保持现有AMICO起点＋连续Watson非线性拟合，不改变模型定义。

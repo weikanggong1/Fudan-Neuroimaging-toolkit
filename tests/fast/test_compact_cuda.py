@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import torch
 from fnit.fast import FASTConfig, TorchFAST, algorithm, segment_t1
+from fnit.fast.pipeline import _OrderedFAST
 from fnit.fast import _fsl_scan as scan
 
 cuda = pytest.mark.skipif(
@@ -31,19 +32,19 @@ def test_auto_cpu_keeps_tensor_path():
         "bias_fwhm_mm": 0,
         "pve_steps": 8,
     }
-    actual = segment_t1(image, mask, SPACING, FASTConfig(execution="auto", **opts))
-    expected = segment_t1(image, mask, SPACING, FASTConfig(execution="tensor", **opts))
+    actual = segment_t1(image, mask, SPACING, algorithm._CompactConfig(**opts))
+    expected = segment_t1(image, mask, SPACING, FASTConfig(**opts))
     for field in vars(expected):
         assert torch.equal(getattr(actual, field), getattr(expected, field))
 
 
-def test_cli_selects_auto_by_default(monkeypatch):
+def test_cli_has_no_version_selector(monkeypatch):
     from fnit import cli
 
     arguments = []
-    monkeypatch.setattr(cli, "_run_fast", lambda args: arguments.append(args.execution))
+    monkeypatch.setattr(cli, "_run_fast", lambda args: arguments.append(hasattr(args, "execution")))
     cli.main(["fast", "-i", "brain.nii", "-o", "prefix", "--device", "cuda"])
-    assert arguments == ["auto"]
+    assert arguments == [False]
 
 
 @cuda
@@ -159,7 +160,7 @@ def test_auto_nifti_preserves_grid_labels_and_partial_volumes(x_sign):
         "mean_field_iterations": 2,
     }
     actual = TorchFAST(**settings)(image, mask)
-    expected = TorchFAST(execution="fsl", **settings)(image, mask)
+    expected = _OrderedFAST(**settings)(image, mask)
     labels = ("hard_segmentation", "pve_segmentation", "mixel_type")
     pve = ("pve_csf", "pve_gm", "pve_wm")
     for key in (*labels, *pve, "bias_field", "restored"):
@@ -183,8 +184,8 @@ def test_auto_dispatch_uses_input_device_and_restores_context():
     with torch.cuda.device(0):
         image = torch.from_numpy(data).to("cuda:1")
         mask = torch.from_numpy(keep).to("cuda:1")
-        config = FASTConfig(
-            execution="auto", init_iterations=3, bias_iterations=1, fixed_iterations=1, bias_fwhm_mm=0
+        config = algorithm._CompactConfig(
+            init_iterations=3, bias_iterations=1, fixed_iterations=1, bias_fwhm_mm=0
         )
         result = segment_t1(image, mask, SPACING, config)
         assert torch.cuda.current_device() == 0

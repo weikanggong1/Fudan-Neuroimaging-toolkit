@@ -79,10 +79,10 @@ FNIT 计时不包含输入读取、压缩 NIfTI 保存和指标计算；Triton �
 ```bash
 PYTHONPATH=src python validation/fast/compare_fsl_execution.py \
   --manifest manifest.private.json --private-output work/fast \
-  --report work/fast.public.json --device cuda:0 --execution fsl tensor
+  --report work/fast.public.json --device cuda:0
 ```
 
-脚本在相同输入分别运行顺序和同步路径，保存八图至私有目录，输出匿名精度、几何、时间、显存和哈希报告。它只读取事先生成的原参考，不调用 FSL。复现时可选填 `native_wall_seconds`、`native_exit_code`、`native_software` 记录自己的原参考来源。
+脚本在相同输入上运行当前 FAST 接口，保存八图至私有目录，输出匿名精度、几何、时间、显存和哈希报告。它只读取事先生成的原参考，不调用 FSL。复现时可选填 `native_wall_seconds`、`native_exit_code`、`native_software` 记录自己的原参考来源。
 
 ## 当前图与精度审计
 

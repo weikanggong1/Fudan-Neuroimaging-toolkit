@@ -63,7 +63,6 @@ def test_stability_controls_preserve_defaults_and_allow_recipe_override(
                               np.full(data.shape, 10, np.int32), None, None)
     recipe = Recipe(name, tmp_path)
     recipe._reference_vertices = atlas.reference_vertices.copy()
-    recipe.set_optimization_profile("fast")
     default_stable = name == "thalamus" or name.startswith("hippo-amygdala-")
     assert recipe.stable_mesh_fitting == default_stable
     if override is not None:

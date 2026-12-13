@@ -9,15 +9,17 @@ _DEVICES = ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
 
 
 def _mesh(device):
+    # Form the known-volume fixture before transferring it to CUDA. A previous
+    # module may enable TF32 and round the rotation before the test even starts.
     vertices = torch.tensor([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.],
                              [2., 0., 0.], [3., 0., 0.], [2., 1., 0.], [2., 0., 1.]],
-                            device=device, dtype=torch.float32)
+                            device="cpu", dtype=torch.float32)
     rotation = vertices.new_tensor([[.6, -.8, 0.], [.8, .6, 0.], [0., 0., 1.]])
     transform = rotation @ torch.diag(vertices.new_tensor([2., .7, 1.3]))
     reference = vertices @ transform.T + vertices.new_tensor([3., -1., 2.])
     # Opposite tetrahedron orientations exercise the absolute reference volume.
     tetrahedra = torch.tensor([[0, 1, 2, 3], [4, 6, 5, 7]], device=device)
-    return reference, tetrahedra
+    return reference.to(device), tetrahedra
 
 
 def _value_and_gradient(vertices, reference, tetrahedra, stiffness, geometry=None):

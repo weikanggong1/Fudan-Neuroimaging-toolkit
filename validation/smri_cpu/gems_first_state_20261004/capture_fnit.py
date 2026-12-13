@@ -44,7 +44,6 @@ def main():
                                       coarse_segmentation=args.aseg,wmparc=args.wmparc,device="cpu")
     recipe = (ThalamusRecipe("thalamus",args.atlas) if args.structure=="thalamus"
               else HippoAmygdalaRecipe(args.structure.rsplit("-",1)[1],args.atlas))
-    recipe.set_optimization_profile("fast")
     original_call = core.TorchGEMS.__call__
     captured = {}
 

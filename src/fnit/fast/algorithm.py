@@ -1,12 +1,12 @@
 """Single-channel T1 tissue segmentation without native software calls.
 
-The low-level tensor default uses synchronous spatial updates. Image APIs
-select auto, which uses compact ordered scans on CUDA with Triton. The explicit fsl
-path preserves the original FAST4 ordered scans and arithmetic conventions;
-its CUDA scans use wavefronts with the same directed dependencies.
+The tensor interface uses synchronous updates on both CPU and CUDA.
+The image API uses compact CUDA scans with Triton. For preprocessing,
+the internal scan order or synchronous bias restoration is determined by
+the consuming pipeline.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -31,11 +31,9 @@ class FASTConfig:
     mean_field_iterations: int = 5
     pve_chunk_size: int = 8
     variance_floor_fraction: float = 1e-6
-    execution: str = "tensor"
+    execution: str = field(default="tensor", init=False)
 
     def __post_init__(self):
-        if self.execution not in {"auto", "tensor", "fsl"}:
-            raise ValueError("execution must be 'auto', 'tensor' or 'fsl'")
         integer_fields = (
             "init_iterations", "bias_iterations", "fixed_iterations",
             "pve_steps", "mean_field_iterations", "pve_chunk_size",
@@ -51,6 +49,20 @@ class FASTConfig:
                 raise ValueError(f"{name} must be finite and non-negative")
         if not math.isfinite(self.variance_floor_fraction) or self.variance_floor_fraction <= 0:
             raise ValueError("variance_floor_fraction must be finite and positive")
+
+
+@dataclass(frozen=True)
+class _CompactConfig(FASTConfig):
+    """Ordered CUDA scans selected by the image adapter when Triton is available."""
+
+    execution: str = field(default="auto", init=False)
+
+
+@dataclass(frozen=True)
+class _OrderedConfig(FASTConfig):
+    """Scan order used by the anatomical preprocessing pipelines."""
+
+    execution: str = field(default="fsl", init=False)
 
 
 @dataclass
@@ -261,7 +273,7 @@ def _fsl_moments(values, probabilities, mask):
     variances = (second.sum(dim=(1, 2, 3), dtype=torch.float64) / total
                  - (means * means).double()).float()
     if not torch.isfinite(means).all() or not torch.isfinite(variances).all() or (variances <= 0).any():
-        raise RuntimeError("FAST execution='fsl' encountered a non-positive class variance")
+        raise RuntimeError("Ordered FAST encountered a non-positive class variance")
     return means, variances
 
 

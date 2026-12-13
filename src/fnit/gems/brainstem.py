@@ -59,6 +59,15 @@ def brainstem_gaussian_hyperparameters(
     return means, counts
 
 
+def _working_grid_shape(width, step):
+    """Avoid growing a crop by one voxel on float32 MGH direction noise."""
+    size = np.asarray(width, dtype=np.float64) / np.asarray(step, dtype=np.float64)
+    nearest = np.rint(size)
+    # Keep the requested 0.33333-mm hippocampal grid distinct from 1/3 mm.
+    exact = np.abs(size - nearest) <= np.maximum(1e-5, 4 * np.finfo(np.float32).eps * size)
+    return tuple(np.ceil(np.where(exact, nearest, size)).astype(int))
+
+
 def make_brainstem_working_image(
     image: nib.spatialimages.SpatialImage,
     coarse_labels: np.ndarray,
@@ -73,7 +82,7 @@ def make_brainstem_working_image(
     low = np.maximum(points.min(0) - margin, 0)
     high = np.minimum(points.max(0) + margin + 1, coarse_labels.shape)
     step = resolution_mm / voxel_sizes
-    shape = tuple(np.ceil((high - low) / step - 1e-5).astype(int))
+    shape = _working_grid_shape(high - low, step)
     origin = low + ((high - low) - np.asarray(shape) * step) / 2
     scale = np.diag(step)
     data = ndimage.affine_transform(

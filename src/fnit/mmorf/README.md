@@ -5,9 +5,9 @@
 `run_mmorf` 是公开的单被试函数。标量输入可以是一张 NIfTI，也可以是按模态一一配对的列表；此外输入一组 FSL 六通道张量。第一张 reference scalar 决定输出网格。没有提供线性矩阵时，内部 PyTorchFLIRT 先估计各模态到该网格的 FSL scaled-mm 矩阵。六通道张量先计算 FA，再用于线性估计。
 
 ```python
-from fnit import run_mmorf
+from fnit import FNIT_mmorf
 
-result = run_mmorf(
+result = FNIT_mmorf(
     moving_scalar=["t1_brain.nii.gz", "dti_FA.nii.gz"],  # 输入：个体 T1 与 FA
     reference_scalar=["MNI152_T1_1mm_brain.nii.gz", "FSL_HCP1065_FA_1mm.nii.gz"],  # 输入：按同一顺序配对的两个模板
     moving_tensor="dti_tensor.nii.gz",  # 输入：个体 [X,Y,Z,6] 张量
@@ -27,9 +27,9 @@ result = run_mmorf(
 
 `result.warp`、`result.jacobian`、`result.warped_tensor` 是 NIfTI；`result.warped_scalars` 按输入顺序保存所有标量输出，`result.warped_scalar` 是首张图的兼容属性。目录包含 warp、Jacobian、首张标量、张量、JSON 报告，以及第二张以后标量的 `mmorf_warped_scalar_2.nii.gz` 等文件。报告记录全部线性矩阵、耗时与显存。warp 是 reference image axes 毫米单位的 pull displacement，不能交给 FNIRT `applywarp`。
 
-`TorchMMORF` 是不写盘的低层接口；`apply_mmorf_warp` 应用已有 warp。非线性目标包含逐模态初始代价缩放、symmetric scalar/tensor cost、finite-strain tensor reorientation 和 Bkk/SPRED。优化器使用 LBFGS strong-Wolfe，官方使用 sparse Gauss–Newton 与 Levenberg；报告保留 `mmorf_numerically_equivalent=false`。完整输入输出、官方命令、真实数据精度和时间见上方链接。
+`TorchMMORF` 是不写盘的低层接口，`apply_mmorf_warp` 应用已有位移场。非线性求解统一使用缩放共轭梯度法（SCG），在每层采用解析 B 样条导数、对称标量和张量代价、有限应变重定向及 Bkk/SPRED 正则化。默认五层，每层最多 5 次更新，求解矩阵乘法使用 FP32。自定义计划可传入 `fnit.mmorf.MMORFConfig`，步长倍率 `learning_rate` 的取值为 (0, 1]。
 
-复测 FSL MMORF CPU 1.0.1 时，可从 `fnit.mmorf` 导入 `MMORFConfig` 并传入 `config=MMORFConfig(optimizer="scg")`。命令行使用 `--optimizer scg`。此模式用解析 B 样条导数，求解矩阵乘法用 FP32。默认 `lbfgs` 和既有参数保持不变。[四例复测和十例回归](../../../validation/standard/independent/README.md)包含误差升高的个例。
+与 FSL MMORF CPU 1.0.1 同机对照，4 人前景位移误差均值为 0.01720 mm，H200 中位耗时 5.81 秒。另 10 人回归为 0.01256 mm 和 4.74 秒。与先前 SCG 的 56 个影像摘要完全相同。[对照方法及误差升高的个例](../../../docs/mmorf/README.md#5-最新精度和运行时间)和[逐人记录](../../../validation/mmorf/scg_replay.csv)可供核查。
 
 ## 复用 MMORF 九图传播的坐标（2026-10-02）
 
@@ -62,7 +62,7 @@ nib.save(standard_mean_diffusivity, "MD.nii.gz")  # 输出同 reference 网格�
 
 `prepare_mmorf_warp` 与 `apply_mmorf_warp` 接受相同输入参数，返回可复用计划。`apply()` 接受 3D/4D NIfTI及可选 reference，返回原 float32 NIfTI。输入 shape、affine、header pixdim、FSL scaled-mm 坐标必须完全相同；参考图还核验其类型、完整 header 和 extensions。不同 native 网格分别准备；变更 warp、affine 或插值时创建新计划。reference axes 极分解、warp H2D、坐标转换和归一化 grid 可复用，图像强度与 cubic prefilter 仍逐图计算。
 
-原 `apply_mmorf_warp` API 和独立 MMORF 命令行保持兼容；它也沿用相同计划/采样代码，但单次调用不会跨图持久缓存。复用不会改变 MMORF 非线性估计或官方等价结论。
+单次调用 `apply_mmorf_warp` 也使用这套采样计划，调用结束后不会跨图保留缓存。复用不会改变 MMORF 非线性估计或官方等价结论。
 
 真实九图验收于 2026-10-02 在 H100 完成：固定 MMORF warp 与 affine，输出 `182×218×182`，CPU 线程 8，PyTorch CUDA 分配限额 20,000,000,000 bytes。三轮每轮交替先后顺序，全部九图的解码体素、完整 header 和 affine 逐值一致。首轮含冷启动，原逐图调用/采样计划为 `0.645693060/0.224990048 s`；后两轮热调用中位数为 `0.517138056/0.270091293 s`，观察到约 **1.91 倍**速度。计时包含计划准备、九图独立采样与输出回传，输入加载和输出写盘在计时外；结果适用于固定形变的传播阶段，原混合精度保持不变。
 

@@ -33,6 +33,13 @@ class RecipeResult:
     native_support: np.ndarray
     soft_volumes_mm3: dict[int, float]
     report: dict
+    # Preserve the fitted atlas channel order without retaining its mesh.
+    atlas_labels: tuple[tuple[int, str], ...] = ()
+
+
+def atlas_label_pairs(atlas: GEMSAtlas) -> tuple[tuple[int, str], ...]:
+    """Capture only the lookup table needed by the native-space merge."""
+    return tuple(zip(map(int, atlas.label_ids), getattr(atlas, "label_names", ())))
 
 
 def group_labels(atlas: GEMSAtlas, groups: tuple[tuple[str, ...], ...]) -> np.ndarray:
@@ -56,7 +63,8 @@ def working_image(context: SubregionContext, ids: tuple[int, ...],
     low = np.maximum(points.min(0) - margin, 0)
     high = np.minimum(points.max(0) + margin + 1, coarse.shape)
     step = resolution_mm / voxels
-    shape = tuple(np.ceil((high - low) / step - 1e-5).astype(int))
+    from ..brainstem import _working_grid_shape
+    shape = _working_grid_shape(high - low, step)
     origin = low + ((high - low) - np.asarray(shape) * step) / 2
     scale = np.diag(step)
     data = ndimage.affine_transform(context.data, scale, offset=origin,
@@ -106,27 +114,23 @@ class GEMSRecipe:
     support_ids: tuple[int, ...]
     seg_schedule: tuple[tuple[float, int], ...]
     image_schedule: tuple[tuple[float, int], ...]
-    mesh_iterations = 30
+    mesh_iterations = 20
     em_iterations = 100
-    optimization_profile = "balanced"
-    fast_mesh_iterations = 20
-    fast_mesh_sampling_stride = 4
+    smoothed_mesh_sampling_stride = 4
 
     def __init__(self, name: str, directory: Path):
         self.name = name
         self.directory = Path(directory)
+        self.shared_atlas: GEMSAtlas | None = None
         # Fine thalamic and hippocampal boundaries need objective decreases
         # that survive scalar rounding and bounded, descending mesh steps.
         self.stable_mesh_fitting = name == "thalamus" or name.startswith("hippo-amygdala-")
 
-    def set_optimization_profile(self, profile: str) -> None:
-        if profile not in ("fast", "balanced"):
-            raise ValueError("optimization profile must be 'fast' or 'balanced'")
-        self.optimization_profile = profile
-
     def atlas(self) -> GEMSAtlas:
-        atlas = GEMSAtlas.from_freesurfer(self.directory / "AtlasMesh.gz",
-                                         self.directory / "compressionLookupTable.txt")
+        atlas = self.shared_atlas
+        if atlas is None:
+            atlas = GEMSAtlas.from_freesurfer(self.directory / "AtlasMesh.gz",
+                                             self.directory / "compressionLookupTable.txt")
         self._reference_vertices = atlas.reference_vertices
         # The cross-sectional GEMS recipe starts from the collection's reference
         # mesh; position 0 is a training subject, not the population template.
@@ -174,8 +178,7 @@ class GEMSRecipe:
         fit_started = tick()
         self._preparation_device = device
         mesh_steps = self.mesh_iterations if mesh_iterations is None else mesh_iterations
-        fast = self.optimization_profile == "fast"
-        stop_options = {"deformation_stop": 0.005, "cost_stop_patience": 3} if fast else {}
+        stop_options = {"deformation_stop": 0.005, "cost_stop_patience": 3}
         block_size = 8
         margin = max(3, int(np.ceil(sum(steps for _, steps in schedule) * 0.05 + 3)))
         low = np.maximum(np.floor(atlas.vertices.min(0)).astype(int) - margin, 0)
@@ -207,7 +210,7 @@ class GEMSRecipe:
             mask = ndimage.binary_erosion(covered.cpu().numpy(),
                                          structure=neighborhood, border_value=1)
             if not synthetic:
-                mask &= image.cpu().numpy() > 0
+                mask &= np.asarray(data[crop], dtype=np.float32) > 0
             image = image.clone()
             image[~torch.as_tensor(mask, device=device)] = 0
         del block_index, covered, vertices, tetrahedra, occupancy
@@ -260,18 +263,18 @@ class GEMSRecipe:
                 mean_hyper=(None if synthetic else torch.as_tensor(hyper[0], device=device)),
                 n_hyper=(None if synthetic else torch.as_tensor(hyper[1], device=device)),
                 fixed_gaussians=fixed, initial_gaussians=previous_params,
-                relative_cost_stop=(1e-6 if fast else 1e-10) if synthetic else None,
+                relative_cost_stop=1e-6 if synthetic else None,
                 outer_iterations=1 if synthetic else iterations,
                 em_relative_cost_stop=None if synthetic else 1e-5,
-                outer_relative_cost_stop=None if synthetic else (1e-5 if fast else 1e-6),
+                outer_relative_cost_stop=None if synthetic else 1e-5,
                 fit_alpha_stages=[(alphas, iterations if synthetic else mesh_steps)],
                 materialize_outputs=not synthetic and index == len(schedule) - 1,
-                mesh_sampling_stride=self.fast_mesh_sampling_stride if fast and not synthetic and sigma else 1,
-                owner_hint_enabled=fast and not synthetic,
+                mesh_sampling_stride=self.smoothed_mesh_sampling_stride if not synthetic and sigma else 1,
+                owner_hint_enabled=not synthetic,
                 # Stable synthetic and intensity fits use ordered gradient
                 # reductions and FP64 scalar state to retain small objective
                 # decreases. Images, vertices and gradients stay FP32.
-                double_data_cost_accumulation=(fast and not synthetic) or self.stable_mesh_fitting,
+                double_data_cost_accumulation=(not synthetic) or self.stable_mesh_fitting,
                 stable_mesh_fitting=self.stable_mesh_fitting,
                 precise_mesh_matrices=self.stable_mesh_fitting,
                 mesh_line_search="backtracking" if self.stable_mesh_fitting else "strong_wolfe",
@@ -326,9 +329,6 @@ class GEMSRecipe:
         data = np.asarray(image.dataobj, dtype=np.float32)
         schedule = self.image_schedule
         mesh_steps = self.mesh_iterations
-        report["optimization_profile"] = self.optimization_profile
-        if self.optimization_profile == "fast":
-            mesh_steps = self.fast_mesh_iterations
         fine_schedule, stage_offset = schedule, 0
         _, result = self._fit(atlas, data, image.affine,
                              self.intensity_groups(atlas, stage_offset), fine_schedule,
@@ -343,15 +343,13 @@ class GEMSRecipe:
         report["precise_mesh_matrices"] = self.stable_mesh_fitting
         report["mesh_line_search"] = "backtracking" if self.stable_mesh_fitting else "strong_wolfe"
         report["mesh_sampling_strides"] = [
-            self.fast_mesh_sampling_stride if self.optimization_profile == "fast" and sigma else 1
+            self.smoothed_mesh_sampling_stride if sigma else 1
             for sigma, _ in schedule]
-        report["owner_hint_enabled"] = self.optimization_profile == "fast"
-        report["data_cost_accumulation"] = (
-            "float64" if self.optimization_profile == "fast" or self.stable_mesh_fitting else "float32")
-        if self.optimization_profile == "fast":
-            report["deformation_stop_voxels"] = 0.005
-            report["cost_stop_patience"] = 3
-            report["outer_relative_cost_stop"] = 1e-5
+        report["owner_hint_enabled"] = True
+        report["data_cost_accumulation"] = "float64"
+        report["deformation_stop_voxels"] = 0.005
+        report["cost_stop_patience"] = 3
+        report["outer_relative_cost_stop"] = 1e-5
         return result, image, report
 
     def postprocess(self, fit: TorchGEMSResult, context: SubregionContext,
@@ -388,6 +386,7 @@ class GEMSRecipe:
         fitted, seg_report = self.fit_segmentation_mesh(atlas, context, device)
         fit, _, work_report = self.fit_intensity_mesh(fitted, context, device)
         result = self.postprocess(fit, context, fitted)
+        result.atlas_labels = atlas_label_pairs(atlas)
         result.report.update({"alignment_dice": score, "atlas_to_native_voxel": matrix.tolist(),
                               "segmentation_fit": seg_report, "working_image": work_report,
                               "seconds": monotonic() - started})

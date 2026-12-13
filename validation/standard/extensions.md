@@ -34,7 +34,7 @@ python -m validation.standard.run --extras "$EXTRA" --out "$OUT/extra-dwi" \
 | [FNIT_convert_space](../../docs/space_conversion/README.md#4-原软件调用) | 已配准的 MNI 标量图或左右半球顶点文件。指定源空间、目标空间、标量或标签模式，备齐 CBIG 映射、球面及顶点面积 | CBIG Registration Fusion 或 Workbench `-metric-resample`。按方向和半球分别比较标量误差或标签 Dice |
 | [FNIT_fs_segment_subregions](../../docs/subregions/README.md#4-原软件调用) | 同一 T1w、亚区图谱和独立 FreeSurfer 重建。固定输入阶段可用 `norm.mgz`、`aseg.mgz`、`wmparc.mgz` | `segment_subregions` 的 brainstem、thalamus、hippo-amygdala 三次调用。统一分辨率和标签编码后逐区算 Dice，单列左右侧 |
 | [FNIT_recon_all](../../docs/recon_all/README.md#4-原软件调用) | 原始 T1w、合规权重和模板、空输出目录。注明 `native` 或 `python` 后端、线程及双半球并发数 | `recon-all -all`。核对分割 Dice、皮层厚度误差、表面完整性和区域统计。只比较分割图无法验证整个重建 |
-| [FNIT_fslvbm](../../docs/fast_vbm/README.md#4-原软件调用) | T1w、灰质模板及对应掩膜，固定脑提取方式和配准后端。FSL 对照选 `fnirt` 配合 `--fast-execution fsl` | `fast`、`fsl_reg -fnirt`、`fslmaths -mul`。分开比较组织概率、Jacobian 和调制灰质图 |
+| [FNIT_fslvbm](../../docs/fast_vbm/README.md#4-原软件调用) | T1w、灰质模板及对应掩膜，固定脑提取方式和配准后端。FSL 对照选 `fnirt`，FAST 组织分割采用原序扫描 | `fast`、`fsl_reg -fnirt`、`fslmaths -mul`。分开比较组织概率、Jacobian 和调制灰质图 |
 | [FNIT_fMRIVolume_pipeline](../../docs/fmri/README.md#4-原软件调用) | 同次 BIDS T1w 和 BOLD、目标 MNI 模板，锁定 session、run、切片时序、场图处理和去噪步骤 | fMRIPrep 的 `MNI152NLin6Asym:res-2` 预处理输出与同阶段时序比较。FEAT 或 ICA-AROMA 去噪另做匹配 |
 | [FNIT_fMRISurface_pipeline](../../docs/fmri/surface.md#4-原软件调用) | 补充白质面、软脑膜面、配准球及 fsLR32k 资源。注明重建与体积预处理是现场生成还是预先提供 | fMRIPrep `--cifti-output 91k`，固定输入可对照 Workbench 的皮层采样与重采样。按半球比较时序，核对 CIFTI 脑区轴和时间轴 |
 | [FNIT_newmsm](../../docs/msm/README.md#4-原软件调用) | `--inputs-json` 按 L、R 给出被试球面、目标球面和特征。分别固定 `msmsulc` 或 [MSMAll](../../docs/msm/msmall.md) 配置 | `newmsm --inmesh ... --refmesh ...`。逐顶点比较配准坐标和特征，另核对折叠。固定 newMSM 与旧版 MSM 的初始化代价函数不同 |

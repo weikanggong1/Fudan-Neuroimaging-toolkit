@@ -14,6 +14,8 @@
 
 MSMAll 的输入是准备好的个体和参考特征。`C` 使用静息态连接特征；`CA` 增加个体髓鞘图；`CAT` 再加入功能拓扑。没有个体 MyelinMap 时须明确选择 `C`。HCP 默认的 `CA_CAT` 外层流程、UKB 专用 DeDrift 和 FIX 不由本函数执行。本次真实数据对照采用 `C`，不将它称为标准 HCP/UKB 最终 MSMAll。
 
+2026-12-13 更新了两种配准共用的四点球心计算。MSMAll 继续使用自身的多特征代价和权重规则。[本轮十人对照](README.md#5-最新精度和运行时间)使用单列脑沟特征，精度和速度仅适用于 MSMSulc。MSMAll 的接口和几何算子已做回归测试。
+
 2026-10-09 修复了与 MSMSulc 共用的球面查面规则。全局最近顶点的邻面不是原版 Octree 的候选集合；共享边上漏检或多检一个面，会改变 DATA→控制三角形的归属，进而改变多特征成本和后续配准。现在按原版构树与叶节点顺序检查候选，GPU 批量保留唯一且远离边界的内点，边界、重叠和缺面情况由包内原生算子作 literal double 检查。CPU 原生查询使用局部线程预算，左右半球可独立并行；不调用或链接官方 newMSM。
 
 ```mermaid
@@ -72,7 +74,6 @@ registered_spheres = run_msmall(
     output_dir="/absolute/path/work/msmall",          # 注册球面及报告目录
     device="cuda:0",                                 # 单 GPU；也可 cpu
     config=MSMAllConfig.refine(),                      # HCP 三级配置；coarse() 为一级配置
-    execution="optimized",                          # reference 保留执行方式对照
     parallel=True,                                   # 左右半球独立配准
     cpu_threads=8,                                   # 总原生 CPU 预算；左右并行时各四个
 )
@@ -93,7 +94,6 @@ print(registered_spheres["R"])
 | `output_dir` | 独立配准工作目录，不是最终 BIDS fMRI 输出路径。 |
 | `device` | `cuda:0` 或 `cpu`。几何、成本和优化采用 float64；无 FP16/BF16。 |
 | `config` | `None`、`MSMAllConfig` 或受支持的官方配置文件。默认三级 refine。 |
-| `execution` | `optimized` 缓存和合并传输；`reference` 用于比较执行方式，科学配置与停止条件相同。 |
 | `parallel` | 默认 `True`，左右半球独立并行；预算 1 时串行。CUDA 使用独立 stream。 |
 | `cpu_threads` | 可选总 CPU 预算；并行时按左右分配，用于包内原生查面与优化，不重设调用方的 PyTorch 线程池。 |
 
@@ -189,12 +189,12 @@ fnit-fmri surface --bids-root /absolute/path/bids \
 fnit-msm msmall --inputs-json /absolute/path/msmall.inputs.json \
   --output-dir /absolute/path/work/msmall --device cuda:0 \
   --config /absolute/path/hcp_surface_assets/MSMConfig/MSMAllStrainFinalconf1to1_1to3_2 \
-  --execution optimized --cpu-threads 8
+  --cpu-threads 8
 ```
 
 输入 JSON 顶层只含 `L`、`R`，每侧字段与上述 `MSMAllInputs` 相同。必填四个 sphere/features 字段；可选字段可省略或设为 `null`。相对文件名按 JSON 所在目录解析。此清单属于个体工作文件，不上传至公开仓库。
 
-`--device`、`--config`、`--execution` 和 `--cpu-threads` 对应同名 Python 参数，`--no-parallel` 对应 `parallel=False`。`msmsulc_qc_policy` / `msmall_qc_policy` 是 surface pipeline 的阶段策略，使用 `fnit-fmri surface` 的两项同名选项；独立 `run_msmall` 不执行 native composition 或最终 BOLD 发布。
+`--device`、`--config` 和 `--cpu-threads` 对应同名 Python 参数，`--no-parallel` 对应 `parallel=False`。`msmsulc_qc_policy` / `msmall_qc_policy` 是 surface pipeline 的阶段策略，使用 `fnit-fmri surface` 的两项同名选项；独立 `run_msmall` 不执行 native composition 或最终 BOLD 发布。
 
 ## 4. 官方对照调用
 

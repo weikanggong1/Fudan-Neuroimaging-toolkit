@@ -196,6 +196,15 @@ if triton is not None:
             tl.atomic_add(Gradient + v3 * 3 + 2, -w3 * gz, mask=covered)
 
 
+def supports_compact_lookup(origins, inverse, singular):
+    return (triton is not None and origins.is_cuda and torch.version.hip is None
+            and inverse.device == origins.device == singular.device
+            and origins.dtype == inverse.dtype == torch.float32
+            and singular.dtype == torch.bool and singular.is_contiguous()
+            and singular.numel() > 0 and origins.shape == (singular.numel(), 3)
+            and inverse.shape == (singular.numel(), 3, 3))
+
+
 class _CompactDataCost(torch.autograd.Function):
     @staticmethod
     def forward(ctx, vertices, tetrahedra, alphas, points, selected, covered,

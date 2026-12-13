@@ -40,7 +40,7 @@ def main() -> None:
     result = segment_4_subregions(
         args.t1, atlas_root=args.atlas_root, structures="all",
         synthseg_weights=args.weights, synthseg_parc_weights=args.weights,
-        device=args.device, threads=args.threads, optimization="fast",
+        device=args.device, threads=args.threads,
         parallel_regions=args.parallel_regions,
         max_parallel_regions=args.max_parallel_regions,
         output_dir=args.output_dir, save_highres=True, save_posteriors=False)

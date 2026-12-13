@@ -87,15 +87,85 @@ def verify_reference(folder, meta):
     return dict(seconds=seconds, executable=doc["executable"], options=options, outputs=hashes)
 
 
+def current(args):
+    """Evaluate repeated independent invocations of the one released implementation."""
+    meta = None
+    rows = []
+    implementation = Path(__file__).resolve().parents[4] / "src/fnit/eddy"
+    sources = {str(p.relative_to(implementation)): digest(p) for p in implementation.rglob("*.py")}
+    inputs = {key: digest(args.data / key) for key in
+              ("dwi.nii", "mask.nii", "bval", "bvec", "index.txt", "acqparams.txt")}
+    if args.topup:
+        for suffix in ("_fieldcoef.nii.gz", "_movpar.txt"):
+            inputs["topup" + suffix] = digest(Path(str(args.topup) + suffix))
+    seen = set()
+    for root in args.candidate:
+        header, record = measurement(root)
+        qc = read(root / "1/fnit.eddy_qc.json")
+        clock = (root / "1/timing.json").stat()
+        identity = (clock.st_dev, clock.st_ino)
+        check(identity not in seen, "duplicate candidate receipt")
+        seen.add(identity)
+        check(header["inputs"] == inputs and header["source"] == sources and
+              header["script"] == digest(Path(__file__).with_name("measure.py")),
+              "unexpected source or measurement inputs")
+        check(qc["outlier_check"] == header["outlier_check"] == "within_shell_after_registration"
+              and qc["gp_seed_override"] == 12345 and qc["tf32"] and header["output_fov"] == "fsl_cuda"
+              and qc["output_fov"] == header["output_fov"] and header["topup"] == bool(args.topup)
+              and header["iterations"] == (8 if args.topup else 2), "wrong EDDY configuration")
+        if meta is None:
+            meta = header
+        check(header == meta and (not rows or record["outputs"] == rows[0]["outputs"]),
+              "different metadata or scientific results across repeated measurements")
+        rows.append(record)
+    report = dict(meta=meta, current=summary(rows), outputs=rows[0]["outputs"],
+                  checked_files=sum(len(row["outputs"]) for row in rows))
+    if args.native:
+        check(not args.topup, "CPU reference is for two iterations without TOPUP")
+        receipt = read(args.native / "reference.json")
+        check(all(digest(args.native / key) == value for key, value in receipt["outputs"].items()),
+              "modified CPU results")
+        for candidate in args.candidate:
+            for suffix in (".nii", ".eddy_parameters", ".eddy_rotated_bvecs", ".eddy_outlier_map"):
+                image = candidate / "1" / ("fnit" + suffix)
+                if suffix == ".nii" and not image.exists():
+                    image = image.with_suffix(".nii.gz")
+                check(not image.samefile(args.native / ("native" + suffix)),
+                      "candidate and reference share an output")
+        report["fsl"] = verify_reference(args.native, meta)
+        report["default"] = score(args.candidate[0] / "1", args.native, args.data / "mask.nii")
+        report["native_over_current"] = report["fsl"]["seconds"] / report["current"]["median_s"]
+    if args.cpu_fov:
+        check(args.native is not None, "inclusive FOV scoring requires an independent CPU reference")
+        alternate, row = measurement(args.cpu_fov)
+        check(alternate == dict(meta, output_fov="fsl_cpu"), "more than the FOV changed")
+        check(all(row["outputs"][k] == v for k, v in report["outputs"].items() if not k.startswith("fnit.nii")),
+              "non-image results differ between output FOV conventions")
+        report["cpu_fov"] = dict(**score(args.cpu_fov / "1", args.native, args.data / "mask.nii"),
+                                 seconds=row["seconds"], outputs=row["outputs"])
+    with args.out.open("x") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+    print("FNIT median seconds", report["current"]["median_s"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
-    parser.add_argument("--pair", nargs=2, type=Path, action="append", required=True,
-                        metavar=("BASE", "NEW"))
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--candidate", type=Path, action="append",
+                        help="One or more current FNIT invocations")
+    inputs.add_argument("--pair", nargs=2, type=Path, action="append", metavar=("BASE", "NEW"),
+                        help="Audit previously recorded lossless optimization pairs")
+    parser.add_argument("--topup", type=Path, help="Common TOPUP prefix for the current eight-iteration protocol")
     parser.add_argument("--native", type=Path)
     parser.add_argument("--cpu-fov", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.candidate:
+        return current(args)
+    if args.topup:
+        parser.error("--topup requires --candidate")
     metadata = {}
     rows = {"before": [], "after": []}
     outputs = None

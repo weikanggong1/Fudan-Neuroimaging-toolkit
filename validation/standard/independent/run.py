@@ -19,12 +19,6 @@ def main():
         choices=("all", "prepare", "reference", "gpu", "score"),
         default="all",
     )
-    parser.add_argument(
-        "--outlier-statistics",
-        choices=("pooled", "shell", "final_shell"),
-        default="shell",
-        help="EDDY only, selected on the GPU pass",
-    )
     args = parser.parse_args()
     root = args.runs.resolve()
     if len(set(args.cases)) != len(args.cases):
@@ -97,10 +91,6 @@ def main():
                             data,
                             "--out",
                             cand,
-                            "--outlier-statistics",
-                            args.outlier_statistics,
-                            "--offset-model",
-                            "linear",
                             gpu=True,
                         )
                     elif phase == "score":

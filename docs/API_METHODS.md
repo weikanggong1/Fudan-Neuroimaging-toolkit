@@ -34,7 +34,6 @@ registered_spheres = FNIT_newmsm(
     method="msmsulc",                # 也可选择 msmall，并提供 MSMAllInputs
     config=MSMSulcConfig(),           # 原有官方计划配置；也可传配置文件路径
     device="cuda:0",
-    execution="optimized",          # 保留 reference 选项
     parallel=True,                   # 双侧并行
     cpu_threads=8,                   # 双侧合计线程预算
     qc_policy="report",             # 原样记录原生球面翻折；repair/error 为显式选项
@@ -48,7 +47,6 @@ registered_spheres = FNIT_newmsm(
 | `method` | `msmsulc`（默认）或 `msmall`。 |
 | `device` | `cuda:0`（默认）或 `cpu`。 |
 | `config` | 对应方法的配置对象、配置文件路径或 `None`（该方法的原有默认计划）。 |
-| `execution` | `optimized`（默认）或 `reference`。 |
 | `parallel` | 默认 `True`；是否并行左右半球。 |
 | `cpu_threads` | 正整数或 `None`，双侧总线程预算；`None` 使用既有预算解析。 |
 | `qc_policy` | `report`（默认）、`repair` 或 `error`，只适用于 MSMSulc。MSMAll 非默认值会报错。 |
@@ -177,7 +175,7 @@ FNIT_mshbm --timeseries inputs/cortex.dtseries.nii --output-dir outputs/mshbm
 
 ## 5. 接口验证与 benchmark 范围
 
-本次是名称与分派整合，不改数值内核、默认配置或算法精度。针对性测试检查：直接别名与原实现是同一对象；MSM 配置、输入和执行参数原样透传；NODDI 复用原 `__call__`/`run`，兼容旧方法参数并拒绝冲突；MS-HBM 复用既有输入准备、CPU 推断和体积入口。
+本次是名称与分派整合，不改数值内核、默认配置或算法精度。针对性测试检查：直接别名与原实现是同一对象；MSM 配置、输入、设备和线程参数原样透传；NODDI 复用原 `__call__`/`run`，兼容旧方法参数并拒绝冲突；MS-HBM 复用既有输入准备、CPU 推断和体积入口。
 
 各功能页中已有的真实数据 benchmark 继续描述相应数值实现。本次接口测试不是新的速度或科学精度 benchmark；不得将方法之间的差异解释为改名导致的精度改善。
 

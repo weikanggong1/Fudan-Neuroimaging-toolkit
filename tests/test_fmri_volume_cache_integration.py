@@ -132,7 +132,7 @@ def test_multiple_bids_runs_reuse_anatomy_and_execute_run_specific_projection(tm
                                n_components=1, converged=True, n_iterations=1)
 
     monkeypatch.setattr(end_to_end, "SynthStrip", Strip)
-    monkeypatch.setattr(_anatomical, "TorchFAST", FAST)
+    monkeypatch.setattr(_anatomical, "_OrderedFAST", FAST)
     monkeypatch.setattr(normalization, "TorchFLIRT", FLIRT)
     monkeypatch.setattr("fnit.fnirt.TorchFNIRT", FNIRT)
     monkeypatch.setattr(bbr, "register_bbr", boundary_fit)

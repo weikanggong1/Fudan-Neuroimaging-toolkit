@@ -1,4 +1,6 @@
-# EDDY 仅在最后一次检查时按扩散壳统计离群切片
+# 历史对照 · EDDY 仅在最后一次检查时按扩散壳统计离群切片
+
+本文保留合并前的实验表和计时。当前入口固定末轮分壳复核，见[现行用法](../README.md)。
 
 ## 动机和结果
 
@@ -33,26 +35,7 @@
 
 - 数据为 [OpenNeuro ds003138 1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 的既有公开十人样本，每人 120 × 120 × 68 × 52，AP 方向，不使用 TOPUP。先测第 4 人，再测第 1 至 3 人，最后执行其余 6 人。每次调用只读取 6 个原始输入，验证程序在结果完成后核对文件 SHA-256 并独立评分。
 - `pooled` 在全部 DWI 上合并估计残差均值和标准差。`shell` 在每轮及最终检查均按扩散壳估计。`final_shell` 保留 pooled 的各轮 GP、离群检查、替换、运动和涡流更新、壳间配准及末次 GP 拟合，最后一次检查以 `ff=1` 预测残差并按壳估计统计量。该检查仍排除上一轮被标记的切片。检测完成后恢复原始输入，按末次标记替换切片，避免把上轮已替换且本次取消标记的切片带入输出影像。
-- 保持 `offset_model="linear"`、`output_fov="fsl_cuda"`。本次实测用下列 Python 调用，逐人更换输入目录和输出前缀。参数说明及原软件两轮命令见 [EDDY 使用说明](../README.md)。普通命令行可选 `--outlier-statistics final_shell`，命令行默认八轮。
-
-```python
-from fnit import FNIT_eddy
-from fnit.eddy import EDDYConfig
-
-eddy_config = EDDYConfig(
-    niter=2, fwhm_mm=(4.0, 0.0),        # 两轮平滑宽度，单位毫米
-    outlier_statistics="final_shell",    # 最后一次检查才采用分壳统计
-    offset_model="linear",              # 保留既有运动与场偏移拟合方式
-    output_fov="fsl_cuda",              # 保持原视野规则
-)
-eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
-    imain="dwi.nii", mask="mask.nii",        # 4D DWI 与同网格脑掩膜
-    acqp="acqparams.txt", index="index.txt", # 采集参数与帧索引
-    bvecs="bvec", bvals="bval",              # 梯度方向与 b 值
-    gp_seed=12345, ref_scan_no=0, topup=None,
-    out="fnit_final_shell",                  # 独立输出前缀
-)
-```
+- 所有实验保留线性场偏移拟合与默认输出视野。历史表中的名称仅用于识别当时的实验，当前 Python 和命令行入口见[EDDY 使用说明](../README.md)。
 
 ## 计时和可核对数据
 

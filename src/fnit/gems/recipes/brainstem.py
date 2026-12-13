@@ -12,7 +12,7 @@ import numpy as np
 from scipy import ndimage
 import torch
 
-from .base import RecipeResult
+from .base import RecipeResult, atlas_label_pairs
 from ..atlas import GEMSAtlas
 from ..brainstem import (brainstem_gaussian_hyperparameters,
                          fit_brainstem_segmentation, make_brainstem_working_image)
@@ -168,7 +168,8 @@ def _fit_brainstem(context, directory: Path, device: torch.device, *,
     highres_take = (foreground & (confidence > 0)).detach().cpu().numpy()
     highres = np.where(highres_take, labels, 0)
     return RecipeResult(fit, nib.Nifti1Image(highres, fit.affine), native,
-                        confidence_array, native != 0, volumes, report)
+                        confidence_array, native != 0, volumes, report,
+                        atlas_labels=atlas_label_pairs(atlas))
 
 
 class BrainstemRecipe:

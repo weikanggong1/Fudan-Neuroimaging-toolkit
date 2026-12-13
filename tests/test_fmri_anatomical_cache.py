@@ -46,9 +46,8 @@ def anatomy(tmp_path, monkeypatch):
                                    mask=Volume(np.ones(image.shape, dtype=np.uint8), image))
 
     class FAST:
-        def __init__(self, *, device, execution):
+        def __init__(self, *, device):
             assert device == "cpu"
-            assert execution == "fsl"
 
         def __call__(self, path, *, mask):
             calls["fast"] += 1
@@ -66,7 +65,7 @@ def anatomy(tmp_path, monkeypatch):
         return T1MNIResult(affine, pull, backend, np.eye(4), {"valid": True},
                            {"t1_to_mni_affine": 1., "t1_to_mni_nonlinear": 2., "warp_conversion": .1})
 
-    monkeypatch.setattr(cache, "TorchFAST", FAST)
+    monkeypatch.setattr(cache, "_OrderedFAST", FAST)
     monkeypatch.setattr(cache, "register_t1_to_mni", registration)
     options = dict(template_mask=mask, strip=Strip(), backend="fnirt", morph_weights=None,
                    fnirt_config=T1FNIRTConfig(), device="cpu", work_dir=tmp_path / "work",

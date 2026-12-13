@@ -1,6 +1,14 @@
 # MSMSulc 配准验证
 
-本轮公开聚合回执：
+## 2026-12-13 公开十人 MSMSulc 对照
+
+[同机 H200 与原版 CPU 配对](../standard/expanded/newmsm10.json)使用 ds000114 的十人双侧球面和脑沟特征。更新四点球心计算后，20 侧共 2,498,029 个顶点坐标及有序三角面全部一致。双侧耗时中位数为 FNIT 65.129 秒、原版 515.030 秒，逐人加速比中位数 8.93×。输入共 115 个翻折面，两端输出各有 137 个。详见[逐阶段计时、误差图和复现命令](../../docs/msm/README.md#5-最新精度和运行时间)。
+
+复测时，MSM 几何、双侧调度、表面流程、统一接口和命令行测试在 H200 环境通过 520 项，另通过 4 项扩展评估驱动测试。两种算法都在独立新进程内验证了首次 CUDA 调用。
+
+## 2026-10 历史专项
+
+以下测量保留各自版本、输入和线程数。历史执行方式只用于说明当时的测量条件。
 
 - [MSMSulc QC policy](msmsulc_qc_policy_con01.public.json)：同一真实单例的 report/repair 结果；不含被试标识、原始影像或服务器路径。
 - [MSMAll C-only 可选分支核心](msmall_branch_c_only_one_case.public.json)：真实 21 列特征、双侧 fsLR32k、CPU coarse 及翻折 QC；不代表 CA/CAT 或完整 raw-BIDS E2E。
@@ -116,7 +124,7 @@ GPU 整卡利用率包含其他进程的负载；Torch 峰值已分配显存属�
 - 冷/热配准计时包含读取、求解及球面/报告写盘，排除 Python 导入、CUDA 初始化、离线比较与 BOLD 投影。投影另计时，不能据此合成为原始 BIDS 到 CIFTI 的完整耗时。
 - 官方 MATLAB 特征程序在现有节点因许可与 Runtime 版本未能执行；特征算子使用固定源码公式的独立数值对照。该项不标记为 MATLAB 二进制等价。
 
-当前 MSMAll 源码 `249919f2` 与共享 MSMSulc 源码 `5433eeef` 已完成正式冷/热配准复测。两套配置的左右保存球面均与官方逐值相同，固定 BOLD 的全部 490 帧投影也逐值相同。局部算子检查与完整配准各自报告：
+当时的 MSMAll 源码 `249919f2` 与共享 MSMSulc 源码 `5433eeef` 已完成正式冷/热配准复测。两套配置的左右保存球面均与官方逐值相同，固定 BOLD 的全部 490 帧投影也逐值相同。局部算子检查与完整配准各自报告：
 
 | 匿名报告 | 内容 |
 |---|---|
@@ -192,7 +200,7 @@ python tools/benchmark_msmall.py \
   --case-json /absolute/path/msmall.case.private.json \
   --source-root /absolute/path/Fudan-Neuroimaging-toolkit \
   --output-dir /absolute/path/new-msmall-benchmark-directory \
-  --device cuda:0 --execution optimized --threads 4 --warm-repeats 1
+  --device cuda:0 --threads 4 --warm-repeats 1
 ```
 
-脚本不调用官方 newMSM；`report.safe.json` 保存汇总精度、耗时和来源哈希。个体输入清单、球面、逐点成本和 CIFTI 留在验证服务器。一级和三级配置分别运行，执行方式对照使用 `--execution reference`；不能将不同科学配置的耗时作为同算法加速比。
+脚本不调用官方 newMSM；`report.safe.json` 保存汇总精度、耗时和来源哈希。个体输入清单、球面、逐点成本和 CIFTI 留在验证服务器。一级和三级配置分别运行，只在相同科学配置下比较耗时。

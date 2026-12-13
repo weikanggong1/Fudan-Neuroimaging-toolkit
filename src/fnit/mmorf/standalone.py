@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .core import MMORFConfig, MMORFResult, TorchMMORF
+from .core import MMORFResult, TorchMMORF
 
 
 def run_mmorf(
@@ -43,10 +43,7 @@ def run_mmorf(
     four NIfTI images in memory plus ``warped_scalars`` and the report dict.
     Further scalar outputs use ``mmorf_warped_scalar_2.nii.gz`` and so on.
     """
-    model = TorchMMORF(
-        device=device,
-        config=MMORFConfig() if config is None else config,
-    )
+    model = TorchMMORF(device=device, config=config)
     return model.run(
         moving_scalar,
         reference_scalar,

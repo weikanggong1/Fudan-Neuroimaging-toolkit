@@ -55,6 +55,21 @@ class TorchGEMSResult:
         return self.labels == int(label_id)
 
 
+def _fit_index(vertices, tetrahedra, shape, block_size, margin, adaptive):
+    """Avoid repeated host box expansions for large adaptive GPU fits."""
+    xyz = vertices.detach().cpu().numpy()
+    if (adaptive and vertices.is_cuda and len(tetrahedra) >= 2048
+            and np.isfinite(xyz).all() and np.isfinite(margin)):
+        from ._mesh_bins import cell_bins
+        # GEMSAtlas validates all four indices before the fit.
+        packed, offsets = cell_bins(np.ascontiguousarray(xyz, dtype=np.float64),
+                                    np.ascontiguousarray(tetrahedra, dtype=np.int64),
+                                    tuple(map(int, shape)), int(block_size), float(margin))
+        rows = tuple(packed[start:end] for start, end in zip(offsets, offsets[1:]))
+        return BlockIndex(tuple(shape), int(block_size), rows)
+    return build_block_index(xyz, tetrahedra, shape, block_size, margin=margin)
+
+
 class TorchGEMS:
     """GEMS-style generative segmentation on CPU or CUDA.
 
@@ -178,8 +193,7 @@ class TorchGEMS:
             raise ValueError("backtracking requires stable cached L-BFGS mesh fitting")
         margin = (max(1.0, total_steps * deform_lr) if index_margin is None else
                   float(index_margin))
-        index = build_block_index(vertices.detach().cpu().numpy(), self.atlas.tetrahedra,
-                                  shape, self.block_size, margin=margin)
+        index = _fit_index(vertices, self.atlas.tetrahedra, shape, self.block_size, margin, adaptive_index)
         index_anchor = vertices.detach().clone()
         index_rebuilds = 0
         if mask_to_atlas:
@@ -234,9 +248,8 @@ class TorchGEMS:
         def refresh_index(current_vertices):
             nonlocal index, index_anchor, index_rebuilds
             if adaptive_index and (current_vertices.detach() - index_anchor).abs().amax().item() > margin / 2:
-                index = build_block_index(current_vertices.detach().cpu().numpy(),
-                                          self.atlas.tetrahedra, shape,
-                                          self.block_size, margin=margin)
+                index = _fit_index(current_vertices, self.atlas.tetrahedra, shape,
+                                   self.block_size, margin, adaptive_index)
                 index_anchor = current_vertices.detach().clone()
                 index_rebuilds += 1
 
@@ -464,9 +477,8 @@ class TorchGEMS:
                         global_step += 1
                         mesh_steps += 1
                         if index_refresh_interval and global_step % index_refresh_interval == 0:
-                            index = build_block_index(vertices.detach().cpu().numpy(),
-                                                      self.atlas.tetrahedra, shape,
-                                                      self.block_size, margin=margin)
+                            index = _fit_index(vertices, self.atlas.tetrahedra, shape,
+                                               self.block_size, margin, adaptive_index)
                             index_anchor = vertices.detach().clone()
                             index_rebuilds += 1
                         history_tensors.append(objective.detach())

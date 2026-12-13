@@ -43,7 +43,7 @@ python validation/subregions/run_unified.py \
   --t1 /absolute/path/sub-01_ses-test_T1w.nii.gz \
   --atlas-root /absolute/path/subregion_atlases \
   --weights /absolute/path/weights \
-  --structures all --device cuda:0 --optimization fast \
+  --structures all --device cuda:0 \
   --output-dir /absolute/path/segment_4_subregions
 
 # stage：另加 --aseg 和 --wmparc，将 --t1 改成本例 fresh norm.mgz

@@ -27,7 +27,7 @@ FNIT_OUTPUT_DIR=/absolute/path/new_cpu_stage
 "$FNIT_CPU_PYTHON" validation/smri_cpu/task5/worker.py subregions \
   --t1 "$FNIT_STAGE_T1" --aseg "$FNIT_STAGE_ASEG" --wmparc "$FNIT_STAGE_WMPARC" \
   --atlas-root "$FNIT_ATLAS_ROOT" --output-dir "$FNIT_OUTPUT_DIR" \
-  --device cpu --threads 8 --structures all --optimization fast
+  --device cpu --threads 8 --structures all
 ```
 
 Python/CLI 参数与完整返回结构见 [亚区功能页](../../../docs/subregions/README.md) 和 [recon-all 功能页](../../../docs/recon_all/README.md)。Python 高分辨率标签默认保存，而 CLI 默认不保存；计时必须显式对齐。后验 NIfTI 输出另设 `--save-posteriors`，保留通道顺序和几何验证。

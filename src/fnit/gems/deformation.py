@@ -62,9 +62,12 @@ def prepare_vertex_reduction(vertex_ids: torch.Tensor, vertex_count: int) -> Ver
         raise ValueError("vertex IDs must have torch.long dtype")
     if not isinstance(vertex_count, int) or isinstance(vertex_count, bool) or vertex_count < 0:
         raise ValueError("vertex_count must be a nonnegative integer")
-    order = torch.argsort(ids, stable=True)
-    boundaries = torch.arange(vertex_count + 1, device=ids.device, dtype=torch.long)
-    offsets = torch.searchsorted(ids[order], boundaries)
+    # Only the radix-sort keys need narrowing. The permutation, offsets and
+    # original vertex indices remain int64, including in the version guard.
+    keys = ids.int() if ids.is_cuda and vertex_count < 2**31 else ids
+    order = torch.argsort(keys, stable=True)
+    boundaries = torch.arange(vertex_count + 1, device=ids.device, dtype=keys.dtype)
+    offsets = torch.searchsorted(keys[order], boundaries)
     return VertexReduction(order, offsets, vertex_count, ids, ids._version)
 
 

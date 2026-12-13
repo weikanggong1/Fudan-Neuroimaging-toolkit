@@ -10,7 +10,8 @@ import nibabel as nib
 import numpy as np
 import pytest
 
-from fnit.fast import FASTConfig, TorchFAST
+from fnit.fast.algorithm import _OrderedConfig
+from fnit.fast.pipeline import _OrderedFAST
 from fnit.fmri import end_to_end, surface_pipeline
 from fnit.fmri.derivatives import fmri_derivative_paths, sidecar
 
@@ -283,7 +284,7 @@ def test_volume_metadata_preserves_task_and_execution_settings(volume_dependenci
     for key, value in expected.items():
         assert configuration[key] == value
     assert state.aroma_kwargs["confound_projection"] == "afni"
-    assert configuration["fast_config"] == json.loads(json.dumps(asdict(FASTConfig(execution="fsl"))))
+    assert configuration["fast_config"] == json.loads(json.dumps(asdict(_OrderedConfig())))
     assert configuration["weights"]["synthstrip"]["SizeBytes"] == len(b"model-double")
     source = metadata["FNIT"]["Source"]
     assert source["SourceSHA256"]["fmri/end_to_end.py"] == hashlib.sha256(Path(end_to_end.__file__).read_bytes()).hexdigest()
@@ -304,7 +305,7 @@ def test_volume_metadata_preserves_task_and_execution_settings(volume_dependenci
 
 
 def test_fast_metadata_matches_source_ordered_anatomical_estimator():
-    assert asdict(FASTConfig(execution="fsl")) == asdict(TorchFAST(device="cpu", execution="fsl").config)
+    assert asdict(_OrderedConfig()) == asdict(_OrderedFAST(device="cpu").config)
 
 
 def test_volume_template_identity_rejects_matching_header_with_wrong_content(tmp_path):

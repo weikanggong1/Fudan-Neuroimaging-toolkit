@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from ._raster_triton import (fused_data_cost, lookup_candidates as _lookup_candidates_cuda,
-                            supports_fused_data_cost)
+                            supports_compact_lookup, supports_fused_data_cost)
 from .deformation import (CurrentGeometry, ordered_row_gather,
                           prepare_vertex_reduction)
 
@@ -98,11 +98,79 @@ class BlockIndex:
             self._device_cache[key] = tuple(batches)
         return self._device_cache[key]
 
+    def cuda_groups(self, valid_mask, device):
+        """Group FP32 lookups by candidate width, preserving packed gradient order.
+
+        The width determines Triton's reduction layout and contraction order
+        at shared faces. Never combine widths in one dynamically sized scan.
+        Only the owner search visits the width-grouped rows. Interpolation and
+        gradient accumulation retain the original batch/block/point order.
+        """
+        key = ("cuda_groups", str(device), id(valid_mask))
+        version = None if torch.is_inference(valid_mask) else valid_mask._version
+        cached = self._device_cache.get(key)
+        if version is not None and cached is not None and cached[1] == version:
+            return cached[2]
+        coords = np.argwhere(valid_mask.detach().cpu().numpy())
+        nb = tuple((s + self.block_size - 1) // self.block_size for s in self.shape)
+        x, y, z = (coords // self.block_size).T
+        block_ids = (x * nb[1] + y) * nb[2] + z
+        counts = np.bincount(block_ids, minlength=len(self.candidates))
+        lengths = np.fromiter(map(len, self.candidates), dtype=np.int64)
+        blocks = np.flatnonzero((counts > 0) & (lengths > 0))
+        # Legacy batches grouped by the two padded widths in order of first
+        # occurrence. For n>0 the exponent of n-1 equals (n-1).bit_length().
+        widths = np.frexp(lengths[blocks] - 1)[1]
+        groups = np.frexp(counts[blocks] - 1)[1] * 64 + widths
+        _, first, inverse = np.unique(groups, return_index=True, return_inverse=True)
+        perm = np.argsort(first[inverse], kind="stable")
+        blocks, widths = blocks[perm], widths[perm]
+        ranks = np.full(len(counts), len(blocks), dtype=np.int64)
+        ranks[blocks] = np.arange(len(blocks))
+        sizes = counts[blocks]
+        order = np.argsort(ranks[block_ids], kind="stable")[:sizes.sum()]
+        reorder = np.full(len(coords), -1, dtype=np.int64)
+        reorder[order] = np.arange(len(order))
+        points = np.ascontiguousarray(coords[order], dtype=np.float32)
+        starts = sizes.cumsum() - sizes
+        restore = np.empty(len(order), dtype=np.int64)
+        batches = []
+        offset = 0
+        for power in np.unique(widths):
+            width = 1 << int(power)
+            same = np.flatnonzero(widths == power)
+            # Limit padding for large user-specified spatial blocks.
+            limit = max(1, 8_388_608 // max(int(sizes[same].max()), width))
+            for start in range(0, len(same), limit):
+                idx = same[start:start + limit]
+                n = sizes[idx]
+                span = int(n.max())
+                # Source and destination row numbers for each real point.
+                local = np.arange(n.sum()) - np.repeat(n.cumsum() - n, n)
+                source = np.repeat(starts[idx], n) + local
+                target = np.repeat(np.arange(len(idx)) * span, n) + local
+                packed = np.zeros((len(idx), span, 3), dtype=np.float32)
+                packed.reshape(-1, 3)[target] = points[source]
+                table = np.zeros((len(idx), width), dtype=np.int64)
+                for row, block in enumerate(blocks[idx]):
+                    ids = self.candidates[block]
+                    table[row, :len(ids)] = ids
+                allowed = np.arange(width)[None] < lengths[blocks[idx], None]
+                batches.append(tuple(torch.as_tensor(v, device=device)
+                                     for v in (packed, table, allowed, target)))
+                restore[source] = np.arange(offset, offset + len(source))
+                offset += len(source)
+        result = (torch.as_tensor(points, device=device), tuple(batches),
+                  torch.as_tensor(restore, device=device), torch.as_tensor(reorder, device=device))
+        if version is not None:
+            self._device_cache[key] = valid_mask, version, result
+        return result
+
     def device_compact_batches(self, valid_mask, device, dtype):
         key = ("compact", str(device), dtype, id(valid_mask))
         version = None if torch.is_inference(valid_mask) else valid_mask._version
         cached = self._device_cache.get(key)
-        if cached is not None and cached[1] == version:
+        if version is not None and cached is not None and cached[1] == version:
             return cached[2]
         coordinates = np.argwhere(valid_mask.detach().cpu().numpy())
         nblocks = tuple(int(math.ceil(s / self.block_size)) for s in self.shape)
@@ -166,7 +234,8 @@ class BlockIndex:
             row_offset += real_count
         result = (tuple(batches), torch.as_tensor(reorder, device=device))
         # Keep the mask alive so a later tensor cannot reuse its identity.
-        self._device_cache[key] = (valid_mask, version, result)
+        if version is not None:
+            self._device_cache[key] = (valid_mask, version, result)
         return result
 
 
@@ -307,7 +376,15 @@ def rasterize_priors(
     else:
         all_v0, all_inv = current_geometry.origins, current_geometry.inverse_edges
         all_singular = current_geometry.singular
-    for points, ids, candidate_mask, batch_ids, (x, y, z) in block_index.device_batches(vertices.device, vertices.dtype):
+    batches = None
+    if vertices.is_cuda:
+        from ._dense_cuda import fill_dense
+        if fill_dense(block_index, tetrahedra, alphas, all_v0, all_inv, all_singular,
+                      tolerance, out, covered, assigned_cells, assigned_weights):
+            batches = ()
+    if batches is None:
+        batches = block_index.device_batches(vertices.device, vertices.dtype)
+    for points, ids, candidate_mask, batch_ids, (x, y, z) in batches:
         # Lookup is discrete. Retaining every candidate's graph consumes GBs
         # although only one tetrahedron per voxel contributes to the gradient.
         with torch.no_grad():
@@ -354,7 +431,9 @@ def _compact_lookup(vertices, tetrahedra, valid_mask, block_index,
                     current_geometry=None, tolerance=2e-5, *,
                     cache_owner_hints=False, owner_hints=False,
                     hint_tolerance=2e-4, hint_stats=None):
-    batches, reorder = block_index.device_compact_batches(valid_mask, vertices.device, vertices.dtype)
+    # Inference tensors may change in-place without a version bump.
+    if torch.is_inference(valid_mask) or torch.is_inference(tetrahedra):
+        owner_hints = cache_owner_hints = False
     if current_geometry is None:
         all_tet = vertices[tetrahedra]
         all_v0 = all_tet[:, 0]
@@ -365,6 +444,38 @@ def _compact_lookup(vertices, tetrahedra, valid_mask, block_index,
     else:
         all_v0, all_inv = current_geometry.origins, current_geometry.inverse_edges
         all_singular = current_geometry.singular
+    if (vertices.is_cuda and vertices.dtype == torch.float32 and all_v0.device == vertices.device
+            and supports_compact_lookup(all_v0, all_inv, all_singular)):
+        points, groups, restore, reorder = block_index.cuda_groups(valid_mask, vertices.device)
+        key = ("group_hints", str(vertices.device), id(valid_mask))
+        version = None if torch.is_inference(tetrahedra) else tetrahedra._version
+        hint = block_index._device_cache.get(key) if owner_hints else None
+        previous = None
+        if (hint is not None and hint[0] is points and hint[1] is tetrahedra
+                and hint[2] == version):
+            previous = hint[3]
+        selected, flags, hits = [], [], []
+        for i, (xyz, ids, mask, rows) in enumerate(groups):
+            cells, valid, reused = _lookup_candidates_cuda(
+                xyz, ids, mask, all_v0, all_inv, all_singular, rows, tolerance=tolerance,
+                previous_selected=previous[i] if previous is not None else None,
+                hint_tolerance=hint_tolerance, return_hint_hits=True)
+            selected.append(cells)
+            flags.append(valid)
+            if reused is not None:
+                hits.append(reused)
+        if cache_owner_hints:
+            block_index._device_cache[key] = points, tetrahedra, version, selected
+        selected_ids = torch.cat(selected)[restore] if selected else restore
+        covered = torch.cat(flags)[restore] if flags else restore.bool()
+        if hint_stats is not None:
+            hint_stats["reused_points"] = (torch.cat(hits).sum() if hits else
+                                           selected_ids.new_zeros(()))
+            hint_stats["evaluated_points"] = selected_ids.numel()
+            if hint_stats.get("include_assignments", False):
+                hint_stats.update(selected_ids=selected_ids.detach(), covered=covered.detach())
+        return all_v0, all_inv, selected_ids, points, covered, reorder
+    batches, reorder = block_index.device_compact_batches(valid_mask, vertices.device, vertices.dtype)
     if (vertices.device.type == "cpu" and vertices.dtype == torch.float32
             and not cache_owner_hints and not owner_hints and hint_stats is None):
         from ._raster_cpu_compact import lookup_compact_cpu

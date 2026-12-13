@@ -48,12 +48,12 @@ subprocess.run([sys.executable, "-m", "validation.standard.dwi10.run",
 | `--cases` | 从 1 开始的清单序号，可用空格列出多个，默认 1 至 10。 |
 | `--tasks` | 可选 `topup`、`eddy`、`noddi` 中的任意组合，默认三项。只选 NODDI 时会生成一次上游 FNIT EDDY 结果，不启动 CPU EDDY。 |
 | `verify --watch` | 每隔指定秒数核对未完成的配对，直至指定范围全部完成。默认 0，只检查一次，未完成以非零状态退出。 |
-| `verify --previous` 和 `--eddy-previous` | 可同时提供早期首例双壳评估根目录和 [EDDY 优化评估](../../eddy/optimizations/20261213_h200/README.md)根目录，按已发布回执交叉核对首例。默认全部从当前目录读取。 |
+| `verify --previous` 和 `--eddy-previous` | 可同时提供早期首例双壳评估根目录和 [EDDY 优化评估](../../eddy/optimizations/20261213_h200/README.md)根目录，按已发布回执交叉核对首例，并要求本次 EDDY 数据全部匹配同一历史实现。复测当前实现请省略这两个参数，避免混合版本。 |
 
 ## 计时和精度
 
 - TOPUP 从第一壳 AP b0 和反向 PA b0 估计场图，九层各至多两步。比较全图场强、校正 b0 和六个运动参数。
-- EDDY 使用 120 × 120 × 68 × 52 的完整双壳数据，关闭 TOPUP，采用两轮更新、4 和 0 mm 平滑、种子 12345 和默认 `fsl_cuda` 视野。比较同一前景掩膜内的校正 DWI、旋转梯度、运动和离群切片。CPU 用 `eddy_cpu diffusion --nthr=8`。此处严格复核[冻结的实现、设置和原软件摘要](../../eddy/optimizations/20261213_h200/full52.json)。
+- EDDY 使用 120 × 120 × 68 × 52 的完整双壳数据，关闭 TOPUP，采用两轮更新、4 和 0 mm 平滑、种子 12345 和默认 `fsl_cuda` 视野。比较同一前景掩膜内的校正 DWI、旋转梯度、运动和离群切片。CPU 用 `eddy_cpu diffusion --nthr=8`。新测量逐文件核对当前源码、计时脚本和配准后分壳复核的 QC。显式导入历史首例时，整组 EDDY 按[历史首例回执](../../eddy/optimizations/20261213_h200/full52.json)检查旧实现。
 - NODDI 两端使用同一次 FNIT EDDY 输出、旋转梯度、原始 b 值和相同掩膜。原版 AMICO 每次重建响应核，以四线程计算。比较掩膜内 NDI、ODI、FWF 及 RMSE。
 - FNIT 记录 CUDA 同步后的 API 时间，含读写。独立 CPU 原版记录子进程墙钟，含启动、读写。三个任务均使用第一轮计时，逐人计算 CPU 秒数除以 FNIT 秒数，再取中位数。首例沿用历史计时时会单独标注 `reused`。完整的三壳 117 帧 dMRIPipeline 另行计时。
 - `verified` 是已核验的受试者与任务配对数，`expected` 是本次所选配对总数。`complete` 只表示选择范围内完成，`full_cohort` 需要十人三项全部通过。原始输出中发现非有限值、网格不符或校验值改变会中止计分。

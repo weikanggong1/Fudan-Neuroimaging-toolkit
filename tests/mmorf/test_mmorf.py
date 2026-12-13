@@ -14,8 +14,9 @@ from fnit.mmorf.core import (
     _compose_affine,
     _cubic_bspline_basis,
     _cubic_spline_coefficients,
-    _expand_control,
-    _expand_control_world,
+    _field_and_jacobian,
+    _output_field_and_det,
+    _spline_design,
     _finite_strain_rotation,
     _mm_to_voxel_axes_rotation,
     _polar_rotation,
@@ -26,7 +27,6 @@ from fnit.mmorf.core import (
     _sampling_frequency,
     _world_extents,
     _world_forward,
-    _world_jacobian_from_voxel_field,
     _spred_regularisation,
     _symmetric_weight,
 )
@@ -84,7 +84,7 @@ def test_joint_registration_returns_official_warp_contract():
     assert np.isfinite(result.warp.get_fdata()).all()
     assert np.isfinite(result.jacobian.get_fdata()).all()
     assert MMORFConfig().learning_rate == 1.0
-    assert result.qc["levels"][0]["optimizer"] == "lbfgs_strong_wolfe"
+    assert result.qc["levels"][0]["optimizer"] == "scg"
 
 
 def test_run_mmorf_writes_complete_single_subject_output(tmp_path):
@@ -344,9 +344,9 @@ def test_mmorf_cubic_refinement_preserves_dense_field():
     old_shape = _control_shape(shape, (1.0, 1.0, 1.0), 8.0)
     new_shape = _control_shape(shape, (1.0, 1.0, 1.0), 4.0)
     control = torch.randn((3, *old_shape), generator=generator, dtype=torch.float64)
-    old_field = _expand_control(control, shape, (1.0, 1.0, 1.0), 8.0)
+    old_field, _ = _output_field_and_det(control, shape, np.eye(4), 8.0)
     refined = _refine_control(control, 8.0, 4.0, new_shape)
-    new_field = _expand_control(refined, shape, (1.0, 1.0, 1.0), 4.0)
+    new_field, _ = _output_field_and_det(refined, shape, np.eye(4), 4.0)
     torch.testing.assert_close(new_field, old_field, atol=2e-6, rtol=2e-6)
 
 
@@ -412,7 +412,7 @@ def test_mmorf_robust_samples_follow_ordered_world_axes_with_flip():
 
     control = torch.zeros((3, *controls), dtype=torch.float64)
     control[0] = torch.arange(controls[0], dtype=torch.float64)[:, None, None]
-    field = _expand_control_world(control, axes, 8.0, lower)
+    field, _ = _field_and_jacobian(control, _spline_design(control, axes, 8.0, lower))
     assert bool(torch.all(torch.diff(field[0, :, 2, 2]) > 0))
 
 
@@ -481,19 +481,22 @@ def test_mmorf_warp_units_keep_mm_magnitude_on_anisotropic_grid():
 def test_mmorf_world_jacobian_uses_anisotropic_voxel_to_world_chain():
     shape = (5, 6, 7)
     affine = np.diag((2.0, 3.0, 4.0, 1.0))
-    voxels = torch.stack(
-        torch.meshgrid(
-            *(torch.arange(size, dtype=torch.float64) for size in shape),
-            indexing="ij",
-        )
-    )
-    linear = torch.diag(torch.tensor([2.0, 3.0, 4.0], dtype=torch.float64))
-    world = torch.einsum("ij,jxyz->ixyz", linear, voxels)
-    displacement = torch.einsum(
-        "ij,jxyz->ixyz",
-        torch.diag(torch.tensor([0.1, 0.2, 0.3], dtype=torch.float64)),
-        world,
-    )
-    jacobian = _world_jacobian_from_voxel_field(displacement, affine)
-    expected = torch.diag(torch.tensor([1.1, 1.2, 1.3], dtype=torch.float64))
-    torch.testing.assert_close(jacobian, expected.expand(*shape, 3, 3))
+    step = 4.0
+    sizes = _control_shape(shape, (2, 3, 4), step, affine)
+    knots = [(torch.arange(n, dtype=torch.float64) - 1) * step for n in sizes]
+    scale = torch.tensor([0.1, 0.2, 0.3], dtype=torch.float64)
+    controls = torch.stack(torch.meshgrid(*knots, indexing="ij")) * scale[:, None, None, None]
+    field, determinant = _output_field_and_det(controls, shape, affine, step)
+    axes = [torch.arange(n, dtype=torch.float64) * size for n, size in zip(shape, (2, 3, 4))]
+    expected = torch.stack(torch.meshgrid(*axes, indexing="ij")) * scale[:, None, None, None]
+    torch.testing.assert_close(field, expected)
+    torch.testing.assert_close(determinant, (1 + scale).prod().expand(shape))
+
+
+def test_mmorf_cli_exposes_one_solver(capsys):
+    with pytest.raises(SystemExit) as done:
+        cli_module.main(["--help"])
+    assert done.value.code == 0
+    assert "--optimizer" not in capsys.readouterr().out
+    with pytest.raises(TypeError, match="optimizer"):
+        MMORFConfig(optimizer="scg")

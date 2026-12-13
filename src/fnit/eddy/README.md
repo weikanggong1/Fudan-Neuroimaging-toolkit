@@ -2,7 +2,7 @@
 
 2026-12-13 的实现按线并行计算周期样条系数，在单次运行内复用 CUDA 图和固定几何信息，只对已替换离群切片的帧重新去畸变。默认视野保持 `fsl_cuda`。需要匹配 FSL CPU 端点时，用 `EDDYConfig(output_fov="fsl_cpu")` 或 `--output-fov fsl_cpu`。[参数说明](../../../docs/eddy/README.md) · [实测与逐文件核验](../../../validation/eddy/optimizations/20261213_h200/README.md)
 
-需要保留旧版运动估计时可指定 `EDDYConfig(outlier_statistics="final_shell")`，最终复核才按壳判断，恢复原始信号后仅替换最终标记的切片。详见[独立复测](../../../validation/standard/independent/README.md)。全程离群判断可选 `EDDYConfig(outlier_statistics="shell")`，按扩散壳估计残差分布。无 TOPUP 的对照可另选 `offset_model="none"`，输出仍为每帧 16 列，常数场偏移列为零。原有 `pooled` 和 `linear` 默认值不变。两项可单独使用，见[参数、原软件命令和真实双壳消融](../../../docs/eddy/README.md)。
+直接输入和原始目录输入共用同一个求解器。运动拟合时合并扩散加权帧估计残差分布，最后一次复核按扩散壳统计。恢复输入信号后只替换最终确认的切片。无论是否提供 TOPUP，运动和二次涡流场均使用 16 参数模型。质控记录固定的 `outlier_check` 字段。详见[当前用法和逐例对照](../../../docs/eddy/README.md)和[四例复测](../../../validation/standard/independent/README.md)。
 
 ## 历史版本 · 2026-10-02 的独立上游整链
 
@@ -12,9 +12,9 @@
 
 `fnit eddy` / `fnit-eddy` 的 `--raw-dir` 模式将 `--ref-scan-no`、`--gp-seed` 传给 `run_ukb_eddy`：参考帧用于输入准备，必须是零起始的 AP b0 编号；种子传给 EDDY 的 GP 选点。省略参考帧时保留 UKB 自动 b0 选择，direct 模式省略时仍使用 0；种子省略时仍按时间初始化。Python wrapper 增加 `ref_scan_no=None, gp_seed=None` 两个可选参数。2026-10-02 修复这两个 UKB CLI 参数此前被忽略的问题；数值算法与 DMRIPipeline 已正确传递参数的路径保持原值，见[入口传参测试](../../../tests/eddy/test_cli.py)。
 
-当前 main 已从同一真实 `104×104×72×105` raw AP/PA 完整重新估计 TOPUP、提取 SynthStrip mask 并运行 EDDY。主要参考复用本轮已完成的官方 CPU SynthStrip 和 FSL GPU EDDY 结果，同 raw、官方环境和协议未变。双方各 8 CPU 线程，参考固定 CPU 0–7、FNIT 固定 CPU 8–15，本任务 H100 GPU 1 阶段串行；最新 main 在参考完成后执行，没有本任务时间重叠。FNIT／参考 mask 为 271,075／271,080 体素，Dice=0.9999834；重新计算的固定官方脑区完整 105 volume r=0.999764184、MAE／RMSE=23.2314／43.0074（原信号单位），100 个 DWI 旋转梯度平均夹角 0.05585°，离群图差 1 个条目。完整 EDDY 读写时间为 331.41／645.88 s，FNIT EDDY allocator 已分配／保留峰值为 4.92910／11.32672 GB。
+当时的主分支 已从同一真实 `104×104×72×105` raw AP/PA 完整重新估计 TOPUP、提取 SynthStrip mask 并运行 EDDY。主要参考复用本轮已完成的官方 CPU SynthStrip 和 FSL GPU EDDY 结果，同 raw、官方环境和协议未变。双方各 8 CPU 线程，参考固定 CPU 0–7、FNIT 固定 CPU 8–15，本任务 H100 GPU 1 阶段串行；当时的主分支 在参考完成后执行，没有本任务时间重叠。FNIT／参考 mask 为 271,075／271,080 体素，Dice=0.9999834；重新计算的固定官方脑区完整 105 volume r=0.999764184、MAE／RMSE=23.2314／43.0074（原信号单位），100 个 DWI 旋转梯度平均夹角 0.05585°，离群图差 1 个条目。完整 EDDY 读写时间为 331.41／645.88 s，FNIT EDDY allocator 已分配／保留峰值为 4.92910／11.32672 GB。
 
-本轮当前 main 的 27 图整链处理时间为 404.74／2055.53 s，完整进程为 408.54／2073.54 s，整链 allocator 峰值为 14.65145／19.98166 GB（20,000,000,000 bytes 预算，不含 context／其他进程）。主要官方 SynthStrip 参考标准九图固定模板 ROI r=0.988013–0.998676，当前 FNIT 对历史 FSL BET 链另列 r=0.846458–0.959704；上游输入差异没有被隔离为仅 EDDY 的影响，高相关性不表示数值等价。实际 433 个 Python 源文件全部匹配集成提交 `b3ccafe0a48f4c1c396ae6285d0bdbe07a7664c9`；TOPUP core／sampler 源码哈希仍以 `d6b9838c`／`ee19a764` 开头，当前 main 与合并前清理版的 27 张解码数组及 header binary block 相同。原命令、分步骤、误差与脑图见[最新整链报告](../../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)。
+该版 的 27 图整链处理时间为 404.74／2055.53 s，完整进程为 408.54／2073.54 s，整链 allocator 峰值为 14.65145／19.98166 GB（20,000,000,000 bytes 预算，不含 context／其他进程）。主要官方 SynthStrip 参考标准九图固定模板 ROI r=0.988013–0.998676，当前 FNIT 对历史 FSL BET 链另列 r=0.846458–0.959704；上游输入差异没有被隔离为仅 EDDY 的影响，高相关性不表示数值等价。实际 433 个 Python 源文件全部匹配集成提交 `b3ccafe0a48f4c1c396ae6285d0bdbe07a7664c9`；TOPUP core／sampler 源码哈希仍以 `d6b9838c`／`ee19a764` 开头，当时的主分支 与合并前清理版的 27 张解码数组及 header binary block 相同。原命令、分步骤、误差与脑图见[最新整链报告](../../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)。
 
 合并前清理前／清理版处理时间分别为 516.31／499.55 s，完整进程为 521.75／503.37 s；只有这些早期运行与参考 CPU 配准重叠。不同源码时间单列，不合并为当前版本重复计时，也不把共享系统中的时间差全部归于新 main 优化。下文旧固定输入无损验收继续保留其原 mask、版本和计时范围。
 

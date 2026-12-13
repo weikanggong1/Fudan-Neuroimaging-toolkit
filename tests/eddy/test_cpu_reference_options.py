@@ -1,4 +1,5 @@
-"""Independent checks of the optional CPU-reference outlier and offset policies."""
+"""Validate the joint motion fit and the per-shell terminal rejection check."""
+
 
 from types import SimpleNamespace
 
@@ -14,15 +15,13 @@ DEVICES = ["cpu"] + (["cuda:0"] if torch.cuda.is_available() else [])
 
 
 def test_pinned_defaults_and_validation():
-    cfg = EDDYConfig()
-    assert (cfg.outlier_statistics, cfg.offset_model, cfg.output_fov) == (
-        "pooled",
-        "linear",
-        "fsl_cuda",
-    )
-    for option in ("outlier_statistics", "offset_model"):
-        with pytest.raises(ValueError, match=option):
-            EDDYConfig(**{option: "unknown"})
+    assert EDDYConfig().output_fov == "fsl_cuda"
+    assert EDDYConfig(output_fov="fsl_cpu").output_fov == "fsl_cpu"
+    with pytest.raises(ValueError, match="output_fov"):
+        EDDYConfig(output_fov="unknown")
+    for former_option in ("outlier_statistics", "offset_model"):
+        with pytest.raises(TypeError):
+            EDDYConfig(**{former_option: "unknown"})
 
 
 @pytest.mark.parametrize("raw", [False, True])
@@ -59,24 +58,8 @@ def test_explicit_options_reach_the_solver(monkeypatch, raw):
             "result",
         ]
     )
-    cli.main(
-        [
-            *args,
-            "--device",
-            "cpu",
-            "--outlier-statistics",
-            "shell",
-            "--offset-model",
-            "none",
-            "--output-fov",
-            "fsl_cpu",
-        ]
-    )
-    assert called == [
-        EDDYConfig(
-            outlier_statistics="shell", offset_model="none", output_fov="fsl_cpu"
-        )
-    ]
+    cli.main([*args, "--device", "cpu", "--output-fov", "fsl_cpu"])
+    assert called == [EDDYConfig(output_fov="fsl_cpu")]
 
 
 @pytest.mark.parametrize("device", DEVICES)
@@ -119,9 +102,9 @@ def test_shell_stats_ignore_previous_rejections_and_small_slices(device):
 
 
 @pytest.mark.parametrize("device", DEVICES)
-@pytest.mark.parametrize("mode", ["shell", "final_shell"])
-def test_no_field_omits_offset_and_keeps_final_reference(
-    monkeypatch, device, tmp_path, mode
+@pytest.mark.parametrize("with_field", [False, True])
+def test_field_and_no_field_preserve_full_model_and_final_reference(
+    monkeypatch, device, tmp_path, with_field
 ):
     import nibabel as nib
     from fnit.eddy import TorchEDDY
@@ -166,10 +149,8 @@ def test_no_field_omits_offset_and_keeps_final_reference(
         if not saved:
             saved.append(work.clone())
             work[frames[0], 0, 0, 1] = -1
-        elif mode == "final_shell":
-            torch.testing.assert_close(work, saved[0], rtol=0, atol=0)
         else:
-            assert work[frames[0], 0, 0, 1] == -1
+            torch.testing.assert_close(work, saved[0], rtol=0, atol=0)
         return {}
 
     monkeypatch.setattr(pipeline, "detect_slice_outliers", observe_check)
@@ -179,23 +160,30 @@ def test_no_field_omits_offset_and_keeps_final_reference(
         fwhm_mm=(0.0, 0.0),
         gp_nm_maxiter=2,
         nvoxhp=8,
-        outlier_statistics=mode,
-        offset_model="none",
         enable_post_eddy_shell_alignment=False,
     )
+    if with_field:
+        def field(_topup, shape, device, axis):
+            return torch.full(shape, 0.2, device=device), None, None
+
+        monkeypatch.setattr(pipeline, "_load_topup_field", field)
+        monkeypatch.setattr(
+            pipeline, "_init_movement_from_topup",
+            lambda *args: torch.zeros((7, 6), device=device),
+        )
     result = TorchEDDY(device=device, config=config)(
         *[
             tmp_path / name
             for name in ("input.nii", "mask.nii", "acq", "idx", "bvec", "bval")
         ],
         gp_seed=13,
+        topup="valid_field_prefix" if with_field else None,
     )
-    assert calls == [tuple(range(15))] * 12
-    assert references == [6, 7]
+    assert calls == [tuple(range(16))] * 12
+    assert references == [6, 7] * 3
     assert result.parameters.shape == (7, 16)
-    np.testing.assert_array_equal(result.parameters[:, -1], 0.0)
+    assert np.isfinite(result.parameters).all()
     np.testing.assert_allclose(result.parameters[1, :6], 0.0, atol=1e-5)
-    assert result.qc["offset_model"] == "none"
-    assert result.qc["outlier_statistics"] == mode
-    assert checks == [mode == "shell", mode == "shell", True]
+    assert result.qc["outlier_check"] == "within_shell_after_registration"
+    assert checks == [False, False, True]
     assert saved

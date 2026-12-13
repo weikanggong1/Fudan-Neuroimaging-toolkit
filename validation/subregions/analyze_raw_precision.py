@@ -69,7 +69,6 @@ def main():
                                                 "hippo-amygdala-right"), default="thalamus")
     parser.add_argument("--stable-fitting", action="store_true", default=None,
                         help="Validation-only opt-in for this recipe's stable mesh path")
-    parser.add_argument("--optimization", choices=("fast", "balanced"), default="fast")
     parser.add_argument("--rebuild-wmparc", action="store_true",
                         help="Validation control: rebuild the proxy from verified cached coarse/DK labels")
     parser.add_argument("--conform-grid", action="store_true",
@@ -252,7 +251,7 @@ def main():
         if name == args.structure and args.stable_fitting is not None:
             recipe.stable_mesh_fitting = args.stable_fitting
         recipe_options.append({"name": name, "stable_mesh_fitting": recipe.stable_mesh_fitting,
-                               "optimization": args.optimization})
+                               "mesh_iterations": recipe.mesh_iterations})
         return recipe
 
     def observed_hyper(self, context, atlas, classes):
@@ -303,7 +302,7 @@ def main():
     try:
         result = segment_4_subregions(
             image, atlas_root=root / "atlases", structures=args.structure, coarse_segmentation=coarse,
-            wmparc=wmparc, device="cuda:0", threads=4, optimization=args.optimization,
+            wmparc=wmparc, device="cuda:0", threads=4,
             output_dir=args.output, save_highres=True)
     finally:
         recipes.make_recipe = original_make

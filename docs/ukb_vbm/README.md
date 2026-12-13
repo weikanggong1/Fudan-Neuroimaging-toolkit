@@ -36,7 +36,6 @@ vbm_pipeline = FastVBM(
     device="cuda:0",  # PyTorch计算设备
     threads=4,  # CPU线程预算
     registration_backend="fnirt",  # 使用TorchFNIRT GM配置
-    fast_execution="fsl",  # 项目内部FAST原序实现，不启动FSL
 )
 vbm_result = vbm_pipeline.run(
     image="subject_T1w.nii.gz",  # 原始3D T1w
@@ -64,7 +63,6 @@ vbm_result = vbm_pipeline.run(
 | `synthstrip_weights` | 否 | `str 或 Path 或 None` | `None` | SynthStrip PT 文件或目录；仅未提供 brain_mask 时使用 |
 | `synthmorph_weights` | 否 | `str 或 Path 或 None` | `None` | SynthMorph deform H5 文件或目录；仅 synthmorph 后端使用 |
 | `bias_correction` | 否 | `bool` | `True` | 启用FAST偏置校正；False将bias_fwhm_mm设0 |
-| `fast_execution` | 否 | `str` | `'tensor'` | FAST 更新模式：tensor 或内部原序 fsl |
 | `synthmorph_extent` | 否 | `int` | `256` | SynthMorph 网络尺寸，192 或256 |
 | `synthmorph_hyper` | 否 | `float` | `0.5` | SynthMorph 正则化，严格0<hyper<1 |
 | `synthmorph_steps` | 否 | `int` | `7` | SynthMorph 速度场积分步数，至少5 |
@@ -160,14 +158,14 @@ print(modulated_gm_image.affine, modulated_gm_integral_mm3)
 | `result.save`的`overwrite` | 否 | `bool=False` | 同名结果存在时是否覆盖 |
 | `result.save`的`report` | 否 | `bool=True` | 是否保存JSON报告 |
 
-`run()`先计算再调用上述保存方法；直接调用`vbm_pipeline(image,template,...)`只返回内存结果。参考mask用于FNIRT拟合；SynthMorph分支记录该mask但不以它约束网络。`fast_execution`与`registration_backend`分别控制组织分割与非线性估计，必须一起记录才能复现方法。
+`run()`先计算再调用上述保存方法；直接调用`vbm_pipeline(image,template,...)`只返回内存结果。参考mask用于FNIRT拟合；SynthMorph分支记录该mask但不以它约束网络。FAST 固定使用原序扫描，非线性估计由 `registration_backend` 控制。
 
 ## 3. 命令行调用
 
 ```bash
 fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
   --reference-mask template_brain_mask.nii.gz -o results/sub-01 \
-  --registration-backend fnirt --fast-execution fsl --device cuda:0 --threads 4
+  --registration-backend fnirt --device cuda:0 --threads 4
 ```
 
 没有独立ukb-vbm命令。下表是FastVBM共享CLI；完整默认、参数与输出亦见[FastVBM手册](../fast_vbm/README.md)。
@@ -186,7 +184,6 @@ fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
 | `--registration-backend` | `registration_backend` | 非线性估计器：synthmorph 或 fnirt |
 | `--device` | `device` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `--threads` | `threads` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
-| `--fast-execution` | `fast_execution` | FAST 更新模式：tensor 或内部原序 fsl |
 | `--synthmorph-extent` | `synthmorph_extent` | SynthMorph 网络尺寸，192 或256 |
 | `--synthmorph-hyper` | `synthmorph_hyper` | SynthMorph 正则化，严格0<hyper<1 |
 | `--synthmorph-steps` | `synthmorph_steps` | SynthMorph 速度场积分步数，至少5 |
@@ -214,7 +211,7 @@ fslmaths T1_GM_to_template_GM -mul T1_GM_JAC_nl T1_GM_to_template_GM_mod -odt fl
 
 | FNIT参数 / 产物 | 原软件参数 / 产物 |
 |---|---|
-| fast_execution=fsl | FAST -t1 -n3原位更新 |
+| FAST 原序更新 | FAST -t1 -n3原位更新 |
 | registration_backend=fnirt | fsl_reg -fnirt及GM配置 |
 | fnirt_* 四级默认参数 | GM_2_MNI152GM_2mm.cnf |
 | reference_mask | FNIRT --refmask（按GM schedule最后一级） |

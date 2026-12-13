@@ -51,8 +51,6 @@ def main():
     p.add_argument("--output-fov", choices=("fsl_cuda", "fsl_cpu"), default="fsl_cuda")
     p.add_argument("--default-iterations", action="store_true")
     p.add_argument("--topup", type=Path)
-    p.add_argument("--outlier-statistics", choices=("pooled", "shell", "final_shell"))
-    p.add_argument("--offset-model", choices=("linear", "none"))
     args = p.parse_args()
     if args.repeat < 1:
         p.error("repeat must be positive")
@@ -71,10 +69,6 @@ def main():
     options = {} if args.default_iterations else dict(niter=2, fwhm_mm=(4., 0.))
     if args.output_fov != "fsl_cuda":
         options["output_fov"] = args.output_fov
-    for field in ("outlier_statistics", "offset_model"):
-        value = getattr(args, field)
-        if value is not None:
-            options[field] = value
     src = Path(pipe.__file__).resolve().parents[1]
     hashes = {str(f.relative_to(src)): digest(f) for f in sorted(src.rglob("*.py"))}
     meta = dict(inputs=inputs, source=hashes, torch=torch.__version__, output_fov=args.output_fov,
@@ -82,9 +76,7 @@ def main():
                 threads=torch.get_num_threads(), profile=args.profile,
                 filetype=os.getenv("FSLOUTPUTTYPE"), script=digest(__file__),
                 iterations=EDDYConfig(**options).niter, topup=bool(args.topup))
-    if args.outlier_statistics is not None or args.offset_model is not None:
-        config = EDDYConfig(**options)
-        meta.update(outlier_statistics=config.outlier_statistics, offset_model=config.offset_model)
+    meta["outlier_check"] = "within_shell_after_registration"
     print("Implementation", pipe.__file__, "threads", meta["threads"], flush=True)
     (root/"metadata.json").write_text(json.dumps(meta, indent=2))
     events = profile() if args.profile else {}
@@ -102,6 +94,8 @@ def main():
             gp_seed=12345, ref_scan_no=0, topup=args.topup)
         torch.cuda.synchronize()
         seconds = time.perf_counter() - start
+        if output.qc.get("outlier_check") != meta["outlier_check"]:
+            raise RuntimeError("The measured EDDY implementation does not match the benchmark")
         peak = dict(allocated=torch.cuda.max_memory_allocated(), reserved=torch.cuda.max_memory_reserved())
         times = {stage: sum(a.elapsed_time(b) for a, b in pairs_) / 1e3
                  for stage, pairs_ in events.items()}

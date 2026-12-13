@@ -18,7 +18,7 @@
 | [`assets_setup.py`](assets_setup.py) | 固定资源清单与下载；HCP 按 SHA-256 校验，三项 TemplateFlow 文件同时校验大小与 SHA-256，后者只从原站获取。 |
 | [`motion.py`](motion.py) | 原 `estimate_motion` 等接口的兼容层；调用同一 TorchMCFLIRT，不维护另一套优化器。 |
 
-`TorchFAST(execution="fsl")` 表示 FNIT 内部的 PyTorch 扫描顺序模式，不启动 FSL。模块名 `surface_fmriprep` 表示参考算法来源，不导入或调用 fMRIPrep/Nipype。运行时唯一外部表面计算程序是主页 Conda 环境中的 Connectome Workbench；重建目录只作为已有几何输入读取。默认保留 float32/TF32，不引入低精度或新依赖。
+组织分割使用 FNIT 内部的 PyTorch 原序扫描，不启动 FSL。模块名 `surface_fmriprep` 表示参考算法来源，不导入或调用 fMRIPrep/Nipype。运行时唯一外部表面计算程序是主页 Conda 环境中的 Connectome Workbench；重建目录只作为已有几何输入读取。默认保留 float32/TF32，不引入低精度或新依赖。
 
 ## 用法、真实验证与最近修复
 

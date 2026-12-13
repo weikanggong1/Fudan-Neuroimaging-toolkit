@@ -14,7 +14,7 @@ import scipy
 import torch
 
 from ..synthstrip import SynthStrip
-from ..fast import FASTConfig
+from ..fast.algorithm import _OrderedConfig
 from ..flirt import TorchFLIRT
 from .. import __version__
 from ..weights import resolve_weights
@@ -524,7 +524,7 @@ def fMRIVolume_pipeline(
         "mni_brain_mask": (
             str(Path(mni_brain_mask).expanduser().resolve()) if mni_brain_mask is not None else None
         ),
-        "fast_config": asdict(FASTConfig(execution="fsl")),
+        "fast_config": asdict(_OrderedConfig()),
         "reuse_anatomical": reuse_anatomical,
         "anatomical_cache": {"reused": anatomical.reused, "fingerprint": anatomical.fingerprint},
         "bbr_execution": bbr_execution,

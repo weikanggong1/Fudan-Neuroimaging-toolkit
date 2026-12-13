@@ -75,13 +75,13 @@ def prepare_automatic_raw_input(context: SubregionContext, *, device, threads: i
     if record["original_wm_samples"] < 100:
         return fallback("fewer_than_100_positive_eroded_WM_samples")
 
-    from ..fast import TorchFAST
+    from ..fast.pipeline import _BiasEstimator
     device = torch.device(device)
     if device.type == "cuda":
         # Shared SynthSeg outputs are already native NumPy arrays. Release
         # its unused allocator blocks before the next full-volume estimator.
         torch.cuda.empty_cache()
-    estimator = TorchFAST(device=device, threads=threads, execution="tensor")
+    estimator = _BiasEstimator(device=device, threads=threads)
     record["fast_config"] = asdict(estimator.config)
     brain_mask = coarse > 0
     record["brain_mask_voxels"] = int(np.count_nonzero(brain_mask))

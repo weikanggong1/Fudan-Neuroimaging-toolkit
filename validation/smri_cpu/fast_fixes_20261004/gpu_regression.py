@@ -44,23 +44,23 @@ def main():
               "gpu_name": properties.name, "modes": {}}
     fields = ("pve_csf", "pve_gm", "pve_wm", "hard_segmentation", "pve_segmentation",
               "mixel_type", "bias_field", "restored")
-    for execution in ("tensor", "fsl"):
-        model = TorchFAST(device="cuda", threads=8, execution=execution)
-        torch.cuda.reset_peak_memory_stats(0)
-        torch.cuda.synchronize(0)
-        started = time.perf_counter()
-        result = model(crop)
-        torch.cuda.synchronize(0)
-        entry = {"api_seconds": time.perf_counter() - started,
-                 "peak_allocated_bytes": torch.cuda.max_memory_allocated(0),
-                 "peak_reserved_bytes": torch.cuda.max_memory_reserved(0), "outputs": {}}
-        for name in fields:
-            output = getattr(result, name)
-            array = np.asarray(output.dataobj)
-            entry["outputs"][name] = {"array_sha256": hashlib.sha256(array.tobytes()).hexdigest(),
-                                       "finite": bool(np.isfinite(array).all())}
-            nib.save(output, args.output / (execution + "_" + name + ".nii.gz"))
-        report["modes"][execution] = entry
+    execution = "fnit"
+    model = TorchFAST(device="cuda", threads=8)
+    torch.cuda.reset_peak_memory_stats(0)
+    torch.cuda.synchronize(0)
+    started = time.perf_counter()
+    result = model(crop)
+    torch.cuda.synchronize(0)
+    entry = {"api_seconds": time.perf_counter() - started,
+             "peak_allocated_bytes": torch.cuda.max_memory_allocated(0),
+             "peak_reserved_bytes": torch.cuda.max_memory_reserved(0), "outputs": {}}
+    for name in fields:
+        output = getattr(result, name)
+        array = np.asarray(output.dataobj)
+        entry["outputs"][name] = {"array_sha256": hashlib.sha256(array.tobytes()).hexdigest(),
+                                   "finite": bool(np.isfinite(array).all())}
+        nib.save(output, args.output / (execution + "_" + name + ".nii.gz"))
+    report["modes"][execution] = entry
     (args.output / "record.public.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
 

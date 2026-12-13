@@ -245,7 +245,7 @@ def tanaka(probabilities, energy, scan, beta, iterations=5):
     beta = float(np.float32(beta))
     if probabilities.is_cuda:
         if triton is None:
-            raise RuntimeError("FAST execution='fsl' on CUDA requires the project's Triton dependency")
+            raise RuntimeError("Ordered FAST on CUDA requires the project's Triton dependency")
         with torch.cuda.device(probabilities.device):
             for _ in range(iterations):
                 for start, count in scan.spans:
@@ -281,7 +281,7 @@ def icm(probabilities, mask, scan, beta):
     beta = float(np.float32(beta))
     if labels.is_cuda:
         if triton is None:
-            raise RuntimeError("FAST execution='fsl' on CUDA requires the project's Triton dependency")
+            raise RuntimeError("Ordered FAST on CUDA requires the project's Triton dependency")
         with torch.cuda.device(labels.device):
             for start, count in scan.spans:
                 _icm_kernel[(triton.cdiv(count, 128),)](
@@ -312,7 +312,7 @@ def blur(volume, kernels):
     for axis, kernel in enumerate(kernels):
         if result.is_cuda:
             if triton is None:
-                raise RuntimeError("FAST execution='fsl' on CUDA requires the project's Triton dependency")
+                raise RuntimeError("Ordered FAST on CUDA requires the project's Triton dependency")
             output = torch.empty_like(result)
             with torch.cuda.device(result.device):
                 _blur_kernel[(triton.cdiv(result.numel(), 256),)](

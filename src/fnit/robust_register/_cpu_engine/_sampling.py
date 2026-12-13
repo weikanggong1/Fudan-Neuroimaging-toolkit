@@ -220,6 +220,12 @@ def native_inverse(matrix):
     result = inverse_float_source_order(np.asarray(matrix, np.float32))["inverse"]
     if not np.isfinite(result).all():
         raise ValueError("sampling transform is singular")
+    # For an affine, the last cofactor equals the determinant exactly.
+    # Their Float sums use different orders, so the computed quotient can
+    # drift away from one. Preserve the affine invariant before composing
+    # reslice matrices, without touching the three native sampling rows.
+    if np.array_equal(np.asarray(matrix)[3], (0, 0, 0, 1)):
+        result[3, 3] = 1
     return result
 
 

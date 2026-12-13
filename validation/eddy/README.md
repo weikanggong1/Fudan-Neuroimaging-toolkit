@@ -1,6 +1,6 @@
 # TorchEDDY 真实数据验证
 
-2026-12-13 的 [H200 复测](optimizations/20261213_h200/README.md)提供新版与旧版的逐文件核验、独立 FSL CPU 对照、脑图与复现脚本。下文保留原 FSL CUDA 协议。
+[当前 52 帧 H200 与 FSL CPU 对照](../../docs/eddy/README.md)使用固定末轮分壳复核。另见[四例独立计分](independent_1213/README.md)、[原十人的输入与计时](../standard/dwi10/README.md)和[历史加速对照](optimizations/20261213_h200/README.md)。下文保留原 FSL CUDA 基线。
 
 [功能与用法](../../docs/eddy/README.md) · [机器报告](report.public.json) · [比较脚本](../../tools/validate_fsl2111_strict.py) · [源码对照](source_audit.md)
 

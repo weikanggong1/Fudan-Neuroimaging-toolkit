@@ -46,8 +46,7 @@ def _fake_fast(captured, saved):
     return FakeFast
 
 
-@pytest.mark.parametrize("execution", ["auto", "tensor", "fsl"])
-def test_fast_cli_writes_fsl_names_through_temporary_files(tmp_path, monkeypatch, capsys, execution):
+def test_fast_cli_writes_fsl_names_through_temporary_files(tmp_path, monkeypatch, capsys):
     captured, saved = {}, []
     monkeypatch.setattr(fast_module, "TorchFAST", _fake_fast(captured, saved))
     prefix = tmp_path / "nested" / "subject"
@@ -60,7 +59,6 @@ def test_fast_cli_writes_fsl_names_through_temporary_files(tmp_path, monkeypatch
         "--device", "cuda:7", "--threads", "3", "-W", "2", "-I", "5",
         "-O", "6", "-l", "12", "-f", "0.03", "-H", "0.2", "-R", "0.4",
         "--pve-steps", "11", "-N", "-b", "-B", "--overwrite",
-        "--execution", execution,
     ])
 
     assert captured == {
@@ -68,7 +66,6 @@ def test_fast_cli_writes_fsl_names_through_temporary_files(tmp_path, monkeypatch
             "device": "cuda:7", "threads": 3, "init_iterations": 2,
             "bias_iterations": 5, "fixed_iterations": 6, "bias_fwhm_mm": 0.0,
             "init_mrf": 0.03, "mrf": 0.2, "mixel_mrf": 0.4, "pve_steps": 11,
-            "execution": execution,
         },
         "call": ("input.nii.gz", "mask.nii.gz"),
     }
@@ -123,3 +120,15 @@ def test_multi_subject_cli_is_unavailable(capsys):
         cli.main(["batch", "jobs.json"])
     assert error.value.code == 2
     assert "invalid choice: 'batch'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv, option", [
+    (["fast", "-i", "brain.nii", "-o", "out"], "--execution"),
+    (["fast-vbm", "-i", "brain.nii", "--template", "gm.nii", "-o", "out"], "--fast-execution"),
+    (["segment-4-subregions", "--i", "T1.nii", "--o", "seg.nii"], "--optimization"),
+])
+def test_removed_algorithm_selectors_are_rejected(argv, option, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main([*argv, option, "old"])
+    assert error.value.code == 2
+    assert "unrecognized arguments: " + option in capsys.readouterr().err

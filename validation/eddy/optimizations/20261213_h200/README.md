@@ -1,10 +1,12 @@
-# EDDY · H200 配对复测
+# EDDY · H200 复测和历史执行优化
+
+[当前精度和速度](../../../../docs/eddy/README.md)采用配准后分壳复核。下列双版本数据为历史记录，文末的一键命令只运行当前 FNIT。
 
 [函数、输入与参数](../../../../docs/eddy/README.md) · [样条逐轴复核](spline/README.md) · [边界诊断](fov/README.md) · [原始双壳基准](../../../standard/advanced_dwi.md)
 
 本次使用 [OpenNeuro ds003138 v1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 第一人的同一次检查。全视野输入为 120×120×68、52 帧，前景 149,071 个体素。裁切输入为 48×120×24、22 帧，前景 76,932 个体素。两组共享一部分信号，只计一人。前景沿用准备脚本的固定掩膜，不按两端输出中较高或非零的信号再筛选。
 
-## 新旧 FNIT 与独立 FSL
+## 历史对照 · 新旧 FNIT 与独立 FSL
 
 [6c4ea9e9](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/6c4ea9e9e559aa821bdb839ed21fbb20899d05e8) 在默认视野规则下，6 对两轮结果共 54 份科研输出与旧版逐文件相同。每张表格按行对比同一输入，时间以秒为单位。每次测量均启动新 Python 进程，计时从调用 API 前开始。
 
@@ -79,9 +81,9 @@
 
 图 A 显示冠状层 22 帧平均信号。图 B 放大外侧矢状层，先计算各帧绝对差再平均。图 C 汇总全部 1,692,504 个前景信号。保留端点后，裁切边界 MAE 从 4.212 降至 0.488，内部 MAE 均为 0.378。此处包含离群替换，和[固定参数回放](fov/README.md)的统计范围有区别。
 
-## 一键复测
+## 当前版本一键复测
 
-在已激活 [FNIT 环境](../../../../README.md)的仓库根目录运行。独立对照要求 `eddy_cpu` 在 PATH 中，旧提交须在本地 Git 历史内。基准脚本在新建目录展开旧版源码，保留当前工作区。选择一张可用 GPU，两个输入分开运行。
+在已激活 [FNIT 环境](../../../../README.md)的仓库根目录运行。两轮独立对照要求 `eddy_cpu` 在 PATH 中。直接使用当前工作区的实现。
 
 ```bash
 set -eo pipefail
@@ -98,7 +100,7 @@ crop_dir=$(python -m validation.standard.prepare_advanced_dwi --case 1 \
 NATIVE_THREADS=2 bash "$validation_dir/benchmark.sh" "$crop_dir" "$work_dir/pair22"
 NATIVE_THREADS=8 bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/pair52"
 
-# 默认八轮仅比较新旧 FNIT，先用同一组反向相位编码 b0 准备场系数。
+# 默认八轮测当前 FNIT，先用同一组反向相位编码 b0 准备场系数。
 python -m validation.standard.run --extras "$full_dir" --out "$work_dir/field" \
   --function FNIT_topup --device cuda:0 --timeout 7200
 topup_prefix="$work_dir/field/$(basename "$full_dir")/FNIT_topup/fnit"
@@ -106,39 +108,12 @@ bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/topup8" "$topup_prefi
 
 # 绘制同一轮的裁切边界误差。
 python "$validation_dir/plot.py" --reference "$work_dir/pair22/fsl/native.nii" \
-  --default "$work_dir/pair22/after-1/1/fnit.nii.gz" \
+  --default "$work_dir/pair22/current-1/1/fnit.nii.gz" \
   --inclusive "$work_dir/pair22/cpu-fov/1/fnit.nii.gz" \
   --mask "$crop_dir/mask.nii" --out "$work_dir/eddy22.png"
 ```
 
-第一个参数是含 `dwi.nii`、`mask.nii`、`bval`、`bvec`、`index.txt` 和 `acqparams.txt` 的目录。第二个参数是新建的工作目录。每组生成 `fsl`、`before-序号`、`after-序号`、`cpu-fov` 及 `report.json`。该 JSON 记录每轮秒数、分步骤中位数、显存峰值、输入输出与源码 SHA-256、误差和速度比。可选第三个参数是匹配本次输入的 TOPUP 前缀，提供时只对比新旧 FNIT 的默认八轮，读取 `_fieldcoef.nii.gz` 与 `_movpar.txt`，不混入两轮 FSL 参考。
-
-可用下列命令核对双壳 BEDPOSTX 的固定输入。若重新生成的序列化头或信号有变化，此检查会报出不匹配的文件。
-
-```bash
-python - "$work_dir/pair52/after-3/1" "$full_dir" <<'PY'
-from pathlib import Path
-from hashlib import sha256
-import json, sys
-import nibabel as nib
-from validation.standard.anatomy import digest
-
-result, inputs = map(Path, sys.argv[1:])
-report = Path("validation/bedpostx/optimizations/20261213_h200/multishell.json")
-expected = json.loads(report.read_text())["source_sha256"]
-corrected = nib.load(result / "fnit.nii.gz")
-measured = {
-    "corrected.nii": sha256(corrected.to_bytes()).hexdigest(),
-    "corrected.bvec": digest(result / "fnit.eddy_rotated_bvecs"),
-    "bval": digest(inputs / "bval"),
-    "mask.nii": digest(inputs / "mask.nii"),
-}
-for name, value in measured.items():
-    if value != expected[name]:
-        raise ValueError(name)
-print("4/4")
-PY
-```
+第一个参数指向含 `dwi.nii`、`mask.nii`、`bval`、`bvec`、`index.txt` 和 `acqparams.txt` 的单人目录。第二个参数为新建工作目录。两轮运行一次 CPU 原版和三次独立 FNIT，校验科学输出后计算中位数，另测一次保留端点的视野。输出目录为 `fsl`、`current-序号`、`cpu-fov`，汇总在 `report.json`。可选第三个参数为 TOPUP 前缀，此时测一次当前 FNIT 的默认八轮，记录用时和摘要，不将两轮 CPU 时间作为对照。早期 BEDPOSTX 校验绑定历史校正数据，不能替换为本次重新校正的输入。
 
 ## 单独复查
 
@@ -160,7 +135,7 @@ FSLOUTPUTTYPE=NIFTI eddy_cpu diffusion \
 | --- | --- |
 | [measure.py](measure.py) | `--data` 指向单人输入，`--out` 为新目录，`--profile` 记录各阶段。可用 `--repeat` 在一个进程中重复，默认 1 次，依次写入数字子目录。`--output-fov` 取 `fsl_cuda` 或 `fsl_cpu`。`--default-iterations` 启用默认八轮。`--topup` 指定场前缀。 |
 | [reference.py](reference.py) | 读同一 `--data`，写入新的 `--out`，`--threads` 默认为 8，`--timeout` 默认为 10800 秒。独立调用 FSL 并写出 `reference.json`。 |
-| [compare.py](compare.py) | `--data` 指向输入，`--pair 旧目录 新目录` 可传多次，每个目录取第 1 次独立调用。`--native` 可提供参考结果目录，`--cpu-fov` 可提供端点保留结果目录。`--out` 是新 JSON 文件。 |
+| [compare.py](compare.py) | `--data` 指向输入，每个 `--candidate` 接收一次独立运行的目录。`--native` 提供同协议 CPU 原版，`--cpu-fov` 提供保留端点的视野，`--topup` 用于检查八轮场系数和运动参数，`--out` 为新建 JSON。旧无损配对记录只用于历史审计。 |
 | [plot.py](plot.py) | `--reference`、`--default`、`--inclusive` 依次是 FSL、默认和保留端点的 4D 结果。`--mask` 是前景，`--out` 是 PNG 文件。 |
 
 算法和文献见[函数说明](../../../../docs/eddy/README.md#7-参考文献原软件和资源)及 [FSL EDDY 源码](https://git.fmrib.ox.ac.uk/fsl/eddy)。

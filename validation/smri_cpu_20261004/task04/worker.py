@@ -35,7 +35,6 @@ def main():
     parser.add_argument('--mask')
     parser.add_argument('--template')
     parser.add_argument('--reference-mask')
-    parser.add_argument('--execution', choices=('tensor', 'fsl'), default='fsl')
     parser.add_argument('--backend', choices=('fnirt', 'synthmorph'), default='fnirt')
     parser.add_argument('--device', default='cpu')
     parser.add_argument('--threads', type=int, default=8)
@@ -54,7 +53,7 @@ def main():
 
     torch.set_num_threads(args.threads)
     torch.set_num_interop_threads(1)
-    report = {'mode': args.mode, 'device': args.device, 'execution': args.execution,
+    report = {'mode': args.mode, 'device': args.device,
               'threads': torch.get_num_threads(), 'interop_threads': torch.get_num_interop_threads(),
               'cpu_affinity': sorted(os.sched_getaffinity(0)),
               'config': json.loads(args.config), 'stages': {},
@@ -115,10 +114,6 @@ def main():
         from fnit.fast_vbm import FastVBM
 
         config = dict(report['config'])
-        # The frozen main predates this optional parameter; its default tensor
-        # path remains benchmarkable through the same worker.
-        if args.execution == 'fsl' or 'fast_execution' in config:
-            config.setdefault('fast_execution', args.execution)
         model = FastVBM(device=args.device, threads=args.threads,
                         registration_backend=args.backend, **config)
         started = time.perf_counter()
@@ -130,7 +125,7 @@ def main():
     else:
         started = time.perf_counter()
         model = TorchFAST(device=args.device, threads=args.threads,
-                          execution=args.execution, **report['config'])
+                          **report['config'])
         result = model(image, mask=mask)
         if str(args.device).startswith('cuda'):
             torch.cuda.synchronize(args.device)

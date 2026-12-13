@@ -46,7 +46,6 @@ vbm_pipeline = FNIT_fslvbm(
     device="cuda:0",  # PyTorch计算设备
     threads=4,  # CPU线程预算
     registration_backend="fnirt",  # 使用TorchFNIRT GM配置
-    fast_execution="fsl",  # 项目内部FAST原序实现，不启动FSL
 )
 vbm_result = vbm_pipeline.run(
     image="subject_T1w.nii.gz",  # 原始3D T1w
@@ -81,7 +80,6 @@ vbm_result = vbm_pipeline.run(
 | `synthstrip_weights` | 否 | `str 或 Path 或 None` | `None` | SynthStrip PT 文件或目录；仅未提供 brain_mask 时使用 |
 | `synthmorph_weights` | 否 | `str 或 Path 或 None` | `None` | SynthMorph deform H5 文件或目录；仅 synthmorph 后端使用 |
 | `bias_correction` | 否 | `bool` | `True` | 启用FAST偏置校正；False将bias_fwhm_mm设0 |
-| `fast_execution` | 否 | `str` | `'tensor'` | FAST 更新模式：tensor 或内部原序 fsl |
 | `synthmorph_extent` | 否 | `int` | `256` | SynthMorph 网络尺寸，192 或256 |
 | `synthmorph_hyper` | 否 | `float` | `0.5` | SynthMorph 正则化，严格0<hyper<1 |
 | `synthmorph_steps` | 否 | `int` | `7` | SynthMorph 速度场积分步数，至少5 |
@@ -166,7 +164,7 @@ FastVBM 不另存位移场或系数文件。需要这些文件时可用[独立 F
 ```bash
 fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
   --reference-mask template_brain_mask.nii.gz -o results/sub-01 \
-  --registration-backend fnirt --fast-execution fsl --device cuda:0 --threads 4
+  --registration-backend fnirt --device cuda:0 --threads 4
 ```
 
 ### fnit fast-vbm
@@ -183,7 +181,6 @@ fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
 | `--registration-backend` | `registration_backend` | 非线性估计器：synthmorph 或 fnirt |
 | `--device` | `device` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `--threads` | `threads` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
-| `--fast-execution` | `fast_execution` | FAST 更新模式：tensor 或内部原序 fsl |
 | `--synthmorph-extent` | `synthmorph_extent` | SynthMorph 网络尺寸，192 或256 |
 | `--synthmorph-hyper` | `synthmorph_hyper` | SynthMorph 正则化，严格0<hyper<1 |
 | `--synthmorph-steps` | `synthmorph_steps` | SynthMorph 速度场积分步数，至少5 |
@@ -196,7 +193,7 @@ fnit fast-vbm -i subject_T1w.nii.gz --template template_GM.nii.gz \
 | `--no-bias` | `bias_fwhm_mm=0` | 关闭偏置校正 |
 | `--overwrite` | `overwrite` | 已有任何同名结果时是否覆盖 |
 
-CLI 和 Python 均默认使用 `device="cpu"`、`threads=None`、`registration_backend="synthmorph"`、`fast_execution="tensor"`。示例中的 `--fast-execution fsl` 只控制 FAST 组织分割的扫描顺序，FNIRT 的 GPU 加速无需另加开关。
+CLI 和 Python 均默认使用 `device="cpu"`、`threads=None` 和 `registration_backend="synthmorph"`。组织分割固定采用与原软件相同的扫描顺序，使用项目内的 PyTorch 实现。
 
 ## 4. 原软件调用
 
@@ -213,7 +210,7 @@ fslmaths reference/T1_GM_to_template_GM -mul reference/T1_GM_JAC_nl \
 
 | FNIT参数 / 产物 | 原软件参数 / 产物 |
 |---|---|
-| fast_execution=fsl | FAST -t1 -n3原位更新 |
+| FAST 固定更新顺序 | FAST -t1 -n3原位更新 |
 | registration_backend=fnirt | fsl_reg -fnirt及GM配置 |
 | fnirt_* 四级默认参数 | GM_2_MNI152GM_2mm.cnf |
 | reference_mask | FNIRT --refmask（按GM schedule最后一级） |

@@ -28,7 +28,7 @@ _GM = tuple(name for name in (
 class HippoAmygdalaRecipe(GEMSRecipe):
     # Keep the fine hippocampal/amygdala data integral at all valid voxels.
     # Sparse quadrature changed right-side boundaries on real stage inputs.
-    fast_mesh_sampling_stride = 1
+    smoothed_mesh_sampling_stride = 1
 
     resolution_mm = 0.33333
     seg_schedule = ((3.0, 300), (2.0, 150))
@@ -130,6 +130,7 @@ class HippoAmygdalaRecipe(GEMSRecipe):
         local_background = ndimage.binary_dilation(
             np.isin(context.coarse_segmentation, self.alignment_ids),
             structure=np.ones((3, 3, 3)), iterations=5)
+        positive = context.data > 0
         for group in range(len(means)):
             ids = set(int(v) for v in atlas.label_ids[classes == group])
             if 3 in ids or any(7000 <= value < 8000 for value in ids):
@@ -148,7 +149,7 @@ class HippoAmygdalaRecipe(GEMSRecipe):
                 sampling_mask &= local_background
             mask = ndimage.binary_erosion(sampling_mask,
                                           structure=neighborhood, border_value=1)
-            values = context.data[mask & (context.data > 0)]
+            values = context.data[mask & positive]
             if values.size:
                 means[group] = float(np.median(values))
                 counts[group] = 10 + values.size * voxel_volume / self.resolution_mm**3
@@ -238,7 +239,12 @@ class HippoAmygdalaRecipe(GEMSRecipe):
         posterior = fit.posterior.detach().cpu()
         volumes = {int(label) + offset: float(posterior[index].sum() * voxel_volume)
                    for index, label in enumerate(atlas.label_ids)
-                   if int(label) in self.foreground_ids(atlas)}
+                   if int(label) in allowed}
+        # Both masks select only HippoSF IDs (at most 7999). Count in the
+        # original atlas space, before applying the right-side report offset.
+        bins = max(allowed, default=0) + 1
+        input_counts = np.bincount(raw[foreground], minlength=bins)
+        retained_counts = np.bincount(raw[mask], minlength=bins)
         component_report = {
             "rule": "closing_ball1_selection_lcc6_intersect_original_foreground",
             "radius_working_voxels": 1,
@@ -246,10 +252,8 @@ class HippoAmygdalaRecipe(GEMSRecipe):
             "selection_component_count": int(count),
             "input_foreground_voxels": int(np.count_nonzero(foreground)),
             "retained_original_foreground_voxels": int(np.count_nonzero(mask)),
-            "input_label_counts": {str(label): int(np.count_nonzero(raw == label))
-                                   for label in sorted(allowed)},
-            "retained_label_counts": {str(label): int(np.count_nonzero(mask & (raw == label)))
-                                      for label in sorted(allowed)},
+            "input_label_counts": {str(label): int(input_counts[label]) for label in sorted(allowed)},
+            "retained_label_counts": {str(label): int(retained_counts[label]) for label in sorted(allowed)},
             "new_labeled_voxels": 0,
             "changed_label_ids": 0,
         }

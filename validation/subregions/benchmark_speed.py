@@ -23,7 +23,6 @@ def main():
     parser.add_argument("--mode", choices=("stage", "raw"), required=True)
     parser.add_argument("--label", required=True)
     parser.add_argument("--physical-gpu", type=int, default=1)
-    parser.add_argument("--optimization", choices=("fast", "balanced"))
     parser.add_argument("--memory-fraction", type=float)
     parser.add_argument("--own-memory-limit-mib", type=int, default=19073)
     parser.add_argument("--threads", type=int, default=4)
@@ -51,8 +50,6 @@ def main():
     else:
         command += ["--t1", str(root.parent.parent / "examples/data/sub-01_T1w.nii.gz"),
                     "--weights", str(root / "weights")]
-    if args.optimization:
-        command += ["--optimization", args.optimization]
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(args.physical_gpu),
                OMP_NUM_THREADS=str(args.threads), MKL_NUM_THREADS=str(args.threads),
                OPENBLAS_NUM_THREADS=str(args.threads), NUMEXPR_NUM_THREADS=str(args.threads),

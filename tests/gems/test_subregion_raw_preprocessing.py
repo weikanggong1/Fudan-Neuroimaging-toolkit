@@ -25,12 +25,11 @@ def _context(*, spacing=1.0, shape=(8, 8, 8)):
 
 
 def _mock_fast(monkeypatch, context, *, zero_restored=False):
-    import fnit.fast
+    import fnit.fast.pipeline
     calls = []
 
     class Fast:
-        def __init__(self, *, device, threads, execution):
-            assert execution == "tensor"
+        def __init__(self, *, device, threads):
             assert str(device) == "cpu" and threads == 3
             self.config = FASTConfig()
 
@@ -44,7 +43,7 @@ def _mock_fast(monkeypatch, context, *, zero_restored=False):
             return SimpleNamespace(restored=nib.Nifti1Image(restored, image.affine),
                                    tissue_means=(20.0, 60.0, 100.0))
 
-    monkeypatch.setattr(fnit.fast, "TorchFAST", Fast)
+    monkeypatch.setattr(fnit.fast.pipeline, "_BiasEstimator", Fast)
     return calls
 
 
@@ -92,21 +91,20 @@ def test_high_resolution_raw_keeps_its_sampling_and_hippocampal_resolution_branc
 
 
 def test_cuda_preparation_releases_finished_model_cache_before_fast(monkeypatch):
-    import fnit.fast
+    import fnit.fast.pipeline
     context = _context(spacing=.8)
     events = []
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: events.append("empty_cache"))
     monkeypatch.setattr(torch.cuda, "synchronize", lambda device: events.append("synchronize"))
     class Fast:
-        def __init__(self, *, device, threads, execution):
-            assert execution == "tensor"
+        def __init__(self, *, device, threads):
             assert str(device) == "cuda:0" and events == ["empty_cache"]
             self.config = FASTConfig()
             events.append("init")
         def __call__(self, image, mask):
             events.append("estimate")
             return SimpleNamespace(restored=image, tissue_means=(20., 60., 100.))
-    monkeypatch.setattr(fnit.fast, "TorchFAST", Fast)
+    monkeypatch.setattr(fnit.fast.pipeline, "_BiasEstimator", Fast)
     prepared = preprocessing.prepare_automatic_raw_input(context, device="cuda:0", threads=3)
     assert prepared.metadata["intensity_preprocessing"]["applied"]
     assert events == ["empty_cache", "init", "synchronize", "estimate", "synchronize"]

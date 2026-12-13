@@ -95,7 +95,6 @@ def main() -> None:
     parser.add_argument("--parallel-modes", action="store_true")
     parser.add_argument("--preceding-queue", type=Path,
                         help="wait for an existing experiment to complete before any child starts")
-    parser.add_argument("--optimization", choices=("fast", "balanced"), default="fast")
     parser.add_argument("--output-prefix", default="final_production_all")
     args = parser.parse_args()
     if Path(args.output_prefix).name != args.output_prefix or args.output_prefix in (".", ".."):
@@ -129,7 +128,7 @@ def main() -> None:
              "source": str(source), "source_manifest": source_manifest,
              "verified_runtime_python_files": len(runtime), "run_driver": identity(driver),
              "queue_script": identity(Path(__file__)), "fixed_inputs_references_assets": fixed,
-             "physical_gpu_by_mode": gpus, "optimization": args.optimization,
+             "physical_gpu_by_mode": gpus,
              "reference_used_for_fitting": False, "policy_wrapper": None,
              "context_observer": identity(observer), "observer_changes_solver_options": False,
              "parallel_modes": args.parallel_modes, "threads_per_process": 4,
@@ -183,7 +182,7 @@ def main() -> None:
             raise ValueError("Declared memory fraction exceeds the 20 GB per-process limit")
         command = [args.python, str(observer), "--run-driver", str(driver),
                    "--atlas-root", str(root / "atlases"),
-                   "--structures", "all", "--optimization", args.optimization,
+                   "--structures", "all",
                    "--device", "cuda:0", "--gpu-memory-fraction", str(fraction),
                    "--output-dir", str(output)]
         for name, path in references.items():

@@ -175,7 +175,7 @@ def test_msmall_outputs_coexist_with_default_registration(public_case, monkeypat
     monkeypatch.setattr(pipeline, "resample_world", resample)
     default = pipeline.fMRISurface_pipeline(**public_case.arguments, signal=signal)
 
-    def refine(inputs, spheres, native_geometry, assets, work, configuration, device, execution,
+    def refine(inputs, spheres, native_geometry, assets, work, configuration, device,
                wb_command, **kwargs):
         assert kwargs["qc_policy"] == "report"
         output = work / "msmall"
@@ -224,7 +224,7 @@ def test_msmall_clean_final_output_preserves_initial_msmsulc_warning(public_case
         write_json(output / "registration_report.json", report)
         return paths
 
-    def refine(inputs, spheres, native_geometry, assets, work, configuration, device, execution,
+    def refine(inputs, spheres, native_geometry, assets, work, configuration, device,
                wb_command, **kwargs):
         output = work / "msmall"
         output.mkdir()
@@ -646,7 +646,7 @@ def test_invalid_final_native_policy_is_rejected(public_case):
 @pytest.mark.parametrize("policy", ["report", "repair", "error"])
 def test_final_native_policy_is_forwarded_to_msmall_and_retained(public_case, monkeypatch, policy):
     from fnit.msm import MSMAllInputs
-    def refine(inputs, spheres, native_geometry, assets, work, configuration, device, execution,
+    def refine(inputs, spheres, native_geometry, assets, work, configuration, device,
                wb_command, **kwargs):
         assert kwargs["qc_policy"] == policy
         output = work / "msmall"

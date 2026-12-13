@@ -18,6 +18,8 @@ MSMSulc依据脑沟特征把个体原生球面注册到HCP参考球面，保留�
 
 准备阶段使用Connectome Workbench，配准复用包内HOCR/FastPD算子，几何与代价FP64、GIFTI坐标FP32。MSMAll和特征准备分别见[MSMAll](msmall.md)、[特征页](features.md)。pipeline曾暴露首次CUDA峰值重置、双侧统计和空标签shape问题；修复及真实回归见版本表和完整档案。
 
+2026-12-13 更新了输入球面的四点球心计算。MSMSulc 和 MSMAll 现在各用一套执行路径。调用者选择配准方法、线程与质量控制策略即可。旧脚本若曾传入 `execution` 或 `msm_execution`，请移除该参数。
+
 2026-10-09 的共享球面修复按原版 Octree 的顺序检查候选面。原先只检查全局最近顶点的邻面，会遗漏共享边另一侧的候选，也可能选择原版叶节点不会检查的面；这会改变 DATA 顶点的控制三角形归属，随后影响配准。新实现保留原版构树、包含边界、叶节点顺序和直接兄弟节点回退。GPU 用 PyTorch 批量检查整个叶节点，唯一且远离边界的内点留在 GPU；边界、重叠和缺面情况交给包内原生算子按 literal double 顺序处理。CPU 原生检查按 `cpu_threads` 分配独立查询行，左右半球仍可并行。
 
 这条查面规则同时用于 MSMSulc、MSMAll 和特征/权重重采样，无需安装或加载原版 FSL 库。几何始终为 float64；边界投影使用原版标量顺序，后续 warp 与特征计算保留各自定义。原生构树器保留相关 MIT 许可与来源，见[源码与许可](#7-参考文献原软件和资源)。
@@ -73,7 +75,6 @@ spheres = FNIT_newmsm(
     output_dir="/absolute/path/work/msm-output",    # 注册球面与 JSON 报告目录
     device="cuda:0",                                 # PyTorch 计算设备，也可为 cpu
     config=MSMSulcConfig(),                           # 默认 HCP 四级配置，也可填官方配置文件路径
-    execution="optimized",                          # 缓存和合并传输；reference 用于执行方式对照
     parallel=True,                                   # 左右独立配准；False 保留串行执行
     cpu_threads=8,                                   # 原生查面总 CPU 预算；并行时左右各四个
     qc_policy="report",                             # report/repair/error；默认保留固定 newMSM 兼容插值
@@ -82,7 +83,7 @@ print(spheres["L"])  # L.sphere.MSMSulc.native.surf.gii
 print(spheres["R"])  # R.sphere.MSMSulc.native.surf.gii
 ```
 
-`FNIT_newmsm(method="msmsulc")` 接收左右 `MSMSulcInputs`；`method="msmall"` 接收左右 `MSMAllInputs` 并使用 `MSMAllConfig`。两模式共享输出目录、设备、执行策略和总线程参数，但不混用输入特征。MSMAll 的 `qc_policy` 保留默认 `report`；非默认策略明确报错。完整参数见[统一接口表](../API_REFERENCE.md)。
+`FNIT_newmsm(method="msmsulc")` 接收左右 `MSMSulcInputs`；`method="msmall"` 接收左右 `MSMAllInputs` 并使用 `MSMAllConfig`。两种方法共用输出目录、设备、并行和线程设置，但不混用输入特征。MSMAll 的 `qc_policy` 保留默认 `report`；非默认策略明确报错。完整参数见[统一接口表](../API_REFERENCE.md)。
 
 ### 输入数据格式
 
@@ -116,7 +117,6 @@ print(spheres["R"])  # R.sphere.MSMSulc.native.surf.gii
 | `output_dir` | 是 | 路径 | 无 | 本次调用的多文件输出目录。 |
 | `device` | 否 | str / torch.device / None | `'cuda:0'` | 计算设备；显式 CUDA 不可用时报错。 |
 | `config` | 否 | MSMSulcConfig / str / Path / None | `None` | 四级配置对象或官方格式配置路径；None 使用默认配置。 |
-| `execution` | 否 | str | `'optimized'` | optimized 使用缓存、批量叶节点检查和合并传输；reference 保留候选几何重算供核对，算法配置相同。 |
 | `parallel` | 否 | bool | `True` | 左右半球独立并行；预算1时自动串行。 |
 | `cpu_threads` | 否 | int / None | `None` | 双侧合计 CPU 预算，用于包内原生查询；None 读环境/PyTorch 线程设置，不重设调用方的 PyTorch 线程池。 |
 | `qc_policy` | 否 | `"report"` / `"repair"` / `"error"` | `"report"` | 最终 native sphere 翻折策略；report 保持固定 newMSM 兼容插值，repair 显式修复，error 拒绝写出。 |
@@ -175,13 +175,12 @@ fnit-msm msmsulc \
   --device cuda:0
 ```
 
-JSON 顶层含 `L`、`R`；每侧填 `MSMSulcInputs` 的六个文件路径，可用绝对路径或相对清单目录的路径。`--config` 与 `--execution` 对应上述 Python 参数；`--cpu-threads` 为总 CPU 预算，`--no-parallel` 对应 `parallel=False`。MSMAll 命令使用 `fnit-msm msmall`，支持相同执行参数；完整输入和例子见[功能页](msmall.md)。
+JSON 顶层含 `L`、`R`；每侧填 `MSMSulcInputs` 的六个文件路径，可用绝对路径或相对清单目录的路径。`--config` 指定算法配置文件；`--cpu-threads` 为总 CPU 预算，`--no-parallel` 对应 `parallel=False`。MSMAll 命令使用 `fnit-msm msmall`，支持相同执行参数；完整输入和例子见[功能页](msmall.md)。
 
 | CLI 参数 | Python 参数 | 含义 |
 |---|---|---|
 | `--inputs-json` | `inputs` | L/R六路径；相对路径以JSON目录为基准 |
 | `--output-dir / --device / --config` | `output_dir / device / config` | 输出、设备与官方配置 |
-| `--execution` | `execution` | optimized/reference |
 | `--qc-policy` | `qc_policy` | report/repair/error；最终 native sphere 的翻折策略。 |
 | `--no-parallel / --cpu-threads` | `parallel=False / cpu_threads` | 执行与总CPU预算 |
 
@@ -216,7 +215,58 @@ printf '\n--numthreads=1\n' >> /absolute/path/reference/MSMSulc.singlethread.con
 
 ## 5. 最新精度和运行时间
 
-### 2026-10-09：最终修复版完整配准核心
+### 2026-12-13 H200 双侧四级 MSMSulc
+
+[OpenNeuro ds000114](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 10 人使用同一次 `ses-test` 访视。修复后的 [FNIT c05eef54](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/c05eef54ecd784c2981f1e924959dc3fc4ee57bc) 对同机 `fsl-newmsm 1.0 h442c261_5`，**20/20 个半球的 2,498,029 个顶点坐标及三角面顺序全部一致**。逐顶点比较写出的 GIFTI 三维坐标，平均、P99 和最大欧氏距离均为 0 mm。全部纳入，未做额外对齐或重新排序。
+
+| 双侧调用 | 10 人耗时中位数（秒） | 最短至最长（秒） |
+|---|---:|---:|
+| FNIT，单张 H200 | 65.129 | 43.215–83.622 |
+| 原版，CPU | 515.030 | 479.807–728.949 |
+
+两端均用 4 个主机线程，左右侧并行、各 2 个线程。先逐人计算原版耗时除以 FNIT 耗时，中位数 **8.93×**，范围 6.62–12.63×。每人各计一次，保留首次加载，包含读入、配准和写出。原版沿用同机独立测量并复核输入与输出文件摘要，FNIT 单独重跑全部十人。共享机器的负载随时间变化，本次计时用于与原版配对。[逐人记录](../../validation/standard/expanded/newmsm10.json)记录了 MSM 源文件及评估脚本的 SHA-256，均与公开提交逐个核对。另存的 Python 目录摘要用于标识测试环境。PyTorch 分配峰值最高 2.391 GB。
+
+| FNIT 分步骤中位耗时（秒） | 左半球 | 右半球 |
+|---|---:|---:|
+| 刚性初始化与重采样 | 6.761 | 6.626 |
+| 离散优化第 1 级 | 7.586 | 8.333 |
+| 离散优化第 2 级 | 12.122 | 13.276 |
+| 离散优化第 3 级 | 34.234 | 31.084 |
+| 单侧全程 | 64.532 | 59.527 |
+
+两侧时间重叠。各阶段取自半球报告，单侧全程还含读写、最终插值和几何检查。原版独立记录仅有双侧总耗时，无法计算逐阶段加速比。输入准备、评分、完整 fMRI 表面投影和多特征 MSMAll 均不在本次计时范围内。
+
+**球心计算修复。** 在 `9b02ad2e` 的结果中，只有第 8 人右半球与原版不同。该侧 139,821 个顶点的平均距离为 0.7090 mm，最大为 3.4889 mm。独立重复原版得到相同的球面文件。该侧用于估计球心的四点近乎共面，球心偏移 0.051166 mm，是 20 侧中唯一超过 0.01 mm 重定中心阈值的输入。原来的三阶线性方程与原版四阶行列式在舍入上有差异，随后影响离散配准。现在依照 [newMSM 的球心估计](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/mesh.cpp#L832) 固定四阶子式的列顺序、符号与 FP64 消元步骤。该侧先独立重跑，再按完整双侧协议复验，两次都与原版一致。其余 19 侧写出坐标保持原值。
+
+![右半球脑沟图及修复前后逐顶点误差](images/msmsulc-right.png)
+
+从正负 X 两个方向查看同一个右半球。左列为脑沟深度，中、右列使用相同色标，在原版球面上展示修复前、后相对原版的距离。右列的浅色表示各点误差为零。
+
+**几何质控。** 按原生球面的多数朝向计数，10 人输入共 115 个翻折面。默认 `report` 下 FNIT 和原版输出各有 137 个翻折面。坐标一致仍需检查翻折，按需选择独立的 `repair` 或 `error` 质控策略。
+
+复现使用[扩展评估环境](../../validation/standard/expanded/README.md)的已核验资源。在仓库根目录指定新的结果目录。原版分支将固定四级配置追加 `--numthreads=2`，左右并行。原版程序只用于独立对照。
+
+```bash
+export PYTHONPATH="$PWD/src:$PWD"
+# 按实际安装位置设置路径，结果目录须与已有测量分开。
+results="$PWD/results/msmsulc10"
+hcp_assets="/absolute/path/hcp_surface_assets"
+subjects_directory="/absolute/path/recon-all"
+workbench_binary="/absolute/path/workbench/bin_linux64/wb_command"
+newmsm_binary="/absolute/path/newmsm/bin/msm"
+newmsm_libraries="/absolute/path/newmsm/lib"
+gpu_index=0  # 选择空闲 GPU
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+python -m validation.standard.expanded.msm prepare --root "$results" --assets "$hcp_assets" \
+  --surfaces "$subjects_directory" --wb "$workbench_binary"
+python -m validation.standard.expanded.msm native --root "$results" --assets "$hcp_assets" \
+  --binary "$newmsm_binary" --libraries "$newmsm_libraries"
+CUDA_VISIBLE_DEVICES="$gpu_index" python -m validation.standard.expanded.msm gpu \
+  --root "$results" --assets "$hcp_assets" --subject sub-08 sub-01 sub-02 sub-03 sub-04 sub-05 sub-06 sub-07 sub-09 sub-10
+python -m validation.standard.expanded.msm_verify --root "$results"
+```
+
+### 2026-10-09 完整配准核心
 
 | 完整双侧 API / s | 原版 CPU8 | FNIT CPU8 | 观测原版/FNIT | A100，CPU 总预算 8 | 对严格官方 CPU1 保存精度 |
 |---|---:|---:|---:|---:|---|
@@ -229,7 +279,7 @@ FNIT CPU8 和 GPU 四侧对严格原版 CPU1 的角差、弦差均为 0。此次
 
 最初未配对的 FNIT CPU8 观察为 489.870/479.163 s，保留在原报告中；最新 CPU 比值使用上述新配对。旁路资源记录覆盖部分原版 MSMAll 和 FNIT 记录期，记录内内存失败/CPU throttle 增量为 0，不能单凭该窗口确定跨时段时差原因。GPU 实际加载/编译的 22 个源码依赖与保守误差界版相同，默认 report 未调用新增 native 修复模块。见[最新同预算 CPU 配对](../../validation/msm/native_qc_20261009/a100/final_cpu8_matched.public.json)、[完整 GPU](../../validation/msm/native_qc_20261009/a100/final_gpu8.public.json)、[实际源码一致性](../../validation/msm/native_qc_20261009/a100/clear_to_final_code_identity.public.json)及[逐步骤/历史验证](../../validation/msm/native_qc_20261009/a100/README.md)。
 
-### 最终修复版配准分步骤
+### 2026-10-09 配准分步骤
 
 | 阶段 / s | CPU8 左 | CPU8 右 | A100 左 | A100 右 |
 |---|---:|---:|---:|---:|
@@ -243,7 +293,7 @@ CPU 为最新配对复测，GPU 为上表所列最终冻结核心的独立观察
 
 此前缓存优化的同输入 A/B 完整 GPU 观察为 MSMSulc 均值 91.109→83.939 s、MSMAll 72.162→68.859 s，迭代轨迹和保存坐标不变；历史 CPU8 为 157.476/192.269 s。历史与本轮各按实际源码、输入和时段记录。
 
-### 2026-10-09：最终修复版两分支 surface，10/10 例
+### 2026-10-09 两分支 surface，10/10 例
 
 同一冻结源码完成十例 MSMSulc-only surface、自产 d20/21C，再独立运行 MSMSulc→MSMAll→native composition→投影/CIFTI。两个 native 策略均为 `repair`，A100、CPU 总预算 4、左右各 2，TF32 开启，allocator 上限 20 GB。全部阶段保存球面左右绝对翻折 0/0、无新增正常面翻折；两分支全部 180 帧 finite，实际投影球面与发布球面数组相同。
 
@@ -367,6 +417,7 @@ MSMSulc FNIT 双侧冷/热 **201.99/198.08 s**，固定 newMSM 单线程/8线程
 
 | 实测或更新 | 范围与记录 |
 |---|---|
+| 2026-12-13 四点球心 | 四阶子式按原版顺序计算，统一执行路径。十人四级 MSMSulc 对同机原版的逐人速度比中位数 8.93×，20 侧坐标和有序三角面均一致。 |
 | 2026-10-09 原顺序展开与保存后 QC | 新生成的 21C 暴露了标量归约顺序误差；独立原生展开保留原版运算顺序，真实首次分歧处 4,645 次更新后的 float64 坐标逐位一致。native QC 增加多数方向的绝对翻折及原本正常面的新增翻折，保留旧相对计数。显式修复使用局部梯度、联合 float32 量化与固定边界调和重启；真实薄面病例最终 0 翻折、无新增正常面翻折。相关本地测试 496 passed、44 skipped；实际 CUDA focused 110 passed、0 skipped。 |
 | 2026-10-09 A100 固定几何缓存 | 三边批量判定保持原版叶候选和 double 顺序；两次均值 MSMSulc 91.109→83.939 s、MSMAll 72.162→68.859 s，保存坐标、面序和迭代轨迹不变。CPU8 为 157.476/192.269 s，对照原版同预算 346.568/308.102 s；显存代价及严格单线程参照单独记录。 |
 | 2026-10-09 原顺序 Octree 共享修复 | MSMSulc/MSMAll 和特征、权重重采样检查原版叶候选；GPU 批量内点与原生边界共用同一规则。生产双侧 GPU API 为 **93.130 / 73.608 s**，四侧保存坐标、faces 对固定官方 CPU1 逐位一致；MSMSulc report 仍为 2/0 warning。完整 pipeline 与配准核心分别记录。 |

@@ -3,15 +3,15 @@
 import numpy as np
 import pytest
 import torch
-from scipy.ndimage import spline_filter
+from scipy.ndimage import map_coordinates, spline_filter
 
 from fnit.mmorf.core import (
     _cofactors,
     _control_shape,
     _cubic_spline_coefficients,
     _det3,
-    _expand_control,
-    _expand_control_world,
+    _registration_coefficients,
+    _world_extents,
     _field_and_jacobian,
     _mirror_operator,
     _output_field_and_det,
@@ -34,7 +34,7 @@ def test_mirror_filter_edges_and_interior(size):
 def test_cuda_mirror_filter_matches_cpu(shape):
     x = torch.randn(shape, generator=torch.Generator().manual_seed(110))
     torch.testing.assert_close(
-        _cubic_spline_coefficients(x.cuda(), use_cuda_filter=True).cpu(),
+        _registration_coefficients(x.cuda()).cpu(),
         _cubic_spline_coefficients(x),
         rtol=2e-6,
         atol=4e-6,
@@ -51,7 +51,7 @@ def test_spred_value_and_gradient_near_identity():
     inverse = torch.linalg.inv(matrix)
     torch.testing.assert_close(cof, inverse.mT * det[..., None, None])
     torch.testing.assert_close(_det3(matrix), torch.linalg.det(matrix))
-    value, _ = _spred_regularisation(matrix, (3, 4, 2), 2, use_cofactors=True)
+    value, _ = _spred_regularisation(matrix, (3, 4, 2), 2)
     expected = (
         0.25
         * (torch.linalg.det(matrix) + 1)
@@ -64,6 +64,15 @@ def test_spred_value_and_gradient_near_identity():
     )
 
 
+def _reference_field(control, world, spacing, lower):
+    """Independent cubic evaluation from coefficients without prefiltering."""
+    coordinates = (world - np.asarray(lower)[:, None, None, None]) / spacing + 1
+    return torch.from_numpy(np.stack([
+        map_coordinates(channel, coordinates, order=3, prefilter=False, mode="grid-constant")
+        for channel in control.detach().numpy()
+    ]))
+
+
 def test_jacobian_at_interior_and_knots_matches_independent_derivative():
     control = torch.randn(
         (3, 7, 8, 9), dtype=torch.double, generator=torch.Generator().manual_seed(28)
@@ -71,13 +80,16 @@ def test_jacobian_at_interior_and_knots_matches_independent_derivative():
     lower = (-0.7, 1.3, -2.0)
     axes = [torch.tensor([0.0, 2.0, 5.31, 6.0], dtype=torch.double) + a for a in lower]
     field, jac = _field_and_jacobian(control, _spline_design(control, axes, 2, lower))
-    torch.testing.assert_close(field, _expand_control_world(control, axes, 2, lower))
+    def evaluate(points):
+        return _reference_field(control, np.array(np.meshgrid(*points, indexing="ij")), 2, lower)
+
+    torch.testing.assert_close(field, evaluate(axes))
     for axis in range(3):
 
         def shifted(delta, axis=axis):
             at = axes.copy()
             at[axis] = at[axis] + delta
-            return _expand_control_world(control, at, 2, lower)
+            return evaluate(at)
 
         d = (shifted(1e-5) - shifted(-1e-5)).movedim(0, -1) / 2e-5
         d[..., axis] += 1
@@ -106,7 +118,9 @@ def test_output_uses_world_units_for_permuted_and_oblique_grids(linear):
     grid = [torch.arange(n, dtype=torch.double) for n in shape]
 
     def evaluate(at):
-        return _expand_control(c, shape, None, 4, affine=affine, positions=at)
+        xyz = np.array(np.meshgrid(*at, indexing="ij"))
+        world = np.einsum("ij,jxyz->ixyz", affine[:3, :3], xyz) + affine[:3, 3, None, None, None]
+        return _reference_field(c, world, 4, _world_extents(shape, affine)[0])
 
     torch.testing.assert_close(u, evaluate(grid))
     columns = []
@@ -128,12 +142,10 @@ def test_output_uses_world_units_for_permuted_and_oblique_grids(linear):
 def test_scg_guards():
     from fnit.mmorf import MMORFConfig
 
-    assert MMORFConfig().optimizer == "lbfgs"
-    with pytest.raises(ValueError, match="optimizer"):
-        MMORFConfig(optimizer="other")
+    assert not hasattr(MMORFConfig(), "optimizer")
     for rate in [-1.0, 0.0, 1.1, np.nan]:
         with pytest.raises(ValueError, match="learning_rate"):
-            MMORFConfig(optimizer="scg", learning_rate=rate)
+            MMORFConfig(learning_rate=rate)
 
 
 @pytest.mark.parametrize(
@@ -153,7 +165,6 @@ def test_scg_registration_and_matmul_scope(device):
     from fnit.mmorf import MMORFConfig, TorchMMORF
 
     config = MMORFConfig(
-        optimizer="scg",
         warp_resolution_mm=(8.0, 4.0),
         smoothing_mm=(2.0, 1.0),
         regularization=(0.3, 0.3),
@@ -182,3 +193,5 @@ def test_scg_registration_and_matmul_scope(device):
     assert np.max(np.abs(output.warp.get_fdata())) > 0
     assert [level["optimizer"] for level in output.qc["levels"]] == ["scg", "scg"]
     assert output.qc["output_backtracks"] == 0
+    assert output.qc["solver_target"] == "MMORF CPU 1.0.1 SCG"
+    assert output.qc["tf32"] is False

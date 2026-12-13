@@ -117,7 +117,7 @@ def _run_segment_4_subregions(args):
         cortical_parcellation=args.cortical_parcellation, wmparc=args.wmparc,
         synthseg_parc_weights=args.synthseg_parc_weights,
         device=args.device, threads=args.threads,
-        optimization=args.optimization, parallel_regions=args.parallel_regions,
+        parallel_regions=args.parallel_regions,
         max_parallel_regions=args.max_parallel_regions,
         output_dir=output if save_outputs else None,
         save_highres=args.save_highres, save_posteriors=args.save_posteriors)
@@ -176,7 +176,6 @@ def _run_fast(args):
         mrf=args.mrf,
         mixel_mrf=args.mixel_mrf,
         pve_steps=args.pve_steps,
-        execution=args.execution,
     )
     prefix = Path(args.output_prefix)
     prefix.parent.mkdir(parents=True, exist_ok=True)
@@ -273,7 +272,6 @@ def _run_fast_vbm(args):
         synthstrip_weights=args.synthstrip_weights,
         synthmorph_weights=args.synthmorph_weights,
         bias_correction=not args.no_bias,
-        fast_execution=args.fast_execution,
         synthmorph_extent=args.synthmorph_extent,
         synthmorph_hyper=args.synthmorph_hyper,
         synthmorph_steps=args.synthmorph_steps,
@@ -697,8 +695,6 @@ def main(argv=None):
     subregions.add_argument('--report-json', help='machine-readable processing report')
     subregions.add_argument('--device', default='cuda:0')
     subregions.add_argument('--threads', type=int, default=4, help='positive CPU thread count')
-    subregions.add_argument('--optimization', choices=('fast', 'balanced'), default='fast',
-                           help='fast fine-grid fitting or balanced fitting with a longer mesh budget')
     subregions.add_argument('--parallel-regions', action='store_true',
                             help='CUDA only: overlap independent region recipes; default keeps canonical sequential execution')
     subregions.add_argument('--max-parallel-regions', type=int, default=2,
@@ -732,8 +728,6 @@ def main(argv=None):
     fast.add_argument('-H', '--mrf', type=float, default=0.1)
     fast.add_argument('-R', '--mixel-mrf', type=float, default=0.3)
     fast.add_argument('--pve-steps', type=int, default=100)
-    fast.add_argument('--execution', choices=('auto', 'tensor', 'fsl'), default='auto',
-                      help='auto 在 CUDA + Triton 上使用紧凑顺序计算，其余环境使用 tensor。fsl 使用原顺序扫描')
     fast.add_argument('-N', '--no-bias', action='store_true')
     fast.add_argument('-b', '--save-bias', action='store_true')
     fast.add_argument('-B', '--save-restored', action='store_true')
@@ -806,9 +800,6 @@ def main(argv=None):
                           help='nonlinear registration backend')
     fast_vbm.add_argument('--device', default='cpu')
     fast_vbm.add_argument('--threads', type=int)
-    fast_vbm.add_argument('--fast-execution', choices=('tensor', 'fsl'),
-                          default='tensor',
-                          help='FAST tissue update mode; fsl preserves source-ordered scans')
     fast_vbm.add_argument('--synthmorph-extent', type=int, choices=(192, 256),
                           default=256)
     fast_vbm.add_argument('--synthmorph-hyper', type=float, default=0.5)

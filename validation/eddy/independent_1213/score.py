@@ -23,9 +23,6 @@ else:
 
 old = importlib.import_module("validation.eddy.optimizations.20261213_h200.compare")
 DRIVER = Path(old.__file__).with_name("measure.py")
-# Pinned parent 68ad3c15. Its timing driver predates the explicit CLI presets.
-PARENT_TIMER = "d4b21fb20bf5578aa80aaa8b6a1a0ce8ea21899587e2ce1ab9c2b361cc7109f9"
-SHELL_TIMER = "1d5f16a62675ce93491f01735286d0e6373d5dff1bda1015ba35c46372508a77"
 CPU_FILES = (
     "native.nii",
     "native.eddy_parameters",
@@ -99,7 +96,7 @@ def candidate_receipt(candidate, case, source=None):
         meta["inputs"] == {k: case["sha256"][k] for k in NAMES}, "Different FNIT inputs"
     )
     require(
-        meta["script"] in (digest(DRIVER), PARENT_TIMER, SHELL_TIMER)
+        meta["script"] == digest(DRIVER)
         and meta["iterations"] == 2
         and not meta["topup"]
         and meta["device"] == "NVIDIA H200"
@@ -150,11 +147,10 @@ def candidate_receipt(candidate, case, source=None):
         == [("b0", 4.0), ("b0", 0.0), ("dwi", 4.0), ("dwi", 0.0)],
         "Candidate QC differs from protocol",
     )
-    for key, default in (("outlier_statistics", "pooled"), ("offset_model", "linear")):
-        measured = qc.get(key, default)
-        require(
-            measured == meta.get(key, default), "QC and requested settings disagree"
-        )
+    require(
+        meta.get("outlier_check") == qc.get("outlier_check") == "within_shell_after_registration",
+        "EDDY outlier check differs from the current protocol",
+    )
     return meta, timing, image
 
 

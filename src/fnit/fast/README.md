@@ -8,7 +8,6 @@ from fnit.fast import TorchFAST
 fast = TorchFAST(
     device="cuda:0",  # 计算设备
     threads=1,  # CPU 线程数
-    execution="auto",  # 在 CUDA 和 Triton 上用紧凑顺序计算
 )
 result = fast(
     image="T1_brain.nii.gz",  # 脑提取后的 T1w
@@ -22,7 +21,7 @@ result.restored.save(path="T1_brain_restore.nii.gz")  # input / bias_field
 对应单被试命令：
 
 ```bash
-fnit fast -i T1_brain.nii.gz -o results/T1_brain --execution auto --device cuda:0 -b -B
+fnit fast -i T1_brain.nii.gz -o results/T1_brain --device cuda:0 -b -B
 fast -t 1 -n 3 -b -B -o results/T1_brain T1_brain.nii.gz
 ```
 

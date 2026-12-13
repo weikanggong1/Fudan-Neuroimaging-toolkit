@@ -109,6 +109,17 @@ def _merge_native(combined: np.ndarray, best_conf: np.ndarray,
     best_conf[take] = confidence[take]
 
 
+def _shared_hippo_atlas(root: Path, selected: list[str]) -> GEMSAtlas | None:
+    """Read the bilateral HippoSF pack once when both files are shared."""
+    left, right = "hippo-amygdala-left", "hippo-amygdala-right"
+    if left not in selected or right not in selected:
+        return None
+    mesh, lut = "AtlasMesh.gz", "compressionLookupTable.txt"
+    if not all((root / left / item).samefile(root / right / item) for item in (mesh, lut)):
+        return None
+    return GEMSAtlas.from_freesurfer(root / left / mesh, root / left / lut)
+
+
 def _outcome_on_native_grid(outcome, context, native_image):
     same_grid = context.image.shape == native_image.shape and np.allclose(
         context.image.affine, native_image.affine, atol=1e-5, rtol=0)
@@ -189,7 +200,6 @@ def segment_4_subregions(
     synthseg_parc_weights: str | Path | None = None,
     device: str | torch.device = "cuda:0",
     threads: int = 4,
-    optimization: str = "fast",
     parallel_regions: bool = False,
     max_parallel_regions: int = 2,
     output_dir: str | Path | None = None,
@@ -207,8 +217,6 @@ def segment_4_subregions(
     if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
         raise ValueError("threads must be a positive integer")
     torch.set_num_threads(threads)
-    if optimization not in ("fast", "balanced"):
-        raise ValueError("optimization must be 'fast' or 'balanced'")
     if not isinstance(parallel_regions, bool):
         raise ValueError("parallel_regions must be a bool")
     if (isinstance(max_parallel_regions, bool)
@@ -274,6 +282,9 @@ def segment_4_subregions(
         "max_parallel_regions": parallel_workers,
     }}
     voxel_volume = abs(np.linalg.det(native_image.affine[:3, :3]))
+    # The installer hard-links both HippoSF files when possible. Read before
+    # worker submission, and keep the untransformed mesh local to this call.
+    shared_hippo = _shared_hippo_atlas(root, selected)
     if use_parallel_regions:
         # Preprocessing runs on the default stream. Establish one dependency
         # before workers start; recipe-local ticks then synchronize only their
@@ -282,8 +293,8 @@ def segment_4_subregions(
 
     def run_recipe(name):
         recipe = make_recipe(name, root)
-        if hasattr(recipe, "set_optimization_profile"):
-            recipe.set_optimization_profile(optimization)
+        if shared_hippo is not None and name.startswith("hippo-amygdala-"):
+            recipe.shared_atlas = shared_hippo
         logger.info("Starting %s", name)
         recipe_started = monotonic()
         if use_parallel_regions:
@@ -365,7 +376,6 @@ def segment_4_subregions(
     # preserves overlap resolution, label-table ordering and volume semantics.
     for name in selected:
         recipe, outcome = completed[name]
-        outcome.report["optimization"] = optimization
         outcome.report["mesh_solver"] = getattr(outcome.fit, "optimization_stats", None)
         outcome.fit.highres_labels = outcome.highres_labels
         labels, confidence, support = _outcome_on_native_grid(outcome, context, native_image)
@@ -384,16 +394,18 @@ def segment_4_subregions(
         detailed[name] = outcome.fit
         reports[name] = outcome.report
         logger.info("Finished %s: %s", name, outcome.report)
-        atlas = GEMSAtlas.from_freesurfer(recipe.directory / "AtlasMesh.gz",
-                                          recipe.directory / "compressionLookupTable.txt")
+        atlas_labels = getattr(outcome, "atlas_labels", ())
+        if not atlas_labels:
+            # Older external recipes returned only the fitted volumes.
+            atlas = GEMSAtlas.from_freesurfer(recipe.directory / "AtlasMesh.gz",
+                                              recipe.directory / "compressionLookupTable.txt")
+            atlas_labels = zip(map(int, atlas.label_ids), atlas.label_names)
         side = name.rsplit("-", 1)[-1] if name.startswith("hippo-amygdala") else None
         offset = 10000 if side == "right" else 0
-        allowed = (set(int(v) for v in atlas.label_ids if 200 <= int(v) <= 246 and int(v) != 201
-                       or 7000 <= int(v) < 8000) if side else
-                   {int(v) for v in atlas.label_ids if int(v) in outcome.soft_volumes_mm3})
-        for label, label_name in zip(atlas.label_ids, atlas.label_names):
-            old_id = int(label)
-            if old_id not in allowed:
+        for old_id, label_name in atlas_labels:
+            allowed = ((200 <= old_id <= 246 and old_id != 201) or 7000 <= old_id < 8000
+                       if side else old_id in outcome.soft_volumes_mm3)
+            if not allowed:
                 continue
             identifier = old_id + offset
             label_name = (side.title() + "-" + label_name if side else label_name)
@@ -408,8 +420,12 @@ def segment_4_subregions(
             metadata[identifier] = SubregionLabel(identifier, label_name, parent,
                                                    family, hemisphere, name)
             volumes[identifier] = {"soft_volume_mm3": outcome.soft_volumes_mm3.get(identifier, 0.0)}
-    for identifier in volumes:
-        volumes[identifier]["hard_volume_mm3"] = float(np.count_nonzero(combined == identifier) * voxel_volume)
+    # Count the final winners once, including zero-volume labels in the table.
+    ids, counts = np.unique(combined[combined != 0], return_counts=True)
+    hard_counts = dict(zip(ids.tolist(), counts.tolist()))
+    hard_counts[0] = combined.size - sum(hard_counts.values())
+    for identifier, entry in volumes.items():
+        entry["hard_volume_mm3"] = float(hard_counts.get(identifier, 0) * voxel_volume)
     out = new_image(combined, native_image, affine=native_image.affine)
     out.set_qform(native_image.affine, code=0)
     out.set_sform(native_image.affine, code=2)

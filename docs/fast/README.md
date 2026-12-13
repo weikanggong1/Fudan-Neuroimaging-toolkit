@@ -16,7 +16,7 @@
 
 输入脑提取后的单帧 T1w，输出 CSF、GM、WM 三张部分体积图、三种分类图、乘性偏置场和校正图。计算使用 PyTorch；CUDA 的顺序扫描使用 Triton，CPU 的顺序扫描、随机流、卷积和 PVE 使用 Numba 编译内核。运行时不调用 FSL，不需要权重。
 
-独立影像接口和 CLI 默认使用 `execution="auto"`。CUDA 加 Triton 环境在脑内体素上保留 FAST4 的顺序更新。CPU 或缺少 Triton 时使用同步张量计算。显式 `tensor` 保留原来的同步更新，`fsl` 保留原有的顺序参考实现。低层 `FASTConfig()` 仍默认 `tensor`。fMRI volume、FAST VBM 和 GEMS 的既有计算模式保持不变。
+Python 和命令行都使用同一入口。CUDA 和 Triton 可用时，程序在脑内体素上按 FAST4 顺序更新。CPU 或缺少 Triton 的设备使用同步张量计算。底层函数 `segment_t1` 接收张量，在 CPU 和 GPU 上都保留同步更新。GEMS 预处理只取同步偏置校正图。fMRI 和 VBM 流程固定使用各自对照中验证过的原序扫描。
 
 紧凑计算按原顺序生成随机数并建立 18 邻域。每轮先固定尚未访问的邻居，再并行传播已访问邻居的更新，直到逐值不变或到达依赖图的最大深度。混合标签和部分体积积分直接在前景上计算，偏置卷积和最终输出使用三维网格。在 CUDA 模式下，Numba 和系统数学库负责精度敏感的单精度指数和对数，小型强度直方图在 CPU 上更新。空间计算保留在 GPU。单个不超过 128 MiB 的未压缩 .nii 按顺序读取，八张输出按 NIfTI 的 x 方向连续存储并统一同步。
 
@@ -34,7 +34,6 @@ from fnit import FNIT_fslfast
 tissue_segmentation_model = FNIT_fslfast(
     device="cuda:0",  # 第一张可见 CUDA GPU；也可用 "cpu"
     threads=1,  # PyTorch CPU 线程数
-    execution="auto",  # CUDA 和 Triton 可用时按 FAST4 顺序更新组织后验与混合标签
 )
 tissue_segmentation_result = tissue_segmentation_model(
     image="T1_brain.nii.gz",  # 脑提取后的单帧 T1w：路径或 nibabel 影像
@@ -72,7 +71,6 @@ tissue_segmentation_result.restored.save(path="T1_brain_restore.nii.gz")  # 脑�
 | `pve_steps` | 否 | `int` | `100` | 最终 PVE 比例网格步数；默认100 |
 | `mean_field_iterations` | 否 | `int` | `5` | 每个 HMRF 外循环扫描遍数；原版默认5 |
 | `pve_chunk_size` | 否 | `int` | `8` | tensor 和显式 fsl CUDA 的候选分块大小。紧凑 CUDA 内核及 CPU 原序路径忽略此项 |
-| `execution` | 否 | `str` | `'auto'` | CUDA 与 Triton 同时可用时用紧凑顺序计算，否则用 tensor。fsl 为原顺序参考实现 |
 
 ### 单次调用
 
@@ -107,7 +105,7 @@ results/
 
 ```bash
 fnit fast -i T1_brain.nii.gz -o results/T1_brain \
-  --execution auto --device cuda:0 --threads 1 -b -B
+  --device cuda:0 --threads 1 -b -B
 ```
 
 ### fnit fast
@@ -127,13 +125,12 @@ fnit fast -i T1_brain.nii.gz -o results/T1_brain \
 | `-H` / `--mrf` | `mrf` | 后续固定阶段的组织空间权重 |
 | `-R` / `--mixel-mrf` | `mixel_mrf` | 纯组织/混合类型空间权重 |
 | `--pve-steps` | `pve_steps` | 最终 PVE 比例网格步数；默认100 |
-| `--execution` | `execution` | auto 自动选择紧凑顺序计算或 tensor。可显式指定 tensor 或 fsl |
 | `-N` / `--no-bias` | `bias_fwhm_mm=0` | 关闭偏置校正 |
 | `-b` / `--save-bias` | `bias_field.save` | 保存乘性bias图 |
 | `-B` / `--save-restored` | `restored.save` | 保存校正图 |
 | `--overwrite` | `overwrite` | 已有任何同名结果时是否覆盖 |
 
-Python 的 threads 默认为 None，CLI 为 1。两端的 execution 均默认 auto。
+Python 的 threads 默认为 None，CLI 为 1。
 
 ## 4. 原软件调用
 
@@ -152,7 +149,7 @@ fast -t 1 -n 3 -I 4 -W 15 -O 4 -f 0.02 -l 20 -H 0.1 -R 0.3 \
 | pve_steps / mean_field_iterations | 原内部iterationspve / 原固定5 |
 | image / output-prefix / bias/restore保存 | 最后位置输入 / -o / -b / -B |
 
-固定T1三组织、无先验。T2/PD、多通道、其他类别数、先验、手工均值和nopve未覆盖。tensor 的同步更新和 FAST4 的原位更新存在差异。CPU 需要顺序计算时选 `execution="fsl"`。
+固定T1三组织、无先验。T2/PD、多通道、其他类别数、先验、手工均值和nopve未覆盖。tensor 的同步更新和 FAST4 的原位更新存在差异。
 
 <a id="本轮修复"></a>
 <a id="2026-10-04-最新-cpu-精度修复与-gpu-回归"></a>

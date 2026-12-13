@@ -75,7 +75,7 @@ def main():
                    '--t1', str(subject / 'norm.mgz'), '--aseg', str(subject / 'aseg.mgz'),
                    '--wmparc', str(subject / 'wmparc.mgz'), '--atlas-root', str(atlas),
                    '--output-dir', str(output), '--device', 'cpu', '--threads', '8',
-                   '--structures', family, '--optimization', 'fast', '--save-posteriors']
+                   '--structures', family, '--save-posteriors']
         jobs.append({'id': identifier, 'argv': command, 'env': {'PYTHONPATH': str(source)},
                      'timeout_seconds': 18000, 'expected_outputs': [str(output / name) for name in
                        ('worker.json', 'report.json', 'subregions_native.nii.gz', 'volumes.tsv',

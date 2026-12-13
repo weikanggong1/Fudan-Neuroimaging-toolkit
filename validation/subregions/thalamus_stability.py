@@ -33,7 +33,6 @@ def arguments():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--label", required=True)
     parser.add_argument("--scope", choices=("synthetic", "full"), default="full")
-    parser.add_argument("--optimization", choices=("fast", "balanced"), default="fast")
     parser.add_argument("--physical-gpu", type=int, default=1)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--memory-fraction", type=float, default=.14)
@@ -264,7 +263,6 @@ def worker(args):
         context = SubregionContext.prepare(paths["norm"], need_coarse=True, need_parc=False,
                    coarse_segmentation=paths["aseg"], wmparc=paths["wmparc"], device=device)
         recipe = ThalamusRecipe("thalamus", atlas_dir)
-        recipe.set_optimization_profile(args.optimization)
         if args.scope == "full" and args.alignment_report is None:
             # Use the production run method unchanged.
             outcome = recipe.run(context, device)
@@ -338,7 +336,7 @@ def worker(args):
                             "dice_current": row["dice"], "reference_voxels": row["reference_voxels"]}
                             for row in common]}
             report["fit_min_jacobian"] = outcome.fit.min_jacobian
-        report.update(scope=args.scope, optimization=args.optimization,
+        report.update(scope=args.scope,
             wall_seconds=elapsed, peak_gpu_gib=torch.cuda.max_memory_allocated(device) / 2**30,
             observation_overhead_included=True, accepted_step_tracing=args.trace_steps,
             frozen_affine=args.alignment_report is not None,

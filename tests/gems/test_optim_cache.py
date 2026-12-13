@@ -9,7 +9,9 @@ _DEVICES = ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
 
 
 def _optimizer(cls, parameters):
-    return cls(parameters, lr=1., max_iter=1, history_size=12,
+    # Match the one initial evaluation plus Wolfe trial budget across
+    # PyTorch versions which now cap line search by the outer max_eval.
+    return cls(parameters, lr=1., max_iter=1, max_eval=26, history_size=12,
                tolerance_grad=1e-10, tolerance_change=1e-10,
                line_search_fn="strong_wolfe")
 

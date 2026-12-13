@@ -45,7 +45,6 @@ def gpu(a):
         model = FNIT_fslvbm(
             device=str(dev),
             threads=4,
-            fast_execution="fsl",
             synthstrip_weights=a.weights,
             registration_backend="fnirt",
         )

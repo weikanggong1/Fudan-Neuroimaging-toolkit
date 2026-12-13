@@ -14,7 +14,7 @@
 
 `TorchEDDY` 使用 PyTorch 实现 FSL EDDY 2111.0 的 UK Biobank volume-to-volume 路径：先配准 b0，再按 8 次迭代交替拟合球面 Gaussian process、检查离群切片和更新 DWI 的运动及二次涡流场，最后旋转 b-vector，替换离群切片并做 Jacobian 重采样。运行时只需 FNIT 的 Python 依赖，不调用 FSL。单次调用处理一个 4D DWI；多个被试由调用方安排作业。
 
-此实现对应下面固定的 FSL 命令组合，不覆盖 EDDY 的 slice-to-volume、multi-band 或动态 susceptibility 选项。当前一例真实数据达到预设的图像和参数相关性阈值；完整数值、时间及未达到逐体素相同的部分见[验证记录](../../validation/eddy/README.md)。
+本函数处理单次 4D 扩散采集，适用于有或没有 TOPUP 场的逐体积校正。未覆盖逐层运动校正、多带联合检测或动态磁敏感场估计。两组双壳测试分别使用原十人与另四名新参与者，均来自同一公开研究。
 
 ## 2. Python 调用
 
@@ -88,22 +88,23 @@ eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
 | `use_tf32` | 否 | bool | `True` | CUDA默认允许TF32。 |
 | `spline_precision` | 否 | float | `1e-08` | 样条预滤收敛阈值。 |
 | `enable_post_eddy_shell_alignment` | 否 | bool | `True` | 开启EDDY后shell对齐。 |
-| `outlier_statistics` | 否 | str | `"pooled"` | `pooled` 将全部 DWI 切片合并估计残差均值和标准差。`shell` 根据 `shell_tolerance` 分壳，分别估计两项统计量。`final_shell` 保留合并统计的运动估计，仅在最终复核中分壳并按最终列表重建。b0 均不参与。 |
-| `offset_model` | 否 | str | `"linear"` | `linear` 以当前帧的扩散梯度拟合常数场偏移，分离相位编码方向的运动。`none` 适用于未提供 TOPUP 场的对照，只求 6 个运动和 9 个涡流参数，第 16 列保持为零。 |
 | `output_fov` | 否 | str | `"fsl_cuda"` | 最终重采样的视野规则。`fsl_cuda` 排除恰好落在首末体素中心的坐标，`fsl_cpu` 保留端点，容差为 10⁻⁸ 体素。两种规则都可在 CPU 或 GPU 上执行。 |
 
 最终视野由所有帧的有效区域取交集。裁切数据时，首尾体素可能包含较强的脑信号。匹配 FSL CPU 结果时可选择 `output_fov="fsl_cpu"`。该选项只改变最终掩膜，运动估计、梯度旋转和离群检测保持不变。输出的 `.eddy_qc.json` 会记录所选规则。[边界判定和固定参数复核](../../validation/eddy/optimizations/20261213_h200/fov/README.md)
 
-`outlier_statistics="shell"` 对每轮检查和最后一次检查均生效。每壳排除上轮离群和有效体素数不足的切片，用有效体素数加权求均值。方差的分母为合格切片数减一。切片的标准误差按有效体素数的平方根缩放。`offset_model="none"` 跳过每轮场偏移分离和相应的两次参考帧变换，全部迭代结束后仍统一到指定参考帧。两项均写入 `.eddy_qc.json`，与最终视野规则相互独立。
+### 离群切片如何影响运动拟合
 
-下面的配置可在前例中替换 `eddy_config`，复测双壳、无 TOPUP 数据。需要保持原运动和旋转梯度时可改为 `outlier_statistics="final_shell"`。无场偏移的独立消融另设 `offset_model="none"`。每轮平滑宽度与下文两轮原版命令对应。
+运动与涡流拟合时合并所有扩散加权帧计算切片残差分布。每轮拟合六个运动参数和十个二次涡流场系数，并在线性模型下分离场偏移与相位编码方向的运动。传入 TOPUP 时，另读取上游估计的磁敏感场与初始运动。省略 TOPUP 时仍拟合全部 16 个参数。
+
+完成配准后，按 `shell_tolerance` 对扩散加权帧分组，分别估计各壳的阈值。统计时排除上轮离群和有效体素不足的切片，均值按体素数加权，方差分母取合格切片数减一。最后恢复原始信号，再按复核后的标记做替换。这样可以保留拟合出的运动轨迹，并撤销未通过最终复核的临时替换。b0 不参与该检查。
+
+复测两轮双壳数据时，在上例中将配置替换为下列参数。输入使用前两壳的完整 52 帧，省略 `topup`。
 
 ```python
 eddy_config = EDDYConfig(
-    niter=2, fwhm_mm=(4.0, 0.0),  # 两轮，半高全宽以毫米为单位
-    outlier_statistics="shell",    # 在各扩散壳内估计离群阈值
-    offset_model="linear",         # 固定旧版场模型，单独检验离群统计
-    output_fov="fsl_cuda",         # 与既有双壳评估保持相同视野
+    niter=2,                       # 两轮运动和涡流更新
+    fwhm_mm=(4.0, 0.0),            # 各轮平滑半高全宽，单位 mm
+    output_fov="fsl_cuda",         # 与同批原始测量保持相同视野
 )
 ```
 
@@ -150,7 +151,7 @@ eddy/
 | `data.eddy_outlier_map` | N×Z，0/1 | 每帧每切片的离群标记；`result.outlier_map` |
 | `data.eddy_outlier_n_stdev_map`、`data.eddy_outlier_n_sqr_stdev_map` | 各 N×Z | 切片残差标准差分数及平方分数；对应 `result` 同名字段 |
 | `data.eddy_outlier_report` | 文本 | 离群切片的帧、切片及分数；`result.outlier_report_lines` |
-| `data.eddy_qc.json` | JSON | FNIT 额外保存的运行配置及迭代记录；`result.qc` |
+| `data.eddy_qc.json` | JSON | `result.qc` 记录视野规则、设备、TF32、种子和迭代，固定的 `outlier_check="within_shell_after_registration"` 表示配准后按壳复核。 |
 
 校正NIfTI为float32，与imain shape/affine相同，仍为原始DWI空间；参数每行对应输入帧。相位编码空间轴须统一，符号/读出时间可按index区分。梯度旋转依据对应逐帧运动，不改变b值。
 
@@ -178,14 +179,12 @@ fnit eddy \
 | `--acqp / --index / --bvecs / --bvals` | `acqp / index / bvecs / bvals` | 采集与梯度 |
 | `--topup / --out` | `topup / out` | 上游场前缀和输出前缀 |
 | `--ref-scan-no / --gp-seed` | `ref_scan_no / gp_seed` | 参考帧和种子 |
-| `--outlier-statistics` | `config.outlier_statistics` | `pooled` 合并 DWI，`shell` 全程按扩散壳估计离群阈值，`final_shell` 仅在最终复核分壳。 |
-| `--offset-model` | `config.offset_model` | `linear` 分离场偏移和运动，`none` 跳过常数场拟合。 |
 | `--output-fov` | `config.output_fov` | 最终视野的边界规则。直接输入和 `--raw-dir` 模式均可指定。 |
 | `--raw-dir / --topup-dir / --output-dir` | `raw_dir / topup_dir / output_dir` | 原始输入helper模式 |
 | `--synthstrip-weights` | `synthstrip_weights` | helper权重 |
 | `--device / --overwrite` | `device / overwrite` | 设备与覆盖 |
 
-在直接输入模式中省略 `--topup`，增加 `--outlier-statistics shell --offset-model linear` 即可使用上述统计和场偏移选项。命令行仍采用默认八轮，下面的两轮消融使用 Python 配置。
+直接输入模式省略 `--topup` 即可处理没有上游磁敏感场的采集。命令行采用默认八轮。复测两轮协议可用上面的 Python 配置或[独立评估入口](../../validation/eddy/independent_1213/README.md)。
 
 ## 4. 原软件调用
 
@@ -204,7 +203,7 @@ eddy_cuda10.2 \
 
 `--flm=quadratic` 拟合 10 参数二次涡流场；`--resamp=jac` 在重采样时校正局部体积变化；`--slm=linear` 对涡流参数施加线性 shell 模型。`--fwhm` 指定 8 轮平滑尺度，`--ff` 控制 GP 预测中的噪声放大，`--sep_offs_move` 分离 PE 方向的场偏移与运动。`--nvoxhp` 指定 GP 超参数拟合选取的脑体素数，`--repol` 替换离群切片，`--rms` 写出运动位移。`--initrand` 只用于使这次对照可复核。
 
-双壳消融使用 FSL 2602.0 的独立 CPU 参考。该版本默认在壳内统计离群切片，无 TOPUP 和其他外加场时不拟合常数场偏移。命令行打印出的 `--offset_model=linear_lag` 仅在模型有常数场时才参与分离，不能据此断定无场输入会执行该模型。可核对 [ECScanManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/ECScanClasses.cpp) 和 [ReplacementManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/EddyHelperClasses.cpp)。
+双壳两轮复测使用 FSL 2602.0 的独立 CPU 参考。该版本默认在壳内统计离群切片，无 TOPUP 和其他外加场时不拟合常数场偏移。该版本的场偏移分离仅在模型有常数场时执行。FNIT 的线性偏移拟合沿用 2111.0 的实现，版本差异会影响运动和信号结果。可核对 [ECScanManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/ECScanClasses.cpp) 和 [ReplacementManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/EddyHelperClasses.cpp)。
 
 ```bash
 eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
@@ -215,57 +214,41 @@ eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-13 四名新参与者的独立复测
+### 2026-12-13 · 固定的末轮分壳检查
 
-[独立数据集与一键命令](../../validation/standard/independent/README.md)固定了 4 位未参加原 10 人评估的 ds003138 参与者，前两人用于开发，后两人预留。旧版为 [68ad3c15](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/68ad3c15420e0455e6183819836540fd1d44fabd)。本次主对照只改变离群统计，采用两轮、双壳 52 帧、无 TOPUP，固定 `offset_model="linear"`、随机种子 12345、最终视野 `fsl_cuda`。原版为 FSL 2602.0 的 `eddy_cpu`，使用 8 线程。FNIT 在同主机同一张共享 H200 上按 1、4 号先旧版，2、3 号先新版的顺序运行，使用 4 个 CPU 线程，峰值分配 3.16 GB。
+[新四人的输入和计分](../../validation/eddy/independent_1213/README.md)与[原十人的输入和计分](../../validation/standard/dwi10/README.md)均采用 ds003138 1.0.1、120 × 120 × 68 × 52、单次 AP 扫描的前两壳，固定随机种子 12345、两轮更新和默认输出视野，无 TOPUP。原软件为同机 FSL 2602.0 `eddy_cpu` 八线程，沿用逐人核验的六件输入、原始命令、输出及 CPU 时钟。FNIT 使用共享 H200，TF32，实测含读取、计算、保存及 GPU 同步。新四人的宿主线程数为 4，原十人为 2。排队不计时。
 
-| 数据 | 原版 CPU 秒 | 旧版 → 全程分壳秒 | CPU / 分壳 | 判定分歧 | 阳性 Dice | 脑内 MAE | 脑内 r |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 开发 2 人 | 1626.08 | 45.25 → 48.95 | 33.19× | 47 → 2 | 0.2034 → 0.9333 | 1.2549 → 1.1702 | 0.99694 → 0.99729 |
-| 留出 2 人 | 1963.61 | 47.34 → 48.34 | 40.53× | 38 → 6 | 0.4571 → 0.8750 | 1.3564 → 1.3328 | 0.99776 → 0.99787 |
-| 新增 4 人合计 | 1689.19 | 47.24 → 48.70 | 34.76× | 85 → 8 | 0.3411 → 0.8974 | 1.3057 → 1.2515 | 0.99735 → 0.99758 |
+| 样本 | FSL CPU 秒 | FNIT H200 秒 | 配对加速比 | 脑内 r | MAE | RMSE | TP / FP / FN | 召回率 | 阳性 Dice |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| 原 10 人 | 1,551.90 | 20.78 | 73.95× | 0.998966 | 0.8524 | 1.6594 | 76 / 33 / 7 | 91.57% | 0.7917 |
+| 新 4 人 | 1,689.19 | 21.45 | 75.96× | 0.997447 | 1.2887 | 2.7244 | 37 / 30 / 3 | 92.50% | 0.6916 |
 
-时间与逐人速度比各取中位数。图像、运动和梯度误差按人等权。每人含 3,536 个帧与切片组合，两人合计 7,072，四人合计 14,144。Dice 用合并后的阳性计数。四人的脑内图像 MAE 均降低，平移 MAE 均值 0.06731 → 0.06575 mm，旋转 MAE 0.002574 → 0.002433 rad，bvec 分量 MAE 0.002203 → 0.002115。判定误差主要来自残差的统计范围。旧版 67 个误报全在 b1000，18 个漏报全在 b2000。分壳后共有 3 个误报和 5 个漏报，5 个漏报集中在 4 号。四人中位用时增加约 3.1%。[逐人配对](../../validation/standard/independent/summary-paired/cases.csv) · [逐壳计数](../../validation/standard/independent/summary-paired/shells.csv) · [汇总](../../validation/standard/independent/summary-paired/summary.csv)
+[逐人计时、误差、分壳计数及 SHA-256](one_20261213/paired.json)中，`old` 指原十人，`new` 指新增四人。两组均为本版实测。每人分别与该例既有的末轮分壳计算结果核验，校正影像、运动参数、旋转梯度、两份 RMS 与四份离群输出共 9 件科研文件，合计 126 件逐文件 SHA-256 全部相同。QC 含实际计时和新的检查说明，单独核验。与合并统计基线相比，14 人的运动参数、旋转梯度、普通 RMS 和受限 RMS 共 56 件文件也全部相同。
 
-![留出 3 号的两壳原版和绝对误差](../../validation/standard/independent/eddy.png)
+两组平移 MAE 分别为 0.06006 和 0.06731 mm，旋转 MAE 为 0.001254 和 0.002574 rad，旋转后梯度分量 MAE 为 0.001060 和 0.002203。63 处误报中 61 处在 b1000，10 处漏报均在 b2000。这一结果说明高图像相关性不能代替离群切片核验。
 
-左列为原版每壳各帧的平均信号，中、右为合并统计和全程分壳相对原版的平均绝对误差。图示第 34 层，数值来自该壳全部帧的完整脑掩膜。
+| FNIT 分步耗时中位数，秒 | 原 10 人 | 新 4 人 |
+|---|---:|---:|
+| 扫描空间到模型空间 | 2.441 | 2.778 |
+| GP 拟合 | 0.448 | 0.464 |
+| GP 预测 | 0.126 | 0.140 |
+| 模型空间到扫描空间 | 0.720 | 0.791 |
+| 离群统计 | 0.018 | 0.014 |
+| 逐帧参数更新 | 4.626 | 4.580 |
+| 扩散壳配准 | 5.322 | 5.239 |
+| 运动位移 RMS | 0.052 | 0.054 |
 
-**为什么保留三个选项**　[原 10 人全程分壳复测](paired_shell_20261213/README.md)中异常分歧从 124 降到 10，Dice 从 0.3673 升至 0.9398。但原 10 人图像 MAE 从 0.8655 升到 0.9114。第 4 人的 b2000 整壳旋转偏差明显。外层替换改变后续预测与配准输入，因而运动结果也随之改变。只在最终检查分壳时，先保留原运动估计与壳间配准，再用各壳的统计量重新判定离群，恢复校正前信号，仅应用最终替换列表。最终检测仍沿用上一轮排除项及已拟合的预测模型。[原 10 人末轮分壳复测](final_shell_20261213/README.md)中，运动、旋转方向与两份 RMS 文件 40/40 个摘要保持一致，10 人图像 MAE 均降低，均值 0.8524。分歧为 40，Dice 为 0.7917。该配置可保留原有运动估计。
+每次运行在单张 H200 上完成。两批的 PyTorch 分配峰值均为 3.16 GB。各步由 CUDA 事件计时，未包含全部读写和调度开销，各项中位数不应相加当作总时间。原版只记录完整命令墙钟。
 
-全程分壳对照是预先指定的主结果。末轮分壳是附加诊断，不用于替换主结果。两种策略都保留原版 FSL 的参考输出，不在评分时重调阈值、去均值或按人选优。
+离群判定以 FSL 为参照，按 DWI 帧与切片组合统计。每人有 50 × 68 个组合，另有两张 b0，离群标记均为零。召回率按各组总计 TP / (TP + FN)，阳性 Dice 按 2TP / (2TP + FP + FN)。脑内误差和相关系数先在同一前景掩膜内计算，再对每人等权平均。用时及单人 CPU 秒数除以 FNIT 秒数的比值分别取中位数。共享节点的实际耗时会变动，不能用不同批次的计时差直接推断代码本身的加速。
 
-### 三种统计策略的同机复测
+**选择依据**　相较早期合并统计，末轮按壳复核使原十人的阳性 Dice 从 0.3673 提至 0.7917，新四人从 0.3411 提至 0.6916。两组共 14 人的脑内 MAE 均降低。全程分壳在两组的历史 Dice 更高，分别为 0.9398 和 0.8974，但会改变迭代中的运动估计。原第 4 人的脑内 MAE 从 1.1529 增至 2.4358，末轮分壳为 1.1417。目前固定在完成配准后进行分壳复核，仍有误报和漏报。新四人的前两人参与开发，后两人曾用于留出评估。本次实现选择参考了历史结果，复测不构成新的盲测。
 
-在相同输入上打开 CUDA 分步计时，每人轮换运行 `pooled`、`shell` 和 `final_shell`。本组独立于上面的端到端配对，所有三种方案都使用本次提交的代码。与前一批相应模式的运行结果逐文件复核，12 次的 108 个科学输出摘要一致。末轮分壳与合并统计的 16 份运动参数、旋转梯度和两种 RMS 表逐字节一致。
+![原第 4 人 b2000 校正误差及原十人逐人对照](final_shell_20261213/final_shell.png)
 
-| 新增 4 人 | H200 秒 | CPU / H200 | 分歧 / 14,144 | 误报 / 漏报 | 阳性 Dice | 脑内 MAE | 平移 MAE，mm |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `pooled` | 37.27 | 52.89× | 85 | 67 / 18 | 0.3411 | 1.3057 | 0.06731 |
-| `shell` | 48.63 | 37.79× | 8 | 3 / 5 | 0.8974 | 1.2515 | 0.06575 |
-| `final_shell` | 47.48 | 41.48× | 33 | 30 / 3 | 0.6916 | 1.2887 | 0.06731 |
+图中列出同一组原十人的历史实现比较。末轮分壳对应当前计算规则。原始资料见[全程分壳历史报告](paired_shell_20261213/README.md)、[末轮复核历史报告](final_shell_20261213/README.md)和[新四人的历史分组数据](../../validation/standard/independent/summary-three/summary.csv)。图中的统计方式用于解释实现选择，现行调用不需要选择版本。
 
-在留出两人中，末轮分壳将 38 处分歧降至 17 处，阳性 Dice 为 0.7302，脑内 MAE 为 1.3443。只在最后复核可以保留运动轨迹，但前几轮的预测模型已经接收了合并统计产生的替换结果。相比全程分壳，这种方案在本组有更多误报。共享 GPU 上同一模式的运行时间也有较大波动，不能将跨批次耗时变化归因于离群判断。
-
-[按人分步计时](../../validation/standard/independent/summary-three/stages.csv) · [三组逐例表](../../validation/standard/independent/summary-three/cases.csv) · [按壳计数](../../validation/standard/independent/summary-three/shells.csv) · [分组汇总](../../validation/standard/independent/summary-three/summary.csv)
-
-
-
-### 双壳数据上分开检查离群统计和场偏移
-
-[OpenNeuro ds003138 1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 前 3 人用于开发。每人 52 帧、68 层，包含 2 帧 b0、20 帧 b1000、30 帧 b2000。两轮均未使用 TOPUP。全部配置固定 `output_fov="fsl_cuda"` 和随机种子 12345。每人独立读取同一组 6 个输入文件，运行后再核对原版输入和结果的 SHA-256。默认配置重跑的 27 个科学输出文件与原归档逐文件相同。
-
-| 离群统计 / 场偏移 | 异常切片判定差异 / 10,608 | 脑内 r | 图像 MAE | 平移 MAE (mm) | 旋转 MAE (rad) | bvec 分量 MAE | H200 中位秒数 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| pooled / linear | 34 | 0.998254 | 1.0707 | 0.06217 | 0.001927 | 0.001712 | 45.51 |
-| shell / linear | 3 | 0.998916 | 0.7751 | 0.05184 | 0.001034 | 0.000866 | 45.94 |
-| pooled / none | 36 | 0.998611 | 0.8411 | 0.06061 | 0.001070 | 0.000878 | 19.93 |
-| shell / none | 4 | 0.997970 | 1.1669 | 0.07714 | 0.002069 | 0.001865 | 19.50 |
-
-此表使用原有逐帧有限差分和固定阻尼。各列为逐人平均，异常为计数之和，时间含文件读写。FSL CPU 8 线程中位数为 1,508.68 秒。H200 单卡运行，PyTorch 用 2 个 CPU 线程。两批运行时共享负载不同，耗时差不能归因于场偏移选项。单独启用分壳统计后，异常切片判定差异由 34 个减至 3 个。仅把无场参数数量调到与原版相同，图像和运动误差仍有可能增加。这三个开发样本不代表独立留出结果。
-
-
-### 2026-12-13 · H200 同输入配对
+### 历史对照 · 2026-12-13 的 H200 执行优化
 
 在 [OpenNeuro ds003138](https://openneuro.org/datasets/ds003138/versions/1.0.1) 同一人的双壳数据上对比旧版 `760d6eea`、[新版 `6c4ea9e9`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/6c4ea9e9e559aa821bdb839ed21fbb20899d05e8) 与独立 FSL `eddy_cpu` 2602.0。两轮协议不带 TOPUP，固定种子 12345。每对 FNIT 使用同一张共享 H200，三对交替运行。表内为包含读写的秒数中位数。加速比按每对旧版除以新版，再取中位数。FSL 只运行一次，22 帧用 2 线程，52 帧用 8 线程。
 
@@ -282,7 +265,7 @@ eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
 
 ![裁切 22 帧的校正信号和视野边界误差](../../validation/eddy/optimizations/20261213_h200/eddy22.png)
 
-### 2026-10-02 · 独立上游与八轮 EDDY
+### 历史对照 · 2026-10-02 的独立上游与八轮 EDDY
 
 历史对照绑定集成提交 b3ccafe0，一例 104×104×72×105 DWI，5 个 b0 及两组各 50 个非 b0。FSL 6.0.7.4 / EDDY 2111.0，Python 3.11.16 / Torch 2.5.1，H100，双方 8 CPU 线程，固定种子 12345。FNIT 使用 TF32 / FP32，分配上限 20 GB。双方各自生成 TOPUP 和 SynthStrip 上游输入，误差包含完整上游差异。
 
@@ -311,8 +294,8 @@ eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
-| 2026-12-13 | 独立复测 | 新增末轮分壳，核对运动与旋转方向 | [新 4 人](../../validation/standard/independent/README.md)及[原 10 人](final_shell_20261213/README.md) |
-| 2026-12-13 | EDDY 双壳消融 | 可选按壳统计离群阈值和无场偏移模型，保留原默认值 | [测试与参数检查](../../tests/eddy/test_cpu_reference_options.py) |
+| 2026-12-13 | 当前实现 | 固定运动拟合与最终分壳复核，核对运动与旋转方向 | [新 4 人](../../validation/standard/independent/README.md)及[原 10 人](final_shell_20261213/README.md) |
+| 2026-12-13 | 历史消融 | 对比切片统计和场偏移拟合对运动及影像的影响 | [测试与参数检查](../../tests/eddy/test_cpu_reference_options.py) |
 | 2026-12-13 | H200 | 样条预滤波、重复配准和离群重算加速，新增最终视野选项 | [真实双壳对照](../../validation/eddy/optimizations/20261213_h200/README.md) |
 | 2026-10-02 | b3ccafe0 | SynthStrip及匹配TOPUP上游重新配对 | [一例完整105帧](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json) |
 | 2026-10-02 | 参数转发修复 | 原始输入CLI正确转发ref_scan_no/gp_seed，接口兼容 | CLI/wrapper回归，未改写已有整链时钟 |

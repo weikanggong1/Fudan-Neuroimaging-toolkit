@@ -2,7 +2,6 @@
 
 import argparse
 
-from .core import MMORFConfig
 from .standalone import run_mmorf
 
 
@@ -19,7 +18,6 @@ def _arguments(parser):
     parser.add_argument("--no-auto-linear", action="store_true", help="use identity for unspecified linear matrices")
     parser.add_argument("-o", "--output-dir", required=True)
     parser.add_argument("--device")
-    parser.add_argument("--optimizer", choices=("lbfgs", "scg"), default="lbfgs")
     parser.add_argument("--overwrite", action="store_true")
 
 
@@ -45,7 +43,6 @@ def run(args):
         scalar_weights=args.scalar_weight,
         auto_linear=not args.no_auto_linear,
         device=args.device,
-        config=MMORFConfig(optimizer=args.optimizer),
         output_dir=args.output_dir,
         overwrite=args.overwrite,
     )

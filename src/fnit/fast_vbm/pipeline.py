@@ -11,7 +11,8 @@ import numpy as np
 import torch
 
 from .._nib import FNITNifti1Image, load_image, new_image
-from ..fast import FASTResult, TorchFAST
+from ..fast import FASTResult
+from ..fast.pipeline import _OrderedFAST
 from .registration import VBMRegistrationResult, _register_gm
 from .synthmorph_backend import SynthMorphDeformRegistration
 
@@ -234,7 +235,6 @@ class FastVBM:
         synthstrip_weights=None,
         synthmorph_weights=None,
         bias_correction=True,
-        fast_execution="tensor",
         synthmorph_extent=256,
         synthmorph_hyper=0.5,
         synthmorph_steps=7,
@@ -260,17 +260,13 @@ class FastVBM:
                 "registration_backend must be 'synthmorph' or 'fnirt'"
             )
         self.registration_backend = registration_backend
-        if fast_execution not in ("tensor", "fsl"):
-            raise ValueError("fast_execution must be 'tensor' or 'fsl'")
-        self.fast_execution = fast_execution
         self.threads = threads
         self.extractor = None
         self.deform_model = None
-        self.fast = TorchFAST(
+        self.fast = _OrderedFAST(
             device=self.device,
             threads=threads,
             bias_fwhm_mm=20.0 if bias_correction else 0.0,
-            execution=fast_execution,
         )
         self.bias_correction = bias_correction
         self.synthmorph_extent = synthmorph_extent

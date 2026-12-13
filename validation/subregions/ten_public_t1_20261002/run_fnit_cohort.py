@@ -113,7 +113,7 @@ def main():
                  runtime_python_files=len(runtime), manifest=identity(manifest_path), assets=assets,
                  run_driver=identity(driver), observer=identity(observer), queue_script=identity(Path(__file__)),
                  observer_changes_solver_options=False, reference_used_for_fitting=False,
-                 optimization="fast", threads_per_process=4, own_memory_limit_mib=MEMORY_LIMIT_MIB,
+                 threads_per_process=4, own_memory_limit_mib=MEMORY_LIMIT_MIB,
                  physical_gpu_by_mode=gpus, started_unix=time.time(), runs=[])
     lock = threading.RLock()
 
@@ -171,7 +171,7 @@ def main():
                 raise ValueError("Allocator budget exceeds declared 20 GB")
             command = [args.python, str(observer), "--run-driver", str(driver), "--t1", str(inputs[0]),
                        "--atlas-root", str(assets_root / "atlases"), "--structures", "all",
-                       "--optimization", "fast", "--device", "cuda:0", "--gpu-memory-fraction", str(fraction),
+                       "--device", "cuda:0", "--gpu-memory-fraction", str(fraction),
                        "--output-dir", str(output)]
             if mode == "stage":
                 command += ["--aseg", str(inputs[1]), "--wmparc", str(inputs[2])]

@@ -2,7 +2,7 @@
 
 [逐人速度、逐区精度和配对脑图](RESULTS.md)
 
-`FNIT_fs_segment_subregions` 在 H200 上分割脑干、丘脑、海马和杏仁核。测试使用 [OpenNeuro ds000114 v1.0.2](https://doi.org/10.18112/openneuro.ds000114.v1.0.2) 的 `ses-test` T1，固定 `sub-01` 至 `sub-10`。第 1 人曾用于开发，汇总分别给出全部与排除第 1 人的结果。
+`FNIT_fs_segment_subregions` 在 H200 上分割脑干、丘脑、海马和杏仁核。测试使用 [OpenNeuro ds000114 v1.0.2](https://doi.org/10.18112/openneuro.ds000114.v1.0.2) 的 `ses-test` T1，固定 `sub-01` 至 `sub-10`。原队列标记第 1 人为开发样本。本次还根据第 10 人诊断了网格问题，故以下十人均按回归测试解读。汇总中保留的原始分组只用于追溯。
 
 | 模式 | FNIT 输入 | 独立参考 | 能回答的问题 |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ result = FNIT_fs_segment_subregions(
     coarse_segmentation=mri / "aseg.mgz",      # 同网格整数粗分割
     wmparc=mri / "wmparc.mgz",                 # 同网格整数白质分区
     atlas_root="/data/benchmarks/subregions/stage/atlas",
-    device="cuda:0", threads=4, optimization="fast", parallel_regions=False,
+    device="cuda:0", threads=4, parallel_regions=False,
     output_dir="/data/benchmarks/subregions/standalone",
     save_highres=True, save_posteriors=False,
 )

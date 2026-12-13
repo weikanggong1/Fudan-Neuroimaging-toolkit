@@ -56,6 +56,10 @@ Python 入口为 `from validation.eddy.independent_1213.prepare import prepare`�
 
 原软件调用使用 `eddy_cpu diffusion`，根据前三行输入生成实际文件路径。固定 `--flm=quadratic --slm=linear --resamp=jac --niter=2 --fwhm=4,0 --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=8`，单例超时为 10800 秒。原版进程墙钟包含启动、读写、计算，不计下载、准备、排队和校验。输出为 `native.nii`、旋转梯度、52 × 16 参数表和 52 × 68 离群切片标记，另有 `reference.json` 保存命令、时间和摘要。候选与原版应逐人配对，开发和留出结果分开汇总。原版方法、输出视野及比较规则见[原 52 帧优化报告](../optimizations/20261213_h200/README.md)和 [FSL EDDY 文档](https://fsl.fmrib.ox.ac.uk/fsl/docs/diffusion/eddy/index.html)。
 
+## 核验实现
+
+当前 EDDY 在运动估计结束后按扩散壳复核离群切片。测量和评分自动核对计时脚本、CUDA/TF32、迭代参数以及 `metadata.json` 与 `fnit.eddy_qc.json` 的 `outlier_check` 字段。现行工具只为这一实现计分。既往消融数据请查阅[历史分组汇总](../../standard/independent/summary-three/summary.csv)。
+
 ## 单项评分
 
 `--data` 是某人的 `input/编号`。`--reference` 是同人的独立 CPU 结果目录。`--candidate` 是 [measure.py](../optimizations/20261213_h200/measure.py) 的输出根目录，必须包含 `metadata.json` 和首次实测的 `1/timing.json`。`--out` 为新建的配对 JSON。`--source` 可指向候选版本实际使用的 `src/fnit/eddy` 目录，逐文件复核 Python 源码及文件列表。省略时保留测量回执中的实现摘要，`source_checked=false`。调用者须自行确保 FNIT 候选与原版参考来自同一台评估机器。

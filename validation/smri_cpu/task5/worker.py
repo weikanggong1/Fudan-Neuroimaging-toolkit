@@ -24,7 +24,6 @@ def main():
     parser.add_argument("--assets-dir", type=Path)
     parser.add_argument("--native-bin-dir", type=Path)
     parser.add_argument("--structures", default="all")
-    parser.add_argument("--optimization", choices=("fast", "balanced"), default="fast")
     parser.add_argument("--hemisphere-workers", type=int, choices=(1, 2), default=1)
     parser.add_argument("--native-optimizations", choices=("auto", "original"), default="auto")
     parser.add_argument("--save-posteriors", action="store_true")
@@ -51,7 +50,7 @@ def main():
             t1=args.t1, atlas_root=args.atlas_root, structures=args.structures,
             coarse_segmentation=args.aseg, wmparc=args.wmparc,
             synthseg_weights=args.weights_dir, synthseg_parc_weights=args.weights_dir,
-            device=args.device, threads=args.threads, optimization=args.optimization,
+            device=args.device, threads=args.threads,
             output_dir=args.output_dir, save_highres=True,
             save_posteriors=args.save_posteriors)
         timings = dict(result.timings)

@@ -31,7 +31,8 @@ def main():
     import numpy as np
     import torch
     from numba import njit, prange, set_num_threads
-    from fnit.fast import TorchFAST, algorithm
+    from fnit.fast import algorithm
+    from fnit.fast.pipeline import _OrderedFAST
 
     torch.set_num_threads(8)
     torch.set_num_interop_threads(1)
@@ -99,7 +100,7 @@ def main():
 
     started = time.perf_counter()
     try:
-        result = TorchFAST(device="cpu", threads=8, execution="fsl")(args.image, mask=args.mask)
+        result = _OrderedFAST(device="cpu", threads=8)(args.image, mask=args.mask)
     finally:
         torch.exp, torch.log = old_exp, old_log
     report["api_seconds_with_trace"] = time.perf_counter() - started

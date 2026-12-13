@@ -233,10 +233,8 @@ class TorchEDDYFSL2111:
         movement=_init_movement_from_topup(topup,ind,acq,raw_np.shape[:3],voxel_sizes,device)
         params=torch.zeros((len(bv),16),device=device,dtype=torch.float32); params[:,:6]=movement
         dwi_local_b=bvals_t[dwi_global]; dwi_local_g=bvec_t[dwi_global]
-        # The no-field model keeps the 16th output column at zero.
-        # Its six motion components and nine quadratic EC terms are fitted
-        # without an additional constant phase-encode displacement.
-        dwi_active = range(15 if cfg.offset_model == "none" else 16)
+        # Six rigid parameters and ten quadratic EC coefficients, including the offset.
+        dwi_active = range(16)
         old_outliers=torch.zeros((len(dwi_global),raw_np.shape[2]),dtype=torch.bool,device=device)
         nsv_final=torch.zeros_like(old_outliers,dtype=torch.float32); nsq_final=torch.zeros_like(nsv_final)
         iter_log=[]; started=time.perf_counter()
@@ -280,7 +278,7 @@ class TorchEDDYFSL2111:
                 pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
             ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                      cfg.ol_nstd, cfg.ol_nvox,
-                                     shells=gp.groups if cfg.outlier_statistics == "shell" else None)
+                                     shells=None)
             old_outliers=ol.outlier_map.clone(); nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
             # Register() replaces only from the second DWI iteration onward and then reloads GP.
             replaced = {}
@@ -308,14 +306,13 @@ class TorchEDDYFSL2111:
                                            derivative_cache=derivative_cache,**model_constants)
                 params[gi]=pnew; update_log.append(diag)
             params[dwi_global,6:]=apply_slm_linear(params[dwi_global,6:],dwi_local_b,dwi_local_g)
-            if cfg.offset_model != "none":
-                m,e=separate_offset_from_movement(params[dwi_global,:6],params[dwi_global,6:],dwi_local_b,dwi_local_g,
-                                                  phase[dwi_global],readout[dwi_global],voxel_sizes)
-                params[dwi_global,:6]=m; params[dwi_global,6:]=e
-                # SeparateFieldOffsetFromMovement itself reapplies the DWI and overall
-                # location references in eddy 2111.0; this affects the next GP iteration.
-                params[dwi_global,:6]=rereference_movement(params[dwi_global,:6],0,raw_np.shape[:3],voxel_sizes)
-                params[:,:6]=rereference_movement(params[:,:6],ref_scan_no,raw_np.shape[:3],voxel_sizes)
+            m,e=separate_offset_from_movement(params[dwi_global,:6],params[dwi_global,6:],dwi_local_b,dwi_local_g,
+                                              phase[dwi_global],readout[dwi_global],voxel_sizes)
+            params[dwi_global,:6]=m; params[dwi_global,6:]=e
+            # SeparateFieldOffsetFromMovement itself reapplies the DWI and overall
+            # location references in eddy 2111.0; this affects the next GP iteration.
+            params[dwi_global,:6]=rereference_movement(params[dwi_global,:6],0,raw_np.shape[:3],voxel_sizes)
+            params[:,:6]=rereference_movement(params[:,:6],ref_scan_no,raw_np.shape[:3],voxel_sizes)
             iter_log.append({'stage':'dwi','iteration':it,'fwhm_mm':float(fwhm),'gp_seed':getattr(gp,'data_selector_seed',None),
                              'outliers':int(old_outliers.sum().item()),'mean_update_mss':float(np.mean([x['mss'] for x in update_log]))})
             print(f'EDDY DWI iteration {it + 1}/{cfg.niter}: {time.perf_counter() - started:.1f}s',flush=True)
@@ -349,12 +346,12 @@ class TorchEDDYFSL2111:
             pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
         ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                  cfg.ol_nstd, cfg.ol_nvox,
-                                 shells=gp.groups if cfg.outlier_statistics in ("shell", "final_shell") else None)
+                                 shells=gp.groups)
         old_outliers=ol.outlier_map; nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
-        if cfg.outlier_statistics == "final_shell":
-            # The GP and final detection used the fitted scan series. Apply
-            # only the final rejection list to a pristine copy of the input.
-            work.copy_(original)
+        # Registration uses the joint DWI population to keep the motion fit stable.
+        # The last check uses each shell's residual distribution. Do not carry a
+        # registration-time replacement into the output if its flag was cleared.
+        work.copy_(original)
         final_slices = _replace_outliers(
             old_outliers, dwi_global, work, gp, params, susceptibility, phase, readout,
             voxel_sizes, cfg.spline_precision, common_mask, model_constants, 0.99)
@@ -383,8 +380,7 @@ class TorchEDDYFSL2111:
         rrms=_movement_displacement_rms(params[:,:6],mask_t,raw_np.shape[:3],voxel_sizes,pe_axis)
         elapsed=time.perf_counter()-started
         qc={'backend':'fsl2111_strict','fsl_eddy_version':FSL_EDDY_VERSION,'fsl_eddy_commit':FSL_EDDY_COMMIT,
-            'output_fov':cfg.output_fov, 'outlier_statistics':cfg.outlier_statistics,
-            'offset_model':cfg.offset_model,
+            'output_fov':cfg.output_fov, 'outlier_check':'within_shell_after_registration',
             'device':str(device),'tf32':cfg.use_tf32,'elapsed_seconds':elapsed,'iterations':iter_log,
             'gp_seed_override':gp_seed,'peak_cuda_memory_bytes':(torch.cuda.max_memory_allocated(device) if device.type=='cuda' else None)}
         return StrictEDDYResult(image_like(np.moveaxis(out.detach().cpu().numpy(),0,-1),nim),rg.T.detach().cpu().numpy(),

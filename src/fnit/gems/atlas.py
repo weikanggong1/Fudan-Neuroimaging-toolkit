@@ -10,10 +10,38 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import gzip
+import operator
 from pathlib import Path
+import re
 from typing import Iterable
 
 import numpy as np
+
+
+# A collection may contain dozens of training meshes. Check ordinary rows
+# without converting three discarded coordinates or allocating a position array.
+_POSITION_ROW = re.compile(
+    r"\s*([0-9]+)" + r"\s+[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?" * 3 + r"\s*"
+)
+
+
+def _skip_position(stream, n_points, point_map):
+    for _ in range(n_points):
+        line = stream.readline()
+        row = _POSITION_ROW.fullmatch(line)
+        if row:
+            point_id = int(row[1])
+        else:
+            # Retain float() syntax for uncommon spellings, and the original
+            # allowance for columns after the three coordinates.
+            fields = line.split()
+            if len(fields) < 4:
+                raise ValueError("Malformed AtlasMesh position")
+            point_id = int(fields[0])
+            for value in fields[1:4]:
+                float(value)
+        if point_id not in point_map:
+            raise KeyError(point_id)
 
 
 def _open_text(path: str | Path):
@@ -165,6 +193,7 @@ class GEMSAtlas:
             n_cells = _header_value(stream.readline(), "Number of cells:")
             n_labels = _header_value(stream.readline(), "Number of labels:")
             n_meshes = _header_value(stream.readline(), "Number of meshes:")
+            mesh_index = operator.index(mesh_index)
             if mesh_index < 0 or mesh_index >= n_meshes:
                 raise IndexError(f"mesh_index {mesh_index} outside 0..{n_meshes-1}")
 
@@ -180,16 +209,19 @@ class GEMSAtlas:
                 reference[i] = tuple(map(float, fields[1:4]))
 
             stiffness = _header_value(stream.readline(), "K:", float)
-            positions: list[np.ndarray] = []
+            position = np.empty((n_points, 3), dtype=np.float64)
             for m in range(n_meshes):
                 marker = stream.readline().strip().lower()
                 if not marker.startswith("position"):
                     raise ValueError(f"AtlasMesh missing Position {m} section")
-                position = np.empty((n_points, 3), dtype=np.float64)
+                if m != mesh_index:
+                    _skip_position(stream, n_points, point_map)
+                    continue
                 for _ in range(n_points):
                     fields = stream.readline().split()
+                    if len(fields) < 4:
+                        raise ValueError("Malformed AtlasMesh position")
                     position[point_map[int(fields[0])]] = tuple(map(float, fields[1:4]))
-                positions.append(position)
 
             if not stream.readline().strip().lower().startswith("cells"):
                 raise ValueError("AtlasMesh missing Cells section")
@@ -222,5 +254,5 @@ class GEMSAtlas:
             label_names = tuple(f"label-{i}" for i in range(n_labels))
         else:
             label_ids, label_names = read_compression_lut(compression_lut, n_labels)
-        return cls(reference, positions[mesh_index], np.asarray(tetrahedra, dtype=np.int64),
+        return cls(reference, position, np.asarray(tetrahedra, dtype=np.int64),
                    alphas, stiffness, can_move, label_ids, label_names)

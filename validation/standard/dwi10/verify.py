@@ -86,15 +86,25 @@ def validate_input(args, number, source):
 def score_eddy(args, i, source, output, ref, meta):
     config, row = eddy.measurement(output)
     old = read(EPATH / "full52.json")
-    require(config["source"] == old["source"]["after"], "Different EDDY source")
-    for key in ("filetype", "output_fov", "iterations", "profile", "topup", "threads", "device", "script"):
+    historical = bool(args.previous)
+    for key in ("filetype", "output_fov", "iterations", "profile", "topup", "threads", "device"):
         require(config[key] == old["meta"][key], "Different EDDY setting " + key)
     names = ("dwi.nii", "mask.nii", "index.txt", "bval", "bvec", "acqparams.txt")
     inputs = binding(source, names)
     require(config["inputs"] == inputs and all(meta["sha256"][k] == v for k, v in inputs.items()),
             "EDDY input mismatch")
     source_root = V.parent / "src/fnit/eddy"
-    require(binding(source_root, config["source"]) == config["source"], "EDDY implementation changed")
+    if historical:
+        require(config["source"] == old["source"]["after"] and config["script"] == old["meta"]["script"],
+                "Different historical EDDY source")
+    else:
+        actual = {str(p.relative_to(source_root)): digest(p) for p in source_root.rglob("*.py")}
+        qc = read(output / "1/fnit.eddy_qc.json")
+        require(config["source"] == actual and config["script"] == digest(EPATH / "measure.py"),
+                "Current EDDY implementation changed")
+        require(config.get("outlier_check") == qc.get("outlier_check") == "within_shell_after_registration"
+                and qc["gp_seed_override"] == 12345 and qc["tf32"] and qc["output_fov"] == config["output_fov"],
+                "Current EDDY QC does not match the prepared protocol")
     full = read(ref / "reference.json")
     require(full["outputs"] == binding(ref, full["outputs"]), "Modified native EDDY output")
     native = eddy.verify_reference(ref, config)
@@ -111,6 +121,7 @@ def score_eddy(args, i, source, output, ref, meta):
                 and native == old["fsl"] and metric_equal(scores, old["default"]),
                 "First scan no longer matches public full-FOV EDDY")
     return dict(inputs=inputs, fnit_s=row["seconds"], reference_s=native["seconds"],
+                implementation="archived" if historical else "current",
                 peak_bytes=row["allocated"], reference_executable=native["executable"],
                 candidate_outputs=row["outputs"], reference_outputs=native["outputs"],
                 metrics=scores, stage_s=row["stages_s"], candidate_source_sha256=digest(output/"metadata.json"),

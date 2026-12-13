@@ -1,6 +1,7 @@
 """Paired benchmark on independently bound split-shell acquisitions."""
 
 import argparse
+import csv
 import json
 import os
 import socket
@@ -14,7 +15,6 @@ from validation.standard.anatomy import digest
 from validation.standard.metrics import compare
 from validation.standard.run import external, timed, write
 
-from validation.eddy.independent_1213.score import identify
 from validation.standard.expanded.mmorf_native import native_pair
 
 
@@ -28,6 +28,8 @@ def require(cond, reason):
 
 
 def prepare(data, base):
+    from validation.eddy.independent_1213.score import identify
+
     case = identify(data)
     require(str(case["case"]) == base.name, "subject differs from the frozen split")
     manifest = read(data / "provenance.json")
@@ -72,13 +74,31 @@ def prepare(data, base):
     write(base / "ready.json", record)
 
 
-def verify(base):
+def verify(base, *, regression=False):
     data = read(base / "ready.json")
-    expected = {"identity.mat"} | {
-        side + "/" + key
-        for side in ("mov", "ref")
-        for key in ("b0.nii", "mask.nii", "tensor.nii", "bval", "bvec")
-    }
+    if regression:
+        # The original split-shell runs retained only the images consumed by
+        # FNIT and the scoring mask. They must have a bound CPU receipt.
+        with Path(__file__).with_name("mmorf.csv").open() as stream:
+            cases = {r["case"]: r for r in csv.DictReader(stream) if r["study"] == "ds000114"}
+        native = read(base / "native.json")
+        require(
+            base.name in cases
+            and data["input_sha256"]["dwi"] == cases[base.name]["input_digest"]
+            and native["binding"] == digest(base / "ready.json")
+            and native["executable"] == cases[base.name]["cpu_sha256"]
+            and native["seconds"] == float(cases[base.name]["cpu_s"]),
+            "input or original CPU receipt differs from the regression cohort",
+        )
+        expected = {"ref/mask.nii"} | {
+            f"{side}/{file}" for side in ("mov", "ref") for file in ("b0.nii", "tensor.nii")
+        }
+    else:
+        expected = {"identity.mat"} | {
+            side + "/" + key
+            for side in ("mov", "ref")
+            for key in ("b0.nii", "mask.nii", "tensor.nii", "bval", "bvec")
+        }
     require(
         set(data["inputs"]) == expected
         and all(digest(base / k) == v for k, v in data["inputs"].items()),
@@ -126,11 +146,11 @@ def cpu(base):
     print(base.name, sec, flush=True)
 
 
-def candidate(base, target):
+def candidate(base, target, *, regression=False):
     from fnit import FNIT_mmorf
-    from fnit.mmorf import MMORFConfig, core
+    from fnit.mmorf import core
 
-    verify(base)
+    verify(base, regression=regression)
     target.mkdir(parents=True, exist_ok=False)
     params = {
         k + "_" + modality: base / folder / name
@@ -142,7 +162,6 @@ def candidate(base, target):
     sec, result = timed(
         lambda: FNIT_mmorf(
             **params,
-            config=MMORFConfig(optimizer="scg"),
             auto_linear=False,
             device="cuda:0",
             output_dir=target / "fnit",
@@ -179,8 +198,8 @@ def candidate(base, target):
     del result
 
 
-def score(base, target):
-    verify(base)
+def score(base, target, *, regression=False):
+    verify(base, regression=regression)
     a, b = read(target / "timing.json"), read(base / "native.json")
     require(
         a["binding"] == b["binding"] == digest(base / "ready.json")
@@ -250,8 +269,12 @@ def main():
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--out", type=Path)
     p.add_argument("--cases", nargs="+", required=True)
+    p.add_argument("--regression", action="store_true", help="Reuse the ten ds000114 CPU receipts")
     a = p.parse_args()
-    if len(set(a.cases)) != len(a.cases) or not set(a.cases) <= set("1234"):
+    if a.regression and a.mode not in ("gpu", "score"):
+        p.error("regression requires existing inputs and CPU results")
+    cases = {f"{i:02d}" for i in range(1, 11)} if a.regression else set("1234")
+    if len(set(a.cases)) != len(a.cases) or not set(a.cases) <= cases:
         p.error("invalid case identifiers")
     if a.mode == "prepare" and (not a.inputs or len(a.inputs) != len(a.cases)):
         p.error("one input per case")
@@ -270,9 +293,9 @@ def main():
         elif a.mode == "native":
             cpu(base)
         elif a.mode == "gpu":
-            candidate(base, a.out.resolve() / case)
+            candidate(base, a.out.resolve() / case, regression=a.regression)
         else:
-            score(base, a.out.resolve() / case)
+            score(base, a.out.resolve() / case, regression=a.regression)
 
 
 if __name__ == "__main__":
