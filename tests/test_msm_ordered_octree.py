@@ -20,23 +20,21 @@ def deformed_shared_edges():
     assert np.all(np.sum(np.cross(triangles[:, 1]-triangles[:, 0],
                                  triangles[:, 2]-triangles[:, 0])*triangles.mean(1), axis=1) > 0)
     warped = _sphere_warp(torch.from_numpy(queries), vertices, faces, torch.from_numpy(moved),
-                          'cpu', 'optimized', source_precision=True).numpy()
+                          'cpu', source_precision=True).numpy()
     return moved, faces, warped
 
 
 @pytest.mark.parametrize('device', ['cpu', pytest.param('cuda:0', marks=pytest.mark.skipif(
     not torch.cuda.is_available(), reason='CUDA required'))])
-@pytest.mark.parametrize('source_precision', [False, True])
-def test_deformed_shared_edges_use_fixed_original_octree_faces(device, source_precision):
+def test_deformed_shared_edges_use_fixed_original_octree_faces(device):
     vertices, faces, query = deformed_shared_edges()
     # Independent pinned af5c... newMSM Octree API measured these generated
     # queries. No real subject coordinates or registered sphere is stored.
     rows = [299, 327, 407, 1141, 1143, 1246, 1252]
     expected_faces = [76, 92, 139, 76, 76, 92, 92]
-    for execution in ('reference', 'optimized'):
-        mapper = RadialSphereMap(vertices, faces, device, execution=execution,
-                                 source_precision=source_precision)
-        ids, weights, patches = mapper.weights(torch.as_tensor(query[rows], device=device), batch_size=3)
+    for batch_size in (3, len(rows)):
+        mapper = RadialSphereMap(vertices, faces, device)
+        ids, weights, patches = mapper.weights(torch.as_tensor(query[rows], device=device), batch_size=batch_size)
         assert patches.cpu().tolist() == expected_faces
         assert torch.equal(ids.cpu(), torch.as_tensor(faces[expected_faces]))
         assert torch.isfinite(weights).all()

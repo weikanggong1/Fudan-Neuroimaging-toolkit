@@ -103,7 +103,7 @@ def _mean_neighbor_distance(vertices,faces):
 
 
 class _RigidCost:
-    def __init__(self,vertices,faces,source,reference,device,simval=1,execution="optimized"):
+    def __init__(self,vertices,faces,source,reference,device,simval=1):
         from .msmsulc import RadialSphereMap
         from . import _fastpd_native
         self.wls_cost=_fastpd_native.source_wls_cost
@@ -117,7 +117,7 @@ class _RigidCost:
         reference_mean=np.add.accumulate(np.asarray(reference,dtype=np.float64))[-1]/len(reference)
         self.centered_source=self.source-source_mean
         self.centered_reference=self.reference-reference_mean
-        self.mapper=RadialSphereMap(vertices,faces,device,execution=execution)
+        self.mapper=RadialSphereMap(vertices,faces,device)
         self.normal_incident=_normal_incident(faces,len(vertices),device)
         incident=[[] for _ in vertices]
         for triangle in faces:
@@ -165,7 +165,7 @@ class _RigidCost:
         return self.wls_cost(payload.detach().cpu().numpy(),len(positions),ids.shape[1],self.sigma)
 
 
-def _affine_initialization(vertices,faces,source,reference,device,config,execution="optimized"):
+def _affine_initialization(vertices,faces,source,reference,device,config):
     """Run the original finite-difference update and rejection sequence.
 
     newMSM's historical NMI option 3 becomes pairwise Pearson option 2. A
@@ -173,7 +173,7 @@ def _affine_initialization(vertices,faces,source,reference,device,config,executi
     Pearson evaluation, so the pair term is sign(centered_a*centered_b).
     """
     rotation=torch.eye(3,dtype=torch.float64,device=device)
-    cost=_RigidCost(vertices,faces,source,reference,device,config.simval[0],execution)
+    cost=_RigidCost(vertices,faces,source,reference,device,config.simval[0])
     positions=cost.vertices.clone()
     zero=cost.evaluate_positions(positions);initial=zero;best=zero;min_iter=0;loop=0;evaluations=1
     spacing=config.affine_gradient_spacing

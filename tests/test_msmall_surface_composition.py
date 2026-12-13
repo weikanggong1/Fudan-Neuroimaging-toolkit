@@ -71,7 +71,7 @@ def test_fsLR_warp_is_composed_on_native_msmsulc_before_projection(tmp_path, mon
     monkeypatch.setattr("fnit.fmri.surface_pipeline.subprocess.run",
                         compose)
     result, topology = _refine_msmall(inputs, native_spheres, geometry, assets,
-                                      tmp_path / "result", MSMAllConfig(), "cpu", "optimized", "wb_command", parallel=False)
+                                      tmp_path / "result", MSMAllConfig(), "cpu", "wb_command", parallel=False)
     assert topology == {"L": "fsLR32k", "R": "fsLR32k"}
     for hemisphere, initial_native, command, output in zip("LR", native_spheres, commands, result):
         assert command[1:4] == ["-surface-sphere-project-unproject", str(initial_native),
@@ -92,7 +92,7 @@ def test_native_features_use_initial_native_registration_without_atlas_compositi
         raise AssertionError("native topology must not be composed as a 32k warp")
     monkeypatch.setattr("fnit.fmri.surface_pipeline.subprocess.run", forbidden)
     _, topology = _refine_msmall(inputs, native_spheres, geometry, assets, tmp_path / "result",
-                                MSMAllConfig(), "cpu", "optimized", "wb_command", parallel=False)
+                                MSMAllConfig(), "cpu", "wb_command", parallel=False)
     assert topology == {"L": "native", "R": "native"}
     assert observed["inputs"]["L"].initial_sphere == native_spheres[0]
 
@@ -117,7 +117,7 @@ def test_native_feature_topology_uses_registration_sphere_not_midthickness_order
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             AssertionError("native MSMAll must not call Workbench composition")))
     _, topology = _refine_msmall(inputs, native_spheres, tuple(reordered), assets,
-                                tmp_path / "result", MSMAllConfig(), "cpu", "optimized",
+                                tmp_path / "result", MSMAllConfig(), "cpu",
                                 "wb_command", parallel=False)
     assert topology == {"L": "native", "R": "native"}
     assert observed["inputs"]["L"].initial_sphere == native_spheres[0]
@@ -132,7 +132,7 @@ def test_unknown_feature_topology_fails_before_registration(tmp_path, monkeypatc
     monkeypatch.setattr(fnit.msm, "run_msmall", forbidden)
     with pytest.raises(ValueError, match="matching native topology or the canonical"):
         _refine_msmall(inputs, native_spheres, geometry, assets, tmp_path / "result",
-                      MSMAllConfig(), "cpu", "optimized", "wb_command", parallel=False)
+                      MSMAllConfig(), "cpu", "wb_command", parallel=False)
 
 
 def test_final_composed_native_fold_is_reported_without_changing_coordinates(tmp_path, monkeypatch):
@@ -151,7 +151,7 @@ def test_final_composed_native_fold_is_reported_without_changing_coordinates(tmp
     references = {hemi: save_mesh(tmp_path / f"{hemi}.baseline.surf.gii", 2) for hemi in "LR"}
     result, _ = _refine_msmall(
         inputs, native_spheres, geometry, assets, tmp_path / "result", MSMAllConfig(),
-        "cpu", "optimized", "wb_command", parallel=False, native_qc_references=references,
+        "cpu", "wb_command", parallel=False, native_qc_references=references,
     )
     report = json.loads((tmp_path / "result/msmall/native_composition_report.json").read_text())
     assert report["L"]["folded_output_faces"] > 0
@@ -235,7 +235,7 @@ def test_final_native_repair_rechecks_saved_float32_and_preserves_solver(
     references = dict(zip("LR", native_spheres))
     result, topology = _refine_msmall(
         inputs, native_spheres, geometry, assets, tmp_path / "result", MSMAllConfig(),
-        "cpu", "optimized", "wb_command", parallel=False,
+        "cpu", "wb_command", parallel=False,
         native_qc_references=references, qc_policy="repair",
     )
     report = json.loads((tmp_path / "result/msmall/native_composition_report.json").read_text())
@@ -275,7 +275,7 @@ def test_final_native_error_refuses_folded_composition_without_changing_it(tmp_p
     with pytest.raises(RuntimeError, match="BOLD projection refused"):
         _refine_msmall(
             inputs, native_spheres, geometry, assets, tmp_path / "result", MSMAllConfig(),
-            "cpu", "optimized", "wb_command", parallel=False, qc_policy="error",
+            "cpu", "wb_command", parallel=False, qc_policy="error",
         )
     report = json.loads((tmp_path / "result/msmall/native_composition_report.json").read_text())
     assert report["orientation_qc"] == "warning"
@@ -300,7 +300,7 @@ def test_failed_native_repair_is_rejected_after_saved_gifti_check(tmp_path, monk
     with pytest.raises(RuntimeError, match="fold repair did not pass QC"):
         _refine_msmall(
             inputs, native_spheres, geometry, assets, tmp_path / "result", MSMAllConfig(),
-            "cpu", "optimized", "wb_command", parallel=False, qc_policy="repair",
+            "cpu", "wb_command", parallel=False, qc_policy="repair",
         )
     report = json.loads((tmp_path / "result/msmall/native_composition_report.json").read_text())
     assert report["L"]["fold_repair"]["success"] is False
@@ -315,7 +315,7 @@ def test_unknown_final_native_policy_fails_before_solver(tmp_path, monkeypatch):
     monkeypatch.setattr("fnit.msm.run_msmall", forbidden)
     with pytest.raises(ValueError, match="qc_policy must be"):
         _refine_msmall(inputs, native_spheres, geometry, assets, tmp_path / "result",
-                      MSMAllConfig(), "cpu", "optimized", "wb_command", qc_policy="invalid")
+                      MSMAllConfig(), "cpu", "wb_command", qc_policy="invalid")
 
 
 def test_double_precision_repair_cannot_pass_with_a_fold_in_saved_float32(tmp_path, monkeypatch):
@@ -343,7 +343,7 @@ def test_double_precision_repair_cannot_pass_with_a_fold_in_saved_float32(tmp_pa
     monkeypatch.setattr("fnit.msm._native_repair.repair_native_sphere", near_edge_repair)
     with pytest.raises(RuntimeError, match="fold repair did not pass QC"):
         _refine_msmall(inputs, native_spheres, geometry, assets, tmp_path / "result",
-                      MSMAllConfig(), "cpu", "optimized", "wb_command", parallel=False,
+                      MSMAllConfig(), "cpu", "wb_command", parallel=False,
                       qc_policy="repair")
     report = json.loads((tmp_path / "result/msmall/native_composition_report.json").read_text())
     assert report["L"]["fold_repair"]["success"] is False

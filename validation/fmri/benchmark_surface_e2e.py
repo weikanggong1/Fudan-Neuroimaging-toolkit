@@ -82,7 +82,6 @@ def main():
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--serial-hemispheres", action="store_true",
                         help="Run L/R sequentially for a paired execution comparison")
-    parser.add_argument("--msm-execution", choices=("optimized", "reference"), default="optimized")
     parser.add_argument("--gpu-memory-limit-gb", type=float, default=20)
     parser.add_argument("--capture-dir", type=Path,
                         help="New protected directory for actual API geometry and MSM inputs")
@@ -222,7 +221,7 @@ def main():
             args.bids_root, args.derivatives_root, subject=args.subject,
             recon_all=args.recon_all, hcp_assets_dir=args.hcp_assets_dir,
             wb_command=args.wb_command, device=args.device, signal="preproc",
-            registered_spheres=None, msm_config=None, msm_execution=args.msm_execution,
+            registered_spheres=None, msm_config=None,
             **execution_options,
         )
         torch.cuda.synchronize(selected)
@@ -317,7 +316,7 @@ def main():
                       "parallel_requested": bool(execution_options.get("parallel")),
                       "parallel_api_supported": "parallel" in supported_options,
                       "cpu_thread_budget": args.threads,
-                      "msm_execution": args.msm_execution,
+                      "msm_execution": "optimized",
                       "registration": metadata["FNIT"]["Registration"],
                       "registration_details": metadata["FNIT"]["RegistrationDetails"],
                       "msm_report": qc["MSM"]["Report"], "coverage": qc["Coverage"]},

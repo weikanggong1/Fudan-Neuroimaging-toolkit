@@ -9,8 +9,7 @@ from fnit.msm.msmsulc import _ico
 
 
 @pytest.mark.parametrize('threads', [1, 2])
-@pytest.mark.parametrize('source_precision', [False, True])
-def test_native_cpu_selection_matches_reference_at_planes_and_shared_edges(threads, source_precision):
+def test_native_cpu_selection_preserves_planes_and_shared_edges(threads):
     vertices, faces = _ico(2)
     vertices = vertices.copy()
     vertices[0] = .7*vertices[0] + .3*vertices[1]
@@ -20,11 +19,11 @@ def test_native_cpu_selection_matches_reference_at_planes_and_shared_edges(threa
     points *= 100/np.linalg.norm(points, axis=1, keepdims=True)
     points = np.r_[points, vertices, vertices[faces[:31]].mean(axis=1)]
     points[-17:, 0] += 1e-13
-    with execution_budget(threads):
-        mapper = RadialSphereMap(vertices, faces, 'cpu', source_precision=source_precision)
-        reference = RadialSphereMap(vertices, faces, 'cpu', execution='reference',
-                                    source_precision=source_precision)
+    with execution_budget(1):
+        reference = RadialSphereMap(vertices, faces, 'cpu')
         expected = reference.weights(torch.as_tensor(points), batch_size=113)
+    with execution_budget(threads):
+        mapper = RadialSphereMap(vertices, faces, 'cpu')
         actual = mapper.weights(torch.as_tensor(points), batch_size=71)
     for first, second in zip(expected, actual):
         assert torch.equal(first, second)

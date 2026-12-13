@@ -194,8 +194,8 @@ def test_gpu_adaptive_resampling_matches_full_reference_chain(dimensions):
     vertices *=100/np.linalg.norm(vertices,axis=1,keepdims=True)
     rng=np.random.default_rng(3829)
     values=rng.normal(size=len(vertices) if dimensions==1 else (len(vertices),dimensions))
-    expected=_adaptive_resample(vertices,faces,values,target,target_faces,device='cuda:0',execution='reference')
-    actual=_adaptive_resample(vertices,faces,values,target,target_faces,device='cuda:0',execution='optimized')
+    expected=_adaptive_resample(vertices,faces,values,target,target_faces,device='cpu')
+    actual=_adaptive_resample(vertices,faces,values,target,target_faces,device='cuda:0')
     np.testing.assert_array_equal(actual,expected)
 
 

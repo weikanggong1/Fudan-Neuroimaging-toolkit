@@ -82,17 +82,12 @@ class RadialSphereMap:
     Candidate pools follow the original incremental Octree and its inclusive
     XYZ child order. Ordinary unique interiors stay on the device; overlapping
     or boundary containment uses literal scalar Point operations in the shared
-    FNIT extension for both values of the historical ``source_precision`` flag.
-    The caller still controls its subsequent warp arithmetic with that flag.
+    FNIT extension.
     """
 
-    def __init__(self, vertices, faces, device, *, execution='optimized', source_precision=False):
-        if execution not in ('optimized', 'reference'):
-            raise ValueError("sphere execution must be 'optimized' or 'reference'")
+    def __init__(self, vertices, faces, device):
         from . import _fastpd_native
 
-        self.execution = execution
-        self.source_precision = source_precision
         self.device = torch.device(device)
         # Native bytes, the Octree and tensor geometry must describe the same
         # snapshot even if the caller later mutates its NumPy arrays.
@@ -130,14 +125,12 @@ class RadialSphereMap:
                 valid[node, :len(pool)] = True
         self.leaf_candidates = torch.tensor(table, device=self.device)
         self.leaf_candidate_valid = torch.tensor(valid, device=self.device)
-        # Reference execution needs the cache for final interpolation as well
-        # as diagnostic comparison; it can still recompute candidate normals.
         self.triangles = self.vertices[self.faces]
         self.normal, self.normal_dot_a, self.edge_normals = _projection_geometry(self.triangles)
         # Candidate geometry depends only on this mapper's frozen surface.
         # Stack the three edge tests so each CUDA operation handles all of
         # them together, preserving Point's scalar arithmetic order.
-        if self.execution == 'optimized' and self.device.type == 'cuda':
+        if self.device.type == 'cuda':
             a, b, c = self.triangles.unbind(-2)
             self.containment_edges = torch.stack((b-a, c-b, a-c), -2)
             self.containment_normals = torch.stack(self.edge_normals, -2)
@@ -174,10 +167,7 @@ class RadialSphereMap:
         return patches, projection
 
     def _project_selected(self, points, patches):
-        if self.execution == 'reference':
-            normal, top, _ = _projection_geometry(self.vertices[self.faces[patches]])
-        else:
-            normal, top = self.normal[patches], self.normal_dot_a[patches]
+        normal, top = self.normal[patches], self.normal_dot_a[patches]
         denominator = _dot(normal, points)
         ratio = (_point_cpu.divide(top, denominator) if _point_cpu.enabled(top, denominator)
                  else top/denominator)
@@ -187,7 +177,7 @@ class RadialSphereMap:
         candidates = self.leaf_candidates[nodes]
         valid = self.leaf_candidate_valid[nodes]
         triangles = self.triangles[candidates]
-        if self.execution == 'reference' or self.device.type != 'cuda':
+        if self.device.type != 'cuda':
             normal, top, normals = _projection_geometry(triangles)
             a, b, c = triangles.unbind(-2)
             edges = torch.stack((b-a, c-b, a-c), -2)
@@ -231,14 +221,14 @@ class RadialSphereMap:
     def weights(self, points, batch_size=None, *, project=True):
         points = points.to(device=self.device, dtype=torch.float64)
         if batch_size is None:
-            batch_size = 32768 if self.execution == 'optimized' else 4096
+            batch_size = 32768
         if batch_size <= 0:
             raise ValueError('sphere batch_size must be positive')
         if not len(points):
             ids = torch.empty((0, 3), dtype=torch.long, device=self.device)
             return ids, torch.empty((0, 3), dtype=torch.float64, device=self.device), ids[:, 0]
         nodes = self._leaf_nodes(points)
-        if self.device.type == 'cpu' and self.execution == 'optimized':
+        if self.device.type == 'cpu':
             patches, projection = self._native_selection(points, nodes)
             record_statistics(octree_native_queries=len(points))
         else:

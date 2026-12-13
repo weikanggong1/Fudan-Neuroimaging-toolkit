@@ -304,7 +304,7 @@ def _orientation_chain(initial, solver, final):
 
 
 def _refine_msmall(inputs, native_spheres, native_geometry, assets, output,
-                   configuration, device, execution, wb_command,
+                   configuration, device, wb_command,
                    parallel=True, cpu_threads=None, native_qc_references=None,
                    qc_policy="report"):
     """Refine native features or compose a prepared fsLR32k registration.
@@ -348,7 +348,7 @@ def _refine_msmall(inputs, native_spheres, native_geometry, assets, output,
             raise ValueError(f"{hemi} MSMAll source features must use matching native topology or the canonical fsLR32k sphere")
         entries[hemi] = entry
     registered = run_msmall(entries, output / "msmall", device=device,
-                           config=configuration, execution=execution,
+                           config=configuration,
                            parallel=parallel, cpu_threads=cpu_threads)
     executable = shutil.which(str(wb_command))
     if executable is None:
@@ -431,7 +431,6 @@ def fMRISurface_pipeline(
     overwrite: bool = False,
     registered_spheres: tuple[str | Path, str | Path] | None = None,
     msm_config: MSMSulcConfig | str | Path | None = None,
-    msm_execution: str = "optimized",
     msmsulc_qc_policy: str = "report",
     msmall_inputs: dict[str, MSMAllInputs] | str | Path | None = None,
     msmall_config: MSMAllConfig | str | Path | None = None,
@@ -515,8 +514,6 @@ def fMRISurface_pipeline(
             msmall_configuration = msmall_config
         else:
             raise TypeError("msmall_config must be MSMAllConfig or a config path")
-    if msm_execution not in ("optimized", "reference"):
-        raise ValueError("msm_execution must be 'optimized' or 'reference'")
     if msmsulc_qc_policy not in ("report", "repair", "error"):
         raise ValueError("msmsulc_qc_policy must be 'report', 'repair' or 'error'")
     if msmall_qc_policy not in ("report", "repair", "error"):
@@ -708,7 +705,7 @@ def fMRISurface_pipeline(
                 parallel=parallel, cpu_threads=budget,
             )
             estimates = run_msmsulc(sulc_inputs, work / "msmsulc", device=device,
-                                   config=configuration, execution=msm_execution,
+                                   config=configuration,
                                    parallel=parallel, cpu_threads=budget,
                                    qc_policy=msmsulc_qc_policy)
             spheres = (Path(estimates["L"]), Path(estimates["R"]))
@@ -730,7 +727,7 @@ def fMRISurface_pipeline(
             registration_details = {
                 "Method": "FNIT MSMSulc-HOCR-FastPD",
                 "Configuration": configuration.to_dict(),
-                "Execution": msm_execution,
+                "Execution": "optimized",
                 "QCPolicy": msmsulc_qc_policy,
                 "Hemispheres": {
                     hemi: {key: report[hemi][key] for key in (
@@ -758,7 +755,7 @@ def fMRISurface_pipeline(
             msmall_started = time.perf_counter()
             spheres, feature_topology = _refine_msmall(
                 msmall_inputs, spheres, (prepared.geometry.left, prepared.geometry.right),
-                assets, work, msmall_configuration, device, msm_execution, wb_command,
+                assets, work, msmall_configuration, device, wb_command,
                 parallel=parallel, cpu_threads=budget,
                 native_qc_references=native_qc_references,
                 qc_policy=msmall_qc_policy,
@@ -777,7 +774,7 @@ def fMRISurface_pipeline(
             registration_details = {
                 "Method": "FNIT MSMAll-HOCR-FastPD",
                 "InitialRegistration": registration_details,
-                "Configuration": msmall_configuration.to_dict(), "Execution": msm_execution,
+                "Configuration": msmall_configuration.to_dict(), "Execution": "optimized",
                 "QCPolicy": msmall_qc_policy,
                 "FeatureTopology": feature_topology,
                 "FeaturePreparation": "provided multimodal feature/weight files",

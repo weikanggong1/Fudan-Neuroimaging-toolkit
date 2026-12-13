@@ -54,39 +54,38 @@ def test_scalar_warp_reprojects_and_normalizes_in_vertex_id_order():
         _fastpd_native.source_sphere_warp(b"", b"", b"", b"", b"", 3, 1, 1)
 
 
-def test_source_precision_warp_is_device_and_execution_independent():
+def test_source_precision_warp_is_device_independent():
     vertices, faces = _ico(2)
     query = vertices[::13].copy()
     query[:, 0] += 1e-13
     destination = vertices[:, [2, 0, 1]].copy()
     outputs = []
     for device in (["cpu", "cuda:0"] if torch.cuda.is_available() else ["cpu"]):
-        for execution in ("reference", "optimized"):
-            output = _sphere_warp(torch.as_tensor(query, device=device), vertices, faces,
-                                 torch.as_tensor(destination, device=device), device,
-                                 execution, source_precision=True)
-            outputs.append(output.cpu())
+        output = _sphere_warp(torch.as_tensor(query, device=device), vertices, faces,
+                              torch.as_tensor(destination, device=device), device,
+                              source_precision=True)
+        np.testing.assert_allclose(output.cpu(), destination[::13], rtol=0, atol=5e-12)
+        outputs.append(output.cpu())
     for output in outputs[1:]:
         assert torch.equal(output, outputs[0])
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
-def test_source_precision_boundary_selection_is_execution_independent(device):
+def test_source_precision_boundary_selection_is_batch_independent(device):
     if device.startswith("cuda") and not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
     vertices, faces = _ico(2)
     query = vertices[::13].copy()
     query[:, 0] += 1e-13
     points = torch.as_tensor(query, device=device)
-    outputs = [RadialSphereMap(vertices, faces, device, execution=execution,
-                               source_precision=True).weights(points, batch_size=11)
-               for execution in ("reference", "optimized")]
+    outputs = [RadialSphereMap(vertices, faces, device).weights(points, batch_size=size)
+               for size in (1, 11)]
     for first, second in zip(*outputs):
         assert torch.equal(first, second)
     np.testing.assert_allclose(outputs[0][1].cpu().sum(1), 1, rtol=0, atol=3e-16)
 
 
-def test_sulc_lookup_uses_shared_ordered_point_selection_for_both_precision_flags(monkeypatch):
+def test_sulc_lookup_uses_shared_ordered_point_selection(monkeypatch):
     def forbidden(*args):
         raise AssertionError("ordered leaf lookup must not use the old incident-candidate selector")
     monkeypatch.setattr(_fastpd_native, "source_radial_selection", forbidden)
@@ -97,11 +96,9 @@ def test_sulc_lookup_uses_shared_ordered_point_selection_for_both_precision_flag
         return native(*args)
     monkeypatch.setattr(_fastpd_native, "source_ordered_selection", capture)
     vertices, faces = _ico(1)
-    outputs = [RadialSphereMap(vertices, faces, "cpu", source_precision=flag).weights(torch.as_tensor(vertices))
-               for flag in (False, True)]
-    assert calls == [len(vertices), len(vertices)]
-    for first, second in zip(*outputs):
-        assert torch.equal(first, second)
+    result = RadialSphereMap(vertices, faces, "cpu").weights(torch.as_tensor(vertices))
+    assert calls == [len(vertices)]
+    assert torch.isfinite(result[1]).all()
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
@@ -114,7 +111,7 @@ def test_spatial_weights_use_official_containing_triangle_not_global_nearest(dev
     # Expected IDs were measured with the pinned official Octree on this
     # public, healthy nonuniform mesh, independently of the FNIT lookup.
     values = np.arange(len(vertices))[:, None]
-    actual = _nearest_weights(vertices, faces, values, queries, device, "optimized")[:, 0]
+    actual = _nearest_weights(vertices, faces, values, queries, device)[:, 0]
     np.testing.assert_array_equal(actual, [entry["official_nearest_id"] for entry in data["cases"]])
     from scipy.spatial import cKDTree
     global_ids = cKDTree(vertices).query(queries)[1]

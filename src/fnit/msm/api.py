@@ -3,7 +3,7 @@
 
 def FNIT_newmsm(
     inputs, output_dir, *, method="msmsulc", device="cuda:0", config=None,
-    execution="optimized", parallel=True, cpu_threads=None, qc_policy="report",
+    parallel=True, cpu_threads=None, qc_policy="report",
 ):
     """按 ``method`` 执行双侧球面配准并返回 ``{"L": Path, "R": Path}``。
 
@@ -22,8 +22,6 @@ def FNIT_newmsm(
         默认 ``cuda:0``；也可为 ``cpu``，保持对应后端的精度设置。
     config : MSMSulcConfig、MSMAllConfig、str、Path 或 None
         对应方法的配置对象或官方配置文件路径；None 使用该方法原有默认计划。
-    execution : {"optimized", "reference"}
-        保留原有执行方式，默认 ``optimized``。
     parallel : bool
         是否并行左右半球，默认 True。
     cpu_threads : int 或 None
@@ -40,7 +38,7 @@ def FNIT_newmsm(
         raise ValueError("qc_policy applies only to method='msmsulc'")
     from . import run_msmall, run_msmsulc
 
-    options = dict(device=device, config=config, execution=execution,
+    options = dict(device=device, config=config,
                    parallel=parallel, cpu_threads=cpu_threads)
     if method == "msmsulc":
         return run_msmsulc(inputs, output_dir, qc_policy=qc_policy, **options)

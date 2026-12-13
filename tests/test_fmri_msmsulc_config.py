@@ -37,7 +37,7 @@ def test_surface_cli_forwards_requested_msm_config(monkeypatch, custom):
         arguments += ["--msm-config", custom]
     assert cli.main(arguments) == 0
     assert seen["msm_config"] == custom
-    assert seen["msm_execution"] == "optimized"
+    assert "msm_execution" not in seen
     assert seen["msmsulc_qc_policy"] == "report"
     assert seen["msmall_qc_policy"] == "report"
 
@@ -91,9 +91,9 @@ def test_invalid_msmsulc_qc_policy_is_rejected_before_loading_bids():
 
 
 def test_invalid_msm_execution_is_rejected_before_loading_bids():
-    with pytest.raises(ValueError, match="msm_execution"):
+    with pytest.raises(TypeError, match="msm_execution"):
         fMRISurface_pipeline(
             "/missing/bids", "/missing/derivatives", subject="0001",
             recon_all="/missing/recon-all", hcp_assets_dir="/missing/assets",
-            msm_execution="shorter_iterations",
+            msm_execution="reference",
         )

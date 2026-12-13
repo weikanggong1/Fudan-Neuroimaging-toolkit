@@ -17,14 +17,14 @@ def test_cached_radial_lookup_is_bitwise_equal_to_reference(device, project):
     # Vertex/edge queries exercise the deterministic face-order tie break.
     points = np.r_[points, vertices[:12], vertices[faces[:12]].mean(axis=1)]
     tensor = torch.as_tensor(points, device=device)
-    reference = RadialSphereMap(vertices, faces, device, execution='reference')
-    optimized = RadialSphereMap(vertices, faces, device, execution='optimized')
-    expected = reference.weights(tensor, batch_size=127, project=project)
+    reference = RadialSphereMap(vertices, faces, 'cpu')
+    optimized = RadialSphereMap(vertices, faces, device)
+    expected = reference.weights(tensor.cpu(), batch_size=127, project=project)
     actual = optimized.weights(tensor, batch_size=911, project=project)
     for first, second in zip(expected, actual):
-        assert torch.equal(first, second)
+        assert torch.equal(first.cpu(), second.cpu())
     metric = torch.as_tensor(rng.normal(size=len(vertices)), dtype=torch.float64, device=device)
-    assert torch.equal(reference.sample(tensor, metric), optimized.sample(tensor, metric))
+    assert torch.equal(reference.sample(tensor.cpu(), metric.cpu()), optimized.sample(tensor, metric).cpu())
 
 
 @pytest.mark.parametrize('device', ['cpu', pytest.param('cuda:0', marks=pytest.mark.skipif(
@@ -44,11 +44,11 @@ def test_cached_radial_lookup_keeps_nonuniform_queries_order(device):
     rng = np.random.default_rng(611)
     points = rng.normal(size=(997, 3)); points *= 100/np.linalg.norm(points, axis=1, keepdims=True)
     tensor = torch.as_tensor(points, device=device)
-    reference = RadialSphereMap(vertices, faces, device, execution='reference')
-    optimized = RadialSphereMap(vertices, faces, device, execution='optimized')
-    expected = reference.weights(tensor, batch_size=100)
+    reference = RadialSphereMap(vertices, faces, 'cpu')
+    optimized = RadialSphereMap(vertices, faces, device)
+    expected = reference.weights(tensor.cpu(), batch_size=100)
     actual = optimized.weights(tensor, batch_size=250)
-    for first, second in zip(expected, actual): assert torch.equal(first, second)
+    for first, second in zip(expected, actual): assert torch.equal(first.cpu(), second.cpu())
     permutation = rng.permutation(len(points))
     reordered = optimized.weights(tensor[torch.as_tensor(permutation, device=device)], batch_size=91)
     for first, second in zip(actual, reordered):
@@ -64,9 +64,9 @@ def test_shared_vertices_keep_source_octree_distance_selected_faces(device):
     # These generated mesh fixtures test arithmetic; they are not a benchmark.
     vertices, faces = _ico(2)
     points = torch.as_tensor(vertices[[1, 3, 5]], device=device)
-    for execution in ['reference', 'optimized']:
+    for size in [1, 3]:
         ids, weights, patches = RadialSphereMap(
-            vertices, faces, device, execution=execution).weights(points)
+            vertices, faces, device).weights(points, batch_size=size)
         assert patches.cpu().tolist() == [123, 91, 63]
         assert torch.equal(ids, torch.as_tensor(faces[[123, 91, 63]], device=device))
         assert torch.equal(weights, torch.tensor([[0., 1., 0.]]*3, device=device))
@@ -90,6 +90,6 @@ def test_scalar_interpolation_uses_three_term_triangle_corner_order(device):
 
 def test_radial_lookup_handles_empty_queries():
     vertices, faces = _ico(1)
-    for execution in ['optimized', 'reference']:
-        result = RadialSphereMap(vertices, faces, 'cpu', execution=execution).weights(torch.empty((0, 3)))
+    for batch in (1, 512):
+        result = RadialSphereMap(vertices, faces, 'cpu').weights(torch.empty((0, 3)), batch_size=batch)
         assert [tuple(value.shape) for value in result] == [(0, 3), (0, 3), (0,)]

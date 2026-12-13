@@ -70,7 +70,7 @@ def _msm_positional_method(arguments):
     parser = argparse.ArgumentParser(prog='FNIT_newmsm', add_help=False)
     parser.add_argument('method', nargs='?')
     for option in ('--inputs-json', '--output-dir', '--device', '--config',
-                   '--execution', '--qc-policy', '--cpu-threads'):
+                   '--qc-policy', '--cpu-threads'):
         parser.add_argument(option)
     parser.add_argument('--no-parallel', action='store_true')
     parsed, _ = parser.parse_known_args(arguments)

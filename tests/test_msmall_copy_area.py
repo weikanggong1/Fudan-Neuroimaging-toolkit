@@ -31,7 +31,7 @@ def test_mesh_copy_area_matches_actual_sdk_resampling(copy_area_fixture):
 
     actual = _adaptive_resample(
         vertices, faces, data["source_values"], target, target_faces,
-        device="cpu", source_precision=True, old_area=old_area, new_area=new_area,
+        device="cpu", old_area=old_area, new_area=new_area,
     )
     # The expected three columns were produced by the installed, source-gated
     # official metric_resample(tmp_copy, cp_copy, 1), with nonconstant weights.
@@ -44,7 +44,7 @@ def test_fixed_planar_area_changes_actual_sdk_weight_result(copy_area_fixture):
     previous = _adaptive_resample(
         data["source_vertices"], data["source_faces"], data["source_values"],
         data["target_vertices"], data["target_faces"], device="cpu",
-        source_precision=True, old_area=data["source_fixed_planar_vertex_area"],
+        old_area=data["source_fixed_planar_vertex_area"],
         new_area=data["target_fixed_planar_vertex_area"],
     )
     assert np.max(np.abs(previous - data["expected_values"])) > 2e-4

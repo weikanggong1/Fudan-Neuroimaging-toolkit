@@ -208,6 +208,38 @@ def test_sphere_origin_and_radius_follow_four_point_estimate():
     np.testing.assert_allclose(np.linalg.norm(normalized,axis=1),100,atol=3e-14)
 
 
+def test_nearly_coplanar_sphere_uses_fixed_minor_arithmetic():
+    # Synthetic geometry fixture, measured independently with the pinned
+    # newresampler::Mesh::estimate_origin on a float32 GIFTI. The four
+    # sampled points lie close to the plane z=20, amplifying roundoff.
+    from fnit.msm.msmsulc import _sphere_origin
+    points, _ = _ico(0)
+    points[[11, 5, 3, 2]] = np.array([
+        [94.933243, 24.240437, 20.002],
+        [-31.675713, 92.71790, 20.001],
+        [-81.328644, 54.64185, 19.998],
+        [57.930317, -79.01872, 20.003],
+    ], dtype=np.float32)
+    expected = np.array([float.fromhex(x) for x in
+                         ("-0x1.51a638986118ep-18", "-0x1.0d5ee1b1f1ddfp-21",
+                          "0x1.239312c40c3f1p-3")])
+    np.testing.assert_array_equal(_sphere_origin(points), expected)
+    translated = points - expected
+    target = translated / np.linalg.norm(translated, axis=1, keepdims=True) * 100
+    np.testing.assert_array_equal(_normalize_sphere(points), target)
+
+
+def test_sphere_origin_singular_samples_and_small_offsets():
+    from fnit.msm.msmsulc import _sphere_origin
+    points, _ = _ico(0)
+    points[[11, 5, 3, 2], 2] = 0
+    np.testing.assert_array_equal(_sphere_origin(points), np.zeros(3))
+    points, _ = _ico(2)
+    points += 0.002
+    target = points / np.linalg.norm(points, axis=1, keepdims=True) * 100
+    np.testing.assert_array_equal(_normalize_sphere(points), target)
+
+
 def test_warp_keeps_coordinate_direction_and_native_order():
     xyz,faces=_ico(2)
     angles=torch.tensor([.03,-.02,.01],dtype=torch.float64)
@@ -412,7 +444,7 @@ def test_native_output_qc_reports_orientation_flip_without_repairing_coordinates
     np.testing.assert_array_equal(moved,saved)
 
 
-def test_complete_small_mesh_execution_paths_match(tmp_path,monkeypatch):
+def test_complete_small_mesh_parallel_and_serial_match(tmp_path,monkeypatch):
     # Small mathematical fixture checks the full level/fusion/serialization
     # path. Accuracy and timing benchmarks use the server's real sulcal data.
     import nibabel as nib
@@ -439,9 +471,9 @@ def test_complete_small_mesh_execution_paths_match(tmp_path,monkeypatch):
         config=MSMSulcConfig(iterations=(1,1,1,1),control_grid=(1,1,1,1),
                              sampling_grid=(1,2,2,2),data_grid=(1,2,2,2))
         optimized=run_msmsulc({'L':entry,'R':entry},tmp_path/'optimized',device='cpu',
-                              config=config,execution='optimized')
+                              config=config,parallel=True)
         reference=run_msmsulc({'L':entry,'R':entry},tmp_path/'reference',device='cpu',
-                              config=config,execution='reference')
+                              config=config,parallel=False)
         assert rotation_calls==[42]*12  # 3 stages × 2 hemispheres × 2 executions
         for hemisphere in 'LR':
             np.testing.assert_array_equal(nib.load(str(optimized[hemisphere])).darrays[0].data,

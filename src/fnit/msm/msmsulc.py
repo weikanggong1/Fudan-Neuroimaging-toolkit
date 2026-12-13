@@ -61,14 +61,14 @@ def _vertex_area(vertices,faces):
     return total/counts
 
 
-def _adaptive_resample(vertices,faces,values,new_vertices,new_faces,device='cuda:0',execution='optimized',*,old_area=None,new_area=None,source_precision=False):
+def _adaptive_resample(vertices,faces,values,new_vertices,new_faces,device='cuda:0',*,old_area=None,new_area=None):
     """Resample a scalar metric using forward and reverse area corrected weights."""
     selected=torch.device(device)
-    forward_map=RadialSphereMap(vertices,faces,selected,execution=execution,source_precision=source_precision)
-    reverse_map=RadialSphereMap(new_vertices,new_faces,selected,execution=execution,source_precision=source_precision)
+    forward_map=RadialSphereMap(vertices,faces,selected)
+    reverse_map=RadialSphereMap(new_vertices,new_faces,selected)
     forward_ids,forward_weight,_=forward_map.weights(torch.as_tensor(new_vertices,device=selected))
     reverse_ids,reverse_weight,_=reverse_map.weights(torch.as_tensor(vertices,device=selected))
-    if selected.type == "cuda" and execution == "optimized":
+    if selected.type == "cuda":
         from ._ordered_sparse import adaptive_values, SparseLayoutTooLarge
         record_statistics(cuda_adaptive_resampling_calls=1)
         old_area=(_vertex_area(np.asarray(vertices,dtype=np.float64),np.asarray(faces,dtype=np.int64))
@@ -105,8 +105,8 @@ def _adaptive_resample(vertices,faces,values,new_vertices,new_faces,device='cuda
     row_sum=np.asarray(weighted.sum(axis=1)).ravel()
     normalized=sparse.diags(np.divide(1.,row_sum,out=np.zeros_like(row_sum),where=row_sum>0))@weighted
     return np.asarray(normalized@values,dtype=np.float64)
-def _sphere_warp(points,from_vertices,faces,to_vertices,device,execution="optimized",*,source_precision=False):
-    mapper=RadialSphereMap(from_vertices,faces,device,execution=execution,source_precision=source_precision)
+def _sphere_warp(points,from_vertices,faces,to_vertices,device,*,source_precision=False):
+    mapper=RadialSphereMap(from_vertices,faces,device)
     ids,weights,patch=mapper.weights(points)
     if source_precision:
         from . import _fastpd_native
@@ -289,21 +289,54 @@ def _rotated_label(rotations,sample):
     return (rotations[:,:,0]*label[0]+rotations[:,:,1]*label[1])+rotations[:,:,2]*label[2]
 
 
+def _determinant4(matrix):
+    """Fixed-order FP64 LU for the four sphere-origin minors."""
+    work = np.array(matrix, dtype=np.float64, copy=True)
+    sign = 1.0
+    for column in range(3):
+        pivot = column + int(np.argmax(np.abs(work[column:, column])))
+        if work[pivot, column] == 0.0:
+            return 0.0
+        if pivot != column:
+            work[[column, pivot]] = work[[pivot, column]]
+            sign = -sign
+        # Match unblocked DGETRF. Multiplication by a rounded reciprocal
+        # and the separate rank-one update matter on almost coplanar points.
+        scale = work[column, column]
+        if abs(scale) >= np.finfo(np.float64).tiny:
+            work[column + 1:, column] *= 1.0 / scale
+        else:
+            work[column + 1:, column] /= scale
+        work[column + 1:, column + 1:] -= (
+            work[column + 1:, column, None] * work[None, column, column + 1:]
+        )
+    return sign * np.multiply.reduce(work.diagonal())
+
+
+def _sphere_origin(points):
+    """newMSM four-point origin in the source's signed-minor order."""
+    sample = points[[len(points) // i - 1 for i in (1, 2, 3, 4)]]
+    x, y, z = sample.T
+    radius2 = (x * x + y * y) + z * z
+    columns = np.column_stack((radius2, sample, np.ones(4)))
+    denominator = _determinant4(columns[:, 1:])
+    if denominator == 0.0:
+        return np.zeros(3, dtype=np.float64)
+    minors = np.array([_determinant4(np.delete(columns, i, axis=1)) for i in (1, 2, 3)])
+    return (minors / denominator) * np.array([0.5, -0.5, 0.5])
+
+
 def _normalize_sphere(vertices):
     """newMSM's four-point sphere-origin estimate, then radius normalization."""
-    points=np.asarray(vertices,dtype=np.float64).copy()
-    samples=points[[len(points)//i-1 for i in range(1,5)]]
-    differences=samples[1:]-samples[0]
-    try:
-        center=np.linalg.solve(2*differences,np.square(samples[1:]).sum(1)-np.square(samples[0]).sum())
-    except np.linalg.LinAlgError:
-        center=np.zeros(3)
-    if np.linalg.norm(center)>1e-2:
-        nonzero=np.linalg.norm(points,axis=1)!=0
-        points[nonzero]-=center
-    norms=np.linalg.norm(points,axis=1,keepdims=True)
-    if np.any(norms<=1e-8):raise ValueError("sphere contains a zero-radius vertex")
-    return points/norms*100
+    points = np.asarray(vertices, dtype=np.float64).copy()
+    center = _sphere_origin(points)
+    if np.linalg.norm(center) > 1e-2:
+        nonzero = np.linalg.norm(points, axis=1) != 0
+        points[nonzero] -= center
+    norms = np.linalg.norm(points, axis=1, keepdims=True)
+    if np.any(norms <= 1e-8):
+        raise ValueError("sphere contains a zero-radius vertex")
+    return points / norms * 100
 
 
 def _variance_normalize(values):
@@ -426,7 +459,7 @@ def _native_output_qc(vertices,faces,original):
 def run_msmsulc(
     inputs: dict[str, MSMSulcInputs], output_dir: str | Path, *,
     device: str = "cuda:0", config: MSMSulcConfig | str | Path | None = None,
-    execution: str = "optimized", parallel: bool = True, cpu_threads: int | None = None,
+    parallel: bool = True, cpu_threads: int | None = None,
     qc_policy: str = "report",
 ) -> dict[str, Path]:
     """Register both sulcal spheres with the explicit official MSMSulc schedule.
@@ -444,7 +477,6 @@ def run_msmsulc(
     if config is None:config=MSMSulcConfig()
     elif isinstance(config,(str,Path)):config=MSMSulcConfig.from_file(config)
     elif not isinstance(config,MSMSulcConfig):raise TypeError("config must be MSMSulcConfig or a config path")
-    if execution not in ("optimized","reference"):raise ValueError("execution must be optimized or reference")
     if qc_policy not in ("report", "repair", "error"):
         raise ValueError("qc_policy must be 'report', 'repair' or 'error'")
     selected=torch.device(device)
@@ -456,7 +488,7 @@ def run_msmsulc(
     output.mkdir(parents=True,exist_ok=True)
     def register(hemi, threads):
         path, report = _register_msmsulc_one(inputs[hemi],output,hemi=hemi,
-                                           device=device,config=config,execution=execution,
+                                           device=device,config=config,
                                            qc_policy=qc_policy)
         report["cpu_threads"] = threads
         report["execution_counts"] = current_statistics()
@@ -472,7 +504,7 @@ def run_msmsulc(
     return {hemi:output/f"{hemi}.sphere.MSMSulc.native.surf.gii" for hemi in "LR"}
 
 
-def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_policy="report"):
+def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="report"):
     from . import _fastpd_native
     selected=torch.device(device)
     started=time.perf_counter()
@@ -491,13 +523,13 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
     affine_started=time.perf_counter()
     affine_grid,affine_faces,affine_area=_ico(config.data_grid[0],cached_area=True)
     affine_source=_variance_normalize(_adaptive_resample(native,native_faces,source_metric,
-                                                          affine_grid,affine_faces,device=device,execution=execution,
+                                                          affine_grid,affine_faces,device=device,
                                                           old_area=native_area,new_area=affine_area))
     affine_target=_variance_normalize(_adaptive_resample(reference_xyz,reference_faces,reference_metric,
-                                                          affine_grid,affine_faces,device=device,execution=execution,
+                                                          affine_grid,affine_faces,device=device,
                                                           old_area=reference_area,new_area=affine_area))
     affine,angles,affine_report,previous_positions=_affine_initialization(affine_grid,affine_faces,
-                                                      affine_source,affine_target,selected,config,execution=execution)
+                                                      affine_source,affine_target,selected,config)
     previous_grid=affine_grid
     previous_faces=affine_faces
     affine_seconds=time.perf_counter()-affine_started
@@ -515,21 +547,21 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
         # Official transfer: previous data grid -> native mesh -> the new
         # data/control grids. Direct CP-to-CP transfer changes trajectories.
         native_positions=_sphere_warp(torch.as_tensor(native,device=selected),previous_grid,
-                                      previous_faces,previous_positions,selected,execution=execution)
+                                      previous_faces,previous_positions,selected)
         source_positions=_sphere_warp(torch.as_tensor(data_np,device=selected),native,
-                                      native_faces,native_positions,selected,execution=execution)
-        cp_positions=_sphere_warp(regular,native,native_faces,native_positions,selected,execution=execution)
+                                      native_faces,native_positions,selected)
+        cp_positions=_sphere_warp(regular,native,native_faces,native_positions,selected)
         source_positions,source_unfold=_unfold(source_positions,data_faces)
         cp_positions,control_unfold=_unfold(cp_positions,faces_np)
         src=_variance_normalize(_adaptive_resample(native,native_faces,source_metric,
-                                                    data_np,data_faces,device=device,execution=execution,
+                                                    data_np,data_faces,device=device,
                                                     old_area=native_area,new_area=data_area))
         tgt=_variance_normalize(_adaptive_resample(reference_xyz,reference_faces,reference_metric,
-                                                    data_np,data_faces,device=device,execution=execution,
+                                                    data_np,data_faces,device=device,
                                                     old_area=reference_area,new_area=data_area))
         source_values=torch.as_tensor(src,device=selected)
         target_values=torch.as_tensor(tgt,device=selected)
-        target_map=RadialSphereMap(data_np,data_faces,selected,execution=execution)
+        target_map=RadialSphereMap(data_np,data_faces,selected)
         edges=np.unique(np.sort(np.concatenate((faces_np[:,[0,1]],
             faces_np[:,[1,2]],faces_np[:,[2,0]])),axis=1),axis=0)
         chord=np.linalg.norm(regular_np[edges[:,0]]-regular_np[edges[:,1]],axis=1)
@@ -544,7 +576,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
             prior=cp_positions.clone()
             prior_np=prior.detach().cpu().numpy()
             rotations=_rotation_matrices(prior_np,centre,selected)
-            current_map=RadialSphereMap(prior_np,faces_np,selected,execution=execution)
+            current_map=RadialSphereMap(prior_np,faces_np,selected)
             _,_,patch=current_map.weights(source_positions)
             weights=_triplet_data_weights(prior,face_tensor,patch,source_positions)
             layout=_face_layout(sorted_faces,patch,weights,source_values,selected)
@@ -586,7 +618,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
                                    "seconds":time.perf_counter()-iteration_started})
                 break
             source_positions=_sphere_warp(source_positions,prior_np,
-                                          faces_np,cp_positions,selected,execution=execution)
+                                          faces_np,cp_positions,selected)
             cp_positions,moved=_unfold(cp_positions,faces_np);control_unfold+=moved
             source_positions,moved=_unfold(source_positions,data_faces);source_unfold+=moved
             previous_energy=energy
@@ -599,7 +631,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
                        "source_unfold_updates":source_unfold,"control_unfold_updates":control_unfold,
                        "iterations":iterations,"seconds":time.perf_counter()-stage_started})
     vertices=_sphere_warp(torch.as_tensor(native,device=selected),previous_grid,
-                          previous_faces,previous_positions,selected,execution=execution).detach().cpu().numpy()
+                          previous_faces,previous_positions,selected).detach().cpu().numpy()
     output_qc_before_repair=_native_output_qc(vertices,native_faces,native)
     repair = {"policy": qc_policy, "applied": False, "moved_vertices": 0}
     if (output_qc_before_repair["absolute_folded_output_faces"]
@@ -631,7 +663,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, execution, qc_
         nib.gifti.GiftiDataArray(native_faces.astype(np.int32),intent="NIFTI_INTENT_TRIANGLE")]),str(path))
     report={"seconds":time.perf_counter()-started,
                   "affine_angles_deg":angles,"affine_seconds":affine_seconds,
-                  "affine":affine_report,"config":config.to_dict(),"execution":execution,
+                  "affine":affine_report,"config":config.to_dict(),"execution":"optimized",
                   **output_qc,
                   "native_output_qc_before_repair": output_qc_before_repair,
                   "fold_repair": repair,

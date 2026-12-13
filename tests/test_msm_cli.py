@@ -43,7 +43,20 @@ def test_manifest_rejects_ambiguous_or_invalid_inputs(tmp_path, change):
         load_inputs(path, MSMAllInputs)
 
 
-def test_msmall_cli_forwards_explicit_configuration_and_execution(tmp_path, monkeypatch):
+def test_registration_exposes_one_execution_path():
+    import inspect
+    from fnit import FNIT_newmsm
+    from fnit.msm import cli, run_msmall, run_msmsulc
+    from fnit.fmri import fMRISurface_pipeline
+    for method in (FNIT_newmsm, run_msmall, run_msmsulc):
+        assert "execution" not in inspect.signature(method).parameters
+    assert "msm_execution" not in inspect.signature(fMRISurface_pipeline).parameters
+    with pytest.raises(SystemExit):
+        cli.main(["msmsulc", "--inputs-json", "unused", "--output-dir", "unused",
+                  "--execution", "reference"])
+
+
+def test_msmall_cli_forwards_explicit_configuration_and_device(tmp_path, monkeypatch):
     import fnit.msm as msm
     from fnit.msm import cli
 
@@ -54,9 +67,9 @@ def test_msmall_cli_forwards_explicit_configuration_and_execution(tmp_path, monk
     monkeypatch.setattr(msm, "run_msmall", register)
     assert cli.main(["msmall", "--inputs-json", str(manifest(tmp_path)),
                      "--output-dir", "/results", "--config", "/configs/full.conf",
-                     "--device", "cpu", "--execution", "reference"]) == 0
+                     "--device", "cpu"]) == 0
     assert observed["config"] == "/configs/full.conf"
-    assert observed["execution"] == "reference" and observed["device"] == "cpu"
+    assert "execution" not in observed and observed["device"] == "cpu"
     assert isinstance(observed["inputs"]["L"], MSMAllInputs)
 
 

@@ -30,7 +30,7 @@ def test_canonical_alias_preserves_implementation_and_signature(module_name, can
 
 
 @pytest.mark.parametrize('method', ['msmsulc', 'msmall'])
-def test_newmsm_forwards_the_same_inputs_configuration_and_execution(tmp_path, monkeypatch, method):
+def test_newmsm_forwards_the_same_inputs_configuration_and_threads(tmp_path, monkeypatch, method):
     import fnit.msm as msm
     seen = {}
     inputs = {'L': object(), 'R': object()}
@@ -45,10 +45,10 @@ def test_newmsm_forwards_the_same_inputs_configuration_and_execution(tmp_path, m
 
     monkeypatch.setattr(msm, 'run_' + method, register)
     actual = msm.FNIT_newmsm(inputs, tmp_path, method=method, config=config,
-                            device='cpu', execution='reference', parallel=False,
+                            device='cpu', parallel=False,
                             cpu_threads=3)
     assert actual is expected
-    assert seen == dict(config=config, device='cpu', execution='reference',
+    assert seen == dict(config=config, device='cpu',
                         parallel=False, cpu_threads=3,
                         **({'qc_policy': 'report'} if method == 'msmsulc' else {}))
 

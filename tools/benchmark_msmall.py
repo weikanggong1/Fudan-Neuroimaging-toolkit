@@ -61,7 +61,6 @@ def main(argv=None):
     parser.add_argument("--source-root", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--device", default="cuda:0")
-    parser.add_argument("--execution", choices=("optimized", "reference"), default="optimized")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--warm-repeats", type=int, default=1)
     args = parser.parse_args(argv)
@@ -96,7 +95,7 @@ def main(argv=None):
     files += sorted((source / "src/fnit/msm/_fastpd_src").glob("*"))
     report = {
         "schema_version": 1, "function": "run_msmall",
-        "configuration": configuration.to_dict(), "execution": args.execution,
+        "configuration": configuration.to_dict(), "execution": "optimized",
         "source_sha256": {str(p.relative_to(source)): helpers.sha256(p) for p in files if p.is_file()},
         "benchmark_tool_sha256": helpers.sha256(__file__),
         "native_extension_sha256": helpers.sha256(_fastpd_native.__file__),
@@ -124,7 +123,7 @@ def main(argv=None):
         with helpers.load_support().GPUMonitor(torch, selected) as monitor:
             began = time.perf_counter()
             result = run_msmall(inputs, run_dir, device=args.device,
-                                config=configuration, execution=args.execution)
+                                config=configuration)
             if selected.type == "cuda":
                 torch.cuda.synchronize(selected)
             elapsed = time.perf_counter() - began

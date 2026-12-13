@@ -117,7 +117,7 @@ def test_msm_legacy_position_is_preserved_after_options(arguments, monkeypatch):
 
 @pytest.mark.parametrize('option', [
     '--inputs-json', '--output-dir', '--device', '--config',
-    '--execution', '--qc-policy', '--cpu-threads',
+    '--qc-policy', '--cpu-threads',
 ])
 @pytest.mark.parametrize('value', ['msmsulc', 'msmall'])
 def test_msm_option_values_do_not_count_as_a_method(option, value, monkeypatch):
@@ -159,5 +159,5 @@ def test_msm_position_after_options_reaches_the_real_parser(tmp_path, monkeypatc
                  '--cpu-threads', '3', '--no-parallel']
     assert run_cli('FNIT_newmsm', arguments) == 0
     assert observed == [(str(tmp_path), dict(device='cpu', config='msmsulc',
-                                           execution='optimized', parallel=False,
+                                           parallel=False,
                                            cpu_threads=3))]

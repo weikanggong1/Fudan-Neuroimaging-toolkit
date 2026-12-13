@@ -477,7 +477,7 @@ def main():
             plan["bids_root"], plan["derivatives_root"], subject=plan["subject"],
             recon_all=plan["recon_all"], hcp_assets_dir=plan["hcp_assets_dir"],
             wb_command=plan["wb_command"], device=str(device), signal="preproc",
-            registered_spheres=None, msm_config=None, msm_execution="optimized",
+            registered_spheres=None, msm_config=None,
             parallel=True, cpu_threads=8, overwrite=False,
         )
         surface_elapsed = time.perf_counter() - surface_started

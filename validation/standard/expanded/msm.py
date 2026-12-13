@@ -156,7 +156,6 @@ def registration(a, s):
             inputs=inputs,
             output_dir=folder / "spheres",
             config=config,
-            execution="optimized",
             parallel=True,
             cpu_threads=4,
             device=device,
