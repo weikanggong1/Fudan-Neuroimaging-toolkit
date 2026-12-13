@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 from pathlib import Path
 import socket
@@ -16,8 +17,59 @@ else:
     import surface_native as native
 
 digest, read, require, write = native.digest, native.read, native.require, native.write
-FROZEN = "046dad5566827997536b32d23af60b9fb3fe4a2da10fceb435de34bf1d77832b"
-DRIVER = "5ee76f4b21637eb570fc4e88c86fbf18d75c189b0ae6773b0ea456292b53051e"
+VOLUME_SOURCE = "046dad5566827997536b32d23af60b9fb3fe4a2da10fceb435de34bf1d77832b"
+DEFAULT_SOURCE = Path(__file__).resolve().parents[3] / "src/fnit"
+
+
+def fingerprint(source):
+    """Recompute the same Python tree digest as standard.run.provenance."""
+    require((source / "fmri/surface_pipeline.py").is_file(), "Expected src/fnit source tree")
+    h = hashlib.sha256()
+    for path in sorted(source.rglob("*.py")):
+        h.update(str(path.relative_to(source)).encode() + b"\0" + digest(path).encode())
+    return h.hexdigest()
+
+
+def check_protocol(report):
+    """Verify actual per-side workers, optimizer schedule and unchanged output policy."""
+    shared = report["execution"]
+    require(shared["cpu_threads"] == 2 and shared["hemispheres_parallel"] and
+            shared["cuda_streams"] == 2, "Wrong MSMSulc parallelism")
+    for h, _ in native.HEMIS:
+        side = report[h]
+        config = side["config"]
+        require(side["cpu_threads"] == 1 and side["fold_repair"]["policy"] == "report" and
+                not side["fold_repair"]["applied"], "Wrong hemisphere threads or repair")
+        # Both tools accept a first-level 3 but evaluate Pearson in this protocol.
+        require(config["simval"] == [3, 2, 2, 2] and config["iterations"] == [50, 10, 15, 15]
+                and config["control_grid"] == [6, 2, 3, 4]
+                and config["sampling_grid"] == config["data_grid"] == [6, 4, 5, 6]
+                and config["regularization"] == [0, 10, 7.5, 7.5], "Wrong MSMSulc schedule")
+        expected = {"affine_step_size": 0.01, "affine_gradient_spacing": 0.5,
+                    "shear_modulus": 0.4, "bulk_modulus": 1.6, "strain_exponent": 2.0,
+                    "regularization_exponent": 2.0}
+        require(all(np.float32(config[k]) == np.float32(v) for k, v in expected.items()),
+                "Different MSMSulc parameters")
+
+
+def check_registration(out, right, qc):
+    check_protocol(qc["MSM"]["Report"])
+    msm = right["msm"]
+    require(msm["config"] == digest(out / "sulc.cnf") == native.SINGLE_THREAD_CONFIG
+            and msm["libraries"] == native.MSM_LIBRARIES, "Different newMSM build or settings")
+    commands = read(out / "commands.json")
+    for h, _ in native.HEMIS:
+        log = out / f"{h}_newmsm.log"
+        require(msm["logs"][h] == digest(log), "Modified registration log")
+        native.verify_msm_log(log)
+        argv, = [row["args"] for row in commands if row["step"] == h + "_newmsm"]
+        mesh = Path(next(arg.split("=", 1)[1] for arg in argv if arg.startswith("--refmesh="))).parent
+        paths = native.msm_files(out, mesh, h)
+        require(digest(argv[0]) == native.TOOLS["msm"] and
+                argv[1:] == native.msm_args(paths, out / "sulc.cnf", out / h / "msm."),
+                "Changed newMSM invocation")
+        require(native.array_hashes(paths) == msm["arrays"][h] ==
+                qc["MSM"]["InputArraysSHA256"][h], "Unequal registration input arrays")
 
 
 def compare(x, y):
@@ -96,12 +148,15 @@ def pair(a):
     require(left["subject"] == right["subject"] == manifest["subject"] == sub, "Wrong subject")
     require(left["volume"] == right["volume"] == digest(v / "candidate.json")
             and left["volume_s"] == manifest["fnit_s"], "Different volume run")
+    tree = fingerprint(getattr(a, "source", DEFAULT_SOURCE))
     require(left["gpu"] == "NVIDIA H200" and 0 < left["allocated"] <= 20_000_000_000
-            and left["source_sha256"] == FROZEN and left["script"] == DRIVER
-            and left["variables"]["OMP_NUM_THREADS"] == "4", "Wrong FNIT snapshot or device")
+            and left["source_sha256"] == tree and left["script"] == digest(Path(__file__).with_name("surface.py"))
+            and left["config"] == native.CONFIG and left["variables"]["OMP_NUM_THREADS"] == "2"
+            and left["variables"]["MKL_NUM_THREADS"] == left["variables"]["OPENBLAS_NUM_THREADS"] == "1",
+            "Wrong FNIT snapshot, environment or device")
     ve = read(a.volume / "environment.json")
-    require(ve["host"] == right["host"] == socket.gethostname()
-            and ve["source_sha256"] == left["source_sha256"], "Different machine or source")
+    require(ve["host"] == left["host"] == right["host"] == socket.gethostname()
+            and ve["source_sha256"] in (VOLUME_SOURCE, tree), "Different machine or source")
     require(right["tools"] == native.TOOLS and right["tools"]["wb"] == left["wb"]
             and right["config"] == native.CONFIG and right["dseg"] == native.DSEG,
             "Unexpected native command or template")
@@ -125,9 +180,10 @@ def pair(a):
         require(digest(targets[key]) == left["outputs"][key], "Changed candidate " + key)
     qc = read(targets["qc_report"])
     require(qc["Registration"] == "MSMSulc-HOCR-FastPD" and
-            qc["Coverage"]["execution"] == {"parallel": True, "cpu_threads": 4} and
+            qc["Coverage"]["execution"] == {"parallel": True, "cpu_threads": 2} and
             not qc["VolumePrerequisite"]["Executed"] and qc["VolumePrerequisite"]["Reused"],
             "Wrong upstream or surface settings")
+    check_registration(out, right, qc)
     require(np.array_equal(qc["Geometry"]["FsnativeToT1wWorldAffine"], np.eye(4)),
             "A non-identity fsnative transform requires a different reference protocol")
     request = qc["Reconstruction"]["request"]
@@ -173,7 +229,8 @@ def pair(a):
         q, u = coordinates(native_sphere)
         require(p.shape == q.shape and np.array_equal(t, u), "Sphere topology")
         mm = np.linalg.norm(p - q, axis=1)
-        scores[h + "_sphere"] = dict(n=len(mm), mean_mm=float(mm.mean()),
+        scores[h + "_sphere"] = dict(n=len(mm), different=int(np.count_nonzero(mm)),
+                                       mean_mm=float(mm.mean()),
                                        max_mm=float(mm.max()), p95_mm=float(np.percentile(mm, 95)))
     row = dict(subject=sub, status="paired", reference_s=right["seconds"], fnit_s=left["fnit_s"],
                ratio=right["seconds"] / left["fnit_s"], metrics=scores,
@@ -184,6 +241,7 @@ def pair(a):
                reference_driver=right["script"], scorer=digest(__file__),
                reordered_grayordinates=moved, reference_stages=right["stages"],
                candidate_stages=left["stages"], peak_allocated=left["allocated"],
+               registration=right["msm"], registration_threads_per_hemisphere=1,
                orientation_qc=qc["OrientationQC"]["final_native"]["status"])
     write(out / "paired.json", row)
     print("paired", sub, row["fnit_s"], row["reference_s"], row["ratio"], scores["cortex"])
@@ -207,6 +265,8 @@ if __name__ == "__main__":
     parser.add_argument("--reference", type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--volume", type=Path)
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE,
+                        help="Frozen candidate src/fnit tree, defaults to the current checkout")
     parser.add_argument("--subject", choices=[f"sub-{i:02}" for i in range(1, 11)])
     args = parser.parse_args()
     if args.subject:

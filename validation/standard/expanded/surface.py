@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import socket
 import shutil
 import time
 from pathlib import Path
@@ -21,6 +23,10 @@ def main():
         p.add_argument("--" + name, type=lambda x: Path(x).resolve(), required=True)
     p.add_argument("--subject", choices=SUBJECTS, required=True)
     a = p.parse_args()
+    # Two concurrent hemispheres, one host worker each. BLAS must not nest teams.
+    expected = {"OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+    if any(os.environ.get(k) != v for k, v in expected.items()):
+        raise ValueError(f"Set the surface benchmark environment before starting Python: {expected}")
     sub = a.subject
     verify_subject(a.data, sub)
     prior = a.volume / sub
@@ -58,7 +64,8 @@ def main():
         device=str(dev),
         wb_command=a.wb,
         parallel=True,
-        cpu_threads=4,
+        cpu_threads=2,
+        msm_config=a.assets / "MSMConfig/MSMSulcStrainFinalconf",
         msmsulc_qc_policy="report",
     )
     torch.cuda.synchronize()
@@ -82,6 +89,8 @@ def main():
     data = dict(
         **provenance(),
         subject=sub,
+        host=socket.gethostname(),
+        config=digest(a.assets / "MSMConfig/MSMSulcStrainFinalconf"),
         fnit_s=elapsed,
         volume_s=record["fnit_s"],
         volume=digest(prior / "candidate.json"),

@@ -280,6 +280,12 @@ CIFTI的皮层下部分使用MNI6-2mm影像affine；皮层部分使用表面轴�
 
 ### MSMSulc 与 MSMAll 分支
 
+外部工具写入 GIFTI 时，命令行和工作路径等元数据也会进入文件，内容相同的网格可能具有不同的文件摘要。为复核配准输入，流程在临时目录清理前，分别保留原有的整文件摘要 `InputsSHA256` 和解码后的数组摘要 `InputArraysSHA256`。MSMSulc 分支在质控 JSON 的 `MSM` 下记录这两项，后续接入 MSMAll 时在 `MSM.InitialMSMSulc` 下记录。直接提供配准球面时未运行 MSMSulc，因此没有这组摘要。
+
+数组摘要按半球 `L`、`R` 分组。每侧包含旋转球面 `rotated_sphere`、原生脑沟 `native_sulc`、参考球面 `reference_sphere` 和参考脑沟 `reference_sulc`。每个值是按 GIFTI 数据数组顺序排列的 SHA-256 列表。读取时用 nibabel 解码，保留数据类型，按 C 顺序连续排列后逐数组计算摘要。核验时应同时检查形状、数据类型和数组用途，分别比较顶点坐标、三角面和脑沟信号。它们能帮助区分输入差异和求解差异，无法单独证明配准结果一致。
+
+2026-12-13 在 ds000114 的两个偏差较大的样本上复查了球面配准。用更新四点球心计算顺序后的 FNIT，在 H200 上双侧并行、每侧一个主机线程运行四级 MSMSulc。第 8 人耗时 47.215 秒，第 10 人耗时 43.656 秒，四侧坐标及有序三角面均与先前的原版独立配准结果逐值相同。原版另一次双线程测量在第 8 人右侧和第 10 人左侧出现了不同的坐标，平均弦距分别为 0.508337 和 0.278680 mm。两次对比只涉及球面配准。完整表面阶段的计时和信号误差见[独立评估](../../validation/standard/expanded/surface_reference.md)。
+
 不提供 `msmall_inputs` 时，surface pipeline 执行 `MSMSulc → ribbon 投影 → CIFTI`；提供 L/R `msmall_inputs` 后，执行 `MSMSulc → MSMAll → native sphere 合成 → ribbon 投影 → CIFTI`，输出描述改为 `desc-MSMAllpreproc/clean`。`msm_config` 只控制 MSMSulc，`msmall_config` 只控制 MSMAll；`registered_spheres` 与两者互斥。
 
 C-only 分支只需要真实 fMRI 连接特征；CA 需要个体 T1w/T2w-derived myelin，CAT 还需要功能拓扑。T2w/FLAIR 不是可静默替代项，缺少 CA/CAT 输入时直接报错。

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -164,6 +165,14 @@ def commands(fn, paths, out, subjects):
         raise ValueError("Unknown function")
 
 
+def stage_environment(module):
+    """Isolate the bilateral registration settings from other benchmarks."""
+    if module in (MODULE + "msm", MODULE + "surface"):
+        return dict(os.environ, OMP_NUM_THREADS="2", MKL_NUM_THREADS="1",
+                    OPENBLAS_NUM_THREADS="1")
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, required=True)
@@ -182,7 +191,8 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     for cmd in plan:
         print(cmd[0], flush=True)
-        subprocess.run([sys.executable, "-m", *map(str, cmd)], check=True)
+        subprocess.run([sys.executable, "-m", *map(str, cmd)], check=True,
+                       env=stage_environment(cmd[0]))
 
 
 if __name__ == "__main__":

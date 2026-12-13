@@ -20,6 +20,12 @@ TOOLS = {
     "msm": "af5c04246cfeea19233232168acbc1f31266f28b1a7cb6779b8f1bfa32eb9615",
     "convert": "2d75fe9e2bf10834388df9f65dbd500497a2667b9cc108ff6dfff93a10c2e0e1",
 }
+MSM_LIBRARIES = {
+    "libfsl-newmeshreg.so": "a71f98e4349836194414d0bf0350ea2e0a2d1e109de6ca5b3847e8265fd30fac",
+    "libfsl-newresampler.so": "b3445ab3cdeaa84d7f3b7f56e8ea5a641c8f3aec778985abbefef97f8d0b1550",
+}
+# The release HCP configuration has no thread directive. Hash the effective copy as well.
+SINGLE_THREAD_CONFIG = "2161d00a4253e9533c28f76c52e71044609b3372edbe27ed5e512b22b2615147"
 CONFIG = "46b250404cb2570b4f645d8e53c30fabde799663d61761d61cf54ff110318203"
 DSEG = "9c25e63edec37b3876756b749a3f0127511c6b63bf2855060a44007bb479b987"
 LABELS = {
@@ -59,6 +65,70 @@ def write(path, obj):
     tmp.replace(path)
 
 
+def msm_environment(libraries):
+    return dict(os.environ, OMP_NUM_THREADS="1", OMP_THREAD_LIMIT="1", OMP_DYNAMIC="FALSE",
+                MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="",
+                LC_ALL="C.UTF-8", LD_LIBRARY_PATH=libraries)
+
+
+def verify_msm_build(binary, environment):
+    require(digest(binary) == TOOLS["msm"], "Unexpected newMSM executable")
+    # The registration implementation is in shared libraries, not the small launcher.
+    result = subprocess.run(["ldd", str(binary)], env=environment, stdout=subprocess.PIPE,
+                            text=True, timeout=30, check=True)
+    linked = {}
+    for line in result.stdout.splitlines():
+        name, arrow, value = line.strip().partition(" => ")
+        if arrow and name in MSM_LIBRARIES:
+            linked[name] = digest(value.rsplit(" (", 1)[0])
+    require(linked == MSM_LIBRARIES, "Unexpected newMSM registration libraries")
+    return linked
+
+
+def write_msm_config(source, target):
+    require(digest(source) == CONFIG, "Wrong four-stage MSMSulc configuration")
+    with target.open("x", encoding="ascii", newline="\n") as stream:
+        stream.write(source.read_text().rstrip() + "\n--numthreads=1\n")
+    require(digest(target) == SINGLE_THREAD_CONFIG, "Wrong newMSM thread setting")
+
+
+def verify_msm_log(path):
+    lines = [" ".join(line.split()) for line in path.read_text().splitlines()]
+    expected = {
+        "Number of execution threads:": "1",
+        "Optimiser per level:": "AFFINE DISCRETE DISCRETE DISCRETE",
+        "Similarity measure per level:": "2 2 2 2",
+        "Max iterations per level:": "50 10 15 15",
+        "Discrete implementation:": "HOCR",
+    }
+    for key, value in expected.items():
+        require([line for line in lines if line.startswith(key)] == [key + " " + value],
+                f"Unexpected newMSM setting in {path.name}: {key}")
+
+
+def msm_files(case, mesh, side):
+    return {
+        "rotated_sphere": case / side / "rotated.surf.gii",
+        "reference_sphere": mesh / f"fsaverage.{side}_LR.spherical_std.164k_fs_LR.surf.gii",
+        "native_sulc": case / side / "inverted.shape.gii",
+        "reference_sulc": mesh / f"{side}.refsulc.164k_fs_LR.shape.gii",
+    }
+
+
+def array_hashes(paths):
+    # Different GIFTI provenance strings are expected. Include the triangle arrays.
+    return {name: [hashlib.sha256(np.ascontiguousarray(a.data).tobytes()).hexdigest()
+                   for a in nib.load(path).darrays] for name, path in paths.items()}
+
+
+def msm_args(paths, config, prefix):
+    return ["--inmesh=" + str(paths["rotated_sphere"]),
+            "--refmesh=" + str(paths["reference_sphere"]),
+            "--indata=" + str(paths["native_sulc"]),
+            "--refdata=" + str(paths["reference_sulc"]),
+            "--conf=" + str(config), "--out=" + str(prefix), "--verbose"]
+
+
 def volume_inputs(volume, subject):
     prior = volume / subject
     manifest = read(prior / "candidate.json")
@@ -95,10 +165,14 @@ def run(a):
     atlas = {str(p.relative_to(mesh)): digest(p) for p in sorted(mesh.rglob("*.gii"))}
     stages = {}
     commands = []
-    env = dict(os.environ, OMP_NUM_THREADS="2", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
+    env = dict(os.environ, OMP_NUM_THREADS="1", OMP_THREAD_LIMIT="1", OMP_DYNAMIC="FALSE",
+               MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
                ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS="1", CUDA_VISIBLE_DEVICES="", LC_ALL="C.UTF-8")
     fs = dict(env, FREESURFER_HOME=str(a.fs_home), LD_LIBRARY_PATH=a.fs_libs)
-    msm = dict(env, LD_LIBRARY_PATH=a.msm_libs)
+    msm = msm_environment(a.msm_libs)
+    linked = verify_msm_build(a.msm, msm)
+    conf = dest / "sulc.cnf"
+    write_msm_config(config, conf)
     start = time.perf_counter()
 
     def command(label, binary, *args, environment=env):
@@ -143,16 +217,9 @@ def run(a):
         wb(h + "_sulc", "-metric-math", "-x", d / "inverted.shape.gii",
            "-var", "x", d / f"{hemi}.sulc.shape.gii")
 
-    conf = dest / "sulc.cnf"
-    conf.write_text(config.read_text().rstrip() + "\n--numthreads=2\n")
-
     def register(h, hemi):
-        d = dest / h
-        command(h + "_newmsm", a.msm, "--inmesh=" + str(d / "rotated.surf.gii"),
-                "--refmesh=" + str(mesh / f"fsaverage.{h}_LR.spherical_std.164k_fs_LR.surf.gii"),
-                "--indata=" + str(d / "inverted.shape.gii"),
-                "--refdata=" + str(mesh / f"{h}.refsulc.164k_fs_LR.shape.gii"),
-                "--conf=" + str(conf), "--out=" + str(d / "msm."), "--verbose", environment=msm)
+        args = msm_args(msm_files(dest, mesh, h), conf, dest / h / "msm.")
+        command(h + "_newmsm", a.msm, *args, environment=msm)
 
     def project(h, hemi):
         d = dest / h
@@ -196,6 +263,13 @@ def run(a):
        "-timestep", "2.5")
     stages["cifti_wall"] = time.perf_counter() - before
     elapsed = time.perf_counter() - start
+    for h, _ in HEMIS:
+        verify_msm_log(dest / f"{h}_newmsm.log")
+    msm_record = dict(
+        config=digest(conf), libraries=linked,
+        logs={h: digest(dest / f"{h}_newmsm.log") for h, _ in HEMIS},
+        arrays={h: array_hashes(msm_files(dest, mesh, h)) for h, _ in HEMIS},
+    )
     write(dest / "commands.json", commands)
     names = ["L.func.gii", "R.func.gii", "reference.dtseries.nii",
              "L/msm.sphere.reg.surf.gii", "R/msm.sphere.reg.surf.gii"]
@@ -205,7 +279,7 @@ def run(a):
     write(dest / "reference.json", dict(subject=sub, seconds=elapsed, stages=stages,
           script=digest(__file__), host=socket.gethostname(), inputs=inputs, atlas=atlas,
           volume=digest(a.volume / sub / "candidate.json"), config=CONFIG, dseg=DSEG,
-          commands=digest(dest / "commands.json"), tools=TOOLS,
+          commands=digest(dest / "commands.json"), tools=TOOLS, msm=msm_record,
           outputs={name: digest(dest / name) for name in names}))
     print("complete", sub, elapsed, flush=True)
 

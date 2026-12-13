@@ -5,6 +5,7 @@ regressions, not processing accuracy or performance benchmarks.
 """
 
 import json
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -157,10 +158,34 @@ def test_default_preproc_selects_metadata_t1_and_preserves_qc_spheres(public_cas
     assert qc["MSM"]["Report"]["L"]["configuration"]["it"] == [50, 10, 15, 15]
     assert qc["MSM"]["Report"]["R"]["stages"][0]["iterations"][0]["energy"] == 1.0
     assert qc["MSM"]["InputsSHA256"]["L"]["affine"] == "b" * 64
+    for hemisphere in "LR":
+        arrays = qc["MSM"]["InputArraysSHA256"][hemisphere]
+        assert set(arrays) == {"rotated_sphere", "native_sulc", "reference_sphere", "reference_sulc"}
+        assert len(arrays["rotated_sphere"]) == 2
     assert metadata["FNIT"]["RegistrationQC"].startswith("bids::")
     assert qc["OrientationQC"]["all_stages"] == "pass"
     assert qc["OrientationQC"]["solver_msmall"]["status"] == "not_applicable"
     assert qc["MSM"]["FinalNative"]["L"]["coordinates"] == "saved GIFTI coordinates"
+
+
+def test_msm_input_digests_distinguish_array_changes_from_metadata(tmp_path):
+    path = tmp_path / "sphere.surf.gii"
+    xyz = np.eye(3, dtype=np.float32)
+    faces = np.array([[0, 1, 2]], dtype=np.int32)
+    image = nib.GiftiImage(darrays=[
+        nib.gifti.GiftiDataArray(xyz, intent="NIFTI_INTENT_POINTSET"),
+        nib.gifti.GiftiDataArray(faces, intent="NIFTI_INTENT_TRIANGLE"),
+    ])
+    nib.save(image, path)
+    expected = [sha256(values.tobytes()).hexdigest() for values in (xyz, faces)]
+    assert pipeline._gifti_array_hashes(path) == expected
+    image.meta["Description"] = "different writer"
+    nib.save(image, path)
+    assert pipeline._gifti_array_hashes(path) == expected
+    image.darrays[1].data[0] = [0, 2, 1]
+    nib.save(image, path)
+    actual = pipeline._gifti_array_hashes(path)
+    assert actual[0] == expected[0] and actual[1] != expected[1]
 
 
 @pytest.mark.parametrize("signal", ["preproc", "clean"])

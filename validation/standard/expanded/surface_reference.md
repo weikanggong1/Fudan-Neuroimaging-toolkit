@@ -16,9 +16,9 @@ flowchart LR
     F --> G[核验时轴、脑模型及信号]
 ```
 
-原版验证用 [FreeSurfer 8.2.0](https://github.com/freesurfer/freesurfer) 的 `mris_convert` 转换 14 个几何和形态文件，[FSL newMSM 1.0](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/msm/index.html) 在两侧独立估计球面映射，[Connectome Workbench 2.1.0](https://www.humanconnectome.org/software/connectome-workbench) 准备 ROI、投影和组装 CIFTI。每个原版进程都由独立脚本直接调用，单个被试左右并行，每侧最多 2 线程。原版不读取 FNIT 生成的球面、投影或 CIFTI 结果。
+原版验证用 [FreeSurfer 8.2.0](https://github.com/freesurfer/freesurfer) 的 `mris_convert` 转换 14 个几何和形态文件，[FSL newMSM 1.0](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/msm/index.html) 在两侧独立估计球面映射，[Connectome Workbench 2.1.0](https://www.humanconnectome.org/software/connectome-workbench) 准备 ROI、投影和组装 CIFTI。每个原版进程都由独立脚本直接调用，左右半球并行，每侧固定 1 个线程。原版不读取 FNIT 生成的球面、投影或 CIFTI 结果。
 
-候选复用 [9b02ad2e](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/9b02ad2e7d57610184c848161c4829ff5498cce3) 在共享 H200 上的首次 4 线程实测，TF32，提供已有重建，信号为 `preproc`。候选入口在几何准备和投影中也需要同版 `wb_command`，两端共享这部分实现。原版单独估计脑沟配准并用 Workbench 组装 CIFTI，候选用 FNIT 的 MSMSulc 和 CIFTI 组装。上游的 MNI 时序相同，因此须分别报告皮层和皮层下结构。现有计时刻画这套混合流程，不能解读为纯 CUDA 对纯 CPU。
+候选在 H200 上运行，采用 TF32、双侧并行、总计 2 个主机线程，每侧 1 个。使用既有重建和 `preproc` 时序。候选入口在几何准备和投影中也需要同版 `wb_command`，两端共享这部分实现。原版单独估计脑沟配准并用 Workbench 组装 CIFTI，候选用 FNIT 的 MSMSulc 和 CIFTI 组装。上游的 MNI 时序相同，因此须分别报告皮层和皮层下结构。现有计时刻画这套混合流程，不能解读为纯 CUDA 对纯 CPU。
 
 ## 输入与输出
 
@@ -33,6 +33,7 @@ flowchart LR
 | `--wb` | Workbench CLI 2.1.0 的 `wb_command` 路径。 |
 | `--out` | 新建原版结果根目录。每人单独保留命令、日志、球面、左右 184×32,492 GIFTI 序列、184×91,282 CIFTI 及 `reference.json`。 |
 | `--reference`、`--candidate` | 评分时分别指向原版结果和冻结的 [FNIT 表面阶段](surface.py)输出。评分检查两端输入、结果和回执。 |
+| `--source` | 评分时使用的候选 `src/fnit` 目录，默认用当前仓库源码。若来自单独冻结的环境，传入该次运行的源码，按文件名和内容重算摘要。 |
 
 ## 复测
 
@@ -40,12 +41,19 @@ flowchart LR
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD"
-export CUDA_VISIBLE_DEVICES=""
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 reference_root=$(mktemp -d)
+export SURFACE_CANDIDATES=$(mktemp -d)
 
 # 单例。完整队列可按顺序循环 sub-{01..10}，逐例计时和复核。
 subject=sub-01
+# 在获分配的单张 H200 上运行候选，使用与原版相同的 BOLD、重建、模板与 Workbench。
+python -m validation.standard.expanded.surface \
+  --subject "$subject" --data "$BIDS_ROOT" --surfaces "$SURFACES" --volume "$VOLUME" \
+  --assets "$HCP_ASSETS" --wb "$WB_COMMAND" --out "$SURFACE_CANDIDATES"
+
+# 原版各子进程使用单线程，禁用 CUDA。
+CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 \
 python -m validation.standard.expanded.surface_native \
   --subject "$subject" --surfaces "$SURFACES" --volume "$VOLUME" --assets "$HCP_ASSETS" \
   --fs-home "$FREESURFER_HOME" --fs-libs "$FS_LIBS" --msm "$NEWMSM" \
@@ -93,7 +101,84 @@ surface_pair.report(reference)
 
 原版墙钟涵盖转换至 CIFTI 写盘，另存每条命令用时。候选墙钟涵盖表面 API、其内部输入核验和结果写盘。排队、首次数据准备、离线哈希和比较单列或排除。分步计时包含并行子步骤，不能直接相加。每人按原版秒数除以候选秒数，最后跨人取中位数。用 `verified.json` 的 `verified` 和 `expected` 核对分母，`complete=true` 才表示十人均已验收。
 
-## 2026-12-13 十人对照
+## 单线程复核方案
+
+四级 HCP 配置在两端相同。原版脚本先核对发行版 `MSMSulcStrainFinalconf` 的 SHA-256，在独立副本中只追加 `--numthreads=1`，再核对副本与两份配准动态库的摘要。对每个半球使用 `OMP_NUM_THREADS=1`、`OMP_THREAD_LIMIT=1` 和 `OMP_DYNAMIC=FALSE`。FNIT 显式传入同一原始配置，使用 `parallel=True, cpu_threads=2, msmsulc_qc_policy="report"`。记录方向告警，保留原始配准坐标。
+
+评分检查原版日志中实际报告的 1 线程、HOCR、四级 50/10/15/15 次迭代上限以及 Pearson 度量。原始配置首级写为 3，newMSM 1.0 已移除 NMI，两端均实际按 Pearson 计算。FNIT 评分还核对每侧线程、控制网格和正则项。逐数组核对旋转球、原生脑沟、参考球和参考脑沟的 SHA-256，球面包含顶点和三角面，排除 GIFTI 路径等元数据的影响。
+
+[原版 HOCR 实现](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/include/Fusion/Fusion.h#L148-L189)用 OpenMP 并行计算候选标签代价。该发行版中的随机设备调用属于 [MCMC 优化器](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/src/mcmc_opt.h#L46)，当前 HOCR 流程未使用这个优化器。两线程运行间的差异已出现在离散优化阶段。尚不能把差异归因于某一条并行指令。
+
+### 2026-12-13 的两例重复试验
+
+本次以旧表面流程保留的旋转球、脑沟和模板为共同输入。先指定每侧单线程首测为主结果，第二次测量只检验重复性，并在相同输入上补跑一次双线程作诊断。FSL newMSM 1.0 的四级 HOCR 配置仅在线程数上有差别。[逐侧审计记录](surface_repeat.json)保留了三次实测时间、输入数组及输出文件摘要。表内各时间均为独立单侧原版配准，不含几何准备和时序投影。
+
+| 受试者及半球 | 单线程首测秒 | 单线程复测秒 | 双线程复测秒 | 两次单线程不同顶点数 | 单线程首测与本次 FNIT 不同顶点数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| sub-08 右 | 697.770 | 693.650 | 402.702 | 0 / 139,821 | 0 / 139,821 |
+| sub-10 左 | 686.336 | 686.243 | 398.048 | 0 / 104,110 | 0 / 104,110 |
+
+两侧单线程重复的三角面和坐标均逐值相同，日志中的层级、迭代、梯度和标签代价共 1,001 行及 929 行也分别相同。本次双线程复测与上一次表面双线程原版的平均弦距分别为 0.508337 mm 和 0.278680 mm。单线程增加了原版耗时。这两侧的重复试验仅说明在所测条件下未再观察到漂移。
+
+[179ec3ed 的 FNIT 配准](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/179ec3ed/src/fnit/msm/msmsulc.py)在同一输入上使用 H200，双侧并行且每侧一个主机线程。08 和 10 的双侧配准分别为 47.215 秒及 43.656 秒。此处原版只计单侧，故不计算加速比。对照旧版 9b02ad2e，08 右侧旧候选与本次单线程原版仍相差 0.709015 mm，10 左侧为 0 mm。08 的变化同时涉及候选版本和原版重复性，无法只归于线程设置。
+
+记录中，`t1-r1`、`t1-r2` 表示两次单线程测量，`t2-r1` 表示本次双线程诊断。`original1` 和 `original2` 分别对应此前双线程单项和双线程表面测量，`fnit1` 对应此次 FNIT 配准，`fnit9b02` 对应历史表面候选。
+
+### 单独复查配准重复性
+
+先按上述步骤生成原版 `sub-08` 与 `sub-10` 结果。下例对 08 右和 10 左各使用同一输入再跑两次，始终以第一次为基准，第二次只检验重现性。重复用时不计入表面阶段，所有输出均单独保存。为避免选取偏向某一实现的结果，重跑后仍保留表面阶段第一次计时和原始误差。
+
+```bash
+export REFERENCE_ROOT="$reference_root" HCP_ASSETS NEWMSM MSM_LIBS
+python - <<'PY'
+import os
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+
+from validation.standard.expanded import surface_native as native
+from validation.standard.expanded.surface_pair import coordinates
+
+root = Path(os.environ["REFERENCE_ROOT"]).resolve()
+assets = Path(os.environ["HCP_ASSETS"]).resolve()
+mesh = assets / "global/templates/standard_mesh_atlases"
+binary = Path(os.environ["NEWMSM"]).resolve()
+env = native.msm_environment(os.environ["MSM_LIBS"])
+native.verify_msm_build(binary, env)
+for subject, side in [("sub-08", "R"), ("sub-10", "L")]:
+    case = root / subject
+    inputs = native.msm_files(case, mesh, side)
+    record = native.read(case / "reference.json")
+    native.require(native.array_hashes(inputs) == record["msm"]["arrays"][side], "Inputs changed")
+    spheres = []
+    for attempt in (1, 2):
+        folder = root / "repeat" / subject / side / str(attempt)
+        folder.mkdir(exist_ok=False, parents=True)
+        config = folder / "sulc.cnf"
+        native.write_msm_config(assets / "MSMConfig/MSMSulcStrainFinalconf", config)
+        argv = [binary, *native.msm_args(inputs, config, folder / "msm.")]
+        log = folder / "native.log"
+        with log.open("x") as stream:
+            started = time.perf_counter()
+            subprocess.run(argv, cwd=folder, env=env, check=True, timeout=3600,
+                           stdout=stream, stderr=subprocess.STDOUT)
+            seconds = time.perf_counter() - started
+        native.verify_msm_log(log)
+        sphere = folder / "msm.sphere.reg.surf.gii"
+        native.write(folder / "receipt.json", dict(seconds=seconds, sphere=native.digest(sphere)))
+        spheres.append(coordinates(sphere))
+    (a, t), (b, u) = spheres
+    native.require(a.shape == b.shape and np.array_equal(t, u), "Incompatible meshes")
+    delta = np.linalg.norm(a - b, axis=1)
+    print(subject, side, len(delta), np.count_nonzero(delta), delta.mean(), delta.max())
+PY
+```
+
+## 2026-12-13 历史十人对照（每侧 2 线程）
+
+下列十人结果对应 [9b02ad2e](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/9b02ad2e7d57610184c848161c4829ff5498cce3) 冻结候选和[修改前的评分协议](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/179ec3ed/validation/standard/expanded)。两侧合计 4 个主机线程。历史数据单独保留，不能与单线程结果合并。
 
 [十人逐项数据](surface_progress.json)已完成 10/10 人。所有人均保留 184 帧，两端的时间轴和 91,282 个灰坐标顺序全部一致。原版用时中位数为 581.461 秒，冻结的 FNIT 候选为 169.294 秒。逐人用时比中位数为 **3.32 倍**，十人均有加速。两次测量在同一共享 H200 主机的不同时段进行，原版只用 CPU。
 
@@ -141,7 +226,7 @@ python -m validation.standard.expanded.plot_surface_reference \
 | sub-08 | 11.530270 | 0.000026 | 23.052753 | 0.993480 | 0 | 0.726216 |
 | sub-10 | 4.057698 | 8.117508 | 0.000621 | 0.997865 | 0.278680 | 0 |
 
-将本次原版与此前的独立 newMSM 单项对照交叉检查，`sub-10` 左侧和 `sub-08` 右侧的原版程序、四级配置及每侧两线程设置一致，输入旋转球坐标、三角面和脑沟值也逐值相同。`sub-10` 左侧的 FNIT 球面坐标与此前原版逐值相同，本次原版与此前原版有 66,040/104,110 个顶点坐标不同，平均弦距 0.278680 mm。`sub-08` 右侧两次原版的平均弦距为 0.508337 mm，末级分别在第 8 和第 10 轮收敛。差异已出现在球面注册阶段。原版两次运行发生分歧的原因和这部分差异对信号误差的具体贡献仍待验证。
+将本次原版与此前的独立 newMSM 单项对照交叉检查，`sub-10` 左侧和 `sub-08` 右侧的原版程序、四级配置及每侧两线程设置一致，输入旋转球坐标、三角面和脑沟值也逐值相同。`sub-10` 左侧的 FNIT 球面坐标与此前原版逐值相同，本次原版与此前原版有 66,040/104,110 个顶点坐标不同，平均弦距 0.278680 mm。`sub-08` 右侧两次原版的平均弦距为 0.508337 mm，末级分别在第 8 和第 10 轮收敛。差异已出现在球面注册阶段。后续单线程复核见上文。
 
 候选保留了五人八侧的球面方向告警，涉及 `sub-01` 左侧、`sub-02` 右侧及 `sub-07`、`sub-09`、`sub-10` 双侧。`sub-08` 两侧均无方向告警。`sub-10` 两侧都有告警，但较大信号偏差集中在左侧。所有样本均纳入统计。
 

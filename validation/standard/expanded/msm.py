@@ -13,6 +13,8 @@ from pathlib import Path
 import nibabel as nib
 import torch
 from validation.standard.anatomy import digest
+from validation.standard.expanded import surface_native as native
+from validation.standard.expanded.surface_pair import check_protocol
 from validation.standard.prepare_data import SUBJECTS
 from validation.standard.run import provenance, write
 
@@ -88,39 +90,24 @@ def registration(a, s):
         subject=s,
         host=socket.gethostname(),
         inputs=digest(d / "prepared.json"),
-        threads=4,
+        threads=2,
+        threads_per_hemisphere=1,
+        schedule=native.CONFIG,
         script=digest(__file__),
         **provenance(),
     )
     config = a.assets / "MSMConfig/MSMSulcStrainFinalconf"
-    if digest(config) != "46b250404cb2570b4f645d8e53c30fabde799663d61761d61cf54ff110318203":
+    if digest(config) != native.CONFIG:
         raise ValueError("Unexpected four-stage MSMSulc configuration")
     if a.task == "native":
-        if digest(a.binary) != "af5c04246cfeea19233232168acbc1f31266f28b1a7cb6779b8f1bfa32eb9615":
-            raise ValueError("Expected fsl-newmsm 1.0 h442c261_5")
+        env = native.msm_environment(a.libraries)
+        rec["libraries"] = native.verify_msm_build(a.binary, env)
         runconf = folder / "sulc.cnf"
-        runconf.write_text(config.read_text().rstrip() + "\n--numthreads=2\n")
+        native.write_msm_config(config, runconf)
+        rec["effective_config"] = digest(runconf)
 
         def worker(h):
-            x = entry[h]
-            command = [
-                a.binary,
-                "--inmesh=" + x["rotated_sphere"],
-                "--refmesh=" + x["reference_sphere"],
-                "--indata=" + x["native_sulc"],
-                "--refdata=" + x["reference_sulc"],
-                "--conf=" + str(runconf),
-                "--out=" + str(folder / (h + ".")),
-                "--verbose",
-            ]
-            env = dict(
-                os.environ,
-                CUDA_VISIBLE_DEVICES="",
-                OMP_NUM_THREADS="2",
-                OPENBLAS_NUM_THREADS="1",
-                MKL_NUM_THREADS="2",
-                LD_LIBRARY_PATH=a.libraries,
-            )
+            command = [a.binary, *native.msm_args(entry[h], runconf, folder / (h + "."))]
             with (folder / (h + ".log")).open("w") as log:
                 subprocess.run(
                     command,
@@ -137,6 +124,9 @@ def registration(a, s):
         with ThreadPoolExecutor(2) as pool:
             result = dict(zip("LR", pool.map(worker, "LR")))
         rec.update(seconds=time.perf_counter() - start, binary=digest(a.binary))
+        for h in "LR":
+            native.verify_msm_log(folder / (h + ".log"))
+        rec["logs"] = {h: digest(folder / (h + ".log")) for h in "LR"}
     else:
         from fnit import FNIT_newmsm
         from fnit.msm import MSMSulcInputs
@@ -157,7 +147,7 @@ def registration(a, s):
             output_dir=folder / "spheres",
             config=config,
             parallel=True,
-            cpu_threads=4,
+            cpu_threads=2,
             device=device,
             qc_policy="report",
         )
@@ -170,6 +160,9 @@ def registration(a, s):
         )
         if not 0 < rec["allocated"] <= 20_000_000_000:
             raise ValueError("Invalid peak CUDA allocation")
+        report = folder / "spheres" / "registration_report.json"
+        check_protocol(json.loads(report.read_text()))
+        rec["registration_report"] = digest(report)
     rec.update(
         paths={h: str(p) for h, p in result.items()}, sha={h: digest(p) for h, p in result.items()}
     )

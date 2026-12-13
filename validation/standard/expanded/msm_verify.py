@@ -8,6 +8,8 @@ import nibabel as nib
 import numpy as np
 from validation.standard.anatomy import digest
 from validation.standard.run import write
+from validation.standard.expanded import surface_native as native
+from validation.standard.expanded.surface_pair import check_protocol
 
 
 def sphere(path):
@@ -30,6 +32,28 @@ def sphere(path):
     return v, f, signs
 
 
+def verify_schedule(d, gpu, reference):
+    for run in (gpu, reference):
+        if (run.get("threads"), run.get("threads_per_hemisphere"), run.get("schedule")) != (
+            2, 1, native.CONFIG
+        ):
+            raise ValueError("Expected one registration thread per hemisphere")
+    if (reference["binary"] != native.TOOLS["msm"] or
+            reference["libraries"] != native.MSM_LIBRARIES or
+            reference["effective_config"] != native.SINGLE_THREAD_CONFIG or
+            digest(d / "native" / "sulc.cnf") != native.SINGLE_THREAD_CONFIG):
+        raise ValueError("Unexpected newMSM build or thread configuration")
+    for h in "LR":
+        log = d / "native" / (h + ".log")
+        if digest(log) != reference["logs"][h]:
+            raise ValueError("Changed newMSM registration log")
+        native.verify_msm_log(log)
+    report = d / "gpu" / "spheres" / "registration_report.json"
+    if digest(report) != gpu["registration_report"]:
+        raise ValueError("Changed candidate registration report")
+    check_protocol(json.loads(report.read_text()))
+
+
 def compare(d):
     prepared = json.loads((d / "prepared.json").read_text())
     a, b = [json.loads((d / k / "record.json").read_text()) for k in ("gpu", "native")]
@@ -37,8 +61,10 @@ def compare(d):
         raise ValueError("Unmatched pair")
     if not a["inputs"] == b["inputs"] == digest(d / "prepared.json"):
         raise ValueError("Input changed")
+    verify_schedule(d, a, b)
     result = dict(
         subject=d.name,
+        threads_per_hemisphere=1,
         fnit_s=a["seconds"],
         reference_s=b["seconds"],
         ratio=b["seconds"] / a["seconds"],

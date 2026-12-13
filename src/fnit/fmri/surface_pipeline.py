@@ -1,6 +1,7 @@
 """Map a verified BIDS Derivatives volume run to fsLR32k with MSMSulc."""
 
 from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
@@ -218,6 +219,12 @@ def _tr_matches(image, tr):
     return image.ndim == 4 and scale is not None and np.isclose(
         float(image.header.get_zooms()[3]) * scale, tr, rtol=1e-5, atol=1e-6
     )
+
+
+def _gifti_array_hashes(path):
+    """Digest decoded arrays in file order, independent of GIFTI metadata."""
+    return [sha256(np.ascontiguousarray(array.data).tobytes()).hexdigest()
+            for array in nib.load(path).darrays]
 
 
 def _saved_native_sphere_qc(sphere, reference, *, baseline):
@@ -715,6 +722,12 @@ def fMRISurface_pipeline(
                 "InputsSHA256": {
                     hemi: {name: _sha256(Path(path)) for name, path in asdict(entry).items()
                            if path is not None}
+                    for hemi, entry in sulc_inputs.items()
+                },
+                "InputArraysSHA256": {
+                    hemi: {name: _gifti_array_hashes(getattr(entry, name))
+                           for name in ("rotated_sphere", "native_sulc",
+                                        "reference_sphere", "reference_sulc")}
                     for hemi, entry in sulc_inputs.items()
                 },
             }
