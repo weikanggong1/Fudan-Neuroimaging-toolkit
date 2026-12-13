@@ -69,7 +69,7 @@ class NativeRun:
         self.rows = []
         self.commands = []
         self.public = {"schema_version": 1, "stage": args.stage, "steps": self.rows,
-                       "fsl_installation_version": (args.fsl_root / "etc/fslversion").read_text().strip(),
+                       "fsl_installation_version": ((args.fsl_root / "etc/fslversion").read_text().strip() if (args.fsl_root / "etc/fslversion").is_file() else None),
                        "threads": args.threads, "input_sha256": {}, "checks": {},
                        "component_packages": {}, "component_sha256": {},
                        "scope": "Original software on one real input; no BET, threshold/dilation, smoothing, GDC/B0 or FIX added.",

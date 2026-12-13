@@ -327,7 +327,7 @@ def main():
     report = {
         "schema_version": 1, "scope": "Official FSL registration after independent native SynthStrip/FAST/FEAT preparation; matched FNIT FNIRT branch.",
         "source_revision": args.source_revision,
-        "fsl_version": (args.fsl_root / "etc/fslversion").read_text().strip(),
+        "fsl_version": ((args.fsl_root / "etc/fslversion").read_text().strip() if (args.fsl_root / "etc/fslversion").is_file() else None),
         "registration_backend": "fnirt", "stages": stages,
         "timing_seconds": {
             "primary_process_seconds": sum(stage["wall_seconds_including_io"] for name, stage in stages.items() if name != "inverse_epi_mni"),

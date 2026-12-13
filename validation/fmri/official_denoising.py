@@ -142,7 +142,7 @@ class OfficialCommands:
         for path in sorted((fsl_dir / "conda-meta").glob("fsl-melodic-*.json")):
             details = json.loads(path.read_text())
             metadata.append({key: details.get(key) for key in ("name", "version", "build")})
-        return {"fslversion_file": (fsl_dir / "etc/fslversion").read_text().strip(),
+        return {"fslversion_file": ((fsl_dir / "etc/fslversion").read_text().strip() if (fsl_dir / "etc/fslversion").is_file() else None),
                 "melodic_version_string": match.group(1) if match else None,
                 "melodic_conda_packages": metadata,
                 "binary_sha256": {name: sha256(self.directory / name) for name in
@@ -326,6 +326,7 @@ def main():
     parser.add_argument("--tr", type=float, required=True)
     parser.add_argument("--dim", type=int, default=0, help="0 自动定阶；正整数仅用于另行注明的固定阶数控制")
     parser.add_argument("--random-state", type=int, default=0)
+    parser.add_argument("--aroma-only", action="store_true", help="与未启用后续混杂回归的标准组匹配，保留非侵入式 AROMA 输出")
     parser.add_argument("--ica-max-iter", type=int, default=500)
     parser.add_argument("--highpass-cutoff-seconds", type=float, default=100, help="记录上游已做的高通周期，本脚本不再次滤波")
     parser.add_argument("--chunk-voxels", type=int, default=4096)
@@ -346,7 +347,8 @@ def main():
     brain_mask = load_mask(args.brain_mask, source)
     commands = OfficialCommands(args)
     report = {"schema_version": 1, "source_revision": args.source_revision,
-              "scope": "official MELODIC/ICA-AROMA plus independent NumPy regression; benchmark only",
+              "scope": ("official MELODIC/ICA-AROMA only" if args.aroma_only else
+                        "official MELODIC/ICA-AROMA plus independent NumPy regression; benchmark only"),
               "data": {"anonymous_id": "real_run_01", "shape": list(source.shape), "tr_seconds": args.tr,
                        "brain_mask_voxels": int(brain_mask.sum())},
               "input_sha256": {"bold": sha256(args.input_bold), "brain_mask": sha256(args.brain_mask)},
@@ -409,7 +411,16 @@ def main():
             shutil.copyfile(args.input_bold, aroma_path)
             timings["fsl_regfilt_nonaggr"] = 0.0
         started = time.perf_counter()
-        clean, confounds = independent_confounds(args, aroma_path, source, brain_mask)
+        if args.aroma_only:
+            clean = aroma_path
+            confounds = {"applied": False}
+            if args.clean_native is not None:
+                if args.clean_native.exists():
+                    raise FileExistsError(args.clean_native)
+                shutil.copyfile(aroma_path, args.clean_native)
+                clean = args.clean_native
+        else:
+            clean, confounds = independent_confounds(args, aroma_path, source, brain_mask)
         timings["independent_confounds"] = time.perf_counter() - started
         report["aroma"] = {"mode": "nonaggr", "components": report["ica"]["components"], "noise_components": len(noise),
                            "motion_feature_splits": 1000, "python_random_seed": args.random_state,

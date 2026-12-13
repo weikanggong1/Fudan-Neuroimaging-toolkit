@@ -4,6 +4,10 @@
 
 ## 2026-12-13 的分项结果
 
+### fMRI 独立原版测量
+
+[184 帧体积参考](volume_reference.md)分别核验原生与标准空间信号。[固定体积后的表面参考](surface_reference.md)从同一套重建和 BOLD 开始，包含原版 FreeSurfer 转换、双侧 newMSM、Workbench 投影和 91k CIFTI 组装。两个阶段分别计时。
+
 ### 十人全脑 ProbtrackX2
 
 [逐人计时与路径密度](probtrackx2-gpu.json)使用同一后验、掩膜和八个种子体素，两边每人均保存 40,000 条路径。官方 GPU 中位数 2.842 秒，FNIT 为 1.064 秒。十人均加速，逐人耗时比中位数 2.55 倍。脑内路径密度的相关系数中位数为 0.999881，MAE 为 0.059857，RMSE 为 1.422926。
