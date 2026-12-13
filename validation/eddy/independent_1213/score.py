@@ -1,4 +1,4 @@
-"""Pair one 52-frame development or held-out FNIT EDDY run with the independent CPU result."""
+"""Pair one 52-frame development or held-out FNIT EDDY run with the independent EDDY-CUDA result."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ else:
 
 old = importlib.import_module("validation.eddy.optimizations.20261213_h200.compare")
 DRIVER = Path(old.__file__).with_name("measure.py")
-CPU_FILES = (
+NATIVE_FILES = (
     "native.nii",
     "native.eddy_parameters",
     "native.eddy_rotated_bvecs",
@@ -248,20 +248,15 @@ def score(data, ref, candidate, source=None):
                     "started.json",
                     "reference.json",
                     "native.eddy_command_txt",
-                    *CPU_FILES,
+                    *NATIVE_FILES,
                 ],
             ),
         ]
     )
-    cpu = reference_receipt(data, ref, case)
-    raw = read(ref / "reference.json")
-    require(
-        (ref / "native.eddy_command_txt").read_text().split() == raw["command"],
-        "Recorded native command does not match the original invocation",
-    )
+    native = reference_receipt(data, ref, case)
     fsl = old.verify_reference(ref, meta)
     require(
-        cpu["outputs"] == fsl["outputs"] and cpu["seconds"] == fsl["seconds"],
+        native["outputs"] == fsl["outputs"] and native["seconds"] == fsl["seconds"],
         "Native EDDY receipts disagree",
     )
     dwi = nib.load(data / "dwi.nii")
@@ -285,19 +280,20 @@ def score(data, ref, candidate, source=None):
         "provenance": digest(data / "provenance.json"),
         "metadata": digest(candidate / "metadata.json"),
         "timing": digest(trial / "timing.json"),
-        "reference": cpu["receipt"],
+        "reference": native["receipt"],
         "scorer": digest(__file__),
         "legacy_compare": digest(old.__file__),
     }
     return {
-        "schema": "fnit_eddy_independent_52_v1",
+        "schema": "fnit_eddy_independent_52_v2",
+        "reference": "eddy_cuda",
         "status": "paired",
         "case": case["case"],
         "split": case["split"],
         "fnit_s": timing["seconds"],
-        "reference_s": cpu["seconds"],
-        "ratio": cpu["seconds"] / timing["seconds"],
-        "native_over_new": cpu["seconds"] / timing["seconds"],
+        "reference_s": native["seconds"],
+        "ratio": native["seconds"] / timing["seconds"],
+        "native_over_new": native["seconds"] / timing["seconds"],
         "peak_bytes": timing["allocated"],
         "reserved_bytes": timing["reserved"],
         "stage_s": timing["stages_s"],

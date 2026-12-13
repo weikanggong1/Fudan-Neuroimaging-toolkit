@@ -23,7 +23,7 @@ def test_case_one_is_fresh_unless_explicitly_reused(tmp_path):
     source, out, ref = verify.locations(args, 1, "eddy")
     assert source.parent == tmp_path / "input"
     assert out == tmp_path / "eddy_gpu/1"
-    assert ref == tmp_path / "eddy_cpu/1"
+    assert ref == tmp_path / "eddy_cuda/1"
 
 
 def test_no_silent_completion(tmp_path, monkeypatch):
@@ -58,7 +58,17 @@ def test_noddi_uses_one_gpu_fit_and_no_cpu_eddy(tmp_path, monkeypatch):
     assert any(opts[-1] == "reference" for _, opts, *_ in calls)
 
 
-def test_public_eddy_uses_52_frames_and_native_cpu():
+def test_eddy_runs_both_on_the_reserved_gpu(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(run, "child", lambda module, options, threads, gpu=None:
+                        calls.append((module, options, threads, gpu)))
+    run.execute(argparse.Namespace(runs=tmp_path, gpu=3, tasks=["eddy"]), 2)
+    assert calls[-1] == (run.EDDY + "reference",
+                        ["--data", calls[-2][1][1], "--out", tmp_path / "eddy_cuda/2"], 1, 3)
+    assert calls[-2][0] == run.EDDY + "measure" and calls[-2][3] == 3
+
+
+def test_historical_eddy_uses_52_frames_and_native_cpu():
     prior = verify.read(verify.EPATH / "full52.json")
     inputs = verify.read(verify.V / "standard/advanced_dwi.public.json")["inputs"]
     assert all(inputs[name] == sha for name, sha in prior["meta"]["inputs"].items())

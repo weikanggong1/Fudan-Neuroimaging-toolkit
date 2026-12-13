@@ -1,10 +1,12 @@
-# 三模态基准实测结果 · 2026-12-13
+# 三模态基准初测归档 · 2026-12-13
 
 [运行与复核方法](README.md) · [39 项覆盖清单](coverage.csv) · [汇总 CSV](results.csv) · [230 组计时](timings.csv) · [2,720 个逐输出指标](scores.csv) · [补充扩散](advanced_dwi.md) · [全部扩展条件](extensions.md)
 
 [FAST 逐体素复测](../fast_precision_1213/README.md) · [InvWarp 非线性反场](../invwarp_precision_1213/README.md) · [ApplyWarp 三线性插值](../applywarp_precision_1213/README.md) · [BEDPOSTX 第二纤维重复性](../bedpostx_precision_1213/README.md)
 
 > 上述复测和[上一轮 FAST 与 InvWarp 对照](../fast_invwarp_20261213/README.md)使用同一标准队列。下表保留初测版本和时钟，复测不重复计入人数或组数。
+
+> 当前复测按[官方 GPU 优先协议](GPU_REFERENCE.md)执行。此处记录早期覆盖范围和原始档案，MMORF 仅使用[原版 GPU 结果](../mmorf/README.md)。
 
 **主队列 10 人，23 项各 10/10，共 230 组。** 每人同一次访视有 T1w、71 帧 DWI 和 184 帧任务态 BOLD。逐组检查两个独立输出的 SHA-256 后重算指标，未缺失配对。每项以一轮有效测量为准，未挑选最快轮次。
 
@@ -16,7 +18,7 @@
 
 ## 主队列
 
-16 个同机任务中，13 个的逐人耗时比中位数大于 1，160 次同机比较有 131 次 FNIT 用时较短。比值为每人原版耗时除以 FNIT 耗时后取中位数。7 项 FreeSurfer 参考在另一主机执行，表中以横线标示。设备列指 FNIT，所有原软件运行在 CPU。下表每个终点都先在每人内汇总，再跨 10 人统计。
+下表略去 MMORF。比值为每人原版耗时除以 FNIT 耗时后取中位数。7 项 FreeSurfer 参考在另一主机执行，表中以横线标示。设备列指 FNIT，所有原软件运行在 CPU。下表每个终点都先在每人内汇总，再跨 10 人统计。
 
 | FNIT 入口（省略 FNIT_） | 设备 | 原软件 | FNIT 秒 | 原版秒 | 配对比 | 指标 | 中位数 | 最小至最大 |
 |---|---|---|---:|---:|---:|---|---:|---:|
@@ -26,7 +28,6 @@
 | applywarp | GPU | applywarp | 0.137 | 0.214 | 1.496× | T1w 插值 MAE | 0.00048889155 | 0.00042906455 – 0.00066219563 |
 | convertwarp | GPU | convertwarp | 0.025 | 0.115 | 5.414× | 组合位移 平均距离 mm | 1.0053633e-05 | 9.6724253e-06 – 1.1062513e-05 |
 | invwarp | GPU | invwarp | 0.089 | 4.596 | 51.116× | 反场全网格 平均距离 mm | 0.20629914 | 0.044800234 – 0.63304199 |
-| mmorf | GPU | mmorf_cpu | 2.287 | 23.057 | 10.255× | 4 mm 前景位移 平均距离 mm | 0.019762037 | 0.011780876 – 0.038724474 |
 | SynthStrip | GPU | mri_synthstrip | 1.567 | 68.010 | — | 脑掩膜 Dice | 0.99998796 | 0.99998368 – 0.99999298 |
 | SynthMorph | GPU | mri_synthmorph | 1.863 | 39.807 | — | 仿射重采样 r | 0.99955729 | 0.99684452 – 0.99987402 |
 | SynthSeg | GPU | mri_synthseg | 3.923 | 188.449 | — | 分割 Dice | 0.99993087 | 0.99989457 – 0.99995165 |
@@ -73,6 +74,6 @@
 
 - FNIT 0.17.0，以 [76673145](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/766731453e15d0aac08d378add8a5f58969620ef) 加本次 [DTIFIT 分批修正](../../docs/dtifit/README.md)开展首轮。期间 [7c407815](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/7c407815889b13314496997bdbcbcbf9303c2b9b) 更新了皮层重建和 SynthMorph。逐文件核对后，使用更新版本重测 10 例 SynthMorph，并替换其首轮记录。其余实测模块没有源码变化。首轮与合并后的 Python 源码指纹分别为 `640ec7a73de70f551dbd1f336b74f7027aa894b1b4fe969a098ddd1354fc5954`、`909add7b89e0d17742360a4a3232d05fa013cdb6edfe6b66c0265ff785cff110`，计算见 `run.provenance`。
 - NVIDIA H200、Xeon Platinum 8558、Python 3.12.3、PyTorch 2.10.0a0+b558c986e8.nv25.11、NumPy 1.26.4、nibabel 5.4.2、scikit-learn 1.7.2。主队列 OMP、MKL 各 4 线程，OpenBLAS 1 线程。CUDA 允许 TF32，未改成半精度。PyTorch 分配峰值最高 18.096 GB，保留峰值最高 19.988 GB，均为 SynthSegPlus。显存单位采用十进制。
-- [FSL](https://fsl.fmrib.ox.ac.uk/fsl/docs/) 参考使用 6.0.7.22 发行对应组件，含 avwutils 2209.6、fast4 2111.3、fdt 2603.0、flirt 2111.4、fnirt 2203.2、melodic 2601.1 和 mmorf_cpu 1.0.1。[FreeSurfer](https://surfer.nmr.mgh.harvard.edu/) 的参考回执记录版本 8.2.0-20260314-d932c45。验证用 9 份 FNIT 模型及标签文件的名称、字节数和 SHA-256 见[清单](weights.txt)，文件按[资源说明](../../docs/WEIGHTS.md)获取。
+- [FSL](https://fsl.fmrib.ox.ac.uk/fsl/docs/) 参考使用 6.0.7.22 发行对应组件，含 avwutils 2209.6、fast4 2111.3、fdt 2603.0、flirt 2111.4、fnirt 2203.2 和 melodic 2601.1。[FreeSurfer](https://surfer.nmr.mgh.harvard.edu/) 的参考回执记录版本 8.2.0-20260314-d932c45。验证用 9 份 FNIT 模型及标签文件的名称、字节数和 SHA-256 见[清单](weights.txt)，文件按[资源说明](../../docs/WEIGHTS.md)获取。
 - 受试者分批执行。GPU 计算使用同一卡的排他文件锁，CPU 对照与其他批次可并行。共享主机和文件缓存会影响计时。FNIT 按 Python 调用、CUDA 同步和写盘计时，外部命令包含进程启动与写盘，字典学习双方均为进程内调用。输入准备与评分不计时。各函数的计时边界见[协议](README.md#3-任务与计时范围)。
 - 首次 BEDPOSTX 的 10 次调用在 Inductor 读取 Triton 的 `cluster_dims` 元数据时失败。关闭编译后，10 人分别重跑，两端配对成功，失败计时未混入。另在开发阶段发现 DTIFIT 一次特征分解申请 66.28 GiB 工作区，改用每组至多 4096 个张量。SynthSegPlus 对照显式选择原软件工作网格，早期网格不符的结果未计入。

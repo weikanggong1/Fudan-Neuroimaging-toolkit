@@ -75,11 +75,11 @@ def _eddy(folder, out, device):
             or len(ids) != count or not np.isin(ids, np.arange(1, len(rows)+1)).all()):
         raise ValueError("Invalid phase-encoding, readout or volume index")
     cfg = EDDYConfig(niter=2, fwhm_mm=(4., 0.))
-    argv = ["eddy_cpu", "diffusion", f"--imain={dwi}", f"--mask={mask}",
+    argv = ["eddy_cuda", "diffusion", f"--imain={dwi}", f"--mask={mask}",
             f"--acqp={acqp}", f"--index={index}", f"--bvecs={bvec}", f"--bvals={bval}",
             f"--out={out / 'native'}", "--flm=quadratic", "--slm=linear", "--resamp=jac",
             "--niter=2", "--fwhm=4,0", "--ff=10", "--initrand=12345", "--nvoxhp=1000",
-            "--repol", "--nthr=2"]
+            "--repol", "--nthr=1"]
 
     def run():
         return FNIT_eddy(device=device, config=cfg).run(

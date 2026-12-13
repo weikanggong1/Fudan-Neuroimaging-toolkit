@@ -188,7 +188,7 @@ fnit eddy \
 
 ## 4. 原软件调用
 
-历史八轮对照使用下面的 FSL CUDA 命令。本次 H200 的[两轮原软件命令](../../validation/eddy/optimizations/20261213_h200/README.md)使用独立的 `eddy_cpu`。
+历史八轮对照使用下面的 FSL CUDA 命令。本次 H200 的[两轮原软件命令](../../validation/eddy/optimizations/20261213_h200/README.md)使用独立的 `eddy_cuda`。
 
 ```bash
 eddy_cuda10.2 \
@@ -203,18 +203,30 @@ eddy_cuda10.2 \
 
 `--flm=quadratic` 拟合 10 参数二次涡流场；`--resamp=jac` 在重采样时校正局部体积变化；`--slm=linear` 对涡流参数施加线性 shell 模型。`--fwhm` 指定 8 轮平滑尺度，`--ff` 控制 GP 预测中的噪声放大，`--sep_offs_move` 分离 PE 方向的场偏移与运动。`--nvoxhp` 指定 GP 超参数拟合选取的脑体素数，`--repol` 替换离群切片，`--rms` 写出运动位移。`--initrand` 只用于使这次对照可复核。
 
-双壳两轮复测使用 FSL 2602.0 的独立 CPU 参考。该版本默认在壳内统计离群切片，无 TOPUP 和其他外加场时不拟合常数场偏移。该版本的场偏移分离仅在模型有常数场时执行。FNIT 的线性偏移拟合沿用 2111.0 的实现，版本差异会影响运动和信号结果。可核对 [ECScanManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/ECScanClasses.cpp) 和 [ReplacementManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/EddyHelperClasses.cpp)。
+双壳两轮复测使用 [FSL 2602.0 的独立 EDDY-CUDA 参考](../../validation/eddy/gpu_reference.md)。该版本默认在壳内统计离群切片，无 TOPUP 和其他外加场时不拟合常数场偏移。该版本的场偏移分离仅在模型有常数场时执行。FNIT 的线性偏移拟合沿用 2111.0 的实现，版本差异会影响运动和信号结果。可核对 [ECScanManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/ECScanClasses.cpp) 和 [ReplacementManager](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/2602.0/EddyHelperClasses.cpp)。
 
 ```bash
-eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
+CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
   --index=index.txt --bvecs=bvec --bvals=bval --out=native \
   --flm=quadratic --slm=linear --resamp=jac --niter=2 --fwhm=4,0 \
-  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=8
+  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=1
 ```
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-13 · 固定的末轮分壳检查
+### 2026-12-13 · 同机 H200 原版对照（已核验 1/14）
+
+[本次 GPU 配对回执](one_20261213/cuda_progress.json)先记录独立队列第 1 位开发样本。原十人和新四人仍在分批核验。下表仅代表这一例，未将尚未完成的结果以历史 CPU 时间代入。
+
+| 输入 | FSL EDDY-CUDA 秒 | FNIT H200 秒 | 时间比 | 脑内 r | MAE | RMSE | TP / FP / FN | 阳性 Dice |
+|---|---:|---:|---:|---:|---:|---:|---|---:|
+| 52 帧双壳，无 TOPUP | 885.216 | 22.090 | 40.07× | 0.996195 | 1.7997 | 2.7877 | 11 / 8 / 0 | 0.7333 |
+
+同一掩膜内有 8,450,884 个信号值。全图 r 为 0.997884，MAE 为 0.6160。平移 MAE 为 0.10471 mm，旋转 MAE 为 0.00450 rad，旋转梯度的分量 MAE 为 0.00405。11 个参考阳性均检出，另有 8 处误报。
+
+[独立测量程序](../../validation/eddy/gpu_reference.md)记录 FSL 2602.0 从进程启动到写盘结束的墙钟，包括 CUDA 初始化及原软件宿主计算。采到该进程的显存记录 1,595 次，最大 1,048 MiB。FNIT 使用同机已实测并逐文件复核的 H200 同步 API 时间。两次测量时间不同，原软件运行中同卡还有其他作业。这个时间比只反映该次共享节点运行。下方 CPU 历史对照单独保留。
+
+### 2026-12-13 · 同机 CPU 历史参考与末轮分壳检查
 
 [新四人的输入和计分](../../validation/eddy/independent_1213/README.md)与[原十人的输入和计分](../../validation/standard/dwi10/README.md)均采用 ds003138 1.0.1、120 × 120 × 68 × 52、单次 AP 扫描的前两壳，固定随机种子 12345、两轮更新和默认输出视野，无 TOPUP。原软件为同机 FSL 2602.0 `eddy_cpu` 八线程，沿用逐人核验的六件输入、原始命令、输出及 CPU 时钟。FNIT 使用共享 H200，TF32，实测含读取、计算、保存及 GPU 同步。新四人的宿主线程数为 4，原十人为 2。排队不计时。
 

@@ -8,6 +8,7 @@ import nibabel as nib
 import numpy as np
 
 from .inputs import foreground
+from .mmorf_gpu import command
 
 
 def _four_mm(image):
@@ -29,7 +30,7 @@ def _four_mm(image):
     return data, image.affine @ transform
 
 
-def _split(inputs, out):
+def _split(inputs, out, device):
     from fnit import FNIT_dtifit
 
     values, affine = _four_mm(nib.load(inputs["dwi"]))
@@ -38,7 +39,7 @@ def _split(inputs, out):
     if values.shape[-1] != len(b) or g.shape != (3, len(b)):
         raise ValueError("DWI and gradient count differ")
     baseline, weighted = np.flatnonzero(b < 50), np.flatnonzero(b >= 50)
-    fit = FNIT_dtifit(device="cpu")
+    fit = FNIT_dtifit(device=device)
     pairs, split = {}, {}
     for offset, side in enumerate(("mov", "ref")):
         b0 = baseline[offset::2]
@@ -75,7 +76,7 @@ def build(name, inputs, out, device):
 
     if name != "FNIT_mmorf":
         raise KeyError(name)
-    (mov, mov_tensor), (ref, ref_tensor) = _split(inputs, out)
+    (mov, mov_tensor), (ref, ref_tensor) = _split(inputs, out, device)
     matrix = out / "identity.mat"
     np.savetxt(matrix, np.eye(4))
     schedule = MMORFConfig(warp_resolution_mm=(32., 32., 16.), smoothing_mm=(8., 8., 4.),
@@ -86,24 +87,9 @@ def build(name, inputs, out, device):
                   auto_linear=False, output_dir=candidate, config=schedule, device=device,
                   overwrite=True)
     threads = os.environ.get("FSL_NUM_THREADS", os.environ.get("OMP_NUM_THREADS", "1"))
-    argv = ["mmorf_cpu", "--num_threads", threads, "--img_warp_space", ref,
-            "--warp_res_init", "32",
-            "--warp_scaling", "1", "1", "2", "--lambda_reg", *schedule.regularization,
-            "--optimiser_lowres", "SCG", "--optimiser_max_it_lowres", schedule.iterations[0],
-            "--optimiser_max_it_hires", schedule.iterations[0], "--hires", "6", "--use_implicit_mask", "0",
-            "--estimate_bias", "0", "--bias_res_init", "32", "--lambda_bias_reg",
-            "1e9", "1e9", "1e9", "--warp_out", out / "native_warp",
-            "--jac_det_out", out / "native_jacobian"]
-    for kind, moving, fixed in (("scalar", mov, ref), ("tensor", mov_tensor, ref_tensor)):
-        argv.extend([f"--lambda_{kind}", "1", "1", "1"])
-        for side, path in (("mov", moving), ("ref", fixed)):
-            key = f"{side}_{kind}"
-            argv.extend([f"--img_{key}", path, f"--aff_{key}", matrix,
-                         f"--mask_{key}", path.with_name("mask.nii"),
-                         f"--use_mask_{key}", "0", "0", "0",
-                         f"--fwhm_{key}", *schedule.smoothing_mm])
+    argv = command(out, out, schedule, threads)
     pairs = [("displacement_mm", candidate / "mmorf_warp.nii.gz", out / "native_warp.nii", "field"),
              ("jacobian", candidate / "mmorf_jacobian.nii.gz", out / "native_jacobian.nii", "image")]
     mask = ref.with_name("mask.nii")
     pairs += [(key + "_foreground", a, b, kind, mask) for key, a, b, kind in pairs]
-    return list(map(str, argv)), run, pairs
+    return argv, run, pairs

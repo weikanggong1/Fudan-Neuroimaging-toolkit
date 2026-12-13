@@ -29,7 +29,7 @@ result = FNIT_mmorf(
 
 `TorchMMORF` 是不写盘的低层接口，`apply_mmorf_warp` 应用已有位移场。非线性求解统一使用缩放共轭梯度法（SCG），在每层采用解析 B 样条导数、对称标量和张量代价、有限应变重定向及 Bkk/SPRED 正则化。默认五层，每层最多 5 次更新，求解矩阵乘法使用 FP32。自定义计划可传入 `fnit.mmorf.MMORFConfig`，步长倍率 `learning_rate` 的取值为 (0, 1]。
 
-与 FSL MMORF CPU 1.0.1 同机对照，4 人前景位移误差均值为 0.01720 mm，H200 中位耗时 5.81 秒。另 10 人回归为 0.01256 mm 和 4.74 秒。与先前 SCG 的 56 个影像摘要完全相同。[对照方法及误差升高的个例](../../../docs/mmorf/README.md#5-最新精度和运行时间)和[逐人记录](../../../validation/mmorf/scg_replay.csv)可供核查。
+[原版 GPU 参考](../../../validation/mmorf/README.md)与 FNIT 在同卡依次运行，核对每人的位移场和 Jacobian。评估脚本会检查二进制 SHA-256、GPU 标识和版本，拒绝使用自动选择运行设备的包装器。[参数与误差定义](../../../docs/mmorf/README.md#5-最新精度和运行时间)。
 
 ## 复用 MMORF 九图传播的坐标（2026-10-02）
 

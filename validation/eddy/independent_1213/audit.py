@@ -1,4 +1,4 @@
-"""Check CPU-only EDDY commands, receipts and all scientific outputs without refitting."""
+"""Check independent EDDY commands, receipts and all scientific outputs without refitting."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
+from validation.eddy.gpu_reference import CUDA_SHA256, check_device
 from validation.standard.anatomy import digest
 
 if __package__:
@@ -15,15 +16,19 @@ if __package__:
 else:
     from prepare import NAMES, protocol, read, require, verify_data
 
-EXECUTABLE = "a1858f454d77e7869b829d9e84a3917fc782e27657d63511616e3c865a5ed577"
+CPU_SHA256 = "a1858f454d77e7869b829d9e84a3917fc782e27657d63511616e3c865a5ed577"
 
 
-def reference_receipt(data, output, case):
-    """Recompute hashes before trusting the CPU clock or any individual output."""
+def reference_receipt(data, output, case, backend="cuda"):
+    """Recompute hashes before trusting the independent clock or any individual output."""
     verify_data(case, data)
     rec = read(output / "reference.json")
+    require(backend in ("cuda", "cpu"), "Unknown reference backend")
+    if backend == "cuda":
+        check_device(rec)
+        require(rec["gpu"]["name"] == "NVIDIA H200", "Expected H200 reference")
     command = [
-        "eddy_cpu",
+        "eddy_" + backend,
         "diffusion",
         f"--imain={data / 'dwi.nii'}",
         f"--mask={data / 'mask.nii'}",
@@ -41,12 +46,13 @@ def reference_receipt(data, output, case):
         "--initrand=12345",
         "--nvoxhp=1000",
         "--repol",
-        "--nthr=8",
+        "--nthr=1" if backend == "cuda" else "--nthr=8",
     ]
     require(
         rec["command"] == command
-        and rec["executable"] == EXECUTABLE
-        and rec["reference"] == "eddy_cpu"
+        and rec["executable"] == (CUDA_SHA256 if backend == "cuda" else CPU_SHA256)
+        and rec["reference"] == command[0]
+        and (output / "native.eddy_command_txt").read_text().split() == command
         and rec["FSLOUTPUTTYPE"] == "NIFTI"
         and np.isfinite(rec["seconds"])
         and rec["seconds"] > 0,
@@ -56,7 +62,7 @@ def reference_receipt(data, output, case):
         rec["inputs"]
         == {k: case["sha256"][k] for k in NAMES}
         == read(output / "started.json")["inputs"],
-        "CPU ran on different inputs",
+        "Reference ran on different inputs",
     )
     names = (
         "native.nii",
@@ -84,7 +90,7 @@ def reference_receipt(data, output, case):
         table = np.loadtxt(output / name, skiprows=int(name == names[3]))
         require(table.shape == shape and np.isfinite(table).all(), "Bad table " + name)
         if name == names[3]:
-            require(np.isin(table, [0, 1]).all(), "Bad CPU outlier map")
+            require(np.isin(table, [0, 1]).all(), "Bad reference outlier map")
     return {
         "case": case["case"],
         "split": case["split"],
@@ -95,14 +101,15 @@ def reference_receipt(data, output, case):
     }
 
 
-def audit(root, index, case):
+def audit(root, index, case, backend="cuda"):
     return reference_receipt(
-        root / "input" / str(index), root / "eddy_cpu" / str(index), case
+        root / "input" / str(index), root / ("eddy_" + backend) / str(index), case, backend
     )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--runs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
@@ -112,10 +119,12 @@ def main():
     if len(set(args.cases)) != len(args.cases):
         parser.error("Duplicate case selection")
     _, frozen = protocol()
-    rows = [audit(args.runs.resolve(), i, frozen["cases"][i - 1]) for i in args.cases]
+    rows = [audit(args.runs.resolve(), i, frozen["cases"][i - 1], args.backend) for i in args.cases]
     with args.out.open("x") as stream:
         json.dump(
-            {"executable": EXECUTABLE, "verified": len(rows), "rows": rows},
+            {"reference": "eddy_" + args.backend,
+             "executable": CUDA_SHA256 if args.backend == "cuda" else CPU_SHA256,
+             "verified": len(rows), "rows": rows},
             stream,
             indent=2,
             allow_nan=False,

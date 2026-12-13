@@ -5,7 +5,6 @@ import csv
 import json
 import os
 import socket
-import time
 from pathlib import Path
 
 import nibabel as nib
@@ -13,6 +12,7 @@ import numpy as np
 import torch
 from validation.standard.anatomy import digest
 from validation.standard.metrics import compare
+from validation.standard import mmorf_gpu
 from validation.standard.run import external, timed, write
 
 from validation.standard.expanded.mmorf_native import native_pair
@@ -47,7 +47,7 @@ def prepare(data, base):
         "provenance": digest(data / "provenance.json"),
         "adapter": digest(Path(__file__).parents[1] / "expanded/mmorf_native.py"),
     }
-    command, _, _ = native_pair(inputs, base, "cuda:0", record, 4, expected_frames=52)
+    native_pair(inputs, base, "cuda:0", record, 4, expected_frames=52)
     require(
         len(record["split"]) == 2 and all(len(x) == 26 for x in record["split"]),
         "split",
@@ -58,7 +58,6 @@ def prepare(data, base):
             "shell balance",
         )
     record.update(
-        command=command,
         inputs={
             str(f.relative_to(base)): digest(f)
             for f in [
@@ -76,20 +75,16 @@ def prepare(data, base):
 
 def verify(base, *, regression=False):
     data = read(base / "ready.json")
+    # Reuse prepared acquisitions only. No commands or execution receipts
+    # from the archived CPU comparison participate in a GPU pair.
+    study = "ds000114" if regression else "ds003138"
+    with Path(__file__).with_name("mmorf.csv").open() as stream:
+        cases = {r["case"]: r["input_digest"] for r in csv.DictReader(stream) if r["study"] == study}
+    require(
+        base.name in cases and data["input_sha256"]["dwi"] == cases[base.name],
+        "unexpected acquisition for this case",
+    )
     if regression:
-        # The original split-shell runs retained only the images consumed by
-        # FNIT and the scoring mask. They must have a bound CPU receipt.
-        with Path(__file__).with_name("mmorf.csv").open() as stream:
-            cases = {r["case"]: r for r in csv.DictReader(stream) if r["study"] == "ds000114"}
-        native = read(base / "native.json")
-        require(
-            base.name in cases
-            and data["input_sha256"]["dwi"] == cases[base.name]["input_digest"]
-            and native["binding"] == digest(base / "ready.json")
-            and native["executable"] == cases[base.name]["cpu_sha256"]
-            and native["seconds"] == float(cases[base.name]["cpu_s"]),
-            "input or original CPU receipt differs from the regression cohort",
-        )
         expected = {"ref/mask.nii"} | {
             f"{side}/{file}" for side in ("mov", "ref") for file in ("b0.nii", "tensor.nii")
         }
@@ -114,36 +109,30 @@ def verify(base, *, regression=False):
     return data
 
 
-def cpu(base):
-    m = verify(base)
-    require(
-        not os.environ.get("CUDA_VISIBLE_DEVICES", ""), "expose no CUDA devices to CPU"
-    )
-    with (base / "cpu.start").open("x") as f:
-        print(time.time(), file=f)
+def native(base, reference, *, regression=False):
+    from fnit.mmorf import MMORFConfig
+
+    verify(base, regression=regression)
+    reference.mkdir(parents=True, exist_ok=False)
+    np.savetxt(reference / "identity.mat", np.eye(4))
     rec = {
+        "device": "cuda:0",
         "host": socket.gethostname(),
         "binding": digest(base / "ready.json"),
         "affinity": sorted(os.sched_getaffinity(0)),
+        "matrix": digest(reference / "identity.mat"),
     }
-    # Only allow the declared binary. Data files cannot supply executable names.
-    require(m["command"][0] == "mmorf_cpu", "unexpected reference")
-    require(
-        not any(
-            (base / name).exists()
-            for name in ("native_warp.nii", "native_jacobian.nii", "native.json")
-        ),
-        "reference already exists",
-    )
-    sec = external(m["command"], base, rec, "FNIT_mmorf", 7200)
+    # Construct all arguments locally, ignoring any command saved in ready.json.
+    command = mmorf_gpu.command(base, reference, MMORFConfig(), 4)
+    sec = external(command, reference, rec, "FNIT_mmorf", 7200)
     rec.update(
         seconds=sec,
         outputs={
-            k: digest(base / k) for k in ("native_warp.nii", "native_jacobian.nii")
+            k: digest(reference / k) for k in ("native_warp.nii", "native_jacobian.nii")
         },
     )
-    write(base / "native.json", rec)
-    print(base.name, sec, flush=True)
+    write(reference / "native.json", rec)
+    print(base.name, "MMORF GPU", sec, flush=True)
 
 
 def candidate(base, target, *, regression=False):
@@ -198,16 +187,29 @@ def candidate(base, target, *, regression=False):
     del result
 
 
-def score(base, target, *, regression=False):
+def review(base, target, reference, *, regression=False, observation=None):
     verify(base, regression=regression)
-    a, b = read(target / "timing.json"), read(base / "native.json")
+    from fnit.mmorf import MMORFConfig
+
+    a, b = read(target / "timing.json"), read(reference / "native.json")
+    mmorf_gpu.check_receipt(b, a["uuid"], b["seconds"], observation=observation)
+    expected = mmorf_gpu.command(base, reference, MMORFConfig(), 4)
+    require(
+        b["command"][1:] == expected[1:]
+        and b["reference_gpu"] == a["gpu"]
+        and digest(reference / "reference.log") == b["reference_log_sha256"]
+        and digest(reference / "identity.mat") == b["matrix"]
+        and np.array_equal(np.loadtxt(reference / "identity.mat"), np.eye(4))
+        and digest(target / "fnit/mmorf_report.json") == a["qc"],
+        "MMORF protocol or receipt changed",
+    )
     require(
         a["binding"] == b["binding"] == digest(base / "ready.json")
         and a["host"] == b["host"],
         "unmatched pair",
     )
     require(
-        a["seconds"] > 0 and b["seconds"] > 0 and 0 < a["allocated"] <= 20e9,
+        np.isfinite(a["seconds"]) and a["seconds"] > 0 and b["seconds"] > 0 and 0 < a["allocated"] <= 20e9,
         "invalid timing or peak",
     )
     require(
@@ -219,7 +221,7 @@ def score(base, target, *, regression=False):
         },
         "missing output receipt",
     )
-    for r, folder in [(a, target / "fnit"), (b, base)]:
+    for r, folder in [(a, target / "fnit"), (b, reference)]:
         require(
             all(digest(folder / k) == v for k, v in r["outputs"].items()),
             "changed outputs",
@@ -230,7 +232,7 @@ def score(base, target, *, regression=False):
         ("jacobian", "jacobian", "image"),
     ]:
         x = target / "fnit" / f"mmorf_{k}.nii.gz"
-        y = base / f"native_{k}.nii"
+        y = reference / f"native_{k}.nii"
         require(not x.samefile(y), "aliased outputs")
         for key, roi in [("full", None), ("foreground", base / "ref/mask.nii")]:
             metrics[label + "_" + key] = compare(x, y, kind, roi)
@@ -247,11 +249,20 @@ def score(base, target, *, regression=False):
         "allocated": a["allocated"],
         "source": a["module"],
         "candidate": digest(target / "timing.json"),
-        "reference": digest(base / "native.json"),
+        "reference": digest(reference / "native.json"),
+        "reference_version": b["reference_version"],
+        "gpu": a["gpu"],
+        "same_gpu": True,
         "inputs": read(base / "ready.json")["input_sha256"],
         "executable": b["executable"],
     }
+    return out
+
+
+def score(base, target, reference, *, regression=False):
     require(not (target / "paired.json").exists(), "already scored")
+    out = review(base, target, reference, regression=regression)
+    metrics = out["metrics"]
     write(target / "paired.json", out)
     print(
         base.name,
@@ -268,11 +279,14 @@ def main():
     p.add_argument("--inputs", type=Path, nargs="+")
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--out", type=Path)
+    p.add_argument("--reference", type=Path, help="Separate per-case MMORF GPU results")
     p.add_argument("--cases", nargs="+", required=True)
-    p.add_argument("--regression", action="store_true", help="Reuse the ten ds000114 CPU receipts")
+    p.add_argument("--regression", action="store_true", help="Use the ten ds000114 split inputs")
     a = p.parse_args()
-    if a.regression and a.mode not in ("gpu", "score"):
-        p.error("regression requires existing inputs and CPU results")
+    if a.regression and a.mode == "prepare":
+        p.error("regression requires the prepared ds000114 acquisitions")
+    if a.mode in ("native", "score") and a.reference is None:
+        p.error("missing --reference for GPU results")
     cases = {f"{i:02d}" for i in range(1, 11)} if a.regression else set("1234")
     if len(set(a.cases)) != len(a.cases) or not set(a.cases) <= cases:
         p.error("invalid case identifiers")
@@ -280,7 +294,7 @@ def main():
         p.error("one input per case")
     if a.mode in ("gpu", "score") and a.out is None:
         p.error("missing output folder")
-    if a.mode in ("gpu", "prepare"):
+    if a.mode in ("native", "gpu", "prepare"):
         torch.cuda.set_device(0)
         props = torch.cuda.get_device_properties(0)
         torch.cuda.set_per_process_memory_fraction(min(1.0, 20e9 / props.total_memory))
@@ -291,11 +305,11 @@ def main():
         if a.mode == "prepare":
             prepare(a.inputs[i], base)
         elif a.mode == "native":
-            cpu(base)
+            native(base, a.reference.resolve() / case, regression=a.regression)
         elif a.mode == "gpu":
             candidate(base, a.out.resolve() / case, regression=a.regression)
         else:
-            score(base, a.out.resolve() / case, regression=a.regression)
+            score(base, a.out.resolve() / case, a.reference.resolve() / case, regression=a.regression)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
 |---|---|
 | 输入 | 配对3D标量、六通道tensor与可选scaled-mm矩阵 |
 | 输出 | 参考网格warp、Jacobian、重采样图和QC |
-| 对应原软件 | FSL MMORF CPU 1.0.1 |
+| 对应原软件 | FSL MMORF GPU 1.0.1 |
 | Python / CLI | run_mmorf / fnit mmorf、fnit-mmorf |
 | CPU / GPU | CPU或CUDA；自动线性调用FNIT FLIRT |
 
@@ -14,7 +14,7 @@
 
 `run_mmorf` 按顺序接收一组或多组标量图配对，以及一组 diffusion tensor 配对，并估计一套共享的非线性形变。第一张 reference scalar 定义输出网格。缺少线性矩阵时，函数会先调用 FNIT 的 PyTorchFLIRT 计算矩阵；显式传入矩阵时直接使用。`fnit-mmorf` 与 dMRI pipeline 的 MMORF 分支都调用这个函数，运行时不启动 FSL executable。
 
-Python、命令行和 dMRI 流程均使用缩放共轭梯度法（SCG）。在世界坐标的三次 B 样条控制格点上求解析导数，联合优化标量代价、张量重定向和 Bkk/SPRED 正则项。与原版 CPU 1.0.1 对照时，五层控制点间距依次为 32、32、16、8、4 mm，平滑半峰全宽为 8、8、4、2、1 mm，每层最多更新 5 次。CUDA 卷积允许 TF32，非线性求解的矩阵乘法用 FP32，未用 FP16 或 BF16。
+Python、命令行和 dMRI 流程均使用缩放共轭梯度法（SCG）。在世界坐标的三次 B 样条控制格点上求解析导数，联合优化标量代价、张量重定向和 Bkk/SPRED 正则项。与原版 GPU 1.0.1 对照时，五层控制点间距依次为 32、32、16、8、4 mm，平滑半峰全宽为 8、8、4、2、1 mm，每层最多更新 5 次。CUDA 卷积允许 TF32，非线性求解的矩阵乘法用 FP32，未用 FP16 或 BF16。
 
 ## 2. Python 调用
 
@@ -163,85 +163,54 @@ fnit-mmorf \
 
 ## 4. 原软件调用
 
-在验证环境中按[四线程原版命令](../../validation/standard/independent/README.md#mmorf-原版对照)构造 `arguments`，对同一份 b0、六通道张量和单位矩阵执行以下命令。原版直接写入位移场与 Jacobian，两端均关闭偏置场估计和配准掩膜。
+在验证环境中按[原版 GPU 命令](../../validation/standard/independent/README.md#mmorf-原版对照)构造 `arguments`，对同一份 b0、六通道张量和单位矩阵执行以下命令。原版直接写入位移场与 Jacobian，两端均关闭偏置场估计和配准掩膜。
 
 ```bash
-CUDA_VISIBLE_DEVICES="" FSLOUTPUTTYPE=NIFTI mmorf_cpu "${arguments[@]}"
+CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI "${FNIT_MMORF_CUDA:-mmorf_cuda}" "${arguments[@]}"
 ```
 
-[历史多标量模板配置](../../validation/mmorf/readme_archive_20261005.md#对应的官方-mmorf-032-调用)使用 MMORF 0.3.2 的 `mmorf --config multimodal.ini`。该历史任务与当前双壳扩散输入分开报告。
+[历史多标量模板配置](../../validation/mmorf/readme_archive_20261005.md#对应的官方-mmorf-032-调用)与当前双壳扩散输入分开报告。
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-13 统一 SCG 后的同机复测
+### 官方 GPU 对照
+
+[单项或全组执行](../../validation/mmorf/README.md)在同一张卡上依次调用 FSL 的 `mmorf_cuda` 和 FNIT，核对原版二进制、GPU UUID、命令日志及全部图像摘要。只比较共同输出的位移场和 Jacobian。原软件计时含命令启动与磁盘读写，FNIT 计时含调用、GPU 同步及读写。
 
 [ds003138 的 4 名参与者](../../validation/eddy/independent_1213/README.md)中，1、2 号用于算法开发，3、4 号预先留出。每人 52 帧分为两个互斥子集，各含一张 b0、10 个 b1000 方向和 15 个 b2000 方向。另用 ds000114 原 10 人做回归。两端共用每人的标量、六通道张量和单位矩阵。这项测试评估同一受试者不同方向子集的小形变，不能推断跨受试者或模板配准的性能。
 
-| 队列 | 原版 CPU 秒 | H200 全程秒 | 其中求解及重采样秒 | CPU / H200 | 前景位移误差 mm | Jacobian MAE | Jacobian r |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 开发 2 人 | 898.19 | 5.81 | 4.44 | 154.79× | 0.02004 | 0.004267 | 0.98237 |
-| 留出 2 人 | 1154.95 | 5.31 | 3.94 | 214.22× | 0.01436 | 0.002015 | 0.99586 |
-| ds003138 共 4 人 | 903.25 | 5.81 | 4.44 | 178.70× | 0.01720 | 0.003141 | 0.98912 |
-| ds000114 回归 10 人 | 658.01 | 4.74 | 3.07 | 136.54× | 0.01256 | 0.002374 | 0.98775 |
+位移误差取参考脑掩膜内三维差向量的欧氏长度，按人报告均值和第 99 百分位。Jacobian 比较行列式的平均绝对误差与相关系数，非正体素数另在全图统计。计算时间比时先对每位参与者用原版 GPU 墙钟时间除以 FNIT 墙钟时间，再对队列取中位数。
 
-[本轮逐人记录](../../validation/mmorf/scg_replay.csv)包含前景与全图误差、位移误差第 99 百分位、显存、非正 Jacobian 数和文件摘要。原版复用同机四线程 `mmorf_cpu` 的已核验计时和输出，本轮在一张 H200 上逐人重跑 FNIT。两端全程计时含读写，不含公共输入制备。原版没有独立的分步计时。耗时和逐人时间比分别取中位数，误差及相关系数按人等权平均。位移误差为每个前景体素三维差向量的欧氏长度。
+**原网格五级 SCG 单例**　2026-12-13 在同一张共享 H200 上复核 ds000114 标准组第 1 人。FSL MMORF CUDA 1.0.1 用时 164.501 秒，FNIT 用时 6.596 秒，耗时比 24.94 倍。53,801 个前景体素的三维位移平均差为 0.003095 mm，第 99 百分位为 0.012494 mm。Jacobian 平均绝对误差为 0.000392，相关系数为 0.998642。两端均无非正 Jacobian。此例仅用于展示误差分布，十人组和独立四人组另行验收。
 
-与[合并前 SCG 的逐人记录](../../validation/standard/independent/mmorf.csv)相比，14 人的位移场、Jacobian、重采样标量与张量共 56 个文件的 SHA-256 全部一致。两端全图非正 Jacobian 数均为 0，FNIT 输出回退均为 0。4 人峰值分配 7.43 GB，10 人回归中最大网格 256×256×72，耗时 14.89 秒，峰值分配 16.82 GB，峰值预留 18.38 GB。共享服务器的用时存在波动。合并前后两队列的 FNIT 中位数分别为 5.23 → 5.81 秒与 4.80 → 4.74 秒。
+![首例官方 GPU 与 FNIT 的位移和 Jacobian 对照](../../validation/mmorf/mmorf-gpu.png)
 
-### 与早期求解器的比较
+两行分别展示位移模长和 Jacobian 行列式。左、中两列使用相同色标，右列显示三维位移差的模和 Jacobian 绝对差。白色轮廓标出评分掩膜。图下注明整个三维前景的均值。[绘图脚本](../../validation/mmorf/plot_gpu.py)按复核后的摘要核对图像。
 
-在 4 名新参与者上，前景位移误差均降低，均值从 0.02899 降到 0.01720 mm，Jacobian MAE 从 0.007471 降到 0.003141。第 4 例全图位移误差从 0.02129 升至 0.03192 mm。原 10 人前景均值从 0.01487 降到 0.01256 mm，其中 05、06、08 的误差升高，06 从 0.00597 升至 0.03146 mm。下图使用与本轮位移场和 Jacobian 摘要一致的留出第 3 例。
+### 求解器与精度
 
-![留出第 3 例的位移场与 Jacobian 误差](../../validation/standard/independent/mmorf.png)
-
-左侧为原版位移模长和 Jacobian，中、右为前景内相对原版的绝对误差。上排误差取三维差向量的模。图中显示第 34 层，标题数值来自整个前景。同一行使用相同色阶。
-
-**差异定位**　旧实现用网格有限差分取 Jacobian，并对每级初始代价只定标一次。[MMORF CPU 1.0.1](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/362d89429cce520c919c84d65fb3391e865cb28d) 的 SCG 过程使用样条导数，接受更低代价后更新模态尺度。仅替换导数和矩阵运算时，开发 1 号位移误差从 0.02985 升至 0.03787 mm。保留 SCG、统一使用 0.01 的归一化曲率探测步幅时，允许 TF32 矩阵乘法得到 0.05067 和 0.03843 mm。将非线性求解矩阵乘法改用 FP32 后为 0.02557 和 0.01450 mm。两例均采用这个设定。卷积仍允许 TF32。这个设置在进程内共享，求解结束后还原矩阵乘法设置。不同精度的求解任务应分进程运行。该步幅不同于原版的 0.0001，后者在小幅变形的单精度梯度差上不稳定。未使用 FP16 或 BF16。
+[MMORF 1.0.1](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/362d89429cce520c919c84d65fb3391e865cb28d) 的 SCG 过程使用解析样条导数，接受更低代价后更新模态尺度。FNIT 使用 0.01 的归一化曲率探测步幅，避免在小变形的单精度梯度差上损失有效位。非线性求解期间，矩阵乘法使用 FP32，卷积仍允许 TF32。该设置在进程内共享，求解完成时还原矩阵乘法设置。不同精度的任务应分进程运行。
 
 SCG 在同级相同采样频率下复用基函数、位移和导数。对 3×3 矩阵用余子式求逆转置，以平方差计算 SPRED，并在 GPU 上对不超过 512 的轴做镜像样条预滤波。预滤波线性运算用双精度累加，各轴完成后恢复 float32。输出另查实际体素网格，包括斜切网格。若出现非正或非有限值，控制点位移减半后重算，最多六次，仍异常则抛错。`mmorf_report.json` 记录 `solver_target`、每层目标值、求值次数和 `output_backtracks`。没有证明与原版逐位一致。
 
-### 历史模板配准对照
+### 历史多标量配准示例
 
-
-既有官方对照报告使用一例真实 T1w、DTI FA 和六通道 tensor，对应的 T1、FA 与 tensor 模板，计算两组标量加一组张量的共享 warp。T1 与 tensor 的既有线性矩阵保持固定；FA 标量的矩阵由内部 PyTorchFLIRT 12-DOF CorRatio 自动估计。两组标量权重均为 0.5。对照使用同一组图像和矩阵运行官方 MMORF 0.3.2。具体命令、完整 3D 指标及输入边界见[冻结报告](../../validation/mmorf/report.public.json)。
-
-| 运行 | 时间 | 峰值分配显存 |
-|---|---:|---:|
-| FNIT：使用相同线性矩阵，五层非线性求解 | 63.22 s | 14.30 GB |
-| FNIT：使用相同线性矩阵，含载入与写盘 | 79.78 s | 14.30 GB |
-| FNIT：内部自动估计 FA 矩阵 | 210.27 s | 0.82 GB |
-| FNIT：自动线性、非线性和写盘全程 | 287.12 s | 14.30 GB |
-| 官方 MMORF：非线性求解 | 1161.31 s | 未提供进程 GPU 峰值 |
-| 官方 MMORF：含写盘完整命令 | 1183.61 s | 未提供进程 GPU 峰值 |
-
-FNIT 与官方的输出均可读取，warp 和 Jacobian 的 shape、affine、dtype 合同一致。以下 Pearson、MAE、RMSE 由同一参考脑掩膜上的完整 3D 图计算；FA 还要求两张输出都非零。两组 warped scalar 均用 FNIT cubic sampler 从各自 warp 生成。
-
-| 输出 | Pearson r | MAE | RMSE |
-|---|---:|---:|---:|
-| warp 三通道，mm | 0.978064 | 0.275535 | 0.434509 |
-| Jacobian | 0.970834 | 0.036512 | 0.061564 |
-| warped T1，原图强度 | 0.958732 | 49.158114 | 86.690190 |
-| warped FA | 0.983303 | 0.015765 | 0.029957 |
+早期的真实 T1、FA 和张量联合模板配准另见[冻结的原版 GPU 对照报告](../../validation/mmorf/report.public.json)。下图来自该次模板配准，当前同人分组后的小形变评测使用独立输入。
 
 ![真实 T1 和 FA 的官方与 FNIT 配准切片](figures/mmorf_fsl_comparison.png)
-
-自动配准得到的 FA 矩阵与配对对照所用矩阵相同，自动和显式矩阵两次 FNIT warp 的最大绝对差为 0。共享 H100 GPU 运行前已有其他进程，FNIT 进程限制为整卡显存的 24%，前后全卡占用见机器报告。上述时间是本例实测，不能推断稳定加速比；各输出尚未达到逐体素数值等价。
-
-上述模板配准报告来自已发布历史实现，本轮未重跑模板配准。正式配准绑定 FNIT 0.16.0、FSL 6.0.7.4/MMORF 0.3.2；运行时 Python/PyTorch、CPU型号及线程数未记录。H100 PCIe GPU0共享、TF32、FP32图像，显存分配限额为整卡的24%。九图传播的最新组件记录见[2026-10-02验收](../../validation/dmri_pipeline/map_propagation_20261002.md)，不替代配准估计对照。
 
 ## 6. 最近版本和 benchmark
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
-| 2026-12-13 | 统一 SCG | 移除旧求解器，五层求解与体素网格复核共用解析样条导数 | [14 人 56 个输出与合并前 SCG 摘要一致](../../validation/mmorf/scg_replay.csv) |
-| 2026-12-13 | f773fb87 | 解析样条导数、模态重新定标和正 Jacobian 检查 | [新 4 人和原 10 人复测](../../validation/standard/independent/mmorf.csv) |
+| 2026-12-13 | 统一 SCG | 采用解析导数、更新模态尺度并复核正 Jacobian | [GPU 独立评测](../../validation/mmorf/README.md) |
 | 2026-10-02 | 九图传播版本 | 新增固定warp/affine采样计划复用 | [九图真实记录](../../validation/dmri_pipeline/map_propagation_20261002.md)，热调用0.517→0.270s，排除输入/保存 |
 | 已发布联合配准版 | 源码SHA见报告 | 多标量+tensor、自动线性与显式矩阵入口 | [官方0.3.2对照](../../validation/mmorf/report.public.json)；未数值等价 |
 | 原始实现 | 版本见历史报告 | 单标量/单tensor基础配准 | [完整历史](../../validation/mmorf/readme_archive_20261005.md) |
 
 ## 7. 参考文献、原软件和资源
 
-当前原版对照见 [MMORF CPU 1.0.1](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/362d89429cce520c919c84d65fb3391e865cb28d)。其他源码见 [官方 MMORF 0.3.2 固定提交](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/1c1c13b8368f05e1a79a6dafe919d6b61df36bd6)；[FNIT 求解与采样](../../src/fnit/mmorf/core.py)；[单次调用入口](../../src/fnit/mmorf/standalone.py)。代码改写遵守 [FSL 6.0 非商业许可](../../licenses/FSL-6.0.txt)。
+当前原版对照见 [MMORF GPU 1.0.1](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/362d89429cce520c919c84d65fb3391e865cb28d)。其他源码见 [官方 MMORF 0.3.2 固定提交](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/tree/1c1c13b8368f05e1a79a6dafe919d6b61df36bd6)；[FNIT 求解与采样](../../src/fnit/mmorf/core.py)；[单次调用入口](../../src/fnit/mmorf/standalone.py)。代码改写遵守 [FSL 6.0 非商业许可](../../licenses/FSL-6.0.txt)。
 
 - 参考文献：Lange et al., *MMORF—FSL’s MultiMOdal Registration Framework*, Imaging Neuroscience (2024), [doi:10.1162/imag_a_00100](https://doi.org/10.1162/imag_a_00100)。
 - 原实现代码库：[FSL `MMORF`](https://git.fmrib.ox.ac.uk/fsl/MMORF)。

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import socket
 import time
 from pathlib import Path
@@ -71,6 +72,34 @@ def gpu(a):
         print(sub, rec["seconds"], rec["allocated"], flush=True)
 
 
+def verify_mixed_reference(record, environment):
+    """Separate the SynthStrip GPU process from the four CPU FSL commands."""
+    evidence = record["strip_gpu"]
+    command = record["commands"][0]
+    times = record["stages"]
+    if (
+        record["reference"] != "FreeSurfer SynthStrip CUDA + FSL CPU"
+        or Path(command[0]).name != "mri_synthstrip"
+        or "-g" not in command
+        or record["executables"]["mri_synthstrip"]
+        != "bbc2ff8f8779862039401b05d5cd6039fb4f3583e0032a793ac9adb3f4521590"
+        or record["weights"] != environment["weights"]
+        or evidence["gpu_name"] != environment["gpu"]
+        or not evidence["gpu_uuid"].startswith("GPU-")
+        or evidence["returncode"] != 0
+        or evidence["gpu_samples"] < 1
+        or evidence["sampled_process_gpu_memory_peak_mib"] <= 0
+        or evidence["gpu_queue_seconds"] < 0
+        or evidence["seconds"] != times["strip"]
+        or set(times) != {"strip", "fast", "flirt", "fnirt", "modulate"}
+        or not all(math.isfinite(v) and v > 0 for v in times.values())
+        or not math.isclose(record["seconds"], sum(times.values()), rel_tol=1e-12)
+        or [Path(cmd[0]).name for cmd in record["commands"][1:]]
+        != ["fast", "flirt", "fnirt", "fslmaths"]
+    ):
+        raise ValueError("Invalid mixed GPU/CPU reference")
+
+
 def score(a):
     a.out.mkdir(parents=True, exist_ok=False)
     rows = []
@@ -83,8 +112,20 @@ def score(a):
             continue
         u = json.loads((left / "candidate.json").read_text())
         v = json.loads((right / "reference.json").read_text())
+        environment = json.loads((a.candidate / "environment.json").read_text())
+        verify_mixed_reference(v, environment)
         if (
-            u["subject"] != sub
+            environment["mask"] != digest(a.refmask)
+            or environment["template"] not in u["inputs"].values()
+            or len(u["inputs"]) != 3
+            or len(v["inputs"]) != 4
+            or not math.isfinite(u["seconds"]) or u["seconds"] <= 0
+            or not math.isclose(u["api_s"] + u["save_s"], u["seconds"], rel_tol=1e-10)
+            or not 0 < u["allocated"] <= 20_000_000_000
+            or len(u["outputs"]) != 13
+            or len(v["outputs"]) != 14
+            or digest(right / "coef.nii.gz") != v["outputs"]["coef.nii.gz"]
+            or u["subject"] != sub
             or v["subject"] != sub
             or u["inputs"].get(a.refmask.name) != digest(a.refmask)
             or any(v["inputs"].get(k) != h for k, h in u["inputs"].items())
@@ -109,7 +150,19 @@ def score(a):
             reference_s=v["seconds"],
             ratio=v["seconds"] / u["seconds"],
             allocated=u["allocated"],
+            reference=v["reference"],
             reference_stages=v["stages"],
+            reference_queue_s=v["strip_gpu"]["gpu_queue_seconds"],
+            reference_gpu=v["strip_gpu"]["gpu_name"],
+            reference_gpu_samples=v["strip_gpu"]["gpu_samples"],
+            reference_peak_mib=v["strip_gpu"]["sampled_process_gpu_memory_peak_mib"],
+            candidate_receipt=digest(left / "candidate.json"),
+            reference_receipt=digest(right / "reference.json"),
+            candidate_source=environment["source_sha256"],
+            candidate_driver=environment["script"],
+            native_driver=v["script"],
+            reference_binaries=v["executables"],
+            weights=environment["weights"],
             input_sha256=u["inputs"],
             fnit_sha256=u["outputs"],
             reference_sha256=v["outputs"],
@@ -123,6 +176,11 @@ def score(a):
     if rows:
         summary = {k: median(r[k] for r in rows) for k in ["fnit_s", "reference_s", "ratio"]}
         summary["n"] = len(rows)
+        summary["reference"] = rows[0]["reference"]
+        summary["reference_stages"] = {
+            k: median(r["reference_stages"][k] for r in rows)
+            for k in rows[0]["reference_stages"]
+        }
         summary["metrics"] = {
             k: {
                 m: median(r["metrics"][k][m] for r in rows)

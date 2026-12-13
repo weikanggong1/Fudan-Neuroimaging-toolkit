@@ -1,6 +1,6 @@
 # TorchEDDY 真实数据验证
 
-[当前 52 帧 H200 与 FSL CPU 对照](../../docs/eddy/README.md)使用固定末轮分壳复核。另见[四例独立计分](independent_1213/README.md)、[原十人的输入与计时](../standard/dwi10/README.md)和[历史加速对照](optimizations/20261213_h200/README.md)。下文保留原 FSL CUDA 基线。
+[当前 52 帧 H200 与 FSL 对照](../../docs/eddy/README.md)使用固定末轮分壳复核。另见[四例独立计分](independent_1213/README.md)、[原十人的输入与计时](../standard/dwi10/README.md)和[历史加速对照](optimizations/20261213_h200/README.md)。下文保留原 FSL CUDA 基线。
 
 [功能与用法](../../docs/eddy/README.md) · [机器报告](report.public.json) · [比较脚本](../../tools/validate_fsl2111_strict.py) · [源码对照](source_audit.md)
 

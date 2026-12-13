@@ -269,7 +269,11 @@ def main(argv=None):
         name: arguments.native_dir / f"{'NODDI_' if name in ('ICVF', 'OD', 'ISOVF') else 'dti_'}{name}.nii.gz"
         for name in MAP_NAMES
     }
+    # FSL 6.0.7.4 shipped a native CUDA executable named mmorf. Newer
+    # releases may put a CPU-selecting dispatcher at that same location.
     binaries = {name: arguments.fsl_dir / "bin" / name for name in ("flirt", "mmorf", "applywarp")}
+    if file_record(binaries["mmorf"])["sha256"] != "a52229d1d44fb56c841432cff2a170a64714ca4fa7fe25e72dec835a91df1ce6":
+        raise ValueError("Expected the pinned FSL mmorf GPU binary")
     for path in (arguments.t1, arguments.t1_reference, arguments.fa_reference,
                  arguments.tensor_reference, arguments.synthstrip_command,
                  arguments.synthstrip_weights, native_tensor, *native_maps.values(),

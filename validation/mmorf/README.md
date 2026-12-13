@@ -2,29 +2,34 @@
 
 [返回功能说明](../../docs/mmorf/README.md)
 
-## H200 五层 SCG 回归
+## MMORF GPU 独立评测
 
-[逐人结果](scg_replay.csv)覆盖 ds003138 四人和 ds000114 十人。2026-12-13 在 H200 逐人重跑统一 SCG，两组前景平均位移误差分别是 0.01720 和 0.01256 mm，CPU 与 GPU 的逐人耗时比中位数分别为 178.70× 和 136.54×。原版四线程 CPU 使用既有同机计时和输出。合并前后 SCG 的位移场、Jacobian、重采样标量和张量逐文件比对，56 个 SHA-256 一致。两组均无非正 Jacobian。原软件精度对照限于位移和 Jacobian。
+[独立评测入口](../standard/independent/README.md#一键执行)分别准备 ds003138 的 4 人并运行原版 GPU 与 FNIT，[原网格扩展入口](../standard/expanded/README.md#运行方法)从 ds000114 的 10 人 71 帧 DWI 开始。两端共用分组后的标量、张量和单位矩阵。命令、二进制摘要和资源来源见[官方 GPU 程序](../standard/independent/README.md#mmorf-原版对照)。
 
-首次制备 ds003138 输入及原版参考见[独立评测说明](../standard/independent/README.md)。已有输入与原版结果时，在仓库根目录使用下列命令仅运行 FNIT 和评分。
+以下命令适用于已有 `ready.json` 和经校验两组输入的工作目录。所有原版输出和计时都写入新的 GPU 目录，脚本根据已核验的输入重建命令，不执行历史回执里的命令。
 
 ```bash
 export PYTHONPATH="$PWD/src:$PWD"
-reference_root="$PWD/benchmark/mm"  # 逐例保存 ready.json、native.json、输入和原版输出
-candidate_root="$PWD/replay/mm"  # 逐例创建新目录，保留前一次计时
-for mode in gpu score; do
-  python -m validation.standard.independent.mm "$mode" --root "$reference_root" \
-    --out "$candidate_root" --cases 1 2 3 4
+export CUDA_VISIBLE_DEVICES=0
+export FNIT_MMORF_CUDA="$FSLDIR/bin/mmorf_cuda"
+input_root="$PWD/benchmark/mm"  # 每人一份 ready.json 和 mov、ref
+result_root="$PWD/gpu-replay"   # 仅写新目录
+selection=(--cases 1 2 3 4)
+# 对已有 ds000114 的独立输入，换用下列两行
+# input_root="$PWD/benchmark/old"
+# selection=(--regression --cases 01 02 03 04 05 06 07 08 09 10)
+for phase in native gpu score; do
+  python -m validation.standard.independent.mm "$phase" --root "$input_root" \
+    --reference "$result_root/reference" --out "$result_root/fnit" "${selection[@]}" || break
 done
-
-# ds000114 回归只读既有 CPU 结果和对照所需的五个输入文件
-for mode in gpu score; do
-  python -m validation.standard.independent.mm "$mode" --root "$PWD/benchmark/old" \
-    --out "$PWD/replay/old" --regression --cases 01 02 03 04 05 06 07 08 09 10
-done
+python -m validation.mmorf.gpu_summary --inputs "$input_root" \
+  --reference "$result_root/reference" --candidate "$result_root/fnit" \
+  --out "$result_root/audit" "${selection[@]}"
 ```
 
-`--cases` 可只填一人。`--regression` 选择原 10 人的输入格式，仅适用于 `gpu` 和 `score`。脚本用[既有记录](../standard/independent/mmorf.csv)验证原始 DWI 摘要、原版程序摘要和 CPU 时间，再核对输入、输出及同机绑定。每个新目录的 `timing.json` 记录 H200 全程计时，`fnit/mmorf_report.json` 的 `elapsed_seconds` 对应表中求解和重采样时间 `solver_s`，`paired.json` 写入同机比较结果。表中显存为字节，`foreground_p99_mm` 为逐人前景位移误差的第 99 百分位，`identical_images` 统计与合并前同一例 SCG 输出摘要相同的文件数。
+`native` 运行官方 GPU 程序，`gpu` 运行 FNIT，`score` 核验同主机、同卡及全部输入输出后评分。`--cases` 可只填一人。`--regression` 选择 ds000114 冻结输入格式，其余使用 ds003138 的 52 帧双壳分组。每人的 `native.json`、`timing.json` 和 `paired.json` 分别记录原版、FNIT 和配对结果。已有输入目录中的旧计时不会用于新配对。
+
+汇总脚本独立重读原图和回执，重新计算全图及前景误差，拒绝缺失、非有限值、同文件自比及重复采集。每人一行写入 `cases.csv`，`summary.json` 给出全组及分组统计。把汇总命令的 `--out "$result_root/audit"` 换成 `--progress` 可只读统计已写出的回执数。原版全程包含启动与读写，FNIT 全程含调用和读写，两端均排除共享输入准备及评分。时间与原版/FNIT 时间比各取中位数，精度指标按人等权平均。显存为 FNIT PyTorch 分配器记录的字节。
 
 ## 历史多标量模板配准
 
@@ -59,10 +64,10 @@ PYTHONPATH=src python validation/mmorf/measure_real_multiscalar.py \
 将 `mmorf_report.json` 中 `linear_alignment.moving_scalar[1].matrix` 写为 `FA_auto.mat`，按[功能页示例](../../docs/mmorf/README.md)准备官方 `multimodal.ini`，运行：
 
 ```bash
-FSLOUTPUTTYPE=NIFTI_GZ mmorf --config multimodal.ini
+FSLOUTPUTTYPE=NIFTI_GZ "${FNIT_MMORF_CUDA:-mmorf_cuda}" --config multimodal.ini
 ```
 
-此命令仅用于验证；FNIT 运行时不调用官方 MMORF。官方产物为 `official_warp.nii.gz` 和 `official_jacobian.nii.gz`。生成逐体素比较与两个官方 warp 的匹配采样输出：
+此处使用现行 CUDA 程序检查同类配置。历史报告来自 0.3.2，版本与当前程序不同。官方产物为 `official_warp.nii.gz` 和 `official_jacobian.nii.gz`。生成逐体素比较与两个官方 warp 的匹配采样输出：
 
 ```bash
 PYTHONPATH=src python validation/mmorf/compare_real_multiscalar.py \

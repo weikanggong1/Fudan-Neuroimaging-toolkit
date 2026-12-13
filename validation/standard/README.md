@@ -1,8 +1,10 @@
 # FNIT 三模态配对基准
 
-**2026-12-13 单入口复测**　[亚区分割 10 人 × 两类输入](../gems_h200/RESULTS.md) · [newMSM 20 个半球](../../docs/msm/README.md#5-最新精度和运行时间) · [FAST 80 张图](../../docs/fast/README.md#5-最新精度和运行时间) · [VBM 复核](../../docs/fast_vbm/README.md#5-最新精度和运行时间) · [MMORF 与 EDDY 各 14 人](independent/README.md)。各专项结果页列出本次时间和误差，早期覆盖表沿用各自测量时的提交。
+**[最新对照设备和运行方式](GPU_REFERENCE.md)**　MMORF 仅对照官方 GPU。其余软件有官方 GPU 版本时优先用 GPU。设备、程序、输入和输出证据完整后才计入该协议。CPU、混合流程与 GPU 结果分别汇总。
 
-[独立复测 MMORF 和 EDDY](independent/README.md)可在四名新参与者上单独执行一个函数，复现 CPU 与 H200 的配对计时、位移场和异常切片对比。
+**2026-12-13 单入口复测**　[亚区分割 10 人 × 两类输入](../gems_h200/RESULTS.md) · [newMSM 20 个半球](../../docs/msm/README.md#5-最新精度和运行时间) · [FAST 80 张图](../../docs/fast/README.md#5-最新精度和运行时间) · [VBM 复核](../../docs/fast_vbm/README.md#5-最新精度和运行时间) · [MMORF 与 EDDY 的十人和独立四人协议](independent/README.md)。各专项结果页列出本次时间和误差，早期覆盖表沿用各自测量时的提交。
+
+[独立复测 MMORF 和 EDDY](independent/README.md)可在四名新参与者上单独执行一个函数，复现官方 GPU 与 FNIT H200 的配对计时、位移场和异常切片对比。
 
 可单独复测[亚区分割](../gems_h200/README.md)、[连接组解剖步骤](../connectome_1213/README.md)和[字典学习](group.md)。连接组的解剖步骤只评估组织图、灰白质界面和图谱重编码，完整追踪与连接矩阵还需独立验证。
 
@@ -156,6 +158,9 @@ if exit_code:
 
 ### 分机运行 FreeSurfer
 
+当前六项结构像统一使用[原版 GPU 参考](../fsgpu_1213/README.md)。`--fs-reference` 指向含逐人原版影像与设备回执的根目录。省略该参数时会在同一张 H200 上独立生成原版输出。此时用 `FREESURFER_HOME` 指定原版安装位置，`FNIT_FS_GPU_PYTHON` 与 `FNIT_FS_GPU_PATH` 选择 CUDA PyTorch 解释器和包目录，`FNIT_FS_TF_PYTHON` 与 `FNIT_FS_TF_LIBS` 选择 TensorFlow 解释器和库目录。主机不同则只比精度。仅在复核既有 CPU 档案时使用下列示例，并额外指定 `--historical-fs-cpu`。
+
+
 ```bash
 # 在已授权的原软件主机，用同一快照生成参考。--jobs 控制独立受试者并发数。
 export FS_REFERENCE=/data/fnit/independent
@@ -164,7 +169,7 @@ python -m validation.standard.robust --data "$DATA" --out "$FS_REFERENCE"
 
 # 在计算主机挂载或复制完整参考目录后执行
 python -m validation.standard.run --data "$DATA" --out "$OUT/paired" \
-  --fs-reference "$FS_REFERENCE" --gpu-lock /tmp/fnit-validation-gpu.lock
+  --historical-fs-cpu --fs-reference "$FS_REFERENCE" --gpu-lock /tmp/fnit-validation-gpu.lock
 ```
 
 参考端逐例保存 `native.nii.gz` 或 `native.lta`、`reference.log` 和 `timing.json`。回执写明程序、版本、输入与输出哈希、退出码和实测秒数。跨机运行只传输对照资料，原软件安装、许可证和权重保留在其许可环境中。已导入的输出使用符号链接，后续复核需保留参考目录。

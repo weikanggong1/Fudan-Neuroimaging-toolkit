@@ -1,4 +1,4 @@
-"""One or more matched ds003138 benchmarks on an H200 host with CPU references."""
+"""One or more matched ds003138 benchmarks on an H200 host with direct EDDY-CUDA and CPU references."""
 from __future__ import annotations
 
 import argparse
@@ -79,9 +79,9 @@ def execute(args, case):
             child(MODULE + "pair", [*base, "--task", "correct"], 2)
         both("noddi")
     if "eddy" in args.tasks:
-        ref = root / "eddy_cpu" / i
+        ref = root / "eddy_cuda" / i
         if not (ref / "reference.json").is_file():
-            child(EDDY + "reference", ["--data", source, "--out", ref, "--threads", "8"], 8)
+            child(EDDY + "reference", ["--data", source, "--out", ref], 1, args.gpu)
 
 
 def main():

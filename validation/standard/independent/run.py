@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from validation.standard.gpu_reference import reserve
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -41,11 +43,17 @@ def main():
             MKL_NUM_THREADS=str(threads),
             FSLOUTPUTTYPE="NIFTI_GZ",
         )
+        cmd = [sys.executable, "-m", module, *map(str, items)]
         if not gpu:
             env["CUDA_VISIBLE_DEVICES"] = ""
-        subprocess.run(
-            [sys.executable, "-m", module, *map(str, items)], env=env, check=True
-        )
+            subprocess.run(cmd, env=env, check=True)
+            return
+        index = env.get("CUDA_VISIBLE_DEVICES", "")
+        if not index.isdecimal():
+            raise ValueError("Select one physical GPU with CUDA_VISIBLE_DEVICES")
+        with reserve(index) as slot:
+            env["CUDA_VISIBLE_DEVICES"] = slot["gpu_index"]
+            subprocess.run(cmd, env=env, check=True)
 
     for phase in phases:
         for index in args.cases:
@@ -67,9 +75,11 @@ def main():
                         options.extend(["--inputs", data])
                     if phase in ("gpu", "score"):
                         options.extend(["--out", root / "mc-mm"])
-                    call(mm, mode, *options, gpu=phase in ("gpu", "prepare"))
+                    if phase in ("reference", "score"):
+                        options.extend(["--reference", root / "mm-gpu"])
+                    call(mm, mode, *options, gpu=phase in ("reference", "gpu", "prepare"))
                 else:
-                    ref = root / "eddy_cpu" / str(index)
+                    ref = root / "eddy_cuda" / str(index)
                     cand = root / "eddy" / str(index)
                     if phase == "reference":
                         call(
@@ -78,11 +88,10 @@ def main():
                             data,
                             "--out",
                             ref,
-                            "--threads",
-                            8,
                             "--timeout",
                             10800,
-                            threads=8,
+                            gpu=True,
+                            threads=1,
                         )
                     elif phase == "gpu":
                         call(

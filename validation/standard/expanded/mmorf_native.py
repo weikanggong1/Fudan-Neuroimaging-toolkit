@@ -6,6 +6,7 @@ import nibabel as nib
 import numpy as np
 from validation.standard.anatomy import digest
 from validation.standard.inputs import foreground
+from validation.standard.mmorf_gpu import command
 
 
 def halves(b, gradients):
@@ -89,71 +90,15 @@ def native_pair(inputs, folder, device, record, threads, *, expected_frames=71):
         config=config,
         device=device,
     )
-    # Match scalar and tensor weights, masks, samples and grid on both sides.
-    argv = [
-        "mmorf_cpu",
-        "--num_threads",
-        threads,
-        "--img_warp_space",
-        files["ref", "scalar"],
-        "--warp_res_init",
-        "32",
-        "--warp_scaling",
-        1,
-        1,
-        2,
-        2,
-        2,
-        "--lambda_reg",
-        *config.regularization,
-        "--optimiser_lowres",
-        "SCG",
-        "--optimiser_hires",
-        "SCG",
-        "--optimiser_max_it_lowres",
-        5,
-        "--optimiser_max_it_hires",
-        5,
-        "--hires",
-        6,
-        "--use_implicit_mask",
-        0,
-        "--estimate_bias",
-        0,
-        "--bias_res_init",
-        32,
-        "--lambda_bias_reg",
-        *(["1e9"] * 5),
-        "--warp_out",
-        folder / "native_warp",
-        "--jac_det_out",
-        folder / "native_jacobian",
-    ]
-    for role in ("scalar", "tensor"):
-        argv.extend(["--lambda_" + role, *([1] * 5)])
-        for side in ("mov", "ref"):
-            s = side + "_" + role
-            p = files[side, role]
-            argv.extend(
-                [
-                    "--img_" + s,
-                    p,
-                    "--aff_" + s,
-                    matrix,
-                    "--mask_" + s,
-                    p.with_name("mask.nii"),
-                    "--use_mask_" + s,
-                    *([0] * 5),
-                    "--fwhm_" + s,
-                    *config.smoothing_mm,
-                ]
-            )
+    argv = command(folder, folder, config, threads)
+    for path in (matrix, folder / "ref/mask.nii"):
+        record["shared_sha256"][str(path.relative_to(folder))] = digest(path)
     pairs = [
         ("displacement_mm", output / "mmorf_warp.nii.gz", folder / "native_warp.nii", "field"),
         ("jacobian", output / "mmorf_jacobian.nii.gz", folder / "native_jacobian.nii", "image"),
     ]
     return (
-        list(map(str, argv)),
+        argv,
         candidate,
         pairs + [(k + "_foreground", a, b, typ, folder / "ref/mask.nii") for k, a, b, typ in pairs],
     )

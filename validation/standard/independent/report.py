@@ -6,6 +6,7 @@ import json
 import statistics
 from pathlib import Path
 
+from validation.eddy.independent_1213.score import score as pair_score
 from validation.standard.anatomy import digest
 
 
@@ -32,6 +33,10 @@ def summarize(runs, root, cases):
     for i in cases:
         folder = runs / "eddy" / str(i)
         record = read(folder / "paired.json")
+        reference = runs / "eddy_cuda" / str(i)
+        source = Path(__file__).resolve().parents[3] / "src/fnit/eddy"
+        require(record == pair_score(runs / "input" / str(i), reference, folder, source),
+                "Changed reference, candidate or pairing record")
         meta = record["meta"]
         stat = record["outlier_slices"]["all"]
         bind = record["hashes"]
@@ -80,8 +85,9 @@ def summarize(runs, root, cases):
                 "case": i,
                 "split": record["split"],
                 "mode": mode,
-                "cpu_s": record["reference_s"],
-                "gpu_s": record["fnit_s"],
+                "reference": "eddy_cuda",
+                "reference_s": record["reference_s"],
+                "fnit_s": record["fnit_s"],
                 "ratio": record["ratio"],
                 "peak_bytes": record["peak_bytes"],
                 "reserved": record["reserved_bytes"],
@@ -136,14 +142,15 @@ def summarize(runs, root, cases):
         summary.append(
             {
                 "subset": selection,
+                "reference": "eddy_cuda",
                 "mode": mode,
                 "subjects": len(values),
                 **{
                     k: statistics.median(v[k] for v in values)
-                    for k in ["cpu_s", "gpu_s", "ratio"]
+                    for k in ["reference_s", "fnit_s", "ratio"]
                 },
-                "aggregate_speedup": sum(v["cpu_s"] for v in values)
-                / sum(v["gpu_s"] for v in values),
+                "aggregate_speedup": sum(v["reference_s"] for v in values)
+                / sum(v["fnit_s"] for v in values),
                 **counts,
                 "dice": 2 * counts["tp"] / den if den else None,
                 **{

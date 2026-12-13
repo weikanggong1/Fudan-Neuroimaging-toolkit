@@ -1,10 +1,7 @@
 """Reduced, paired diffusion experiments on one real DWI cube per subject."""
 
 import json
-import os
 import shutil
-import subprocess
-import time
 
 import nibabel as nib
 import numpy as np
@@ -44,7 +41,7 @@ def _crop(inputs, folder):
 
 def _xfibres(folder, target):
     k = MCMC
-    return ["xfibres", "-k", str(folder / "data.nii.gz"),
+    return ["xfibres_gpu", "-k", str(folder / "data.nii.gz"),
             "-m", str(folder / "nodif_brain_mask.nii.gz"),
             "-b", str(folder / "bvals"), "-r", str(folder / "bvecs"),
             f"--ld={target}", "--forcedir", "--nospat",
@@ -53,27 +50,23 @@ def _xfibres(folder, target):
             f"--sampleevery={k['sample_every']}", f"--seed={k['seed']}"]
 
 
-def _shared_samples(folder, out):
+def _shared_samples(folder, out, device):
     # Only the benchmark builds these inputs. They are never used to score BEDPOSTX.
     generated, shared = out / "preparation", out / "posterior"
     shared.mkdir(exist_ok=True)
     shutil.copyfile(folder / "nodif_brain_mask.nii.gz", shared / "nodif_brain_mask.nii.gz")
     argv = _xfibres(folder, generated)
-    binary = shutil.which(argv[0])
-    if not binary:
-        raise FileNotFoundError("probtrackx2 benchmark also needs xfibres")
-    record = dict(argv=argv, executable_sha256=digest(binary), FSLOUTPUTTYPE="NIFTI_GZ")
-    with (out / "preparation.log").open("w") as log:
-        start = time.perf_counter()
-        subprocess.run(argv, env=dict(os.environ, FSLOUTPUTTYPE="NIFTI_GZ"),
-                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=300)
-        record["seconds"] = time.perf_counter() - start
+    from .tracking_gpu import run_cuda
+    prep = out / "preparation_run"
+    prep.mkdir()
+    record = dict(device=device)
+    record["seconds"] = run_cuda(argv, prep, record, timeout=300)
     hashes = {}
     for fibre in range(1, MCMC["nfibres"] + 1):
         for key in ("th", "ph", "f"):
-            filename = f"{key}{fibre}samples.nii.gz"
-            dest = shared / ("merged_" + filename)
-            shutil.copyfile(generated / filename, dest)
+            filename = f"merged_{key}{fibre}samples.nii"
+            dest = shared / (filename + ".gz")
+            nib.save(nib.load(generated / filename), dest)
             hashes[dest.name] = digest(dest)
     record["samples_sha256"] = hashes
     (out / "preparation.json").write_text(json.dumps(record, indent=2))
@@ -98,9 +91,9 @@ def build(name, inputs, out, device):
         pairs = [(key, candidate / f"mean_{key}samples.nii.gz",
                   native / f"mean_{key}samples.nii", "image") for key in ("f1", "f2", "d", "S0")]
     else:
-        samples = _shared_samples(folder, out)
+        samples = _shared_samples(folder, out, device)
         mask, seed = folder / "nodif_brain_mask.nii.gz", folder / "seed.nii.gz"
-        argv = ["probtrackx2", "-s", str(samples / "merged"), "-m", str(mask),
+        argv = ["probtrackx2_gpu", "-s", str(samples / "merged"), "-m", str(mask),
                 "-x", str(seed), f"--dir={native}", "--forcedir", "--opd", "-P", "512",
                 "-S", "80", "--steplength=0.5", "--cthr=0.2", "--fibthresh=0.01", "--rseed=12345"]
 

@@ -29,6 +29,17 @@ READOUTS = {
 
 
 def verify(folder, row, cache):
+    if row["function"] in ("FNIT_probtrackx2", "FNIT_bedpostx"):
+        from .tracking_gpu import verify_gpu
+        verify_gpu(row)
+    if row["function"] == "FNIT_eddy":
+        from validation.eddy.gpu_reference import check_device
+        check_device(row)
+    if row["function"] == "FNIT_mmorf":
+        from .mmorf_gpu import check_receipt
+        check_receipt(row, row["gpu_uuid"], row["reference_s"])
+        if digest(folder / "reference.log") != row["reference_log_sha256"]:
+            raise ValueError("Changed MMORF GPU reference log")
     for key, score in row["metrics"].items():
         a, b = [folder / score[r+"_file"] for r in ("candidate", "reference")]
         if (a.samefile(b) or digest(a) != score["candidate_sha256"]
@@ -94,6 +105,7 @@ def collect(runs, out, cache=None, require_complete=False):
         separate = row.get("separate_host", False)
         data = dict(function=name, case=SUBJECTS.index(sub)+1, repeat=rep,
                     candidate=row["device"].split(":")[0], reference=row["reference"],
+                    reference_device=row.get("reference_device", "unknown"),
                     separate_host=int(separate), fnit_s=row["fnit_s"], reference_s=row["reference_s"],
                     ratio=None if separate else row["reference_s"]/row["fnit_s"],
                     peak_allocated_bytes=row.get("allocated"), peak_reserved_bytes=row.get("reserved"),
@@ -108,6 +120,8 @@ def collect(runs, out, cache=None, require_complete=False):
         records = [d for d in details if d["function"] == name]
         if not records:
             continue
+        if len({(r["reference_device"], r["reference"], r["candidate"]) for r in records}) != 1:
+            raise ValueError("Cannot aggregate different devices or reference programs")
         output, metric = READOUTS.get(name.removeprefix("FNIT_"), ("", ""))
         values = [r["value"] for r in scores if r["function"] == name
                   and r["output"] == output and r["metric"] == metric]
@@ -116,6 +130,7 @@ def collect(runs, out, cache=None, require_complete=False):
             return statistics.median(vals) if len(vals) == len(records) else None
         summary.append(dict(function=name, subjects=len({r["case"] for r in records}), n=len(records),
                             device=records[0]["candidate"], reference=records[0]["reference"],
+                            reference_device=records[0]["reference_device"],
                             fnit_s=center("fnit_s"), reference_s=center("reference_s"),
                             median_ratio=center("ratio"), output=output, metric=metric,
                             scored=len(values), median=statistics.median(values) if values else None,

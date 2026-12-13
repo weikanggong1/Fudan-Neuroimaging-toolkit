@@ -2,7 +2,9 @@
 
 本目录扩展[标准评估](../README.md)。ds000114 的 10 人使用同一次访视的 T1w、71 帧扩散和 184 帧任务 BOLD。BWAS 单独使用 ABIDE II KKI 的 32 人示例。标准流程仍可用 `validation.standard.run`，这里的另外九项可用一条命令选择单项或多项。
 
-## 2026-12-13 的实测
+## 2026-12-13 的分项结果
+
+下表的原版 CPU 计时属于此前协议。当前 ProbtrackX2 使用 `probtrackx2_gpu`，VBM 采用原版 GPU SynthStrip 和 CPU 后续处理。新设备计时单独汇总，见[设备选择和调用](../GPU_REFERENCE.md)。
 
 受试者内先算 CPU 耗时除以 FNIT 耗时，再报告中位数。各列秒数也分别取中位数。计时包含调用和文件读写，CUDA 在计时两端同步，输入准备和评分在外。每人一次，共享主机上保留首次加载与冷启动。图像差异反映软件一致性。
 
@@ -17,7 +19,7 @@
 
 [双侧逐人数据](newmsm10.json)对应 `c05eef54` 的 MSMSulc。两端共用准备好的输入，左右各两线程。对照沿用同机独立测得的 newMSM 1.0，逐例重新核对输入、原版输出和本次 FNIT 输出的 SHA-256。10 人共 2,498,029 个顶点，全部按原顺序比较。旧结果中第 8 人右侧平均偏差 0.7090 mm，最大 3.4889 mm。[修正四点球心计算后](../../../docs/msm/README.md#5-最新精度和运行时间)，该侧与原版一致，另外 19 侧坐标保持原值。输入有 115 个翻折面，两端输出各有 137 个。此处只计双侧脑沟配准，完整 fMRI 表面流程另测。
 
-[MMORF 原网格和独立复测](../independent/README.md) · [亚区分割同机与跨机对照](../../gems_h200/RESULTS.md)
+[MMORF 原网格 GPU 复测](../independent/README.md) · [亚区分割同机与跨机对照](../../gems_h200/RESULTS.md)
 
 [每人耗时、误差与核验摘要](paired.json) · [BWAS 全边复核](../bwas32.json) · [三项新增 GPU 测量](../../gpu3_1213/README.md) · [五项结构像测量](../../fsref_1213/README.md)
 
@@ -36,6 +38,7 @@
 ```bash
 export PYTHONPATH="$PWD/src:$PWD"
 export CUDA_VISIBLE_DEVICES=0
+export FNIT_MMORF_CUDA="$FSLDIR/bin/mmorf_cuda"  # 仅 MMORF 原版对照使用
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 benchmark_root=$(mktemp -d)
 # 最小配置只用原始 BIDS 根目录和可写的标准输入缓存
@@ -69,7 +72,7 @@ subprocess.run([sys.executable, "-m", "validation.standard.expanded",
 | 函数 | JSON 中需要的路径 | 输入、输出与独立参考 |
 |---|---|---|
 | FNIT_mcflirt | data、inputs | 完整 BOLD 生成校正像与 184×6 运动矩阵。原版用 `mcflirt -in bold.nii -out native -plots -stages 3`。 |
-| FNIT_mmorf | data、inputs | 按 b 值分组后交替分成两半，共用 GPU DTIFIT 的两份张量和 b0。原网格比较位移场和 Jacobian，五级各五步。原版 mmorf_cpu 使用 SCG。参数见 [mmorf_native.py](mmorf_native.py)。 |
+| FNIT_mmorf | data、inputs | 两组方向交替分配，共用 GPU DTIFIT 的两份张量和 b0。仅接受[已核验的原版 GPU 程序](../independent/README.md#mmorf-原版对照)。原网格比较位移场和 Jacobian，五级各五步。原版 mmorf_cpu 使用 SCG。参数见 [mmorf_native.py](mmorf_native.py)。 |
 | FNIT_probtrackx2 | data、inputs、posterior | posterior 指向每例具有 inputs.json 及 fnit/receipt.json 的[全脑后验目录](../../bedpostx/optimizations/20261213_h200/README.md)。原版 probtrackx2 使用两个纤维组分，每个种子 5,000 条、每条最多 2,000 步。输出密度和 waytotal。 |
 | FNIT_fslvbm | data、weights、gm、refmask、fsl、fast、fsenv | weights 是 synthstrip.1.pt，gm 是固定灰质模板，refmask 是 2 mm 扩展掩膜，fsl 是含 bin 和 etc/flirtsch 的 FSL 前缀，fast 是可执行文件，fsenv 是本机可信的 FreeSurfer 环境脚本。独立参考命令在 [vbm_native.py](vbm_native.py)，配对结果在 scores/report.json。 |
 | FNIT_convert_space | vbm、spaces、wb | vbm 指向已有 VBM 的 gpu 目录，若同批生成可省略。spaces 为 fnit-setup-space-assets 的输出，wb 指向 wb_command。原版用 `wb_command -volume-to-surface-mapping volume.nii.gz sampling.surf.gii values.func.gii -trilinear`。 |

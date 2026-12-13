@@ -166,5 +166,30 @@ def test_reference_host_must_match_explicitly(tmp_path, monkeypatch, host, expec
     (source / "timing.json").write_text(json.dumps(receipt))
     monkeypatch.setattr(run.platform, "node", lambda: "local")
     record = {}
-    run.load_reference(tmp_path, {"raw_t1": __file__}, name, "sub-01", output, record)
+    with pytest.raises((KeyError, ValueError, RuntimeError)):
+        run.load_reference(tmp_path, {"raw_t1": __file__}, name, "sub-01", output, record)
+    run.load_reference(tmp_path, {"raw_t1": __file__}, name, "sub-01", output, record, historical=True)
     assert record["separate_host"] is expected
+
+
+def test_mixed_device_medians_rejected():
+    rows = [dict(function="FNIT_SynthStrip", subject="sub-01", status="paired",
+                 reference_device=kind, reference_s=2, fnit_s=1, metrics={})
+            for kind in ("cuda", "cpu")]
+    with pytest.raises(ValueError, match="mix"):
+        run.summarize(rows)
+
+
+def test_fs_auto_reference_targets_exact_gpu(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from validation.fsgpu_1213 import run as launcher
+    from . import gpu_reference
+    args = SimpleNamespace(data=tmp_path, device="cuda:0", timeout=500)
+    monkeypatch.setenv("FREESURFER_HOME", str(tmp_path))
+    monkeypatch.setattr(run.torch.cuda, "get_device_properties", lambda dev: SimpleNamespace(uuid="same"))
+    monkeypatch.setattr(gpu_reference, "devices", lambda: {"6": ("H200", "GPU-same", 0, 41000)})
+    called=[]
+    monkeypatch.setattr(launcher, "main", called.extend)
+    result = run.prepare_fs_gpu(args, "FNIT_SynthStrip", "sub-01", tmp_path)
+    assert result == tmp_path/"official_gpu"
+    assert called[called.index("--gpu")+1] == "6"

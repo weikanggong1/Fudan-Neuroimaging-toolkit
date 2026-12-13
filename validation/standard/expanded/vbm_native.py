@@ -1,4 +1,4 @@
-"""Independent CPU reference for raw-T1 VBM, without importing FNIT."""
+"""Independent GPU SynthStrip and CPU FSL reference for raw-T1 VBM, without importing FNIT."""
 
 import argparse
 import hashlib
@@ -7,6 +7,9 @@ import os
 import subprocess
 import time
 from pathlib import Path
+
+
+from validation.standard.gpu_reference import run_gpu
 
 
 def sha(path):
@@ -31,14 +34,25 @@ def run(case, data, template, refmask, fsl, fast, fsenv, out):
     params = dict(s.split("=", 1) for s in cfg.read_text().splitlines() if s.startswith("--"))
     params.pop("--ref", None)
     params.update({"--refmask": str(refmask), "--applyinmask": "1,1,1,1", "--minmet": "lm"})
+    # Source the user's FreeSurfer setup in a separate shell. Keep its launch
+    # environment out of the FSL subprocesses and the public receipts.
+    fs_setup = subprocess.check_output(
+        ["bash", "-c", 'source "$1" >/dev/null && printf "%s\\0%s" "$FREESURFER_HOME" "${FS_LICENSE:-}"',
+         "fs", fsenv], text=True,
+    )
+    home, license_path = fs_setup.split("\0")
+    if not home or not Path(home).is_absolute():
+        raise ValueError("The FreeSurfer setup must provide an absolute FREESURFER_HOME")
+    strip = Path(home) / "python/scripts/mri_synthstrip"
+    weights = Path(home) / "models/synthstrip.1.pt"
+    if sha(strip) != "bbc2ff8f8779862039401b05d5cd6039fb4f3583e0032a793ac9adb3f4521590":
+        raise ValueError("Expected the FreeSurfer 8.2.0 SynthStrip script")
+    if sha(weights) != "37417f802196186441aae3e7f385d94f8a98c64a88acaeaa2723af995c653e33":
+        raise ValueError("Unexpected SynthStrip model weights")
     argv = [
         [
-            "bash",
-            "-c",
-            'source "$1" && exec mri_synthstrip -i "$2" -o T1_brain.nii.gz -m brain_mask.nii.gz',
-            "strip",
-            fsenv,
-            raw,
+            strip, "-g", "-i", raw, "-o", "T1_brain.nii.gz", "-m", "brain_mask.nii.gz",
+            "--model", weights,
         ],
         [fast, "-t", "1", "-n", "3", "-b", "-B", "-o", "T1_brain", "T1_brain.nii.gz"],
         [
@@ -81,10 +95,9 @@ def run(case, data, template, refmask, fsl, fast, fsenv, out):
         p.name: sha(p)
         for p in [fast, *[fsl / "bin" / name for name in ["flirt", "fnirt", "fslmaths"]]]
     }
-    strip = subprocess.check_output(
-        ["bash", "-c", 'source "$1" && command -v mri_synthstrip', "fs", fsenv], text=True
-    ).strip()
     exe["mri_synthstrip"] = sha(strip)
+    exe["python"] = sha(os.environ["FNIT_FS_GPU_PYTHON"])
+    gpu = {}
     timings = {}
     env = dict(
         os.environ,
@@ -94,11 +107,25 @@ def run(case, data, template, refmask, fsl, fast, fsenv, out):
         MKL_NUM_THREADS="4",
         OPENBLAS_NUM_THREADS="1",
     )
-    start = time.perf_counter()
     for key, cmd in zip(("strip", "fast", "flirt", "fnirt", "modulate"), argv):
         with (dest / (key + ".log")).open("w") as log:
             e = env.copy()
-            if key not in ("strip", "fast"):
+            if key == "strip":
+                e.update(FREESURFER_HOME=home)
+                if license_path:
+                    e["FS_LICENSE"] = license_path
+                status = run_gpu(list(map(str, cmd)), dest, e, log, gpu)
+                if status:
+                    raise subprocess.CalledProcessError(status, cmd)
+                timings[key] = gpu["seconds"]
+                (dest / "strip.json").write_text(json.dumps(gpu, indent=2))
+                print(case, key, timings[key], flush=True)
+                continue
+            if key == "fast":
+                # FAST resolves internal paths via FSLDIR even without priors.
+                # This binary can belong to a separate FSL install from FNIRT.
+                e.update(FSLDIR=str(fast.parent.parent))
+            else:
                 e.update(
                     FSLDIR=str(fsl),
                     LD_LIBRARY_PATH=str(fsl / "lib"),
@@ -112,7 +139,7 @@ def run(case, data, template, refmask, fsl, fast, fsenv, out):
             )
             timings[key] = time.perf_counter() - t
         print(case, key, timings[key], flush=True)
-    seconds = time.perf_counter() - start
+    seconds = sum(timings.values())
     outputs = {p.name: sha(p) for p in dest.glob("*.nii.gz")}
     if len(outputs) != 14:
         raise ValueError(f"Expected 13 images and one coefficient field, got {list(outputs)}")
@@ -121,6 +148,10 @@ def run(case, data, template, refmask, fsl, fast, fsenv, out):
         inputs=sources,
         seconds=seconds,
         stages=timings,
+        strip_gpu=gpu,
+        reference="FreeSurfer SynthStrip CUDA + FSL CPU",
+        weights=sha(weights),
+        gpu_helper=sha(Path(__file__).resolve().parents[1] / "gpu_reference.py"),
         script=sha(__file__),
         executables=exe,
         outputs=outputs,
@@ -140,5 +171,11 @@ if __name__ == "__main__":
         "--subject", nargs="+", required=True, choices=[f"sub-{i:02}" for i in range(1, 11)]
     )
     a = vars(parser.parse_args())
-    for case in a.pop("subject"):
+    subjects = a.pop("subject")
+    if len(set(subjects)) != len(subjects):
+        parser.error("duplicate subject")
+    for name in ("FNIT_FS_GPU_PYTHON", "FNIT_FS_GPU_PATH", "FNIT_GPU_INDEX"):
+        if not os.environ.get(name):
+            parser.error("Set " + name + " in the independent reference environment")
+    for case in subjects:
         run(case, **a)

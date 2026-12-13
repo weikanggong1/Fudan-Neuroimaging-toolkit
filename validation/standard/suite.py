@@ -37,6 +37,7 @@ def main(argv=None):
     for flag in ("inputs", "fs-reference", "extras", "eddy-subset", "recipes", "gpu-lock"):
         p.add_argument("--"+flag, type=Path)
     p.add_argument("--group-config", type=Path, action="append", default=[])
+    p.add_argument("--historical-fs-cpu", action="store_true", help="Replay an explicit FreeSurfer CPU reference")
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--function", nargs="+", choices=sorted(PUBLIC_APIS))
     p.add_argument("--subject", nargs="+", help="Only for individual jobs on the standard cohort")
@@ -89,6 +90,8 @@ def main(argv=None):
             options.extend(["--gpu-lock", args.gpu_lock])
         if job == "standard":
             options.extend(["--data", args.data])
+            if args.historical_fs_cpu:
+                options.append("--historical-fs-cpu")
             if args.subject:
                 options.extend(["--subject", *args.subject])
             for key in ("inputs", "fs_reference", "recipes"):

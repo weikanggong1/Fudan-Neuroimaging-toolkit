@@ -75,6 +75,15 @@ def timed(fn, device=None):
 
 
 def external(argv, folder, record, name, timeout, custom=None):
+    if name in ("FNIT_probtrackx2", "FNIT_bedpostx"):
+        from .tracking_gpu import run_cuda
+        return run_cuda(argv, folder, record, timeout)
+    if name == "FNIT_eddy":
+        from validation.eddy.gpu_reference import run_cuda
+        return run_cuda(argv, folder, record, timeout)
+    if name == "FNIT_mmorf":
+        from . import mmorf_gpu
+        return mmorf_gpu.run(argv, folder, record, timeout, record["device"])
     if callable(argv):
         import sklearn
         record.update(reference="sklearn", reference_version=sklearn.__version__)
@@ -95,7 +104,29 @@ def external(argv, folder, record, name, timeout, custom=None):
                                             timeout=timeout))[0]
 
 
-def load_reference(source, inputs, name, subject, folder, record):
+def prepare_fs_gpu(args, name, subject, folder):
+    """Generate one CUDA receipt when the user did not supply a reference directory."""
+    from validation.fsgpu_1213.run import main as launch
+    from .gpu_reference import devices
+
+    props = torch.cuda.get_device_properties(args.device)
+    uuid = 'GPU-' + str(props.uuid).removeprefix("GPU-")
+    matches = [i for i, device in devices().items() if device[1] == uuid]
+    if len(matches) != 1:
+        raise ValueError("A single physical H200 must match the FNIT device")
+    source = folder.resolve() / "official_gpu"
+    options = ["--data", str(args.data), "--out", str(source),
+               "--fs", os.environ["FREESURFER_HOME"], "--gpu", matches[0],
+               "--function", name, "--subject", subject, "--timeout", str(args.timeout)]
+    for flag, key in (("--torch-python","FNIT_FS_GPU_PYTHON"), ("--torch-path","FNIT_FS_GPU_PATH"),
+                      ("--tf-python","FNIT_FS_TF_PYTHON"), ("--tf-libs","FNIT_FS_TF_LIBS")):
+        if os.environ.get(key):
+            options.extend([flag, os.environ[key]])
+    launch(options)
+    return source
+
+
+def load_reference(source, inputs, name, subject, folder, record, *, historical=False):
     base = source / subject / name
     receipt = json.loads((base / "timing.json").read_text())
     filename = "native.lta" if name == "FNIT_mri_robust_register" else "native.nii.gz"
@@ -107,6 +138,15 @@ def load_reference(source, inputs, name, subject, folder, record):
             or receipt["returncode"] or hashes != receipt["inputs"]
             or receipt["output"] != digest(output) or not receipt["seconds"] > 0):
         raise ValueError("invalid or mismatched external timing receipt")
+    if historical and receipt.get("reference_device", "cpu") != "cpu":
+        raise ValueError("Cannot relabel a GPU receipt as a CPU measurement")
+    if name in anatomy.NAMES and not historical:
+        from validation.fsgpu_1213 import validate_receipt
+        validate_receipt(receipt, name, subject, base)
+        record.update(reference_device="cuda", reference_gpu=receipt["reference_gpu"],
+                      reference_gpu_uuid=receipt["gpu_uuid"], reference_proof=receipt["proof"])
+    else:
+        record["reference_device"] = "cpu"
     (folder / filename).symlink_to(output.resolve())
     record.update(reference=receipt["argv"][0], reference_version=receipt["version"],
                   executable=receipt["executable"], command=receipt["argv"],
@@ -119,6 +159,15 @@ def evaluate(name, subject, inputs, folder, args, record):
     device = args.device
     gpu = device if device.startswith("cuda") else None
     record["device"] = device
+    if name in anatomy.NAMES and not getattr(args, "historical_fs_cpu", False):
+        if not gpu or name in args.plans:
+            raise ValueError("Use CUDA with a verified FreeSurfer GPU reference")
+    record["reference_device"] = "cpu"
+    if name in ("FNIT_mmorf", "FNIT_eddy", "FNIT_probtrackx2", "FNIT_bedpostx"):
+        if not gpu:
+            raise ValueError(f"{name} paired validation requires CUDA")
+        record["gpu_uuid"] = str(torch.cuda.get_device_properties(gpu).uuid)
+        record["reference_device"] = "cuda"
     if name == "FNIT_WMHSynthSeg":
         record["full_view_blocks"] = bool(gpu)
         record["wmh_fp32"] = getattr(args, "wmh_fp32", False)
@@ -133,7 +182,7 @@ def evaluate(name, subject, inputs, folder, args, record):
     if not plan and name in ("FNIT_SynthMorph", "FNIT_mri_robust_register"):
         verify_fixed(args.data, subject)
     start = time.perf_counter()
-    with gpu_slot(gpu if name == "FNIT_fslfast" else None, args.gpu_lock):
+    with gpu_slot(gpu if name in ("FNIT_fslfast", "FNIT_mmorf", "FNIT_probtrackx2") else None, args.gpu_lock):
         if plan:
             from .recipes import build
             argv, run, pairs = build(name, inputs, folder, device, plan, subject,
@@ -151,13 +200,16 @@ def evaluate(name, subject, inputs, folder, args, record):
     if not pairs:
         raise ValueError("no outputs to score")
     fs = not plan and name in (*anatomy.NAMES, "FNIT_mri_robust_register") and args.fs_reference
+    if not fs and name in anatomy.NAMES and not args.historical_fs_cpu:
+        fs = prepare_fs_gpu(args, name, subject, folder)
     if fs:
         record["order"] = ["reference", "fnit"]
     for step in record["order"]:
         record["stage"] = step
         if step == "reference":
-            record["reference_s"] = (load_reference(fs, inputs, name, subject, folder, record)
-                                     if fs else external(argv, folder, record, name, args.timeout, plan))
+            with gpu_slot(gpu if name in ("FNIT_mmorf", "FNIT_eddy", "FNIT_probtrackx2", "FNIT_bedpostx") else None, args.gpu_lock):
+                record["reference_s"] = (load_reference(fs, inputs, name, subject, folder, record, historical=args.historical_fs_cpu)
+                                         if fs else external(argv, folder, record, name, args.timeout, plan))
         else:
             with gpu_slot(gpu, args.gpu_lock):
                 if gpu:
@@ -190,6 +242,10 @@ def summarize(rows):
         item = summary[name] = dict(paired=len(pairs), total=len(cases),
                                    subjects=len({r["subject"] for r in pairs}))
         if pairs:
+            devices = {r.get("reference_device", "unknown") for r in pairs}
+            if len(devices) != 1:
+                raise ValueError("Do not mix GPU and CPU references in the same summary")
+            item["reference_device"] = devices.pop()
             for key in ("fnit_s", "reference_s"):
                 item[key] = statistics.median(r[key] for r in pairs)
             if not any(r.get("separate_host") for r in pairs):
@@ -221,6 +277,8 @@ def main(argv=None):
     p.add_argument("--function", nargs="+", choices=sorted(PUBLIC_APIS))
     p.add_argument("--subject", nargs="+", choices=SUBJECTS, default=SUBJECTS)
     p.add_argument("--fs-reference", type=Path)
+    p.add_argument("--historical-fs-cpu", action="store_true",
+                   help="Explicitly replay archived FreeSurfer CPU protocols")
     p.add_argument("--recipes", type=Path, help="Trusted local specs with external command arguments")
     p.add_argument("--gpu-lock", type=Path)
     p.add_argument("--device", default="cuda:0")

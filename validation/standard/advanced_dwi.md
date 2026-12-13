@@ -1,6 +1,6 @@
 # 额外双壳采集的 TOPUP、EDDY 和 NODDI
 
-十人评估请用[完整视野的复现脚本](dwi10/README.md)。脚本可单测一个人或一个函数，分别保存原版 CPU、FNIT GPU 的耗时和逐人精度。
+十人评估请用[完整视野的复现脚本](dwi10/README.md)。脚本可单测一个人或一个函数，分别保存原软件和 FNIT 的耗时与逐人精度。EDDY 使用独立的 H200 原版。
 
 **后续复测**　[EDDY 优化报告](../eddy/optimizations/20261213_h200/README.md)补齐下文首轮超时的 52 帧原版对照，附三次新旧配对和端点规则对比。[BEDPOSTX 双壳对照](../bedpostx/optimizations/20261213_h200/README.md)使用同一例的固定校正信号及旋转梯度。下表保留初次运行的时间和输出。
 
@@ -8,12 +8,12 @@
 
 ## 准备与复测
 
-以下命令在仓库根目录、已激活 FNIT 的环境中执行。先将独立安装的 FSL `topup` 和 `eddy_cpu` 加入 PATH。为 AMICO 2.0.3 单独准备 Python 3.12 环境，依赖只供参考端使用。
+以下命令在仓库根目录、已激活 FNIT 的环境中执行。先将独立安装的 FSL `topup` 和 [`eddy_cuda`](../eddy/gpu_reference.md) 加入 PATH。为 AMICO 2.0.3 单独准备 Python 3.12 环境，依赖只供参考端使用。
 
 ```bash
 set -eo pipefail
 export PYTHONPATH="$PWD/src:$PWD"
-export FSLOUTPUTTYPE=NIFTI_GZ
+export CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI_GZ
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 FSL_NUM_THREADS=4
 benchmark_root=$(mktemp -d)
 python -m venv "$benchmark_root/amico"
@@ -96,10 +96,10 @@ topup --imain=b0_pair.nii --datain=acqparams.txt --out="$out/native" \
   --ssqlambda=1 --regmod=bending_energy --estmov=1,1,1,1,1,0,0,0,0 \
   --minmet=0,0,0,0,0,1,1,1,1 --splineorder=3 --numprec=double --interp=spline --scale=1
 cd "$eddy_dir"
-eddy_cpu diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
+eddy_cuda diffusion --imain=dwi.nii --mask=mask.nii --acqp=acqparams.txt \
   --index=index.txt --bvecs=bvec --bvals=bval --out="$out/eddy" \
   --flm=quadratic --slm=linear --resamp=jac --niter=2 --fwhm=4,0 \
-  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=2
+  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=1
 cd "$case_dir"
 "$FNIT_AMICO_PYTHON" -I -B "$adapter" --amico "$case_dir/corrected.nii" \
   "$case_dir/mask.nii" "$case_dir/corrected.bvec" "$case_dir/bval" "$out/amico"
@@ -107,7 +107,7 @@ cd "$checkout"
 ```
 
 
-## 2026-12-13 单例结果
+## 2026-12-13 历史单例结果（原软件 CPU）
 
 FNIT 0.17.0 在共享 NVIDIA H200 上启用 TF32，PyTorch 设为 2 个 CPU 线程。FSL 和 AMICO 在同一台机器的 CPU 上运行。每项只测一轮。耗时从进入 FNIT 的调用或启动原软件进程开始，到输出写盘且 GPU 同步结束。两端都排除共同的数据准备和离线评分。速度比按原软件耗时除以 FNIT 耗时计算。
 
@@ -145,5 +145,5 @@ python -m validation.standard.advanced_dwi_panel \
 | 函数用法和历次记录 | 本次原软件 | 方法 |
 | --- | --- | --- |
 | [FNIT_topup](../../docs/topup/README.md) | [FSL topup 2203.5](https://git.fmrib.ox.ac.uk/fsl/topup) | [Andersson 等，2003](https://doi.org/10.1016/S1053-8119(03)00336-7) |
-| [FNIT_eddy](../../docs/eddy/README.md) | [FSL eddy_cpu 2602.0](https://git.fmrib.ox.ac.uk/fsl/eddy) | [Andersson 和 Sotiropoulos，2016](https://doi.org/10.1016/j.neuroimage.2015.10.019) |
+| [FNIT_eddy](../../docs/eddy/README.md) | [FSL eddy_cuda 2602.0](https://git.fmrib.ox.ac.uk/fsl/eddy) | [Andersson 和 Sotiropoulos，2016](https://doi.org/10.1016/j.neuroimage.2015.10.019) |
 | [FNIT_noddi](../../docs/amico_noddi/README.md) | [AMICO 2.0.3](https://github.com/daducci/AMICO/tree/v2.0.3) | [Zhang 等，2012](https://doi.org/10.1016/j.neuroimage.2012.03.072) 和 [Daducci 等，2015](https://doi.org/10.1016/j.neuroimage.2014.10.026) |

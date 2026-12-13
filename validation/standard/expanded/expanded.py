@@ -75,7 +75,7 @@ def tracks(inputs, folder, device, record, posterior):
     )
     native, test = folder / "native", folder / "fnit"
     argv = [
-        "probtrackx2",
+        "probtrackx2_gpu",
         "-s",
         samples / "merged",
         "-m",
@@ -132,14 +132,19 @@ def single(args, folder, subject, record):
     inputs = prepare(args.data, args.inputs, subject)
     record["inputs_receipt"] = digest(args.inputs / subject / "inputs.json")
     start = perf_counter()
-    argv, candidate, pairs = build(args, inputs, folder, record)
+    reference_device = args.device if args.task in ("mmorf", "probtrackx2") else None
+    with run.gpu_slot(reference_device, args.lock):
+        argv, candidate, pairs = build(args, inputs, folder, record)
+    if reference_device:
+        record["gpu_uuid"] = str(torch.cuda.get_device_properties(args.device).uuid)
     record["setup_s"] = perf_counter() - start
     for side in record["order"]:
         record["stage"] = side
         if side == "reference":
-            record["reference_s"] = run.external(
-                argv, folder, record, record["function"], args.timeout
-            )
+            with run.gpu_slot(reference_device, args.lock):
+                record["reference_s"] = run.external(
+                    argv, folder, record, record["function"], args.timeout
+                )
         else:
             with run.gpu_slot(args.device, args.lock):
                 torch.cuda.empty_cache()

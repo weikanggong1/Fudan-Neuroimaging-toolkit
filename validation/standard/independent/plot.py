@@ -96,17 +96,17 @@ def panel(destination, title, subtitle, lines):
 
 
 def mmorf_plot(root, before, after, dest):
-    cpu = root / "mm/3"
-    roi = load(cpu / "ref/mask.nii") > 0
+    reference = root / "mm-gpu/3"
+    roi = load(root / "mm/3/ref/mask.nii") > 0
     lines = []
     for kind in ("warp", "jacobian"):
         key = "native_" + kind + ".nii"
-        ref = load(cpu / key, read(cpu / "native.json")["outputs"][key])
+        ref = load(reference / key, read(reference / "native.json")["outputs"][key])
         err = []
         for folder in [before, after]:
             p = folder / "3"
             row = read(p / "paired.json")
-            if row["reference"] != digest(cpu / "native.json") or row[
+            if row["reference"] != digest(reference / "native.json") or row[
                 "candidate"
             ] != digest(p / "timing.json"):
                 raise ValueError("Mismatched pair")
@@ -120,7 +120,7 @@ def mmorf_plot(root, before, after, dest):
         if kind == "warp":
             lines.append(
                 (
-                    "CPU displacement norm (mm)",
+                    "FSL GPU displacement norm (mm)",
                     np.linalg.norm(ref, axis=-1),
                     *err,
                     roi,
@@ -129,7 +129,7 @@ def mmorf_plot(root, before, after, dest):
                 )
             )
         else:
-            lines.append(("CPU Jacobian determinant", ref, *err, roi, "RdBu_r", ""))
+            lines.append(("FSL GPU Jacobian determinant", ref, *err, roi, "RdBu_r", ""))
     panel(
         dest,
         "MMORF    /    Held-out case 03",
@@ -139,7 +139,7 @@ def mmorf_plot(root, before, after, dest):
 
 
 def eddy_plot(root, before, after, dest):
-    ref_path = root / "eddy_cpu/3"
+    ref_path = root / "eddy_cuda/3"
     ref = load(
         ref_path / "native.nii",
         read(ref_path / "reference.json")["outputs"]["native.nii"],
@@ -166,7 +166,7 @@ def eddy_plot(root, before, after, dest):
         group = b == shell
         lines.append(
             (
-                f"CPU mean   b = {shell}",
+                f"FSL GPU mean   b = {shell}",
                 ref[..., group].mean(-1),
                 *(x[..., group].mean(-1) for x in errors),
                 roi,

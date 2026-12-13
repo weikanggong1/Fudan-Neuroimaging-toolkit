@@ -1,0 +1,107 @@
+# FreeSurfer 8.2.0 官方 GPU 对照
+
+用 [ds000114 的十人标准组](../standard/README.md)单独测量六项原版 GPU 参考。比较对象是同一人的同一份 `ses-test` T1w。FNIT 与官方参考分别运行，推理过程互相独立。该目录仅用于评测。
+
+| FNIT 接口 | 官方方法及 GPU 设置 | 输出与评分 |
+|---|---|---|
+| `FNIT_SynthStrip` | [mri_synthstrip -g](https://github.com/freesurfer/freesurfer/blob/dev/mri_synthstrip/mri_synthstrip) | 原输入空间的二值脑掩膜，计算 Dice |
+| `FNIT_WMHSynthSeg` | [mri_WMHsynthseg --device cuda](https://surfer.nmr.mgh.harvard.edu/fswiki/WMH-SynthSeg) | 全视野分割，逐标签 Dice，病变为 77 |
+| `FNIT_SynthSeg` | [mri_synthseg](https://surfer.nmr.mgh.harvard.edu/fswiki/SynthSeg) | 模型工作网格上的分割，逐标签 Dice |
+| `FNIT_SynthSegPlus` | [mri_synthseg --parc](https://surfer.nmr.mgh.harvard.edu/fswiki/SynthSeg) | 同网格的分割与皮层分区联合标签，逐标签 Dice |
+| `FNIT_SynthSR` | [mri_synthsr](https://surfer.nmr.mgh.harvard.edu/fswiki/SynthSR) | 重建图像，计算强度 MAE |
+| `FNIT_SynthMorph` | [mri_synthmorph register -g -m affine](https://github.com/freesurfer/freesurfer/blob/dev/mri_synthmorph/mri_synthmorph) | 移动 T1 重采样到固定 T1 的网格，计算 Pearson r |
+
+分割对双方出现过的非零标签等权平均，缺失一侧计零。固定图像为第 1 人，第 1 人自身以第 2 人为固定图像。张量精度为 FP32，允许 TF32。对照保留全视野和原模型网格，显存不足时保留失败记录。WMH 不增加 `--crop`。官方的 SynthSeg 和 SynthSR 省略 `--cpu`，另核查 TensorFlow 实际设备放置及显存记录。
+
+## 一次测量
+
+使用 FNIT 的 Conda 环境启动调度器。独立准备有许可的 FreeSurfer 8.2.0、其模型和 CUDA 解释器。若发行包仅提供 CPU 版 PyTorch，可另指定已安装 CUDA 版 PyTorch、Surfa、NumPy、SciPy 和 nibabel 的解释器。TensorFlow 可使用 FreeSurfer 自带的 CUDA 构建，另配匹配的 CUDA 与 cuDNN 动态库。验证进程直接执行发行包的原 Python 脚本，不改变官方脚本或已安装环境。
+
+```bash
+# 从仓库根目录执行，替换本地路径。
+export PYTHONPATH="$PWD/src:$PWD"
+data_root=/data/standard_v1
+freesurfer_root=/opt/freesurfer/8.2.0
+cuda_python=/opt/torch/bin/python
+gpu_index=0
+reference_root=$(mktemp -d)
+
+# 一人一项，传入多个编号或方法可批量执行。省略两项则按六项和十人执行。
+python -m validation.fsgpu_1213.run \
+  --data "$data_root" --out "$reference_root" --fs "$freesurfer_root" \
+  --gpu "$gpu_index" --torch-python "$cuda_python" \
+  --subject sub-01 --function FNIT_SynthStrip
+```
+
+| 参数 | 用法 |
+|---|---|
+| `--data` | 标准 BIDS 根目录。图像为 `sub-XX/ses-test/anat/sub-XX_ses-test_T1w.nii.gz`。 |
+| `--out` | 原版结果目录。每人每项须为新目录，既有测量不会覆盖。 |
+| `--fs` | FreeSurfer 8.2.0 根目录，含 bin、python、models 和 build-stamp.txt。 |
+| `--gpu` | 单张 NVIDIA H200 的物理编号。锁定该设备并两次核实空闲后，子进程仅可见该 GPU 的 UUID。 |
+| `--function` | 上表一个或多个接口名，默认全部。 |
+| `--subject` | 一个或多个标准编号，默认为 sub-01 至 sub-10。 |
+| `--torch-python`、`--tf-python` | 两种运行时的 Python 绝对路径。缺省使用 `--fs` 目录内的 `python/bin/python`。 |
+| `--torch-path` | 仅传给 PyTorch 子进程的附加包目录，可用冒号分隔。 |
+| `--tf-libs` | 仅传给 TensorFlow 子进程的动态库搜索路径。 |
+| `--wmh-reference-32gib` | 可选，仅允许独立原版全视野 WMH 使用 32 GiB 分配上限，要求连续两次检查的可用显存都大于 64 GiB。默认关闭。FNIT 和其他原版项目仍限 20 GB。 |
+| `--wait` | 每次等待空卡的秒数，默认 3600，排队不计入用时。 |
+| `--timeout` | 单个原版进程最长执行秒数，默认 1050。 |
+
+等价的独立原软件命令如下。每条命令单独使用新的输出路径。PyTorch 版 WMH 权重含训练时的 NumPy 标量，适配器先核验权重 SHA-256，再允许相关标量类型加载。官方命令仅说明算法和配置，生成合格设备凭据请用上述评估入口。
+
+```bash
+export CUDA_VISIBLE_DEVICES="$gpu_index"
+moving_t1="$data_root/sub-01/ses-test/anat/sub-01_ses-test_T1w.nii.gz"
+fixed_t1="$data_root/sub-02/ses-test/anat/sub-02_ses-test_T1w.nii.gz"
+mri_synthstrip -g -i "$moving_t1" -m mask.nii.gz
+mri_WMHsynthseg --i "$moving_t1" --o wmh.nii.gz --threads 4 --device cuda
+mri_synthseg --i "$moving_t1" --o seg.nii.gz --threads 4
+mri_synthseg --i "$moving_t1" --o plus.nii.gz --threads 4 --parc
+mri_synthsr --i "$moving_t1" --o sr.nii.gz --threads 4
+mri_synthmorph register -g -m affine -o moved.nii.gz "$moving_t1" "$fixed_t1"
+```
+
+## 如何验收
+
+每人每项写入 `<out>/sub-XX/FNIT_方法名/`。原版程序读取、推理、保存和进程启动计入 `seconds`。设备排队、预先的校验和事后分析不计入。FNIT 按[标准单项协议](../standard/README.md)记录 API 和写出时间。两端的启动范围不同。逐人用原版时间除以 FNIT 时间，再按组取中位数。报告中须注明人数，部分完成的数据单列。
+
+- `native.nii.gz` 为官方结果，`reference.log` 保留该进程的原始日志。
+- `execution.json` 记录框架、显卡、卷积证据和分配峰值。PyTorch 逐个检查 Conv3d 输入、输出的设备和输出精度。TensorFlow 核查 GPU 上的 Conv3D 放置日志及实际分配峰值。两者的计数定义不同。
+- `timing.json` 仅在命令成功、输入和输出摘要有效、实测分配和预留显存不超过对应上限 且有 GPU 卷积证据时生成。记录官方命令、实际启动参数、脚本、权重和设备标识。原始回执可能包含本机路径，请留在评估环境。
+- `validation.standard.run` 的 `--fs-reference` 接收这里的 `--out` 根目录。导入前同时核对原始图像 SHA-256、受试者和方法。仅有 CUDA 环境变量或可见 GPU 不能证明使用 GPU。
+
+Python 可单独核查已有测量，再调用标准接口独立评分。
+
+```python
+from pathlib import Path
+import json
+from validation.fsgpu_1213 import validate_receipt
+from validation.standard.metrics import compare
+
+subject = "sub-01"
+function_name = "FNIT_SynthStrip"
+case = Path("/data/official") / subject / function_name
+receipt = json.loads((case / "timing.json").read_text())
+validate_receipt(receipt, function_name, subject, case)
+fnit_mask = Path("/data/fnit") / subject / function_name / "1" / "fnit.nii.gz"
+print(compare(fnit_mask, case / "native.nii.gz", "mask"))
+```
+
+## 全视野 WMH 的显存限制
+
+2026-12-13 在 H200 上核对第 1 人时，官方 WMH 已执行 16 次 GPU 三维卷积，随后申请额外的 10.50 GiB 显存失败。当时已分配的张量占 13.70 GiB，合计需求超过 20 GB。该脚本会自行捕获错误并打印完成提示，实际没有写出图像。评估器保留日志和设备证据，拒绝生成成功回执。该例未计入速度或精度。裁切会改变视野，无法与全视野结果直接配对。
+
+若使用原版全视野 WMH 的额外预算，先独立重试第 1 人。通过后再运行其余受试者。保留原失败目录，重新选择输出目录。回执中的 `free_mib_samples` 为两次可用显存，`reference_limit_bytes` 为原版上限，`proof.allocated` 和 `proof.reserved` 为 PyTorch 分配与预留的字节峰值。再次失败即停止该协议。
+
+```bash
+wmh_reference_root=$(mktemp -d)
+python -m validation.fsgpu_1213.run \
+  --data "$data_root" --out "$wmh_reference_root" --fs "$freesurfer_root" \
+  --gpu "$gpu_index" --torch-python "$cuda_python" --wmh-reference-32gib \
+  --subject sub-01 --function FNIT_WMHSynthSeg
+```
+
+## 适用范围
+
+这些命令不覆盖完整 recon-all、脑亚区 GEMS 或粗层刚体估计。独立验证机器应核对发行版的实际脚本与依赖。上表链接用于追溯模型、算法论文和原始软件。FreeSurfer 的 [8.2.0 软件包](https://surfer.nmr.mgh.harvard.edu/fswiki/rel7downloads) 及其权重由使用方按许可取得。

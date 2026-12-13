@@ -53,7 +53,8 @@ def locations(args, number, task):
         return source, out, out
     source = args.runs / "input" / subject
     if task == "eddy":
-        return source, args.runs / "eddy_gpu" / str(number), args.runs / "eddy_cpu" / str(number)
+        reference = "eddy_cpu" if args.previous else "eddy_cuda"
+        return source, args.runs / "eddy_gpu" / str(number), args.runs / reference / str(number)
     out = args.runs / task / str(number)
     return source, out, out
 
@@ -107,21 +108,24 @@ def score_eddy(args, i, source, output, ref, meta):
                 "Current EDDY QC does not match the prepared protocol")
     full = read(ref / "reference.json")
     require(full["outputs"] == binding(ref, full["outputs"]), "Modified native EDDY output")
-    native = eddy.verify_reference(ref, config)
-    require(native["options"] == old["fsl"]["options"] and
-            native["executable"] == old["fsl"]["executable"] == digest(shutil.which("eddy_cpu")),
-            "EDDY reference changed")
+    native = eddy.verify_reference(ref, config, backend="cpu" if historical else "cuda")
+    if historical:
+        require(native["options"] == old["fsl"]["options"] and
+                native["executable"] == old["fsl"]["executable"] == digest(shutil.which("eddy_cpu")),
+                "Historical EDDY reference changed")
     scores = eddy.score(output / "1", ref, source / "mask.nii")
     if i != 1 or not args.previous:
         argv, _, _ = advanced_dwi.build("FNIT_eddy", {"extras": source}, ref, "cuda:0")
-        expected = ["--nthr=8" if opt.startswith("--nthr=") else opt for opt in argv]
-        require(expected == full["command"], "Unexpected EDDY CPU command")
+        if historical:
+            argv[0], argv[-1] = "eddy_cpu", "--nthr=8"
+        require(argv == full["command"], "Unexpected EDDY command")
     if i == 1 and args.previous:
         require(row["seconds"] == old["after"]["seconds"][0] and row["outputs"] == old["outputs"]
                 and native == old["fsl"] and metric_equal(scores, old["default"]),
                 "First scan no longer matches public full-FOV EDDY")
     return dict(inputs=inputs, fnit_s=row["seconds"], reference_s=native["seconds"],
                 implementation="archived" if historical else "current",
+                reference=full["reference"], reference_gpu=full.get("gpu"),
                 peak_bytes=row["allocated"], reference_executable=native["executable"],
                 candidate_outputs=row["outputs"], reference_outputs=native["outputs"],
                 metrics=scores, stage_s=row["stages_s"], candidate_source_sha256=digest(output/"metadata.json"),
@@ -276,7 +280,9 @@ def main():
             report = dict(dataset="ds003138", version="1.0.1", manifest=digest(MANIFEST),
                           complete=len(rows) == expected, verified=len(rows), expected=expected,
                           selected_cases=args.cases, selected_tasks=args.tasks, full_cohort=len(rows) == 30,
-                          reference="FSL and AMICO CPU", candidate="H200", summary=reduce_rows(rows),
+                          reference=("FSL and AMICO CPU" if args.previous or "eddy" not in args.tasks
+                                     else "FSL EDDY-CUDA on H200, TOPUP and AMICO on CPU"),
+                          candidate="H200", summary=reduce_rows(rows),
                           verifier=digest(__file__), rows=rows)
             write(args.out / "verified.json", report)
         if len(rows) == expected:

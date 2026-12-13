@@ -46,6 +46,8 @@ def audit(p, posterior):
     if not all(math.isfinite(x[k]) and x[k] > 0 for k in ("reference_s", "fnit_s")):
         raise ValueError("Invalid wall time")
     if fn == "FNIT_probtrackx2":
+        from validation.standard.tracking_gpu import verify_gpu
+        verify_gpu(x)
         mask = posterior / sub / "fnit/nodif_brain_mask.nii.gz"
         if digest(mask) != x["input_sha256"][mask.name]:
             raise ValueError("Posterior mask changed")
@@ -53,6 +55,10 @@ def audit(p, posterior):
             if digest(mask.parent / f) != h:
                 raise ValueError("Posterior changed")
     if fn == "FNIT_mmorf":
+        from validation.standard.mmorf_gpu import check_receipt
+        check_receipt(x, x["gpu_uuid"], x["reference_s"])
+        if x["reference_log_sha256"] != digest(p.parent / "reference.log"):
+            raise ValueError("Changed reference log")
         for f, h in x["shared_sha256"].items():
             if digest(p.parent / f) != h:
                 raise ValueError("Shared inputs changed")

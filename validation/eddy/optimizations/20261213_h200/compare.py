@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from validation.eddy.gpu_reference import check_device
 from validation.standard.anatomy import digest
 from validation.standard.metrics import compare
 
@@ -60,7 +61,7 @@ def score(folder, ref, mask):
     return outputs
 
 
-def verify_reference(folder, meta):
+def verify_reference(folder, meta, *, backend='cuda'):
     # Accept a frozen standard-suite run or an isolated full-FOV run.
     if (folder / "reference.json").exists():
         doc = read(folder / "reference.json")
@@ -78,12 +79,28 @@ def verify_reference(folder, meta):
             check(digest(path) == meta["inputs"][name], "different reference inputs")
     for name in ("native.nii", "native.eddy_parameters", "native.eddy_rotated_bvecs"):
         check(digest(folder / name) == hashes[name], f"modified {name}")
-    hashes["native.eddy_outlier_map"] = digest(folder / "native.eddy_outlier_map")
-    check(meta["iterations"] == 2 and not meta["topup"] and doc["reference"] == "eddy_cpu",
+    flags = digest(folder / "native.eddy_outlier_map")
+    check(hashes.get("native.eddy_outlier_map", flags) == flags, "modified outlier table")
+    hashes["native.eddy_outlier_map"] = flags
+    check(np.isfinite(seconds) and seconds > 0, "invalid native time")
+    if backend == "cuda":
+        check_device(doc)
+        check(doc["gpu"]["name"] == meta["device"], "different GPU models")
+        check((folder / "native.eddy_command_txt").read_text().split() == doc["command"],
+              "native command log changed")
+    else:
+        check(backend == "cpu", "unknown EDDY reference")
+    check(meta["iterations"] == 2 and not meta["topup"] and doc["reference"] == "eddy_" + backend,
           "reference must use the two-iteration EDDY protocol")
     options = [arg for arg in doc["command"] if arg.startswith("--") and "/" not in arg]
     check({"--niter=2", "--fwhm=4,0", "--initrand=12345", "--repol"}.issubset(options),
           "mismatched FSL settings")
+    if backend == "cuda":
+        check(options == ["--flm=quadratic", "--slm=linear", "--resamp=jac", "--niter=2",
+                          "--fwhm=4,0", "--ff=10", "--initrand=12345", "--nvoxhp=1000",
+                          "--repol", "--nthr=1"], "unexpected EDDY-CUDA protocol")
+        return dict(seconds=seconds, executable=doc["executable"], options=options,
+                    outputs=hashes, reference=doc["reference"], gpu=doc["gpu"])
     return dict(seconds=seconds, executable=doc["executable"], options=options, outputs=hashes)
 
 
@@ -121,10 +138,10 @@ def current(args):
     report = dict(meta=meta, current=summary(rows), outputs=rows[0]["outputs"],
                   checked_files=sum(len(row["outputs"]) for row in rows))
     if args.native:
-        check(not args.topup, "CPU reference is for two iterations without TOPUP")
+        check(not args.topup, "Independent reference is for two iterations without TOPUP")
         receipt = read(args.native / "reference.json")
         check(all(digest(args.native / key) == value for key, value in receipt["outputs"].items()),
-              "modified CPU results")
+              "modified native results")
         for candidate in args.candidate:
             for suffix in (".nii", ".eddy_parameters", ".eddy_rotated_bvecs", ".eddy_outlier_map"):
                 image = candidate / "1" / ("fnit" + suffix)
@@ -132,11 +149,11 @@ def current(args):
                     image = image.with_suffix(".nii.gz")
                 check(not image.samefile(args.native / ("native" + suffix)),
                       "candidate and reference share an output")
-        report["fsl"] = verify_reference(args.native, meta)
+        report["fsl"] = verify_reference(args.native, meta, backend=args.backend)
         report["default"] = score(args.candidate[0] / "1", args.native, args.data / "mask.nii")
         report["native_over_current"] = report["fsl"]["seconds"] / report["current"]["median_s"]
     if args.cpu_fov:
-        check(args.native is not None, "inclusive FOV scoring requires an independent CPU reference")
+        check(args.native is not None, "inclusive FOV scoring requires an independent reference")
         alternate, row = measurement(args.cpu_fov)
         check(alternate == dict(meta, output_fov="fsl_cpu"), "more than the FOV changed")
         check(all(row["outputs"][k] == v for k, v in report["outputs"].items() if not k.startswith("fnit.nii")),
@@ -160,6 +177,7 @@ def main():
     parser.add_argument("--topup", type=Path, help="Common TOPUP prefix for the current eight-iteration protocol")
     parser.add_argument("--native", type=Path)
     parser.add_argument("--cpu-fov", type=Path)
+    parser.add_argument("--backend", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.candidate:
@@ -189,7 +207,7 @@ def main():
                   identical_files=len(outputs)*len(ratios), outputs=outputs)
     if args.native:
         mask = args.data / "mask.nii"
-        report["fsl"] = verify_reference(args.native, meta)
+        report["fsl"] = verify_reference(args.native, meta, backend=args.backend)
         report["default"] = score(args.pair[0][1] / "1", args.native, mask)
         report["native_over_new"] = report["fsl"]["seconds"]/report["after"]["median_s"]
     if args.cpu_fov:

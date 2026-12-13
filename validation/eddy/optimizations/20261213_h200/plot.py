@@ -85,7 +85,7 @@ def render(images, mask, voxel, out):
     label(.046, .849, "A    Mean corrected signal", 13, bold=True)
     label(.96, .849, f"Central coronal slice, y = {y}   /   shared scale, clipped at {signal_limit:.0f}",
           9.5, MUTED, align="right")
-    labels = ["FSL eddy_cpu", "FNIT   /   fsl_cuda (default)", "FNIT   /   fsl_cpu"]
+    labels = ["FSL eddy_cuda", "FNIT   /   fsl_cuda (default)", "FNIT   /   fsl_cpu"]
     for i, (mean, name) in enumerate(zip(signal, labels)):
         left = .046 + .290*i
         label(left + .139, .802, name, 10.7, bold=True, align="center")
@@ -126,7 +126,7 @@ def render(images, mask, voxel, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference", type=Path, required=True, help="FSL eddy_cpu corrected DWI")
+    parser.add_argument("--reference", type=Path, required=True, help="FSL eddy_cuda corrected DWI")
     parser.add_argument("--default", type=Path, required=True, help="FNIT fsl_cuda corrected DWI")
     parser.add_argument("--inclusive", type=Path, required=True, help="FNIT fsl_cpu corrected DWI")
     parser.add_argument("--mask", type=Path, required=True, help="Brain mask on the same grid")

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Launch only one side at a time. External software is confined to the CPU branch.
+# Launch only one side at a time. External software is confined to the independent reference.
 set -euo pipefail
 umask 077
 if (( $# != 3 )) || ! [[ "$3" =~ ^([1-9]|10)$ ]]; then
-  echo "usage: bash run117.sh prepare|gpu-tbss|gpu-mmorf|cpu-tbss|cpu-mmorf|verify ROOT CASE" >&2
+  echo "usage: bash run117.sh prepare|gpu-tbss|gpu-mmorf|ref-tbss|ref-mmorf|verify ROOT CASE" >&2
   exit 2
 fi
 stage=$1
@@ -31,9 +31,6 @@ case "$stage" in
     test -n "${FNIT_STANDARD_DIR:-}" && test -n "${FNIT_SYNTHSTRIP_WEIGHTS:-}"
     python "$here/inputs.py" --root "$P" --case "$3" --standard "$FNIT_STANDARD_DIR" \
       --weights "$FNIT_SYNTHSTRIP_WEIGHTS"
-    if [[ ! -d "$P/cpudriver" ]]; then
-      python "$here/build_cpu.py" "$V/public10_20261002" "$P/cpudriver"
-    fi
     ;;
   gpu-tbss|gpu-mmorf)
     unset FS_LICENSE
@@ -82,10 +79,17 @@ case "$stage" in
       --eddy-gp-seed 12345 \
       --memory-limit-bytes 20000000000
     ;;
-  cpu-tbss|cpu-mmorf)
-    test -s "${FS_LICENSE:-}" && test -x "${FREESURFER_HOME:-}/bin/mri_synthstrip" || exit 2
+  ref-tbss|ref-mmorf)
+    test -s "${FS_LICENSE:-}" && test -f "${FREESURFER_HOME:-}/python/scripts/mri_synthstrip" || exit 2
     test -x "${FNIT_AMICO_PYTHON:-}" && test -f "${FSLDIR:-}/etc/flirtsch/b02b0.cnf" || exit 2
     test -f "$I/input.ready"
+    test -x "${FNIT_FS_GPU_PYTHON:?}" && test -n "${FNIT_FSL_GPU_LIBS:?}" || exit 2
+    if [[ "$stage" == ref-tbss ]]; then
+      test -x "${FNIT_EDDY_CUDA:?}" || exit 2
+    else
+      test -x "${FNIT_MMORF_CUDA:?}" || exit 2
+    fi
+    : "${FNIT_GPU_INDEX:?Supply the H200 index}"
     export PATH="$FSLDIR/bin:$PATH"
     export OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 NUMEXPR_NUM_THREADS=8 FSL_NUM_THREADS=8
     out="$P/$stage-$id"
@@ -93,8 +97,9 @@ case "$stage" in
     export HOME="$out/home" XDG_CACHE_HOME="$out/cache" TMPDIR="$out/tmp" MPLCONFIGDIR="$out/mpl"
     mkdir "$HOME" "$XDG_CACHE_HOME" "$TMPDIR" "$MPLCONFIGDIR"
     cd "$out"
-    if [[ "$stage" == cpu-tbss ]]; then
-      measure "$FNIT_AMICO_PYTHON" -IBu "$P/cpudriver/cpu.py" \
+    python "$here/build_reference.py" "$V/public10_20261002" "$out/drivers"
+    if [[ "$stage" == ref-tbss ]]; then
+      measure "$FNIT_AMICO_PYTHON" -IBu "$out/drivers/raw.py" \
       --case-id "case$id" \
       --registration-backend tbss \
       --raw-dir "$I/raw" \
@@ -109,20 +114,17 @@ case "$stage" in
       --report "$out/report.json" \
       --seed 12345 \
       --threads 8 \
-      --brain-extractor synthstrip \
-      --synthstrip-command "$FREESURFER_HOME/bin/mri_synthstrip" \
+      --brain-extractor synthstrip --synthstrip-gpu \
+      --synthstrip-command "$FREESURFER_HOME/python/scripts/mri_synthstrip" \
       --synthstrip-weights "$T/synthstrip.1.pt"
     else
-      shared="$P/cpu-tbss-$id/reference"
+      shared="$P/ref-tbss-$id/reference"
       test -s "$shared/native_ready.json"
       mkdir "$out/reference"
       for subdir in native topup eddy; do
         ln -s "$shared/$subdir" "$out/reference/$subdir"
       done
-      # A prepared cohort may still contain an earlier derived driver.
-      # Generate from the pinned source outside the timing boundary.
-      python "$here/build_cpu.py" "$V/public10_20261002" "$out/drivers"
-      measure "$FNIT_AMICO_PYTHON" -IBu "$out/drivers/mmcpu8.py" \
+      measure "$FNIT_AMICO_PYTHON" -IBu "$out/drivers/registration.py" \
       --native-dir "$shared/native" \
       --t1 "$I/T1w.nii.gz" \
       --fa-reference "$T/FMRIB58_FA_1mm.nii.gz" \
@@ -130,15 +132,15 @@ case "$stage" in
       --tensor-reference "$T/FSL_HCP1065_tensor_1mm.nii.gz" \
       --output-dir "$out/reference/mmorf" \
       --fsl-dir "$FSLDIR" \
-      --synthstrip-command "$FREESURFER_HOME/bin/mri_synthstrip" \
+      --synthstrip-command "$FREESURFER_HOME/python/scripts/mri_synthstrip" \
       --synthstrip-weights "$T/synthstrip.1.pt" \
       --threads 8
     fi
     ;;
   verify)
     for branch in tbss mmorf; do
-      python "$here/score117.py" --root "$P" --gpu "gpu-$branch-$id" --cpu "cpu-$branch-$id" \
-        --shared "cpu-tbss-$id" --branch "$branch" --case "$3" --out "$P/check-$branch-$id.json"
+      python "$here/score117.py" --root "$P" --gpu "gpu-$branch-$id" --reference "ref-$branch-$id" \
+        --shared "ref-tbss-$id" --branch "$branch" --case "$3" --out "$P/check-$branch-$id.json"
     done
     ;;
   *) exit 2 ;;

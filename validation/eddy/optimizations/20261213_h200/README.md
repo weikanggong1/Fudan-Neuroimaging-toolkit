@@ -83,7 +83,7 @@
 
 ## 当前版本一键复测
 
-在已激活 [FNIT 环境](../../../../README.md)的仓库根目录运行。两轮独立对照要求 `eddy_cpu` 在 PATH 中。直接使用当前工作区的实现。
+在已激活 [FNIT 环境](../../../../README.md)的仓库根目录运行。两轮独立对照要求 [FSL 2602.0 的官方 EDDY-CUDA 包](../../gpu_reference.md)已安装，`eddy_cuda` 在 PATH 中。指定一张空闲 H200 的物理编号。脚本取得设备锁、检查空闲状态后再执行。
 
 ```bash
 set -eo pipefail
@@ -97,8 +97,8 @@ full_dir=$(python -m validation.standard.prepare_advanced_dwi --case 1 \
 crop_dir=$(python -m validation.standard.prepare_advanced_dwi --case 1 \
   --cache "$work_dir/bids" --out "$work_dir/crop" --reduced-eddy | tail -n 1)
 
-NATIVE_THREADS=2 bash "$validation_dir/benchmark.sh" "$crop_dir" "$work_dir/pair22"
-NATIVE_THREADS=8 bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/pair52"
+bash "$validation_dir/benchmark.sh" "$crop_dir" "$work_dir/pair22"
+bash "$validation_dir/benchmark.sh" "$full_dir" "$work_dir/pair52"
 
 # 默认八轮测当前 FNIT，先用同一组反向相位编码 b0 准备场系数。
 python -m validation.standard.run --extras "$full_dir" --out "$work_dir/field" \
@@ -113,7 +113,7 @@ python "$validation_dir/plot.py" --reference "$work_dir/pair22/fsl/native.nii" \
   --mask "$crop_dir/mask.nii" --out "$work_dir/eddy22.png"
 ```
 
-第一个参数指向含 `dwi.nii`、`mask.nii`、`bval`、`bvec`、`index.txt` 和 `acqparams.txt` 的单人目录。第二个参数为新建工作目录。两轮运行一次 CPU 原版和三次独立 FNIT，校验科学输出后计算中位数，另测一次保留端点的视野。输出目录为 `fsl`、`current-序号`、`cpu-fov`，汇总在 `report.json`。可选第三个参数为 TOPUP 前缀，此时测一次当前 FNIT 的默认八轮，记录用时和摘要，不将两轮 CPU 时间作为对照。早期 BEDPOSTX 校验绑定历史校正数据，不能替换为本次重新校正的输入。
+第一个参数指向含 `dwi.nii`、`mask.nii`、`bval`、`bvec`、`index.txt` 和 `acqparams.txt` 的单人目录。第二个参数为新建工作目录。两轮运行一次 EDDY-CUDA 原版和三次独立 FNIT，校验科学输出后计算中位数，另测一次保留端点的视野。输出目录为 `fsl`、`current-序号`、`cpu-fov`，汇总在 `report.json`。可选第三个参数为 TOPUP 前缀，此时测一次当前 FNIT 的默认八轮，记录用时和摘要，不将两轮参考时间作为对照。早期 BEDPOSTX 校验绑定历史校正数据，不能替换为本次重新校正的输入。
 
 ## 单独复查
 
@@ -123,19 +123,19 @@ python "$validation_dir/measure.py" --data "$full_dir" --out "$work_dir/current"
 
 # 原版单次调用，对应独立参考脚本。输出目录需提前存在。
 mkdir "$work_dir/native"
-FSLOUTPUTTYPE=NIFTI eddy_cpu diffusion \
+FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion \
   --imain="$full_dir/dwi.nii" --mask="$full_dir/mask.nii" \
   --acqp="$full_dir/acqparams.txt" --index="$full_dir/index.txt" \
   --bvecs="$full_dir/bvec" --bvals="$full_dir/bval" --out="$work_dir/native/native" \
   --flm=quadratic --slm=linear --resamp=jac --niter=2 --fwhm=4,0 \
-  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=8
+  --ff=10 --initrand=12345 --nvoxhp=1000 --repol --nthr=1
 ```
 
 | 脚本 | 参数和输出 |
 | --- | --- |
 | [measure.py](measure.py) | `--data` 指向单人输入，`--out` 为新目录，`--profile` 记录各阶段。可用 `--repeat` 在一个进程中重复，默认 1 次，依次写入数字子目录。`--output-fov` 取 `fsl_cuda` 或 `fsl_cpu`。`--default-iterations` 启用默认八轮。`--topup` 指定场前缀。 |
-| [reference.py](reference.py) | 读同一 `--data`，写入新的 `--out`，`--threads` 默认为 8，`--timeout` 默认为 10800 秒。独立调用 FSL 并写出 `reference.json`。 |
-| [compare.py](compare.py) | `--data` 指向输入，每个 `--candidate` 接收一次独立运行的目录。`--native` 提供同协议 CPU 原版，`--cpu-fov` 提供保留端点的视野，`--topup` 用于检查八轮场系数和运动参数，`--out` 为新建 JSON。旧无损配对记录只用于历史审计。 |
+| [reference.py](reference.py) | 读同一 `--data`，写入新的 `--out`，`--backend` 默认 `cuda`，只支持 `--threads 1`。历史 CPU 回放可显式传入 `--backend cpu`，默认 8 线程，`--timeout` 默认为 10800 秒。独立调用 FSL 并写出 `reference.json`。 |
+| [compare.py](compare.py) | `--data` 指向输入，每个 `--candidate` 接收一次独立运行的目录。`--native` 提供同协议 EDDY-CUDA 原版。核验历史 CPU 回执须显式传入 `--backend cpu`，`--cpu-fov` 提供保留端点的视野，`--topup` 用于检查八轮场系数和运动参数，`--out` 为新建 JSON。旧无损配对记录只用于历史审计。 |
 | [plot.py](plot.py) | `--reference`、`--default`、`--inclusive` 依次是 FSL、默认和保留端点的 4D 结果。`--mask` 是前景，`--out` 是 PNG 文件。 |
 
 算法和文献见[函数说明](../../../../docs/eddy/README.md#7-参考文献原软件和资源)及 [FSL EDDY 源码](https://git.fmrib.ox.ac.uk/fsl/eddy)。
