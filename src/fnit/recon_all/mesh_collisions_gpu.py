@@ -190,7 +190,26 @@ class Solver:
         from .mesh_deform_gpu import normals
         w, p = white, pial
         touched = torch.zeros_like(w[:, 0], dtype=torch.bool)
-        for step in range(25):
+        # Keep the original signed-column updates for ordinary patches.
+        # If they stall near a fold, a shared midpoint normal may no longer
+        # point away from the opposing shell. Untangle each side separately.
+        column_limit = 24
+        limit = column_limit + 24
+
+        def expand(mask, rings):
+            for _ in range(rings):
+                mask = mask | (self.graph.mean(mask[None, :, None].float(), 7)[0, :, 0] > 0)
+            return mask
+
+        def local_step(x, self_hits, crossing, patch, sign):
+            x = self._smooth(x, expand(self_hits, 2))
+            x = self._smooth(x, patch)
+            delta = normals(x, self.graph) * crossing[:, None].float()
+            for _ in range(2):
+                delta = self.graph.mean(delta[None], 7)[0]
+            return x + (sign * .10) * delta
+
+        for step in range(limit + 1):
             a, b = Grid(w, self.faces), Grid(p, self.faces)
             wi, pi = self.intersections(w, b, same=False)
             pj, wj = self.intersections(p, a, same=False)
@@ -201,12 +220,14 @@ class Solver:
                 return (w, p), dict(passes=step, final=counts, touched=int(touched.sum()),
                     max_displacement_mm=max(float((x-y).norm(dim=1).max())
                                             for x, y in ((w, white), (p, pial))))
-            if step == 24:
+            if step == limit:
                 break
-            active = hits.clone()
-            for _ in range(1 + step // 6):
-                active |= self.graph.mean(active[None, :, None].float(), 7)[0, :, 0] > 0
+            active = expand(hits, 1 + step // 6)
             touched |= active
+            if step >= column_limit:
+                w = local_step(w, ws, wi | wj, active, -1)
+                p = local_step(p, ps, pi | pj, active, 1)
+                continue
             w = self._smooth(w, active)
             p = self._smooth(p, active)
             normal = normals((w+p)*.5, self.graph)
@@ -215,7 +236,7 @@ class Solver:
             shift = (.5 * (.16 - signed)).clamp(0., .08) * normal
             shift = torch.where(hits[:, None], shift, 0.)
             w, p = w-shift, p+shift
-        return None, dict(passes=24, touched=int(touched.sum()))
+        return None, dict(passes=limit, touched=int(touched.sum()))
 
     def finish(self, base, proposed, *, refinement=False):
         report = {}

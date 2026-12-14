@@ -48,3 +48,57 @@ def test_refinement_cannot_apply_initial_repair():
     shells = (torch.zeros(2, 4, 3), torch.ones(2, 4, 3))
     _, report = solver.finish(shells, shells, refinement=True)
     assert report["lh.between"]["final"] == [1, 2, 0, 0]
+
+
+@pytest.mark.parametrize("clear_after", [0, 24, 25, None])
+def test_crossing_repair_switches_only_for_persistent_contacts(monkeypatch, clear_after):
+    """Script the hit masks and check both the update and whole-pair rescreen."""
+    from fnit.recon_all import mesh_collisions_gpu as collision
+    from fnit.recon_all import mesh_deform_gpu as deformation
+
+    class Graph:
+        def mean(self, x, level):
+            assert level == 7
+            return x
+
+    solver = object.__new__(Solver)
+    solver.graph = Graph()
+    solver.faces = None
+    solver._smooth = lambda x, mask: x
+    monkeypatch.setattr(collision, "Grid", lambda x, faces: x)
+    # With the columns already separated along z, the first 24 signed
+    # updates make no change. Different shell normals must be used next.
+    def normal(x, graph):
+        direction = (0., 0., 1.) if x[0, 2] < .9 else (0., 1., 0.)
+        return x.new_tensor(direction).expand_as(x)
+
+    monkeypatch.setattr(deformation, "normals", normal)
+    checks = []
+
+    def intersections(x, grid, same=True):
+        step = len(checks) // 4
+        checks.append(same)
+        hit = torch.zeros(len(x), dtype=torch.bool)
+        if not same and (clear_after is None or step < clear_after):
+            hit[0] = True
+        return hit if same else (hit, hit)
+
+    solver.intersections = intersections
+    white = torch.zeros(4, 3)
+    pial = white + torch.tensor([0., 0., 1.])
+    result, details = solver._untangle_initial(white, pial)
+    n = clear_after if clear_after is not None else 48
+    assert checks == [False, False, True, True] * (n + 1)
+    assert details["passes"] == n
+    if clear_after is None:
+        assert result is None
+        return
+    assert details["final"] == [0, 0, 0, 0]
+    w, p = result
+    if clear_after <= 24:
+        assert torch.equal(w, white) and torch.equal(p, pial)
+    else:
+        assert torch.equal(w[1:], white[1:]) and torch.equal(p[1:], pial[1:])
+        torch.testing.assert_close(w[0], torch.tensor([0., 0., -.1]))
+        torch.testing.assert_close(p[0], torch.tensor([0., .1, 1.]))
+        assert details["touched"] == 1
