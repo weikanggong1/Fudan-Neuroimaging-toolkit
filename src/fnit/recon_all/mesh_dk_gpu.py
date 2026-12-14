@@ -8,7 +8,7 @@ import torch
 from torch.nn import functional as F
 
 from .gcsa_initial import read_initial_atlas
-from .mesh_atlas_gpu import _ico, _lookup, _map, _surface, mode_filter
+from .mesh_atlas_gpu import _ico, _lookup, _map, _prior_nodes, _surface, mode_filter
 from .mesh_labels_gpu import _cortex, _nearest, _prepare_aseg, _topology, _voxel
 from .surface_roi_curvature_gpu import _principal_curvatures_tensor
 from .surface_thickness_gpu import _normals
@@ -52,11 +52,14 @@ def _classify_dk(seed, prior, model, curvature, cortex, adj, second, mask, spher
     votes = F.one_hot(seed, 36).float()
     score += .325 * (votes + _average(votes, adj))
     labels = torch.where(support, score.argmax(1), seed) * cortex
+    missing = cortex & ~support & (seed == 0)
     for _ in range(8):
         neighbors = labels[adj]
         count = torch.zeros_like(score).scatter_add_(1, neighbors, (neighbors > 0).float())
         labels = (score + .9 * count).argmax(1) * cortex
-    missing = cortex & ~support & (seed == 0)
+        # An unsupported, unseeded vertex without labeled neighbors has a
+        # flat score. It must abstain instead of propagating parcel 1.
+        labels = labels.masked_fill(missing & ~(neighbors > 0).any(1), 0)
     if missing.any():
         keep = torch.where(cortex & ~missing)[0]
         labels[missing] = labels[keep[_map(sphere[missing], sphere[keep])]]
@@ -102,7 +105,7 @@ def classify_subject(root, weights, initial, geometry, names):
         prior, model, regions, _ = _lookup(read_initial_atlas(path), device)
         if [s.casefold() for s in regions] != [s.casefold() for s in expected]:
             raise ValueError("DK model and output color table disagree")
-        ids = _map(sphere, ico7)
+        ids = _prior_nodes(sphere, ico7)
         labels = _classify_dk(initial[i], prior[ids], model[classifier[ids]], curvature,
                               cortex, adj, second, mask, sphere)
         output.append(labels)

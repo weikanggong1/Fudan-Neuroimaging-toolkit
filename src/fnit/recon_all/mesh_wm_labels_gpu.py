@@ -71,7 +71,16 @@ def voxel_tkr(points):
     return torch.stack((128 - points[:, 0], points[:, 2] - 128, 128 - points[:, 1]), 1).float()
 
 
-def label_wm(aparc, white, faces, annotations):
+def side_faces(faces, side):
+    """Accept the existing shared [F,3] tensor or two independent [F_h,3] tensors."""
+    if not isinstance(faces, (tuple, list)):
+        return faces
+    if len(faces) != 2:
+        raise ValueError("expected shared faces or a pair of face tensors")
+    return faces[side]
+
+
+def label_wm(aparc, white, faces, annotations, *, cortex_masks=None):
     """Return int32 wmparc on a unit LIA grid. Surface coordinates use tkReg RAS."""
     output = aparc.clone()
     # Match FNIT's independent surf2volseg WM rule for hypointensities.
@@ -84,8 +93,9 @@ def label_wm(aparc, white, faces, annotations):
         points = torch.nonzero(eligible)
         xyz = white[i]
         annotation = annotations[i]
-        _, indices = closest(voxel_tkr(points), xyz, _normals(xyz, faces),
-                             torch.where(annotation > 0)[0], max_mm=5.)
-        value = torch.where(indices >= 0, 3000 + 1000*i + annotation[indices], 5001+i)
+        eligible_vertices = annotation > 0 if cortex_masks is None else cortex_masks[i]
+        _, indices = closest(voxel_tkr(points), xyz, _normals(xyz, side_faces(faces, i)),
+                             torch.where(eligible_vertices)[0], max_mm=5.)
+        value = torch.where((indices >= 0) & (annotation[indices] > 0), 3000 + 1000*i + annotation[indices], 5001+i)
         output[tuple(points.T)] = value.int()
     return output

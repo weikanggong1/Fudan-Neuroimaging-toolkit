@@ -119,6 +119,31 @@ def prepare_surfaces(root, image, solver, orig, white):
     return report
 
 
+def _pial_profile_step(inner, value, outer, distance, graph):
+    """Damped intensity update along an outward unit normal, in mm per vertex."""
+    slope = (inner - outer).clamp_min(0)  # samples are 1 mm apart
+    valid = (slope > 8) & (distance > 1.2) & (value > 8) & (value < 110)
+    if not bool(valid.any(dim=1).all()):
+        raise ValueError("no usable pial intensity profiles on a hemisphere")
+    # Use each subject's own transition and typical slope for regularization.
+    # Solve min (I - target - slope * step)^2 + (scale * step)^2.
+    target, scale = (torch.stack([side[keep].median() for side, keep in zip(data, valid)])[:, None]
+                     for data in (value, slope))
+    delta = (value - target) * slope / (slope.square() + scale.square())
+    # Average a bounded physical displacement, retaining the thin-ribbon gate.
+    smoothed = graph.mean(delta.clamp(-.18, .18)[..., None], 7)
+    return smoothed * ((distance - .75) / .6).clamp(0, 1)[..., None]
+
+
+def _refit_pial(surfaces, volumes, solver):
+    white, pial = surfaces
+    axis = normals(pial, solver.graph)
+    offsets = pial.new_tensor([-.5, 0., .5])
+    profiles = _sample(volumes, pial[:, :, None] + axis[:, :, None] * offsets[:, None])
+    step = _pial_profile_step(*profiles.unbind(-1), (pial-white).norm(dim=-1), solver.graph)
+    return solver.finish(surfaces, (white, pial + step*axis), refinement=True)
+
+
 def refine_subject(root, image, solver, orig, white, pial, volume, *, pial_volumes, prepared=None):
     """Apply T1 refinement. A prepared subject has its own fresh defect map."""
     from .mesh_defect_repair_gpu import repair_embedded
@@ -138,6 +163,8 @@ def refine_subject(root, image, solver, orig, white, pial, volume, *, pial_volum
         if screen is not None:
             report["before_repair"] = qc
             qc = screen
+    report["before_pial_refit"] = qc
+    corrected, qc = _refit_pial(corrected, pial_volumes, solver)
     for i, h in enumerate(("lh", "rh")):
         _geometry(root, h+".pial.T1", corrected[1][i], solver.graph.faces, image.header)
     return corrected, report, qc

@@ -33,7 +33,10 @@ def _one_ring_state(state):
     for rows,count,name in [('neighbor_storage',t[:,3],'neighbors'),
                             ('incident_faces',t[:,6],'incident faces'),
                             ('incident_corners',t[:,6],'incident corners')]:
-        if len(state[rows])!=n or any(len(row)<int(size) for row,size in zip(state[rows],count)):
+        # Evaluate all row capacities in one pass without converting each
+        # NumPy scalar to a Python integer on every genetic evaluation.
+        if (len(state[rows]) != n or np.any(count < 0)
+                or np.any(np.fromiter(map(len, state[rows]), dtype=np.int64, count=n) < count)):
             raise ValueError('complete ordered '+name+' storage required')
     nf=state['nfaces'];f=np.asarray(state['faces'])
     if (isinstance(nf,(bool,np.bool_)) or not isinstance(nf,(int,np.integer))

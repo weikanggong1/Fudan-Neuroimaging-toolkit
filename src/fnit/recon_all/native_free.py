@@ -1423,9 +1423,14 @@ def _segment_callosum(mri: Path) -> dict[str, float | int]:
     return info
 
 
-def _validate_meshes(subject: Path) -> dict:
+def _validate_meshes(subject: Path, *, mesh_device: str | None = None) -> dict:
     """检查双侧网格闭合、球面拓扑和最终 white/pial 自相交。"""
-    from .mris_remove_intersection_python import mark_intersections
+    if mesh_device is None:
+        from .mris_remove_intersection_python import mark_intersections
+    else:
+        from functools import partial
+        from .mesh_validation_grid import mark_mesh_intersections
+        mark_intersections = partial(mark_mesh_intersections, device=mesh_device)
 
     result = {}
     for hemi in ("lh", "rh"):
@@ -1781,7 +1786,8 @@ def _validate_input_execution(execution: str, *, n4_backend: str,
             raise ValueError("parallel input requires caller autocast disabled")
 
 
-def _complete_output_validation(subject: Path, stage, *, late_mni_options: dict | None = None) -> dict:
+def _complete_output_validation(subject: Path, stage, *, late_mni_options: dict | None = None,
+                                mesh_device: str | None = None) -> dict:
     """join完整MNI/网格检查后列出138输出，返回原始分项报告和路径。
 
     subject为自产目录；stage是原计时/异常回调。late_mni_options默认
@@ -1797,7 +1803,8 @@ def _complete_output_validation(subject: Path, stage, *, late_mni_options: dict 
         group = stage("mni_mesh_parallel", run_mni_and_validate, **late_mni_options)
         result.update(mni_mesh_parallel=group, mesh_validation=group["mesh_validation"])
     else:
-        result["mesh_validation"] = stage("mesh_validation", _validate_meshes, subject)
+        options = {} if mesh_device is None else {"mesh_device": mesh_device}
+        result["mesh_validation"] = stage("mesh_validation", _validate_meshes, subject, **options)
     from .expected_outputs import paths as expected_paths
     expected = expected_paths()
     present = {name: (subject / name).is_file() for name in expected}
@@ -2746,6 +2753,10 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                          backend: str = "native") -> dict:
     """从原始单 T1 连续重建；输入、输出及坐标定义见 recon-all 中文说明。
 
+    backend="mesh" 显式运行单卡 CUDA 的 261 项网格重建。此时 weights_dir
+    是权重及图谱根目录，assets_dir 是四项网格资源目录。保留标准 138 项
+    输出和网格检查，另报扩展清单、各阶段耗时及方法限制。该算法未运行
+    有序遗传拓扑搜索；不会自动切换或复用旧结果。
     t1 为原始影像；subject_dir 须为空；weights_dir/assets_dir 为已校验资源；
     native_bin_dir=None 使用当前 Conda bin。device 默认 cuda:0，threads=4
     约束 Torch intraop 和调用线程的 Numba 掩码，退出时恢复调用方设置。
@@ -2840,6 +2851,10 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     差值为 None，并在 scope 中注明内部计时尚未完成，不推算缺失时间。
     """
     tick = time.perf_counter()
+    runner = _run_recon_all_python
+    if backend == "mesh":
+        from .mesh_profile import run_mesh_profile
+        runner = run_mesh_profile
     if backend != "python" and topology_state_backend is None:
         topology_state_backend = "legacy"
     if backend == "python":
@@ -2921,10 +2936,10 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         value["total_seconds"] = wall
 
     try:
-        with original_stage_guard(enabled=backend == "python") as program_guard, \
+        with original_stage_guard(enabled=backend in ("python", "mesh")) as program_guard, \
                 thread_budget(threads=threads) as budget:
             try:
-                report = _run_recon_all_python(
+                report = runner(
                     t1=t1, subject_dir=subject_dir, weights_dir=weights_dir, assets_dir=assets_dir,
                     device=device, threads=threads, native_bin_dir=native_bin_dir,
                     profile_stages=profile_stages, cuda_allocator_cache=cuda_allocator_cache,
@@ -3009,8 +3024,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("t1", type=Path)
     parser.add_argument("subject_dir", type=Path)
-    parser.add_argument("--weights-dir", type=Path, required=True)
-    parser.add_argument("--assets-dir", type=Path, required=True)
+    parser.add_argument("--weights-dir", type=Path, required=True,
+                        help="FNIT weights, including the atlas tree for --backend mesh")
+    parser.add_argument("--assets-dir", type=Path, required=True,
+                        help="Reconstruction assets or the four mesh resources for --backend mesh")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--hemisphere-execution", choices=("groups", "persistent"), default="groups",
                         help="persistent: complete Python only, one private workspace and fresh worker per hemisphere")
@@ -3067,8 +3084,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="native mri_label2vol or FNIT PyTorch exact voxel projection; colors differ")
     parser.add_argument("--sphere-normals-backend", choices=("numba", "torch"), default="numba",
                         help="ordered sphere normals on CPU or explicit CUDA; remaining solver unchanged")
-    parser.add_argument("--backend", choices=("native", "python", "python-gpu"), default="native",
-                        help="python: complete own Python candidate including digital topology, CPU kernels allowed; native: mixed benchmark control; python-gpu: legacy strict CUDA capability diagnostic")
+    parser.add_argument("--backend", choices=("native", "python", "python-gpu", "mesh"), default="native",
+                        help="mesh: single-GPU learned surfaces, 261 outputs, no genetic search; "
+                             "python: complete own Python candidate including digital topology, CPU kernels allowed; native: mixed benchmark control; python-gpu: legacy strict CUDA capability diagnostic")
     parser.add_argument("--profile-stages", action="store_true",
                         help="record CUDA synchronization and parent/child CPU time")
     parser.add_argument("--cuda-allocator-cache", choices=("auto", "enabled", "disabled"),

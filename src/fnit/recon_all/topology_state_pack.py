@@ -20,16 +20,21 @@ def _pack_storage_prefix(rows, counts):
     if (counts.shape != (len(rows),) or counts.dtype.kind not in 'iu'
             or np.any(counts < 0)):
         raise ValueError('complete nonnegative integer row counts required')
-    prefixes = []
-    for row, count in zip(rows, counts):
-        count = int(count)
-        if row.ndim != 1 or len(row) < count:
-            raise ValueError('complete one-dimensional numeric storage rows required')
-        prefixes.append(row if len(row) == count else row[:count])
+    # Most restored rows end at their logical length. Only slice those
+    # that retain spare capacity; never concatenate a stale tail.
+    sizes = np.fromiter(map(len, rows), dtype=np.int64, count=len(rows))
+    if np.any(sizes < counts):
+        raise ValueError('complete one-dimensional numeric storage rows required')
+    spare = np.flatnonzero(sizes != counts)
+    prefixes = rows
+    if spare.size:
+        prefixes = list(rows)
+        for v in spare:
+            prefixes[v] = rows[v][:int(counts[v])]
     offsets = np.zeros(len(counts)+1, np.int64)
     offsets[1:] = np.cumsum(counts, dtype=np.int64)
     values = np.concatenate(prefixes)
-    if len(values) != int(offsets[-1]) or values.dtype.kind not in 'iuf':
+    if values.ndim != 1 or len(values) != int(offsets[-1]) or values.dtype.kind not in 'iuf':
         raise ValueError('complete one-dimensional numeric storage rows required')
     if values.dtype.kind in 'iu':
         invalid = values.size and (int(values.min()) < np.iinfo(np.int32).min
@@ -64,7 +69,7 @@ def materialize_candidate_state_packed(*,initial,result,validated=None):
     no,nv=_csr(g['neighbor_offsets'],g['ordered_neighbors'],n,n,'current neighbor')
     io,iv=_csr(g['incident_offsets'],g['incident_faces'],n,len(faces),'current incident')
     _,cv=_csr(io,g['incident_corners'],n,3,'current corner')
-    ro,rv=_pack(rows,np.fromiter((len(row)for row in rows),np.int64,count=n))
+    ro,rv=_pack(rows,np.fromiter(map(len, rows),np.int64,count=n))
     if not np.array_equal(ro,no)or not np.array_equal(rv,nv):raise ValueError('complete candidate rows must equal current CSR')
     for name,counts,new_offsets,new_values in [
         ('neighbor_storage',old[:,3],no,nv),

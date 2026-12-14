@@ -10,16 +10,10 @@ from .surface_curvature_gpu import _neighbours
 
 
 def ordered_neighbors(faces: np.ndarray, count: int) -> list[list[int]]:
-    """Build the FreeSurfer face-order one-ring adjacency."""
-    neighbours = [[] for _ in range(count)]
-    for a, b, c in np.asarray(faces, np.int32):
-        for vertex, previous, following in ((a, c, b), (b, a, c), (c, b, a)):
-            row = neighbours[vertex]
-            if previous not in row:
-                row.append(int(previous))
-            if following not in row:
-                row.append(int(following))
-    return neighbours
+    """按原面序读出一环边，复用 mris_smooth 的有序 CSR 去重实现。"""
+    from .smooth_surface_python import ordered_neighbors as surface_neighbors
+
+    return surface_neighbors(faces, count)
 
 
 def mode_filter_annotations(labels: np.ndarray, faces: np.ndarray,
@@ -58,8 +52,9 @@ def mode_filter_annotations(labels: np.ndarray, faces: np.ndarray,
 def apply_cortex_label(labels: np.ndarray, cortex_vertices: np.ndarray,
                        atlas: InitialAtlas, classifier_indices: np.ndarray,
                        prior_indices: np.ndarray, feature: np.ndarray,
-                       faces: np.ndarray) -> np.ndarray:
-    """Clear noncortex IDs and reclassify excluded cortical annotations."""
+                       faces: np.ndarray, *,
+                       neighbors: list[list[int]] | None = None) -> np.ndarray:
+    """校正非皮层标注。neighbors 可复用同一网格按原面序生成的只读一环列表。"""
     out = np.asarray(labels, dtype=np.int32).copy()
     cortex = np.zeros(len(out), dtype=bool)
     cortex[np.asarray(cortex_vertices, dtype=np.int64)] = True
@@ -78,7 +73,7 @@ def apply_cortex_label(labels: np.ndarray, cortex_vertices: np.ndarray,
             pending[vertex] = False
 
     if np.any(pending):
-        neighbours = ordered_neighbors(faces, len(out))
+        neighbours = ordered_neighbors(faces, len(out)) if neighbors is None else neighbors
         while np.any(pending):
             changed = 0
             for vertex in np.flatnonzero(pending):

@@ -23,6 +23,17 @@ def _map(vertices, target):
     return indices
 
 
+def _prior_nodes(sphere, ico7):
+    """Project sphere.reg around its bounding-box center before GCSA lookup."""
+    center = ((sphere.amin(0).double() + sphere.amax(0).double()) * .5).to(sphere.dtype)
+    shifted = (sphere - center).double()
+    radius = torch.linalg.vector_norm(shifted, dim=1, keepdim=True)
+    if not (torch.isfinite(radius) & (radius > 0)).all():
+        raise ValueError("Degenerate canonical sphere")
+    projected = (shifted - (1. - 100. / radius) * shifted).to(sphere.dtype)
+    return _map(projected, ico7)
+
+
 def _ico(path, device):
     with path.open("r") as stream:
         n = int(stream.readline())
@@ -175,7 +186,7 @@ def run_atlases(root, weights, device):
             curvature = (curvature + (curvature[adj]*valid).sum(1)) / (1+valid.sum(1))
         wt, area = _areas(white, faces)
         pt = _areas(pial, faces)[0]
-        prior_ids = _map(sphere, ico7)
+        prior_ids = _prior_nodes(sphere, ico7)
         points = torch.nonzero(aseg == (3 if side == 0 else 42))
         for name, tag in (("aparc.DKTatlas", "DKT"), ("aparc.a2009s", "CD"),
                           ("BA_exvivo", "BA"), ("BA_exvivo.thresh", "BA_thresh"),

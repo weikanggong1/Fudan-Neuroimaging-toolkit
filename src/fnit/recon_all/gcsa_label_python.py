@@ -177,7 +177,7 @@ def label_surface(subject: str | Path, hemi: str, atlas_file: str | Path,
     annotation = mode_filter_annotations(annotation, faces, atlas.color_table)
     filtered = time.perf_counter()
     annotation = apply_cortex_label(annotation, cache.cortex_vertices, atlas,
-                                    classifier, prior, feature, faces)
+                                    classifier, prior, feature, faces, neighbors=neighbors)
     corrected = time.perf_counter()
     Path(output_file).parent.mkdir(parents=True, exist_ok=True)
     write_annotation(output_file, annotation, atlas)

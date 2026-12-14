@@ -272,29 +272,20 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
             add_edge(a,b);add_faces(a,b);return True
         if ma==TRIANGLE:add_edge(a,b);add_faces(a,b);return True
         return False
-    intersected=np.zeros(k,np.int32);blocker=np.full((k,2),-1,np.int32);trace=[];rounds=0
+    trace=[];rounds=0
     if batch:
-        from .topology_ordered_batch import ordered_all
+        from .topology_ordered_batch import ordered_all, ordered_trace
         rounds=1
         accepted, rejected, scan_calls, predicate_count, preparation=ordered_all(
             xyz, full_scan, rows, valid, rip, edges, order, used)
-        for ei in accepted:
-            a,b=map(int,edges[ei])
+        # The compiled scan already appended accepted edges in source order.
+        # Replay only those writes on the Python rows, including off-scan vertices.
+        for a,b in edges[accepted].tolist():
             add_edge(a,b)
-            marks[a]=marks[b]=TRIANGLE
-            used[ei]=BOTH if used[ei] else NEW
-        # Keep the original ordered trace, including the first blocking edge.
-        for ei in order.tolist():
-            v,w=rejected[ei]
-            if v==-2:continue
-            endpoints=edges[ei].tolist()
-            if v<0:
-                trace.append(dict(round=1,edge=ei,endpoints=endpoints,decision='accepted',
-                                  post_marks=[TRIANGLE,TRIANGLE]))
-            else:
-                trace.append(dict(round=1,edge=ei,endpoints=endpoints,decision='intersection',
-                                  blocker=[int(v),int(w)]))
+        used[accepted]=np.where(used[accepted]==ORIGINAL,BOTH,NEW)
+        trace=ordered_trace(edges, order, rejected, TRIANGLE, defer=_ga_internal)
     else:
+        intersected=np.zeros(k,np.int32);blocker=np.full((k,2),-1,np.int32)
         while True:
             rounds+=1;modified=False
             if rounds>len(inside)+2:raise RuntimeError('retessellation retries exceeded removed inside domain')
@@ -340,18 +331,21 @@ def retessellate_ordered_edges(*, canonical, base_faces, neighbors, candidate_ed
                 if intersected[ei]==2 and (marks[blocker[ei,0]]==DISCARDED or marks[blocker[ei,1]]==DISCARDED):intersected[ei]=0;modified=True
                 else:intersected[ei]=1
             if not modified:break
-    selected_edges=np.asarray([int(i) for i in order if used[i] in (NEW,BOTH)],np.int32)
-    for ei in selected_edges:marks[edges[ei]]=5  # USED_VERTEX, temporary collection mark
-    selected_inside=[int(v) for v,drop in zip(inside,discarded) if not drop and marks[v]==5]
-    for v,drop in zip(inside,discarded):
-        if not drop:marks[v]=OUTSIDE
-    for v in border:marks[v]=OUTSIDE
+    # Stable boolean selection keeps source order and pre-existing NEW/BOTH
+    # edges. Only the final collection writes are independent of one another.
+    states=used[order]
+    selected_edges=order[(states==NEW)|(states==BOTH)].astype(np.int32,copy=False)
+    marks[edges[selected_edges]]=5  # USED_VERTEX, temporary collection mark
+    active_inside=inside[~discarded]
+    selected_inside=active_inside[marks[active_inside]==5]
+    marks[active_inside]=OUTSIDE
+    marks[border]=OUTSIDE
     # Public neighbor rows stay independent mutable lists, including untouched
     # outside rows. No returned row aliases immutable prepared storage.
     if base_context is not None and not _ga_internal:rows=[list(row) if isinstance(row,tuple) else row for row in rows]
     return dict(faces=faces.copy(),neighbors=rows,edge_used=used,marks=marks,
-        selected_edges=selected_edges,selected_vertices=np.asarray(selected_inside+border.tolist(),np.int32),
-        ninside=len(selected_inside),ndiscarded=int(np.count_nonzero(~discarded)-len(selected_inside)),
+        selected_edges=selected_edges,selected_vertices=np.concatenate((selected_inside,border)),
+        ninside=len(selected_inside),ndiscarded=len(active_inside)-len(selected_inside),
         removed_vertices=np.asarray(removed,np.int32),temporary_faces=np.asarray(tempfaces[len(faces):],np.int32).reshape(-1,3),
         retessellation_trace=trace,rounds=rounds,complete_ga=False,
         prepared_base_used=base_context is not None,prepared_copied_rows=len(copied_rows),

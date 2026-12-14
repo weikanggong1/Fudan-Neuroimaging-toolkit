@@ -180,17 +180,21 @@ class EdgePredicateMemo:
 class MemoizedOrderedBlockerScan(OrderedBlockerScan):
     """显式memo加上成熟动态行缓冲；默认 OrderedBlockerScan 不变。
 
-    scan_vertices、neighbor_rows、audit与成熟构造接口相同；memo必填，
-    且其完整坐标数须等于邻接行数。sync_vertex继续使用成熟复制与更新。
+    scan_vertices、neighbor_rows、audit与成熟构造接口相同。memo必填，
+    且其完整坐标数须等于邻接行数。canonical缺省使用memo绑定的坐标，
+    显式传入时必须是同一个只读对象。sync_vertex继续使用成熟复制与更新。
     first_blocker的xyz必须是memo.canonical；a/b为域内整数，valid为完整
     bool(N,)，scan为已准备域内的同序int32行。返回首(v,w)或None；审计
     counters和SHA包含每次logical谓词（命中也记录），不会重排/省略动态
     行、valid或首次命中。失败时抛异常；对象不执行GA或生产默认接线。
     """
-    def __init__(self, *, scan_vertices, neighbor_rows, memo, audit=False):
+    def __init__(self, *, scan_vertices, neighbor_rows, memo, audit=False, canonical=None):
         if not isinstance(memo, EdgePredicateMemo):
             raise ValueError("explicit EdgePredicateMemo required")
-        with memo._exclusive(memo.canonical):
+        # A caller supplying a prepared base must prove the exact binding
+        # before row preparation. Memoized scans use the memo's own predicate
+        # state and do not need a second set of prepared endpoint fields.
+        with memo._exclusive(memo.canonical if canonical is None else canonical):
             if len(neighbor_rows) != len(memo.canonical):
                 raise ValueError("memo and full neighbor vertex domains must match")
             super().__init__(scan_vertices=scan_vertices, neighbor_rows=neighbor_rows, audit=audit)

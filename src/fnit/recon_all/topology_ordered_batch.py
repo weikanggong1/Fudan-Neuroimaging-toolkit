@@ -7,6 +7,79 @@ from numba import njit
 from .topology_preflight_python import _edge_intersects
 
 
+def _trace_records(edges, indices, hits, triangle):
+    # Conversion to native integers is batched. Each row still has its own
+    # mutable endpoint, blocker or mark list, in the original query order.
+    return [
+        dict(round=1, edge=i, endpoints=endpoints, decision="accepted",
+             post_marks=[triangle, triangle]) if blocker[0] < 0 else
+        dict(round=1, edge=i, endpoints=endpoints, decision="intersection",
+             blocker=blocker)
+        for i, endpoints, blocker in zip(indices.tolist(), edges[indices].tolist(),
+                                         hits[indices].tolist())
+    ]
+
+
+def _read_trace(method):
+    """Expand the private scan snapshot before a list operation observes its rows."""
+    def call(self, *args, **kwargs):
+        self._expand()
+        if args and isinstance(args[0], _DeferredTrace):
+            args[0]._expand()
+        return method(self, *args, **kwargs)
+    return call
+
+
+class _DeferredTrace(list):
+    """Private GA history. Ordinary placements and predicate audits use plain lists.
+
+    A fitness evaluation needs the decisions, but normally never reads the
+    per-edge dictionaries. Keep the ordered integer evidence and construct
+    those dictionaries only if a diagnostic actually inspects the trace.
+    """
+    __slots__ = ("_pending",)
+
+    def __init__(self, edges, indices, hits, triangle):
+        self._pending = edges, indices, hits, triangle
+
+    def _expand(self):
+        if self._pending is not None:
+            list.extend(self, _trace_records(*self._pending))
+            self._pending = None
+
+    def __len__(self):
+        return len(self._pending[1]) if self._pending is not None else list.__len__(self)
+
+    def __reduce_ex__(self, protocol):
+        return list, (list(self),)
+
+    def __radd__(self, other):
+        if not isinstance(other, list):
+            return NotImplemented
+        self._expand()
+        return other + list.copy(self)
+
+    # Keep JSON iteration, comparisons and list mutations consistent, even
+    # when the first operation is a slice or an in-place modification.
+    for _op in ("__iter__", "__getitem__", "__setitem__", "__delitem__", "__repr__",
+                "__eq__", "__ne__", "__lt__", "__gt__", "__le__", "__ge__",
+                "__contains__", "__reversed__", "__add__", "__iadd__", "__mul__",
+                "__imul__", "__rmul__", "append", "clear", "copy", "count",
+                "extend", "index", "insert", "pop", "remove", "reverse", "sort"):
+        locals()[_op] = _read_trace(getattr(list, _op))
+    del _op
+
+
+def ordered_trace(edges, order, hits, triangle, *, defer=False):
+    """Recover exactly the scanned edges; -2 means skipped, -1 means accepted."""
+    # Boolean indexing takes a private snapshot of the caller-owned ordering.
+    # Edges are already a validated copy and hits belong to this scan alone.
+    indices = order[hits[order, 0] != -2]
+    if defer:
+        return _DeferredTrace(edges, indices, hits, triangle)
+    return _trace_records(edges, indices, hits, triangle)
+
+
 @njit(cache=True, fastmath=False, inline="always")
 def _det(p, q, r):
     return (p[0] * (q[1]*r[2] - q[2]*r[1])
