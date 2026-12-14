@@ -13,6 +13,35 @@ def _check_presurf(presurf: torch.Tensor) -> None:
         raise ValueError("expected a CUDA int32 presurf on the 256³ 1-mm LIA grid")
 
 
+def _cortical_sheet(presurf: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
+    """Identify broad cortical folds enclosed by the fitted white surface.
+
+    The geometric rule is sensitive to a mesh bridging the banks of a sulcus.
+    Estimate local cortical support independently from the original segmentation.
+    Use integer counts and moments for deterministic decisions on the 1 mm grid.
+    """
+    axis = torch.arange(-6, 7, device=points.device)
+    offsets = torch.cartesian_prod(axis, axis, axis)
+    offsets = offsets[offsets.square().sum(1) <= 36]
+    inner = offsets.square().sum(1) <= 9
+    rejected = []
+    for batch in points.split(1024):
+        ijk = batch[:, None, :] + offsets
+        valid = ((ijk >= 0) & (ijk < 256)).all(2)
+        labels = presurf[tuple(ijk.clamp_(0, 255).unbind(2))]
+        cortex = valid & ((labels == 3) | (labels == 42))
+        count = cortex.sum(1)
+        near = (cortex & inner).sum(1)
+        near_size = (valid & inner).sum(1)
+        # Retain sparse islands. Reject a sheet occupying both scales, or a
+        # broad patch whose centre of mass lies within 1.5 mm of the voxel.
+        moment = (cortex[:, :, None] * offsets).sum(1)
+        centred = 4 * moment.square().sum(1) < 9 * count.square()
+        dense = (3 * near > near_size) & (3 * count > valid.sum(1))
+        rejected.append((4 * near > near_size) & (centred | dense))
+    return torch.cat(rejected)
+
+
 @torch.no_grad()
 def relabel_hypos(presurf: torch.Tensor, white: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     """Return aseg.presurf.hypos for two white surfaces in tkReg RAS mm.
@@ -60,6 +89,11 @@ def relabel_hypos(presurf: torch.Tensor, white: torch.Tensor, faces: torch.Tenso
         right = (neighbors == 42).any(1)
         recovered = torch.where(right, 42, 77)
         out[tuple(points.T)] = torch.where(left, 3, recovered).int()
+    # Screen newly proposed labels only. Preserve pre-existing 77/78/79.
+    candidates = torch.nonzero((out == 77) & ((presurf == 3) | (presurf == 42)))
+    if len(candidates):
+        rejected = candidates[_cortical_sheet(presurf, candidates)]
+        out[tuple(rejected.T)] = presurf[tuple(rejected.T)]
     return out
 
 

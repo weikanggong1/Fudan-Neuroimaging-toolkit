@@ -201,13 +201,17 @@ class Solver:
                 mask = mask | (self.graph.mean(mask[None, :, None].float(), 7)[0, :, 0] > 0)
             return mask
 
-        def local_step(x, self_hits, crossing, patch, sign):
+        def local_step(x, self_hits, crossing, patch, sign, folded_patch):
             x = self._smooth(x, expand(self_hits, 2))
             x = self._smooth(x, patch)
+            if folded_patch:
+                # A folded shell can point its normal into the opposite bank.
+                # Relax both sides before recomputing the outward directions.
+                x = self._smooth(x, patch)
             delta = normals(x, self.graph) * crossing[:, None].float()
             for _ in range(2):
                 delta = self.graph.mean(delta[None], 7)[0]
-            return x + (sign * .10) * delta
+            return x + (sign * (.08 if folded_patch else .10)) * delta
 
         for step in range(limit + 1):
             a, b = Grid(w, self.faces), Grid(p, self.faces)
@@ -224,9 +228,13 @@ class Solver:
                 break
             active = expand(hits, 1 + step // 6)
             touched |= active
+            if step == column_limit:
+                # Hold the choice fixed while the active patch shrinks. Switching
+                # the step on and off can reintroduce the same intersections.
+                folded_patch = bool((ws | ps).any())
             if step >= column_limit:
-                w = local_step(w, ws, wi | wj, active, -1)
-                p = local_step(p, ps, pi | pj, active, 1)
+                w = local_step(w, ws, wi | wj, active, -1, folded_patch)
+                p = local_step(p, ps, pi | pj, active, 1, folded_patch)
                 continue
             w = self._smooth(w, active)
             p = self._smooth(p, active)

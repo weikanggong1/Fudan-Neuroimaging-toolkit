@@ -102,3 +102,47 @@ def test_crossing_repair_switches_only_for_persistent_contacts(monkeypatch, clea
         torch.testing.assert_close(w[0], torch.tensor([0., 0., -.1]))
         torch.testing.assert_close(p[0], torch.tensor([0., .1, 1.]))
         assert details["touched"] == 1
+
+
+@pytest.mark.parametrize("folded", [False, True])
+def test_separation_preserves_unmarked_vertices_and_damps_folded_patches(monkeypatch, folded):
+    from fnit.recon_all import mesh_collisions_gpu as collision
+    from fnit.recon_all import mesh_deform_gpu as deformation
+
+    class Graph:
+        def mean(self, x, level):
+            return x
+
+    solver = object.__new__(Solver)
+    solver.graph = Graph()
+    solver.faces = None
+    smooth = []
+    checks = []
+
+    def relax(x, mask):
+        smooth.append(mask.clone())
+        return x
+
+    def intersections(x, grid, same=True):
+        step = len(checks) // 4
+        checks.append(same)
+        hit = torch.zeros(len(x), dtype=torch.bool)
+        if step < 25 and (not same or (folded and step == 24)):
+            hit[0] = True
+        return hit if same else (hit, hit)
+
+    solver._smooth = relax
+    solver.intersections = intersections
+    monkeypatch.setattr(collision, "Grid", lambda x, faces: x)
+    monkeypatch.setattr(deformation, "normals", lambda x, g: x.new_tensor([0., 0., 1.]).expand_as(x))
+    white = torch.zeros(4, 3)
+    pial = white + torch.tensor([0., 0., 1.])
+    (w, p), record = solver._untangle_initial(white, pial)
+    assert record["passes"] == 25 and record["final"] == [0] * 4
+    assert checks == [False, False, True, True] * 26
+    assert len(smooth) == 2 * 24 + (6 if folded else 4)
+    assert not any(mask[1:].any() for mask in smooth)
+    step = .08 if folded else .10
+    torch.testing.assert_close(w[0, 2], torch.tensor(-step))
+    torch.testing.assert_close(p[0, 2], torch.tensor(1. + step))
+    assert torch.equal(w[1:], white[1:]) and torch.equal(p[1:], pial[1:])

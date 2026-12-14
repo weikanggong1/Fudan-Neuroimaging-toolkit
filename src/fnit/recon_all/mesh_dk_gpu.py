@@ -8,7 +8,9 @@ import torch
 from torch.nn import functional as F
 
 from .gcsa_initial import read_initial_atlas
-from .mesh_atlas_gpu import _ico, _lookup, _map, _prior_nodes, _surface, mode_filter
+from .mesh_atlas_gpu import (
+    _average, _ico, _lookup, _map, _prior_nodes, _surface, _surface_posterior, mode_filter,
+)
 from .mesh_labels_gpu import _cortex, _nearest, _prepare_aseg, _topology, _voxel
 from .surface_roi_curvature_gpu import _principal_curvatures_tensor
 from .surface_thickness_gpu import _normals
@@ -26,14 +28,6 @@ def _ambiens(xyz, faces, ento, scanner_rotation, hemi):
     return on_ga & facing & (n[:, 2] <= -.01)
 
 
-def _average(values, adj):
-    valid = adj != torch.arange(len(adj), device=adj.device)[:, None]
-    count = 1 + valid.sum(1, keepdim=True)
-    for _ in range(5):
-        values = (values + (values[adj] * valid[:, :, None]).sum(1)) / count
-    return values
-
-
 def _dk_posterior(score, seed, cortex, adj, support):
     """Diffuse atlas likelihoods before adding the subject-specific evidence.
 
@@ -41,7 +35,6 @@ def _dk_posterior(score, seed, cortex, adj, support):
     cortex contributes no votes, and the padded self index of a degree-five
     vertex must not act as a sixth neighbour.
     """
-    valid = adj != torch.arange(len(adj), device=adj.device)[:, None]
     # The five passes use the same ordered neighbourhood as curvature.
     prior = _average(score.softmax(dim=1), adj)
     unary = prior.clamp_min(1e-5).log()
@@ -51,13 +44,7 @@ def _dk_posterior(score, seed, cortex, adj, support):
     # No unsupported, unseeded island may break a flat tie in favour of
     # class 1. Only accept messages from already supported cortical sites.
     known = cortex & (support | ((seed > 0) & (seed != 4)))
-    prob = (unary / 1.5).softmax(dim=1) * known[:, None]
-    for _ in range(8):
-        mass = (prob[adj] * valid[:, :, None]).sum(1)
-        known = cortex & (known | (mass.sum(1) > 0))
-        proposal = ((unary + .9 * mass) / 1.5).softmax(dim=1)
-        prob = torch.lerp(prob, proposal * known[:, None], .6)
-    return prob.argmax(1).masked_fill(~known, 0)
+    return _surface_posterior(unary, cortex, adj, known)
 
 
 def _classify_dk(seed, prior, model, curvature, cortex, adj, second, mask, sphere):

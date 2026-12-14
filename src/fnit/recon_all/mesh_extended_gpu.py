@@ -25,14 +25,23 @@ ATLAS = tuple(k for k in ASSET_FILES if k.startswith((
 def extended_assets(weights_dir, *, download=False):
     """Default to offline verification against FNIT's existing SHA-256 catalogue."""
     root = Path(weights_dir)
-    digests = {}
-    for k in WEIGHTS:
-        download_file(k, root, verify_only=not download)
-        digests[k] = WEIGHT_FILES[k][2]
-    for k in ATLAS:
+
+    def verify(k):
+        if k in WEIGHTS:
+            download_file(k, root, verify_only=not download)
+            return k, WEIGHT_FILES[k][2]
         download_asset(k, root, verify_only=not download)
-        digests[k] = ASSET_FILES[k][1]
-    return digests
+        return k, ASSET_FILES[k][1]
+
+    names = (*WEIGHTS, *ATLAS)
+    # SHA-256 releases the GIL for our 8 MiB blocks. Do not cache verification
+    # across subjects or race downloads that may extract from the same archive.
+    workers = min(4, torch.get_num_threads())
+    if download or workers == 1:
+        return dict(map(verify, names))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(pool.map(verify, names))
 
 
 def run_auxiliary(root, weights, device):

@@ -75,11 +75,40 @@ def mode_filter(labels, second, mask, nclasses, iterations=10):
     return labels
 
 
-def _classify(path, prior_ids, classifier_ids, curvature, cortex, second, mask, dk):
+def _average(values, adj):
+    valid = adj != torch.arange(len(adj), device=adj.device)[:, None]
+    count = 1 + valid.sum(1, keepdim=True)
+    for _ in range(5):
+        values = (values + (values[adj] * valid[:, :, None]).sum(1)) / count
+    return values
+
+
+def _surface_posterior(unary, cortex, adj, support):
+    """Damped cortical messages shared by DK, DKT and Destrieux."""
+    known = cortex & support
+    valid = adj != torch.arange(len(adj), device=adj.device)[:, None]
+    prob = (unary / 1.5).softmax(dim=1) * known[:, None]
+    for _ in range(8):
+        mass = (prob[adj] * valid[:, :, None]).sum(1)
+        known = cortex & (known | (mass.sum(1) > 0))
+        proposal = ((unary + .9 * mass) / 1.5).softmax(dim=1)
+        prob = torch.lerp(prob, proposal * known[:, None], .6)
+    return prob.argmax(1).masked_fill(~known, 0)
+
+
+def _atlas_posterior(score, cortex, adj, banned):
+    """Smooth only supported likelihoods. Never softmax an all -inf row."""
+    score[:, banned] = -torch.inf
+    support = score.amax(1) > -30
+    likelihood = score.masked_fill(~support[:, None], 0.).softmax(1) * support[:, None]
+    unary = _average(likelihood, adj).clamp_min(1e-5).log()
+    unary[:, banned] = -torch.inf
+    return _surface_posterior(unary, cortex, adj, support)
+
+
+def _classify(path, prior_ids, classifier_ids, curvature, cortex, adj, second, mask, dk):
     atlas = read_initial_atlas(path)
     prior, model, names, colors = _lookup(atlas, curvature.device)
-    # Smooth full atlas labels first. Medial-wall votes at the boundary
-    # are removed only after filtering, as in FNIT's GCSA finalization.
     prob = prior[prior_ids]
     mu, var = model[classifier_ids].unbind(-1)
     valid = (var > 0) & (prob > 0)
@@ -104,13 +133,8 @@ def _classify(path, prior_ids, classifier_ids, curvature, cortex, second, mask, 
     wall = names.index("corpuscallosum" if dkt else "Medial_wall")
     skip = [i for i, name in enumerate(names) if name.lower() == "unknown"
             or (dkt and name in ("bankssts", "frontalpole", "temporalpole"))]
-    score[:, skip] = -torch.inf
-    peak, labels = score.max(1)
-    labels = mode_filter(torch.where(peak > -30, labels, 0), second, mask, len(names))
-    score[:, wall] = -torch.inf
-    peak, candidates = score.max(1)
-    pending = (labels == wall) | (labels == 0)
-    labels = torch.where(pending, torch.where(peak > -30, candidates, 0), labels)
+    labels = _atlas_posterior(score, cortex, adj, skip + [wall])
+    labels = mode_filter(labels, second, mask, len(names))
     # Any cortical holes with no valid GCS candidate are filled by nearest
     # labelled vertices on the same subject's sphere in run_atlases.
     return labels.masked_fill(~cortex, 0), names, colors
@@ -138,13 +162,13 @@ def _surface(subject, hemi, key, device):
             torch.as_tensor(faces.astype("int64"), device=device))
 
 
-def _project(tissue, points, xyz, pial, faces, labels, base):
+def _projection_indices(points, xyz, pial, faces, cortex):
+    """One geometric search per hemisphere for atlases with identical support."""
     tkr = voxel_tkr(points)
-    keep = torch.where(labels > 0)[0]
+    keep = torch.where(cortex)[0]
     dw, iw = closest(tkr, xyz, -_normals(xyz, faces), keep)
     dp, ip = closest(tkr, pial, _normals(pial, faces), keep)
-    winner = torch.where(dp < dw, ip, iw)
-    tissue[tuple(points.T)] = torch.where(winner >= 0, labels[winner] + base, 0).int()
+    return torch.where(dp < dw, ip, iw)
 
 
 @torch.inference_mode()
@@ -188,19 +212,23 @@ def run_atlases(root, weights, device):
         pt = _areas(pial, faces)[0]
         prior_ids = _prior_nodes(sphere, ico7)
         points = torch.nonzero(aseg == (3 if side == 0 else 42))
+        winner = _projection_indices(points, white, pial, faces, cortex)
         for name, tag in (("aparc.DKTatlas", "DKT"), ("aparc.a2009s", "CD"),
                           ("BA_exvivo", "BA"), ("BA_exvivo.thresh", "BA_thresh"),
                           ("mpm.vpnl", "vpnl")):
             if name in volumes:
                 path = weights/"average"/f"{hemi}.{tag}aparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
                 labels, names, colors = _classify(path, prior_ids, classifier[prior_ids],
-                                                  curvature, cortex, second, mask, dk)
+                                                  curvature, cortex, adj, second, mask, dk)
                 holes = cortex & (labels == 0)
                 if holes.any():
                     keep = torch.where(labels > 0)[0]
                     labels[holes] = labels[keep[_map(sphere[holes], sphere[keep])]]
                 base = (1000 if tag == "DKT" else 11100) + 1000*side
-                _project(volumes[name], points, white, pial, faces, labels, base)
+                if not torch.equal(labels > 0, cortex):
+                    raise ValueError(f"{hemi}.{name} labels disagree with projection mask")
+                volumes[name][tuple(points.T)] = torch.where(
+                    winner >= 0, labels[winner] + base, 0).int()
             else:
                 labels, names, colors = mapped_annotation(root, weights, hemi, tag, device)
             outname = f"{hemi}.{name}"

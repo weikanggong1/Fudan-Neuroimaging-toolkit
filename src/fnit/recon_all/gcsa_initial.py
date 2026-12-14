@@ -27,6 +27,37 @@ def _vertex_count(ico_order: int) -> int:
     return 10 * 4**ico_order + 2
 
 
+def _read_prior_nodes(stream, count):
+    """Decode only class priors. Skip each unused Gibbs block by its byte count."""
+    start = stream.tell()
+    data = stream.read()
+    header = struct.Struct(">i4x").unpack_from
+    entry = struct.Struct(">if").unpack_from
+    neighbours = struct.Struct(">4xi").unpack_from
+    offset = 0
+    result = []
+    try:
+        for _ in range(count):
+            nlabels, = header(data, offset)
+            offset += 8
+            records = []
+            for _ in range(nlabels):
+                records.append(entry(data, offset))
+                offset += 8
+                for _ in range(4):
+                    n, = neighbours(data, offset)
+                    if n < 0:
+                        raise ValueError("Negative GCS neighbor label count")
+                    offset += 8 * (n + 1)
+            result.append(tuple(records))
+    except struct.error as exc:
+        raise ValueError("Truncated GCS atlas") from exc
+    if offset > len(data):
+        raise ValueError("Truncated GCS atlas")
+    stream.seek(start + offset)
+    return result
+
+
 def read_initial_atlas(path: str | Path, *, include_gibbs: bool = False) -> InitialAtlas:
     """Parse one-input GCSA classifier/prior fields and embedded color table.
 
@@ -98,28 +129,28 @@ def read_initial_atlas(path: str | Path, *, include_gibbs: bool = False) -> Init
                 labels.append((label, training, mean, variance))
             repaired.append(tuple(labels))
 
-        priors = []
-        gibbs = [] if include_gibbs else None
-        for _ in range(_vertex_count(prior_order)):
-            nlabels, _total_training = i32(), i32()
-            records = []
-            gibbs_records = []
-            for _ in range(nlabels):
-                records.append((i32(), f32()))
-                directions = []
-                for direction in range(4):
-                    _total_neighbors, nneighbor_labels = i32(), i32()
-                    if nneighbor_labels < 0:
-                        raise ValueError("Negative GCS neighbor label count")
-                    if include_gibbs and direction in (0, 2):
-                        directions.append({i32(): f32() for _ in range(nneighbor_labels)})
-                    else:
-                        exact(8 * nneighbor_labels)
-                if include_gibbs:
+        if include_gibbs:
+            priors, gibbs = [], []
+            for _ in range(_vertex_count(prior_order)):
+                nlabels, _total_training = i32(), i32()
+                records, gibbs_records = [], []
+                for _ in range(nlabels):
+                    records.append((i32(), f32()))
+                    directions = []
+                    for direction in range(4):
+                        _total_neighbors, nneighbor_labels = i32(), i32()
+                        if nneighbor_labels < 0:
+                            raise ValueError("Negative GCS neighbor label count")
+                        if direction in (0, 2):
+                            directions.append({i32(): f32() for _ in range(nneighbor_labels)})
+                        else:
+                            exact(8 * nneighbor_labels)
                     gibbs_records.append((directions[0], directions[1]))
-            priors.append(tuple(records))
-            if include_gibbs:
+                priors.append(tuple(records))
                 gibbs.append(tuple(gibbs_records))
+        else:
+            priors = _read_prior_nodes(stream, _vertex_count(prior_order))
+            gibbs = None
 
         if i32() != 1 or i32() != -2:
             raise ValueError("Expected a FreeSurfer v2 GCS color table")
