@@ -417,6 +417,8 @@ wb_command -metric-mask atlas.func.gii atlas_roi.shape.gii final.func.gii
 
 ## 5. 最新精度和运行时间
 
+[连续体积与表面评估方法](../../validation/standard/expanded/fmriprep/PROTOCOL.md)从每人同一套 T1w、184 帧 BOLD 和已有解剖重建开始，独立运行 FNIT 和 fMRIPrep 25.2.4。两者输出按固定 MNI 掩膜和 91,282 个灰质坐标逐点配对。联合命令只计一次时间，FNIT 另记录其中体积阶段用时。
+
 ### 2026-10-09：最终修复版完整配准核心
 
 | 完整双侧 API / s | 原版 CPU8 | FNIT CPU8 | 观测原版/FNIT | A100，CPU 总预算 8 | 对严格官方 CPU1 保存精度 |

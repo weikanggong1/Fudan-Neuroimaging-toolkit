@@ -333,6 +333,8 @@ apptainer run --cleanenv \
 
 ## 5. 最新精度和运行时间
 
+[连续体积与表面评估方法](../../validation/standard/expanded/fmriprep/PROTOCOL.md)从每人同一套 T1w、184 帧 BOLD 和已有解剖重建开始，独立运行 FNIT 和 fMRIPrep 25.2.4。两者输出按固定 MNI 掩膜和 91,282 个灰质坐标逐点配对。联合命令只计一次时间，FNIT 另记录其中体积阶段用时。
+
 [FNIRT 性能与精度对照](../../validation/nonlinear_registration/README.md)记录了 T1w→MNI 的 FLIRT 初值、FNIRT 估计及用已保存的位移场重采样 T1w。该段不含 BBR、逐帧 BOLD 处理或去噪。下列历史完整流程按各自的源码、样本量和计时范围列出。逐输出差异和 CPU 性能分析见 [benchmark 详情](../../validation/fmri/readme_benchmark_details_20261006.md)。
 
 ### 2026-10-06 完整 volume 验证，单例 180 帧

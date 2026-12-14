@@ -18,6 +18,8 @@
 
 ### fMRI 独立原版测量
 
+[从原始 BIDS 到体积和 CIFTI 的连续对照](fmriprep/PROTOCOL.md)使用同人已有的解剖重建。提供单人运行、逐例绑定、自动评分和结构分区统计。正式参考由 fMRIPrep 25.2.4 生成，下面的分步骤参考用于分别定位误差。
+
 [184 帧体积参考](volume_reference.md)分别核验原生与标准空间信号。[固定体积后的表面参考](surface_reference.md)从同一套重建和 BOLD 开始，包含原版 FreeSurfer 转换、双侧 newMSM、Workbench 投影和 91k CIFTI 组装。两个阶段分别计时。
 
 ### 十人全脑 ProbtrackX2
