@@ -4,7 +4,7 @@
 
 `FNIT_recon_all` 的 `backend="mesh"` 从单幅 T1w 开始，在一个进程内完成构像、去颅骨、分割、双侧表面、图谱配准、分区和统计。保留旧调用的默认值。指定网格配方后，不允许混用有序拓扑搜索选项或外部原生程序。缺模型、残留交叉或输出不全会报错。
 
-**5 名受试者全部低于 300 秒。进程墙钟中位数为 120.41 秒，逐人官方耗时除以 FNIT 耗时的中位数为 29.34×。** 这一耗时覆盖 261 项科研文件，其中包含标准 138 项。学习网格跳过了原版逐缺陷遗传搜索，表面顶点和图谱输入存在区别，尚未达到原版全链数值等价。需要有序遗传搜索时使用同一函数的 `backend="python", topology_backend="python-ga"`。原版程序只在独立参考环境运行。
+**10 人均在 300 秒内完成重建，9 人首次通过，1 人修复后通过。成功运行的中位耗时为 121.42 秒，逐人加速比中位数为 29.80×。** 这一耗时覆盖 261 项科研文件，其中包含标准 138 项。学习网格跳过了原版逐缺陷遗传搜索，表面顶点和图谱输入存在区别，尚未达到原版全链数值等价。需要有序遗传搜索时使用同一函数的 `backend="python", topology_backend="python-ga"`。原版程序只在独立参考环境运行。
 
 ```mermaid
 flowchart LR
@@ -96,9 +96,9 @@ recon-all -i /data/subject_T1w.nii.gz -s subject -sd /data/reference -all -openm
 
 ## 5. 真实数据、计时和精度
 
-### 5.1 五例独立端到端测量
+### 5.1 十人端到端测量
 
-[OpenNeuro ds000114 1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的前五人，均使用 ses-test 原始 T1w。两端按输入 SHA-256 配对，单卡 H200、4 个 CPU 线程，分时运行。参考为同机已经完成的 FreeSurfer 8.2.0。每人每个配置各一次，从进程启动到退出，含初始化、文件写出及内部质控，排除排队和独立评分。没有使用受试者的参考分割、模板变换或中间结果生成快速重建。第 1–3 人使用候选 v3，第 4–5 人使用 v5，后者另支持独立半球拓扑的投影复验。候选源文件的摘要见下方记录。该批用于开发和复验，未验证外部泛化。
+[OpenNeuro ds000114 1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的前十人，均使用 ses-test 原始 T1w。两端按输入 SHA-256 配对，单卡 H200、4 个 CPU 线程，分时运行。参考为同机已经完成的 FreeSurfer 8.2.0。每人取一次完整通过质控的运行，从进程启动到退出，含初始化、文件写出及内部质控，排除排队和独立评分。没有使用受试者的参考分割、模板变换或中间结果生成快速重建。第 1–3 人使用 v3，第 4–8、10 人使用 v5，第 9 人首次使用 v5，修复后使用 v6。三版均从同一基础提交开发。候选源文件的摘要见下方记录。该批用于开发和复验，未验证外部泛化。
 
 | 人 | 原版秒 | FNIT 秒 | 原版 / FNIT | aseg | aparc+aseg | wmparc | 厚度 MAE | 白质面均距 | 软脑膜面均距 | 严格通过 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -107,9 +107,18 @@ recon-all -i /data/subject_T1w.nii.gz -s subject -sd /data/reference -all -openm
 | 03 | 3068.01 | 120.41 | 25.48× | 0.993613 | 0.920170 | 0.905641 | 0.10294 | 0.37574 | 0.42214 | 4/138 |
 | 04 | 3789.19 | 129.17 | 29.34× | 0.987263 | 0.911899 | 0.897884 | 0.09284 | 0.39643 | 0.45600 | 3/138 |
 | 05 | 3764.47 | 129.00 | 29.18× | 0.971792 | 0.917957 | 0.911257 | 0.09388 | 0.38388 | 0.43637 | 4/138 |
-| 中位数 | 3700.31 | 120.41 | 29.34× | 0.992489 | 0.917434 | 0.904314 | 0.09284 | 0.38388 | 0.43637 | — |
+| 06 | 3704.33 | 122.43 | 30.26× | 0.995295 | 0.908466 | 0.893433 | 0.11312 | 0.40657 | 0.47397 | 4/138 |
+| 07 | 4573.45 | 138.94 | 32.92× | 0.995834 | 0.913201 | 0.900878 | 0.11371 | 0.38015 | 0.43928 | 4/138 |
+| 08 | 3667.34 | 134.10 | 27.35× | 0.980577 | 0.913534 | 0.905335 | 0.08222 | 0.39401 | 0.44902 | 3/138 |
+| 09 | 5024.89 | 104.64 | 48.02× | 0.996008 | 0.923120 | 0.908443 | 0.09596 | 0.38209 | 0.44235 | 3/138 |
+| 10 | 2860.96 | 120.38 | 23.77× | 0.995162 | 0.909175 | 0.894653 | 0.11165 | 0.37487 | 0.44661 | 3/138 |
+| 中位数 | 3702.32 | 121.42 | 29.80× | 0.994337 | 0.913368 | 0.902596 | 0.09492 | 0.38298 | 0.44339 | — |
 
-步骤完整和数值一致分别评分。每人 261 个科研文件齐全，左右网格闭合，Euler 数均为 2，白质面和软脑膜面检查通过。标准 138 项按[同一严格评分器](../../validation/recon_all/python_gpu_port/compare_complete_subject.py)累计通过 **19/690**。顶点数量或面序不同即不能逐点相等。峰值为进程采样最大值 17934 MiB。三项分割按双方非零标签并集计算宏 Dice，单边缺失计零。厚度误差为 68 个皮层区平均厚度的绝对差均值。表面距离为双向最近顶点距离，单位均为 mm。
+表中耗时为成功进程的墙钟时间，加速比按每人原版秒数除以 FNIT 秒数计算。成功运行范围为 103.73–138.94 秒，其中 3 人低于 120 秒。第 9 人首次运行失败，另耗时 120.14 秒。把失败和重试的进程时间相加，该例用时 224.78 秒，十人中位数为 125.72 秒，逐人加速比中位数为 29.26×。此项累计不含排队和修复代码所用的时间。
+
+逐一读回十人两端的原始分割文件，按标签重新统计交集和体素数。三项宏 Dice 共 30 个结果均与原评分一致。
+
+步骤完整和数值一致分别评分。每人 261 个科研文件齐全，左右网格闭合，Euler 数均为 2，白质面和软脑膜面检查通过。标准 138 项按[同一严格评分器](../../validation/recon_all/python_gpu_port/compare_complete_subject.py)累计通过 **36/1380**。顶点数量或面序不同即不能逐点相等。峰值为进程采样最大值 17934 MiB。三项分割按双方非零标签并集计算宏 Dice，单边缺失计零。厚度误差为 68 个皮层区平均厚度的绝对差均值。表面距离为双向最近顶点距离，单位均为 mm。
 
 第 5 人的白质低信号小标签 77 在参考中有 5 个体素，候选中有 9 个，重叠 1 个，Dice 为 0.142857。该人的 aseg 微 Dice 为 0.982941。保留全部标签和失败检查，未使用排除小区后的分数。
 
@@ -159,38 +168,39 @@ python validation/recon_all/replay_projection.py score --subject /data/reference
 
 5 人网格回读检查采用相同输入分别执行原 CPU 判据和 CUDA 候选筛选，CPU 和 GPU 运行后的每项检查结果相同。两端耗时中位数分别为 54.72 秒和 11.86 秒。分时复验受共享资源和文件缓存影响。
 
-<details><summary>5 人快速重建逐阶段耗时中位数</summary>
+<details><summary>10 人快速重建逐阶段耗时中位数</summary>
 
 | FNIT 阶段 | 秒 |
 |---|---:|
-| `preflight` | 4.804 |
-| `import_conform` | 4.261 |
-| `synthseg` | 2.453 |
-| `anatomy` | 19.090 |
-| `callosum` | 0.857 |
-| `auxiliary` | 23.101 |
-| `aparc_aseg` | 0.759 |
-| `deformation_and_intersections` | 1.609 |
-| `white_matter` | 4.286 |
-| `transforms` | 0.420 |
-| `initial_surfaces` | 0.691 |
-| `topology` | 5.016 |
-| `surface_refinement` | 4.516 |
-| `lh_annotation_and_surfaces` | 0.035 |
-| `lh_morphometry` | 1.730 |
-| `lh_folding` | 1.332 |
-| `rh_annotation_and_surfaces` | 0.047 |
-| `rh_morphometry` | 1.499 |
-| `rh_folding` | 1.249 |
-| `registration` | 4.320 |
-| `dk_parcellation` | 3.888 |
-| `dk_export` | 0.874 |
-| `ribbon_aseg` | 1.993 |
-| `wmparc` | 0.411 |
-| `label_projection` | 3.345 |
-| `atlases` | 9.134 |
-| `morphometry_extra` | 1.388 |
-| `volume_statistics` | 1.153 |
+| `preflight` | 5.101 |
+| `import_conform` | 4.062 |
+| `synthseg` | 2.417 |
+| `anatomy` | 17.914 |
+| `callosum` | 0.901 |
+| `auxiliary` | 23.964 |
+| `aparc_aseg` | 0.779 |
+| `deformation_and_intersections` | 1.781 |
+| `white_matter` | 4.341 |
+| `transforms` | 0.454 |
+| `initial_surfaces` | 0.928 |
+| `topology` | 5.041 |
+| `surface_refinement` | 4.170 |
+| `lh_annotation_and_surfaces` | 0.039 |
+| `lh_morphometry` | 1.644 |
+| `lh_folding` | 1.327 |
+| `rh_annotation_and_surfaces` | 0.052 |
+| `rh_morphometry` | 1.490 |
+| `rh_folding` | 1.290 |
+| `registration` | 4.654 |
+| `dk_parcellation` | 3.843 |
+| `dk_export` | 0.967 |
+| `ribbon_aseg` | 2.101 |
+| `wmparc` | 0.423 |
+| `label_projection` | 3.435 |
+| `atlases` | 9.190 |
+| `morphometry_extra` | 1.760 |
+| `volume_statistics` | 1.108 |
+| `mesh_validation` | 11.860 |
 
 内部阶段不含所有启动和退出开销。各阶段中位数之和不能代替端到端实测值。与原版逐项同口径的五步投影计时见上表。
 
@@ -200,14 +210,15 @@ python validation/recon_all/replay_projection.py score --subject /data/reference
 
 ### 5.5 初始表面局部交叉的复验
 
-同一批数据的第 9 人在第一次运行中用时 120.14 秒。虽然写出了 261 份文件，左侧白质面和软脑膜面仍然交叉，质控返回失败。失败结果保留，未纳入耗时或精度汇总。
+同一批数据的第 9 人在第一次运行中用时 120.14 秒。虽然写出了 261 份文件，左侧白质面和软脑膜面仍然交叉，质控返回失败。第 5.1 节单列了此次失败的时间成本。
 
 [初始表面修复](../../src/fnit/recon_all/mesh_collisions_gpu.py)的输入是同一半球白质面和软脑膜面的顶点坐标及共用三角面。原有 24 轮通过中间面的法线校正两面间距。在该例左侧继续用这一更新方式做至 112 轮，仍有 4 个白质面顶点和 4 个软脑膜面顶点涉及两面交叉。新的处理只在前 24 轮后仍有交叉时触发。先局部平滑自交区，再将两侧各自的法线位移在邻域平均两次。单轮每侧最多移动 0.10 mm（平滑位移另计），最多追加 24 轮。每轮重新检查两个完整表面的自交及双向穿越。全部通过才接受，精修和写盘后的独立检查保持不变。调用和参数见第 2、3 节。
 
-从原始 T1w 重新运行，第 9 人左侧在第 36 轮通过修复。初始表面与最终表面四项检查全部归零。端到端用时 104.64 秒，进程峰值采样 15808 MiB，读回 261 项，其中标准 138 项齐全。这一例未用于第 5.1 节的五人统计。其余九人的首次记录均在原有轮数内通过或无须触发修复，未将这些记录当作新版本重跑。
+从原始 T1w 重新运行，第 9 人左侧在第 36 轮通过修复。初始表面与最终表面四项检查全部归零。端到端用时 104.64 秒，进程峰值采样 15808 MiB，读回 261 项，其中标准 138 项齐全。第 5.1 节采用该次成功结果。其余九人的首次记录均在原有轮数内通过或无须触发修复，未将这些记录当作新版本重跑。
 
 ## 6. 更新记录
 
+- 2026-12-14，完成十人端到端复验，补充分割读回和重试成本。前五人统计见[此前记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/0335bcabd9c45fe3df6dda20474d081866424977/docs/recon_all/MESH_SOURCE_VALIDATION.md)。
 - 2026-12-14，补充初始双表面交叉的局部修复及第 9 人失败后复验，见第 5.5 节。
 - 2026-12-14，本次通过单例入口提供明确网格选项，加入 FP64 网格检查、皮层定位修正、图谱先验球心校正、独立拓扑投影复验和保序搜索优化。修复有序边缓存诊断器未接受当前球面参数的接口问题。
 - 2026-12-14，[原完整路线提速及构像修复](README.md#5-最新精度和运行时间)。保留前次原始评分，单例测试不并入十人冻结队列。
@@ -215,7 +226,7 @@ python validation/recon_all/replay_projection.py score --subject /data/reference
 
 ## 7. 数据、文献和实现
 
-[脱敏明细与源码摘要](../../validation/recon_all/optimizations/20261214_mesh/summary.json) · [五人 CSV](../../validation/recon_all/optimizations/20261214_mesh/timings.csv) · [统一入口](../../src/fnit/recon_all/native_free.py) · [网格实现与其他参考文献](MESH_EXTENDED.md) · [FreeSurfer 源码](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)
+[脱敏明细与源码摘要](../../validation/recon_all/optimizations/20261214_mesh/summary.json) · [十人 CSV](../../validation/recon_all/optimizations/20261214_mesh/timings.csv) · [统一入口](../../src/fnit/recon_all/native_free.py) · [网格实现与其他参考文献](MESH_EXTENDED.md) · [FreeSurfer 源码](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)
 
 - Dale AM, Fischl B, Sereno MI. Cortical surface-based analysis I. Segmentation and surface reconstruction. NeuroImage, 1999. [DOI](https://doi.org/10.1006/nimg.1998.0395)
 - Fischl B, Sereno MI, Dale AM. Cortical surface-based analysis II. Inflation, flattening, and a surface-based coordinate system. NeuroImage, 1999. [DOI](https://doi.org/10.1006/nimg.1998.0396)
