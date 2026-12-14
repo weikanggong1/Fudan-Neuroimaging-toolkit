@@ -1,5 +1,7 @@
 # FNIT 三模态配对基准
 
+**2026-12-15**　[十人独立 fMRIPrep 连续对照与结构分项](expanded/fmriprep/README.md) · [多壳扩散追踪前及固定流线后计算](expanded/connectome117/README.md) · [Dhollander 响应精度修复与两例 FOD 复测](expanded/connectome117/THRESHOLD_RECHECK.md)。功能像两端在不同节点运行。连接组分段用时不含 FNIT 独立追踪。
+
 **2026-12-14 原版入口复测**　[CBIG MATLAB 十人投影](expanded/cbig/README.md) · [BWAS 原版命令与 32 人全边对照](expanded/bwas_cli/README.md) · [共享流线的十人连接矩阵](expanded/connectome/README.md)。空间转换中归档 H200 与 MATLAB 的运行主机不同。BWAS 用整组时间。连接组按步骤列出范围。
 
 **[最新对照设备和运行方式](GPU_REFERENCE.md)**　MMORF 仅对照官方 GPU。其余软件有官方 GPU 版本时优先用 GPU。设备、程序、输入和输出证据完整后才计入该协议。CPU、混合流程与 GPU 结果分别汇总。

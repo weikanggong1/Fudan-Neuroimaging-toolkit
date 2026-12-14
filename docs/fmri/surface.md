@@ -417,6 +417,8 @@ wb_command -metric-mask atlas.func.gii atlas_roi.shape.gii final.func.gii
 
 ## 5. 最新精度和运行时间
 
+**2026-12-15**　[十人独立连续对照与 21 个结构的精度图](../../validation/standard/expanded/fmriprep/README.md)　从同一 T1w、184 帧 BOLD 和已有解剖重建出发，十人均完成独立 fMRIPrep 25.2.4 与 FNIT 对照。固定 MNI 掩膜平均时间 r 的中位数为 0.799740，全部 CIFTI 为 0.912664，其中皮层为 0.950732、非皮层为 0.846051。原版联合进程 5261.30 秒，FNIT 联合进程 344.57 秒，FNIT 体积接口 107.46 秒。两端在不同节点上运行，未计算同机加速比。
+
 [连续体积与表面评估方法](../../validation/standard/expanded/fmriprep/PROTOCOL.md)从每人同一套 T1w、184 帧 BOLD 和已有解剖重建开始，独立运行 FNIT 和 fMRIPrep 25.2.4。两者输出按固定 MNI 掩膜和 91,282 个灰质坐标逐点配对。联合命令只计一次时间，FNIT 另记录其中体积阶段用时。
 
 ### 2026-10-09：最终修复版完整配准核心

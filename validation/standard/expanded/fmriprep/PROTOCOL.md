@@ -1,5 +1,7 @@
 # ds000114 的连续体积与表面对照
 
+[十人验收、阶段时钟、逐人质控及 21 个结构的数值对照](README.md)
+
 每人从同一次 `ses-test` 的原始 T1w、184 帧任务 BOLD、JSON 和既有 FreeSurfer 表面出发。FNIT 与官方 fMRIPrep 各自生成体积和 CIFTI。两端均排除既往解剖重建时间。既有的[分步骤表面对照](../surface_reference.md)共享预处理体积，只解释投影阶段。
 
 ```mermaid
