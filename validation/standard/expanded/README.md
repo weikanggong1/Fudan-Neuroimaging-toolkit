@@ -2,6 +2,16 @@
 
 本目录扩展[标准评估](../README.md)。ds000114 的 10 人使用同一次访视的 T1w、71 帧扩散和 184 帧任务 BOLD。BWAS 单独使用 ABIDE II KKI 的 32 人示例。标准流程仍可用 `validation.standard.run`，这里的另外九项可用一条命令选择单项或多项。
 
+## 2026-12-14 补充对照
+
+| 单项与独立复测入口 | 样本与计算范围 | 原版耗时 | FNIT 耗时 | 主要结果 |
+|---|---|---:|---:|---|
+| [CBIG MATLAB 原函数](cbig/README.md) | 10 人，MNI152 灰质至双侧 fsaverage7 | 0.981 秒含 MAT 写出 | 同机 RTX 3060 为 0.576 秒，另机 H200 为 0.184 秒 | 3,276,840 个值转为 float32 后全部相同。同机 RTX 3060 配对中位比为 1.676× |
+| [BWAS 原版命令](bwas_cli/README.md) | 32 人一组，512 体素 | 统计阶段 2.203 秒，整个命令 10.192 秒 | H200 统计 API 为 2.489 秒 | 全部 130,816 条边 Z 值 MAE 为 2.484 × 10⁻⁶，阈值判定无分歧。统计耗时比 0.885× |
+| [共享轨迹采样与连接矩阵](connectome/README.md) | 10 人，共 8,438 条 FACT 流线 | 0.450 秒 | H200 为 0.314 秒 | 35,700 个上三角元素的计数完全相同。该步配对中位比为 1.395× |
+
+十人用时列分别取中位数，配对比先逐人计算再取中位数。不同主机间只比较数值。BWAS 上游命令的绘图、PDF 和进程启动等时间未用于统计阶段耗时比。连接矩阵使用相同流线，不能用来评估独立追踪或整条流程。
+
 ## 2026-12-13 的分项结果
 
 统一驱动运行 `FNIT_newmsm` 和 `FNIT_fMRISurface_pipeline` 时会单独设置 `OMP_NUM_THREADS=2`、`MKL_NUM_THREADS=1`、`OPENBLAS_NUM_THREADS=1`。两个半球同时运行，配准时每侧分配一个线程。原版注册子进程还将 OpenMP 限为一个线程，防止嵌套并行。其余基准沿用原环境。
@@ -51,7 +61,7 @@
 
 [本次 VBM 冻结快照和最终单例核验](vbm_replay.json)使用相同的原序组织分割。10 人 130 张图和此前通过验证的原序计算结果逐文件一致。调整底层 FAST 张量默认值后，另用第 9 人检查 13 张图，摘要仍然全部一致。VBM 的原版组合链从原始 T1 独立调用 FreeSurfer SynthStrip，再运行 FSL FAST、FLIRT、FNIRT、fslmaths。CPU 原版的 FNIRT 在 9 例中写出 12 条 Jacobian 范围警告，均正常退出，保留全部 10 例。最终配准结果的脑内 Jacobian r 中位数为 0.998642。FAST 单项固定脱颅图的逐值一致性与这条独立脱颅的端到端比较分开报告。
 
-空间转换只测 MNI152 连续图到 fsaverage7。两端共同使用通过哈希校验的 CBIG RF-ANTs 坐标，CPU 用 Workbench 直接做三线性采样。两侧各 163,842 个顶点，按原生顺序比较。准备 GIFTI 采样坐标在 CPU 计时外，FNIT 的计时包含读取映射表。该倍数仅适用于上述 Workbench 命令，尚未比较完整 CBIG MATLAB 入口。BWAS 的 CPU 计时覆盖上游数值函数与独立读写流程，输出格式和 GPU 不同，详见 [BWAS](../../../docs/bwas/README.md)。
+空间转换只测 MNI152 连续图到 fsaverage7。两端共同使用通过哈希校验的 CBIG RF-ANTs 坐标，CPU 用 Workbench 直接做三线性采样。两侧各 163,842 个顶点，按原生顺序比较。准备 GIFTI 采样坐标在 CPU 计时外，FNIT 的计时包含读取映射表。该倍数仅适用于上述 Workbench 命令，完整 CBIG MATLAB 入口另见[补充对照](cbig/README.md)。BWAS 的 CPU 计时覆盖上游数值函数与独立读写流程，输出格式和 GPU 不同，详见 [BWAS](../../../docs/bwas/README.md)。
 
 ## 运行方法
 

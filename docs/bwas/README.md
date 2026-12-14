@@ -186,6 +186,8 @@ FNIT沿用原版以n-p计算t，再以n-p-1转换z的约定；不是一般统一
 
 ## 5. 最新精度和运行时间
 
+**2026-12-14**　[原版命令补测](../../validation/standard/expanded/bwas_cli/README.md)使用 ABIDE II KKI 的 32 人、512 体素裁切区。原版 CPU 从统计函数入口到 MAT 写出为 2.203 秒，FNIT H200 从 API 入口到结果落盘为 2.489 秒，统计耗时比 0.885×。原版整个命令含绘图及报告为 10.192 秒。130,816 个 Z 值 MAE 为 2.484 × 10⁻⁶，777 条超阈值边和 302 条显著边的成员完全相同，MA 图 512 个体素无差异。
+
 最新完整单GPU实测见[固定配置报告](../../validation/bwas/single_gpu/full-row-v4.json)和[驱动显存](../../validation/bwas/single_gpu/full-row-driver-memory.json)，绑定optimized_core_sha256，开发提交 `76eb9506`。ABIDE公开真实1748人、112,215体素、6,296,047,005无序体素对；使用已标准化packed缓存，不能记成含原始BIDS读取的端到端。本轮未按140c3739重跑。
 
 | 完整连接/GLM/聚类/输出 | 固定4096/16双列row缓存 | 自动入口 |

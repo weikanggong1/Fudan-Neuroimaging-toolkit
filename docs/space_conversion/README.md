@@ -341,6 +341,8 @@ wb_command -metric-resample L.fsaverage6.func.gii \
 
 ## 5. 最新精度和运行时间
 
+**2026-12-14**　[十人 CBIG MATLAB 原函数对照](../../validation/standard/expanded/cbig/README.md)覆盖 MNI152 灰质至 fsaverage7 的双侧投影。3,276,840 个顶点与原版双精度输出的 MAE 为 1.084 × 10⁻⁸，转换到 float32 后差异为零。包含文件写出时，同机原版、FNIT CPU、RTX 3060 单人中位数分别为 0.981、0.572、0.576 秒，逐人耗时比中位数分别为 1.715× 和 1.676×。另机 H200 归档用时 0.184 秒，只做数值核验。
+
 2026-11-28 使用 FSL MNI152 T1、Harvard–Oxford 图谱、HCP 平均顶点面积图和公开皮层分区，逐个比较了四档 fsaverage、三档 fsLR 与 MNI152 之间的全部 **38 种有向密度组合**。其中体积与表面有 14 种，两个表面空间之间有 24 种。比较对象是最终保存的顶点值和体素值，体积还核对网格与仿射。
 
 | 验证项目 | 实测结果 |

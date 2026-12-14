@@ -1,12 +1,14 @@
 # FNIT 三模态配对基准
 
+**2026-12-14 原版入口复测**　[CBIG MATLAB 十人投影](expanded/cbig/README.md) · [BWAS 原版命令与 32 人全边对照](expanded/bwas_cli/README.md) · [共享流线的十人连接矩阵](expanded/connectome/README.md)。空间转换中归档 H200 与 MATLAB 的运行主机不同。BWAS 用整组时间。连接组按步骤列出范围。
+
 **[最新对照设备和运行方式](GPU_REFERENCE.md)**　MMORF 仅对照官方 GPU。其余软件有官方 GPU 版本时优先用 GPU。设备、程序、输入和输出证据完整后才计入该协议。CPU、混合流程与 GPU 结果分别汇总。
 
 **2026-12-13 单入口复测**　[亚区分割 10 人 × 两类输入](../gems_h200/RESULTS.md) · [newMSM 20 个半球](../../docs/msm/README.md#5-最新精度和运行时间) · [FAST 80 张图](../../docs/fast/README.md#5-最新精度和运行时间) · [VBM 复核](../../docs/fast_vbm/README.md#5-最新精度和运行时间) · [MMORF 与 EDDY 的十人和独立四人协议](independent/README.md)。各专项结果页列出本次时间和误差，早期覆盖表沿用各自测量时的提交。
 
 [独立复测 MMORF 和 EDDY](independent/README.md)可在四名新参与者上单独执行一个函数，复现官方 GPU 与 FNIT H200 的配对计时、位移场和异常切片对比。
 
-可单独复测[亚区分割](../gems_h200/README.md)、[连接组解剖步骤](../connectome_1213/README.md)和[字典学习](group.md)。连接组的解剖步骤只评估组织图、灰白质界面和图谱重编码，完整追踪与连接矩阵还需独立验证。
+可单独复测[亚区分割](../gems_h200/README.md)、[连接组解剖步骤](../connectome_1213/README.md)和[字典学习](group.md)。连接组的解剖步骤只评估组织图、灰白质界面和图谱重编码，共享流线的 FA 采样和三种未加权矩阵见[分步复验](expanded/connectome/README.md)。这些结果不包括独立追踪。
 
 用同一次访视的 T1w、DWI 和任务态 BOLD 对照 FNIT 与原软件。可运行固定队列、选一个函数或只测一名受试者。每次输出保留命令、逐例耗时、输出哈希和数值差异，失败项单列。
 

@@ -1,0 +1,66 @@
+{
+  "source": "ABIDE II KKI",
+  "scope": "one group, 512-voxel real crop; full statistical API vs upstream through MAT",
+  "reference": {
+    "cli_sha256": "e0c45a25d9e702a0522d37a2f1c285f22a9bdc9e3efaa33dab29a3534d6e5af6",
+    "source_sha256": "1b78a98efb04ae5c1b764b101ec434ed8c8277f815481ae0ca940ebd910323c2",
+    "binding": "fd80c4010bc4dc44d1b9aa8663c35eba8844fc0d897c69d2c2385c8d014fcf80",
+    "template_sha256": "32d5be33460f995a5d305507053c8862c823d9ca6bfb543381308df14590f212",
+    "total_s": 10.192097874358296,
+    "statistics_s": 2.2033590022474527,
+    "setup_s": 2.5251930989325047,
+    "process_to_statistics_s": 4.728552101179957,
+    "post_statistics_s": 5.463545773178339,
+    "threads": 4,
+    "cdt": 3,
+    "subjects": 32,
+    "mask_voxels": 512
+  },
+  "fnit": {
+    "api_s": 2.489193106070161,
+    "device": "NVIDIA H200",
+    "peak_allocated": 96078336,
+    "versions": {
+      "numpy": "1.26.4",
+      "scipy": "1.16.3",
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "cuda": "13.0"
+    },
+    "precision": "float32",
+    "tf32": false,
+    "binding": "fd80c4010bc4dc44d1b9aa8663c35eba8844fc0d897c69d2c2385c8d014fcf80",
+    "stages_s": {
+      "cache_read": 0.0026256591081619263,
+      "h2d": 0.00046576000005006793,
+      "correlation": 0.00040928000211715697,
+      "fisher_glm": 0.00039286399073898794,
+      "threshold": 0.010093702003359795,
+      "clustering": 0.8999303691089153
+    },
+    "source_sha256": "d89fe6b2c91a27e624dff5b156c7320bce85337c7a6f7179fea1c908bcf38b5c",
+    "subject_block": 16,
+    "voxel_block": 512
+  },
+  "stats_ratio": 0.8851699761156853,
+  "accuracy": {
+    "all_edges": 130816,
+    "all_z_mae": 2.4843153739912274e-06,
+    "all_z_max": 6.46133152508721e-05,
+    "reference_above": 777,
+    "candidate_above": 777,
+    "calls_disagree": 0,
+    "common_z_mae": 2.7249054100373007e-06,
+    "n_clusters": 40,
+    "cluster_size_or_region_count_mismatches": 0,
+    "p_fwer_max_abs": 3.78799352440673e-08,
+    "p_uncorrected_max_abs": 3.401145320935939e-08,
+    "max_signed_z_max_abs": 5.861411763063984e-06,
+    "reference_significant": 1,
+    "candidate_significant": 1,
+    "significant_edge_mismatches": 0,
+    "significant_edge_count": 302,
+    "ma_voxels": 512,
+    "ma_voxels_changed": 0,
+    "ma_reference_nonzero": 122
+  }
+}

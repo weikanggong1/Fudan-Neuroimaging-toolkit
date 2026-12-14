@@ -365,6 +365,8 @@ FNIT 生产追踪执行固定官方 iFOD2/ACT；其余上述命令用于独立�
 
 ## 5. 最新精度和运行时间
 
+**2026-12-14**　[十人共享流线复核](../../validation/standard/expanded/connectome/README.md)逐条检查 FA 采样和 84 区计数、平均长度及平均 FA。独立 MRtrix CPU 中位数为 0.450 秒，FNIT H200 为 0.314 秒，逐人耗时比中位数为 1.395×。全组 35,700 个上三角计数均一致。此项固定了轨迹，单列于独立追踪试验之外。
+
 本版原生追踪的真实连续链、分步骤计时、固定 TCK 下游官方比较、运行时隔离与缓存核验统一记录在[2026-10-09 原生端到端报告](../../validation/connectome/native_tracking_20261009/README.md)。
 最新测试从已校正 DWI 与已有 recon-all subject 开始，输出两个 atlas；TOPUP、EDDY 与重建不计入该范围。是否通过官方与缓存验收，以报告中实际完成的项目为准。
 追踪的组件接口和性能解释见[追踪手册](TRACKING_OPERATORS.md)与[性能页](TRACKING_PERFORMANCE_OPTIMIZATION.md)。
