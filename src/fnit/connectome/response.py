@@ -300,7 +300,7 @@ def prepare_mrtrix_dhollander_sdm(
         indices = assignment == shell
         if not bool(indices.any()):
             raise ValueError(f"shell {shell} has no DWI volumes")
-        means.append(signal[..., indices].clamp_min(0).mean(dim=-1))
+        means.append(signal[..., indices].clamp_min(0).mean(dim=-1, dtype=torch.float64).float())
     safe = eroded.clone()
     for mean in means:
         safe &= torch.isfinite(mean) & (mean > 0)
@@ -440,56 +440,54 @@ def fit_mrtrix_dhollander_tensor(
 
 
 def _mrtrix_optimal_threshold(values: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """Return MRtrix's float32 golden-section correlation threshold.
+    """Choose a mask split by maximizing point-biserial correlation.
 
-    Inputs are float32 values [X,Y,Z] and bool selection mask [X,Y,Z] on
-    one CPU/CUDA device. Output is a same-device float32 scalar threshold.
-    The sorted cumulative sums only accelerate the cost evaluations; the
-    golden-section points and 0.01 stopping rule follow MRtrix.
+    Match the numeric types in MRtrix3 3.0.4 optimal_threshold.h and
+    golden_section_search.h. The search bounds use double precision, but
+    the image and its cost function accept and return float32. In particular,
+    correlation normalisation must precede rounding to decide near-ties.
     """
-    selected = values[mask & torch.isfinite(values)].reshape(-1)
-    if selected.numel() < 2:
+    selected = values[mask & torch.isfinite(values)].reshape(-1).float()
+    count = selected.numel()
+    if count < 2:
         raise ValueError("automatic threshold requires at least two finite values")
     ordered = selected.sort().values
-    cumulative = ordered.to(torch.float64).cumsum(dim=0)
-    count = ordered.numel()
-    mean = cumulative[-1] / count
-    one = torch.ones((), device=values.device, dtype=torch.float32)
-    g1 = one * 0.61803399
-    g2 = one - g1
+    precise = ordered.double()
+    prefix = precise.cumsum(0)
+    total = prefix[-1]
+    mean = total / count
+    stdev = ((precise.square().sum() - total * mean) / count).sqrt()
+
+    def cost(position: torch.Tensor) -> torch.Tensor:
+        # Only values strictly greater than the rounded threshold enter
+        # the correlation. The final mask uses the caller's comparison.
+        stop = torch.searchsorted(ordered, position.float(), right=True)
+        n = (count - stop).double()
+        upper_sum = total - torch.where(stop > 0, prefix[stop - 1], 0.0)
+        covariance = upper_sum / count - (n / count) * mean
+        binary_stdev = ((n - n.square() / count) / count).sqrt()
+        return (-covariance / (stdev * binary_stdev)).float()
+
     low, high = ordered[0], ordered[-1]
-    span = high - low
-    x0 = low + 0.001 * span
-    x3 = high - 0.001 * span
-    initial = (low + high) * 0.5
-    if bool((high - initial).abs() > (initial - low).abs()):
-        x1 = initial
-        x2 = initial + g2 * (x3 - initial)
+    trim = (high - low).double() * 0.001
+    left, right = low.double() + trim, high.double() - trim
+    middle = (low + high).double() * 0.5
+    keep = 0.61803399
+    if bool((right - middle).abs() > (middle - left).abs()):
+        x, y = middle, middle + (1 - keep) * (right - middle)
     else:
-        x2 = initial
-        x1 = initial - g2 * (initial - x0)
-
-    def cost(threshold: torch.Tensor) -> torch.Tensor:
-        below = int(torch.searchsorted(ordered, threshold, right=True))
-        above = count - below
-        if above == 0 or below == 0:
-            return torch.tensor(float("inf"), device=values.device)
-        proportion = above / count
-        sum_above = cumulative[-1] - (cumulative[below - 1] if below else 0)
-        covariance = sum_above / count - proportion * mean
-        return -covariance / math.sqrt(proportion * (1 - proportion))
-
-    f1, f2 = cost(x1), cost(x2)
-    while bool(0.01 * (x1.abs() + x2.abs()) < (x3 - x0).abs()):
-        if bool(f2 < f1):
-            x0, x1 = x1, x2
-            x2 = g1 * x1 + g2 * x3
-            f1, f2 = f2, cost(x2)
+        x, y = middle - (1 - keep) * (middle - left), middle
+    fx, fy = cost(x), cost(y)
+    while bool((right - left).abs() > 0.01 * (x.abs() + y.abs())):
+        if bool(fy < fx):
+            left, x, fx = x, y, fy
+            y = keep * x + (1 - keep) * right
+            fy = cost(y)
         else:
-            x3, x2 = x2, x1
-            x1 = g1 * x2 + g2 * x0
-            f2, f1 = f1, cost(x1)
-    return x1 if bool(f1 < f2) else x2
+            right, y, fy = y, x, fx
+            x = keep * y + (1 - keep) * left
+            fx = cost(x)
+    return torch.where(fx < fy, x, y).float()
 
 
 def segment_mrtrix_dhollander(
