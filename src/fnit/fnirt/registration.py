@@ -65,9 +65,14 @@ def _field_determinant(matrix):
 def _pull_jacobian_determinants(
     displacement_ras, target_vox2world, moving_to_fixed_world, *, device
 ):
-    field = torch.as_tensor(
-        np.array(displacement_ras, dtype=np.float32, copy=True), device=device
-    )
+    if isinstance(displacement_ras, torch.Tensor):
+        # The output transform is already available on the registration device.
+        # Match the contiguous array used by the original CPU round trip.
+        field = displacement_ras.to(device=device, dtype=torch.float32).contiguous()
+    else:
+        field = torch.as_tensor(
+            np.array(displacement_ras, dtype=np.float32, copy=True), device=device
+        )
     if field.ndim != 4 or field.shape[-1] != 3:
         raise ValueError("displacement_ras must have shape (X, Y, Z, 3)")
     target = torch.as_tensor(
@@ -702,21 +707,15 @@ def _spline_jacobian(
     affine_pull_linear=None,
 ):
     """Evaluate FSL's analytic spline-field Jacobian determinant."""
-    derivative_columns = []
-    for axis in range(3):
-        derivative = [0, 0, 0]
-        derivative[axis] = 1
-        derivative_bases = spline_bases(
-            shape,
-            knot_spacing,
-            voxel_sizes,
-            device=coefficients.device,
-            dtype=coefficients.dtype,
-            derivatives=tuple(derivative),
-        )
-        derivative_columns.append(
-            expand_coefficients(coefficients, derivative_bases)
-        )
+    # A derivative column uses a first derivative on one axis and plain
+    # values on the other two. Build the six distinct matrices only once.
+    kwargs = dict(device=coefficients.device, dtype=coefficients.dtype)
+    values = spline_bases(shape, knot_spacing, voxel_sizes, **kwargs)
+    slopes = spline_bases(shape, knot_spacing, voxel_sizes, derivatives=(1, 1, 1), **kwargs)
+    derivative_columns = [
+        expand_coefficients(coefficients, values[:axis] + (slopes[axis],) + values[axis + 1:])
+        for axis in range(3)
+    ]
     if affine_pull_linear is None:
         base = torch.eye(
             3, device=coefficients.device, dtype=coefficients.dtype
@@ -1904,6 +1903,7 @@ class TorchFNIRT:
                 scg_history = list(scg.history)
             else:
                 rebuild = True
+                accepted_cost = float(state["cost"])
                 while accepted < maximum_iterations and attempts < 10 * max(
                     1, maximum_iterations
                 ):
@@ -1982,11 +1982,12 @@ class TorchFNIRT:
                             candidate_coefficients, candidate_scale
                         )
                     )
-                    if bool(torch.isfinite(candidate["cost"])) and float(
-                        candidate["cost"]
-                    ) < float(state["cost"]):
-                        old_cost = float(state["cost"])
-                        new_cost = float(candidate["cost"])
+                    # One device-to-host read per trial. The accepted cost is
+                    # constant until this trial succeeds, including LM retries.
+                    new_cost = float(candidate["cost"])
+                    if math.isfinite(new_cost) and new_cost < accepted_cost:
+                        old_cost = accepted_cost
+                        accepted_cost = new_cost
                         coefficients = candidate_coefficients
                         scale = candidate_scale
                         t1_polynomial = candidate_polynomial
@@ -2210,7 +2211,7 @@ class TorchFNIRT:
         )
         pull_transform.header["pixdim"][1:4] = fixed_voxel_sizes
         full_world, _, affine_pull_determinant = _pull_jacobian_determinants(
-            displacement_array,
+            displacement,
             fixed.affine,
             flirt_to_world_affine(
                 stage_forward_array,

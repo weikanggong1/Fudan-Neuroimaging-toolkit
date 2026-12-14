@@ -49,6 +49,16 @@ def update_gaussians(image: torch.Tensor, responsibilities: torch.Tensor, *,
     keep = finite & nonzero
     flat_x = flat_x[keep]
     r = r[:, keep]
+    return _fit_valid_gaussians(flat_x, r, mean_hyper=mean_hyper, n_hyper=n_hyper,
+                                variance_floor=variance_floor)
+
+
+def _fit_valid_gaussians(flat_x: torch.Tensor, r: torch.Tensor, *,
+                         mean_hyper: torch.Tensor | None = None,
+                         n_hyper: torch.Tensor | None = None,
+                         variance_floor: float = 1e-4) -> GaussianParameters:
+    """M-step on the finite, nonzero samples in their original voxel order."""
+    m = flat_x.shape[1]
     mass = r.sum(1)
     weighted = r @ flat_x
     if mean_hyper is not None and n_hyper is not None:
@@ -107,7 +117,7 @@ def label_posterior(priors: torch.Tensor, class_log_likelihood: torch.Tensor,
 def _class_posterior_from_log_prior(log_prior: torch.Tensor,
                                     class_log_likelihood: torch.Tensor,
                                     valid_mask: torch.Tensor | None = None):
-    """CPU EM only: the caller has one prior per Gaussian class in order.
+    """The caller has one prior per Gaussian class in order.
 
     Keep the original elementwise and reduction order. The prior belongs to
     one fixed mesh evaluation and is never reused after geometry changes.

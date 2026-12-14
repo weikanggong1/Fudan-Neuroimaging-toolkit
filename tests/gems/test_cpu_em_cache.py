@@ -1,4 +1,4 @@
-"""Fixed priors are cached only within one CPU inference, never across meshes."""
+"""Fixed priors are cached only within one EM inference, never across meshes."""
 
 import numpy as np
 import pytest
@@ -28,7 +28,7 @@ def test_differentiable_calls_keep_original_path(grad_on):
     image = torch.ones((8, 1, 1), requires_grad=grad_on == "image")
     params = GaussianParameters(torch.ones((2, 1), requires_grad=grad_on == "means"),
                                 torch.ones((2, 1, 1), requires_grad=grad_on == "covariances"))
-    assert core._cpu_em_log_prior(priors, image, params) is None
+    assert core._em_log_prior(priors, image, params) is None
 
 
 @pytest.mark.parametrize("compact", [False, True])
@@ -45,7 +45,7 @@ def test_mesh_and_alpha_changes_refresh_cache_and_match_uncached_fit(monkeypatch
                                                     (torch.from_numpy(alphas[:, ::-1].copy()), 2)],
                    em_relative_cost_stop=1e-5, mean_hyper=torch.tensor([1., 2.]),
                    n_hyper=torch.tensor([10., 10.]))
-    original_cache = core._cpu_em_log_prior
+    original_cache = core._em_log_prior
     cached_priors = []
 
     def observe(priors, image, params):
@@ -54,9 +54,9 @@ def test_mesh_and_alpha_changes_refresh_cache_and_match_uncached_fit(monkeypatch
             cached_priors.append(result.clone())
         return result
 
-    monkeypatch.setattr(core, "_cpu_em_log_prior", observe)
+    monkeypatch.setattr(core, "_em_log_prior", observe)
     cached = TorchGEMS(atlas)(image, **options)
-    monkeypatch.setattr(core, "_cpu_em_log_prior", lambda *args: None)
+    monkeypatch.setattr(core, "_em_log_prior", lambda *args: None)
     uncached = TorchGEMS(atlas)(image, **options)
     assert len(cached_priors) >= 5
     assert any(not torch.equal(cached_priors[0], value) for value in cached_priors[1:])

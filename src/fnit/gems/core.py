@@ -17,7 +17,7 @@ from .deformation import (ashburner_prior, prepare_current_geometry, prepare_def
                           prepare_vertex_reduction, sliding_boundary_projectors)
 from .gaussian import (GaussianParameters, gaussian_log_likelihood,
                        initialise_gaussians, label_posterior, update_gaussians,
-                       _class_posterior_from_log_prior)
+                       _class_posterior_from_log_prior, _fit_valid_gaussians)
 from .optim import CachedLBFGS, PrecisionLBFGS
 from .rasterize import (BlockIndex, build_block_index, compact_data_cost, rasterize_priors,
                        rasterize_priors_compact)
@@ -27,10 +27,9 @@ from .precision import parallel_precision_enabled
 logger = logging.getLogger(__name__)
 
 
-def _cpu_em_log_prior(priors, image, params):
-    # EM iterations share these priors until the next mesh rasterization.
-    # Leave differentiable calls and every CUDA call on their original path.
-    if (priors.device.type != "cpu" or priors.requires_grad or image.requires_grad
+def _em_log_prior(priors, image, params):
+    # This value belongs to a single rasterization, not an atlas or subject.
+    if (priors.requires_grad or image.requires_grad
             or params.means.requires_grad or params.covariances.requires_grad):
         return None
     return torch.log(priors.clamp_min(torch.finfo(priors.dtype).tiny))
@@ -269,12 +268,17 @@ class TorchGEMS:
             elif params is None:
                 params = initialise_gaussians(em_image, em_priors, class_ids,
                                                mean_hyper=mean_hyper, n_hyper=n_hyper)
-            cpu_log_prior = _cpu_em_log_prior(em_priors, em_image, params)
+            # CUDA full-volume and differentiable fits keep the general path.
+            # In compact fits image[valid] was already filtered before the
+            # loop. Class priors and likelihoods have the same channel order.
+            log_prior = (_em_log_prior(em_priors, em_image, params)
+                         if compact_em or self.device.type == "cpu" else None)
+            compact_fit = compact_em and log_prior is not None and em_image.is_cuda
 
             def em_posterior(likelihood):
-                if cpu_log_prior is not None:
+                if log_prior is not None:
                     return _class_posterior_from_log_prior(
-                        cpu_log_prior, likelihood, None if compact_em else valid)
+                        log_prior, likelihood, None if compact_em else valid)
                 return label_posterior(em_priors, likelihood, class_ids,
                                        None if compact_em else valid)
 
@@ -298,8 +302,15 @@ class TorchGEMS:
                         break
                 previous_em_cost = em_cost.detach()
                 if fixed_gaussians is None:
-                    params = update_gaussians(em_image, posterior, mean_hyper=mean_hyper,
-                                              n_hyper=n_hyper)
+                    # A caller can supply Gaussian parameters in a different
+                    # dtype. Keep the original cast-before-filter path then.
+                    if compact_fit and em_image.dtype == posterior.dtype:
+                        params = _fit_valid_gaussians(
+                            em_image.reshape(-1, 1), posterior.reshape(n_classes, -1),
+                            mean_hyper=mean_hyper, n_hyper=n_hyper)
+                    else:
+                        params = update_gaussians(em_image, posterior, mean_hyper=mean_hyper,
+                                                  n_hyper=n_hyper)
             ll = gaussian_log_likelihood(em_image, params)
             posterior, nll = em_posterior(ll)
             return priors, posterior, params, nll

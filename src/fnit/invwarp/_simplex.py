@@ -127,6 +127,34 @@ def _repair(data, target, points, parity, left, budget):
 
 def _complete(offsets, outside, valid, shape):
     """Extend only verified out-of-field points by synchronous six-face means."""
+    if offsets.device.type == "cpu":
+        # Only exterior points may change. Gather their six neighbours from
+        # the previous layer before publishing any new values. A point on
+        # index 1 cannot use its lower neighbour under the FSL stencil.
+        pending = outside.reshape(-1).nonzero().flatten()
+        result = offsets.reshape(-1, 3).clone()
+        ready = valid.reshape(-1).clone()
+        layers = 0
+        strides = (shape[1] * shape[2], shape[2], 1)
+        while pending.numel():
+            total = result.new_zeros((len(pending), 3))
+            count = torch.zeros(len(pending), dtype=torch.int32)
+            for size, step in zip(shape, strides):
+                coordinate = (pending // step) % size
+                for shift, allowed in ((-step, coordinate > 1), (step, coordinate + 1 < size)):
+                    other = torch.where(allowed, pending + shift, 0)
+                    ok = allowed & ready[other]
+                    total += torch.where(ok[:, None], result[other], 0.)
+                    count += ok
+            accept = count > 0
+            indices = pending[accept]
+            if not len(indices):
+                break
+            result[indices] = total[accept] / count[accept, None]
+            ready[indices] = True
+            pending = pending[~accept]
+            layers += 1
+        return result, ready.new_tensor(len(pending), dtype=torch.int64), layers
     offsets = offsets.reshape(*shape, 3)
     mask = valid.reshape(*shape)
     pending = outside.reshape(*shape)

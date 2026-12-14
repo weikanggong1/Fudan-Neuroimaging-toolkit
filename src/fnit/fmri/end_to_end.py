@@ -54,9 +54,20 @@ def _resample_final_volume(
     pre_affine_pull_ras=None, output_mask=None, interpolation="linear",
     boundary="grid-constant", motion_pull_world=None,
     coordinate_precision="float64", spatial_chunk_size=262144,
-    batch_size=8, device=None,
+    batch_size=8, device=None, tr_seconds=None,
 ):
     """Route each final volume output through its public warp interface."""
+    if tr_seconds is not None:
+        # The shared world sampler copies temporal metadata from its source
+        # and spatial metadata from the reference. Change only these private
+        # proxy headers, before either backend writes the compressed output.
+        source = nib.load(str(source))
+        reference = nib.load(str(reference))
+        if source.ndim != 4 or not np.isfinite(tr_seconds) or tr_seconds <= 0:
+            raise ValueError("a positive TR and a 4D input are required for BOLD")
+        source.header.set_zooms((*source.header.get_zooms()[:3], float(tr_seconds)))
+        source.header.set_xyzt_units(xyz="mm", t="sec")
+        reference.header.set_xyzt_units(xyz="mm", t=reference.header.get_xyzt_units()[1])
     chain = WorldTransformChain(
         reference=reference,
         reference_to_source_world=reference_to_source_world,
@@ -147,13 +158,6 @@ def _motion_world_pulls(raw, reference, matrices_dir):
         reference.shape[:3], raw.header.get_zooms()[:3],
         reference.header.get_zooms()[:3],
     )) for path in matrices])
-
-
-def _set_bold_tr(path, tr):
-    image = nib.load(str(path))
-    image.header.set_zooms((*image.header.get_zooms()[:3], float(tr)))
-    image.header.set_xyzt_units(xyz="mm", t="sec")
-    nib.save(image, str(path))
 
 
 def _save_mask(data, reference, path):
@@ -566,6 +570,7 @@ def fMRIVolume_pipeline(
         motion_pull_world=motion_pull, interpolation="spline",
         boundary="grid-constant", coordinate_precision="fmriprep",
         batch_size=batch_size, device=selected, backend=registration_backend,
+        tr_seconds=inputs.tr,
     )
     preproc_mni = _resample_final_volume(
         minimal_bold, mni_template, to_epi_world, output / "preproc_MNI.nii.gz",
@@ -573,11 +578,11 @@ def fMRIVolume_pipeline(
         interpolation="spline", boundary="grid-constant",
         coordinate_precision="fmriprep",
         batch_size=batch_size, device=selected, backend=registration_backend,
+        tr_seconds=inputs.tr,
     )
-    _set_bold_tr(preproc_t1w, inputs.tr)
-    _set_bold_tr(preproc_mni, inputs.tr)
     timing["single_pass_preproc"] = time.perf_counter() - started
     timing["total"] = time.perf_counter() - pipeline_started
+    timing["total_before_publication"] = timing["total"]
     report = output / "pipeline_report.json"
     report.write_text(json.dumps({
         "input_bold_shape": list(nib.load(str(inputs.bold)).shape),
@@ -744,6 +749,9 @@ def fMRIVolume_pipeline(
     publish_derivatives(publish_files, paths.root, overwrite=overwrite)
     publish_work.cleanup()
     work.cleanup()
+    # Preserve the historical pre-publication clock in JSON and expose an
+    # additional API wall clock including publication and temporary cleanup.
+    timing["total_including_publication"] = time.perf_counter() - pipeline_started
     return FMRIVolumeResult(
         clean_native=paths.clean_native, clean_mni=paths.clean_mni,
         mask_mni=paths.mask_mni, t1_brain=paths.t1_brain,

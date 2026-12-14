@@ -179,36 +179,50 @@ def create_fmriprep_cifti(
     labels, vertices = _cifti_assets(left_label, right_label, hcp_dseg)
     _mni_grid(bold, labels)
     nframes = bold.shape[3]
-    models = []
-    arrays = []
+    # Build the axis once. Repeated BrainModelAxis additions revalidate and
+    # copy all previously assembled vertices at every subcortical parcel.
+    names, surface_vertices, tissue_voxels, arrays = [], [], [], []
+    nvertices = {}
     def cortex(hemisphere, threads):
         hemisphere = "LEFT" if hemisphere == "L" else "RIGHT"
         metric_file = left_metric if hemisphere == "LEFT" else right_metric
         frames = _metric_frames(metric_file, hemisphere, nframes)
         selected = vertices[hemisphere]
-        values = np.stack([frame[selected] for frame in frames], axis=0)
-        model = BrainModelAxis.from_surface(
-            selected, 32492, name=f"CIFTI_STRUCTURE_CORTEX_{hemisphere}"
-        )
-        return values, model
+        values = np.empty((nframes, len(selected)), dtype=np.float32)
+        for row, frame in zip(values, frames):
+            row[:] = frame[selected]
+        return values, f"CIFTI_STRUCTURE_CORTEX_{hemisphere}", selected
 
-    for values, model in map_hemispheres(cortex, parallel=parallel, cpu_threads=cpu_threads):
+    for values, name, selected in map_hemispheres(cortex, parallel=parallel, cpu_threads=cpu_threads):
+        names.append(np.repeat(name, len(selected)))
+        surface_vertices.append(selected)
+        nvertices[name] = 32492
         arrays.append(values)
-        models.append(model)
     label_data = np.asarray(labels.dataobj, dtype=np.int16)
     bold_data = np.asarray(bold.dataobj, dtype=np.float32)
-    if not np.isfinite(bold_data).all():
-        raise ValueError("MNI BOLD contains nonfinite values")
+    # Validate all voxels, including outside the atlas, without allocating a
+    # full 4D boolean image. The T order is fixed for both surface and volume.
+    for start in range(0, nframes, 8):
+        if not np.isfinite(bold_data[..., start:start + 8]).all():
+            raise ValueError("MNI BOLD contains nonfinite values")
+    # np.nonzero on the transposed label volume gives the required x-fast
+    # order. Select each structure from the much smaller nonzero set.
+    k, j, i = np.nonzero(label_data.T)
+    codes = label_data[i, j, k]
     for name, value in _SUBCORTEX:
-        k, j, i = np.nonzero(label_data.T == value)
-        models.append(BrainModelAxis(
-            f"CIFTI_STRUCTURE_{name}", voxel=np.stack((i, j, k), axis=1),
-            affine=bold.affine, volume_shape=bold.shape[:3],
-        ))
-        arrays.append(bold_data[i, j, k].T)
-    axis = models[0]
-    for model in models[1:]:
-        axis += model
+        pick = codes == value
+        voxels = np.column_stack((i[pick], j[pick], k[pick]))
+        names.append(np.repeat(f"CIFTI_STRUCTURE_{name}", len(voxels)))
+        tissue_voxels.append(voxels)
+    voxels = np.concatenate(tissue_voxels)
+    vertices_flat = np.concatenate(surface_vertices)
+    arrays.append(bold_data[tuple(voxels.T)].T)
+    axis = BrainModelAxis(
+        np.concatenate(names),
+        voxel=np.concatenate((np.full((len(vertices_flat), 3), -1, dtype=int), voxels)),
+        vertex=np.concatenate((vertices_flat, np.full(len(voxels), -1, dtype=int))),
+        affine=bold.affine, volume_shape=bold.shape[:3], nvertices=nvertices,
+    )
     data = np.concatenate(arrays, axis=1)
     if data.shape != (nframes, 91282):
         raise ValueError("The assembled CIFTI must contain exactly 91,282 grayordinates")

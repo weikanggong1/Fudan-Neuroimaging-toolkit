@@ -1,0 +1,88 @@
+{
+  "baseline": "d230979a1e6595d7345af410242647b27279260d",
+  "scope": "Joint regression of nine FNIT functions, not the entire repository",
+  "device": "H200",
+  "configuration": {
+    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": 1,
+    "FNIT_TEST_FMRI_SURFACE_ASSETS": "verified HCP assets directory with global and fmriprep",
+    "cpu_cores": 2
+  },
+  "pytest_files": [
+    "tests/bedpostx/test_posterior_io.py",
+    "tests/bedpostx/test_bedpostx.py",
+    "tests/eddy/test_histogram_cuda.py",
+    "tests/eddy/test_final_shell.py",
+    "tests/eddy/test_outlier_jacobian.py",
+    "tests/gems/test_compact_em_reuse.py",
+    "tests/gems/test_cpu_em_cache.py",
+    "tests/gems/test_compact_fixed_gaussians.py",
+    "tests/dmri_pipeline/test_save_maps.py",
+    "tests/invwarp/test_frontier.py",
+    "tests/fnirt/test_jacobian_work.py",
+    "tests/fnirt/test_registration_primitives.py",
+    "tests/fnirt/test_topology.py",
+    "tests/connectome/test_anatomy_stencils.py",
+    "tests/connectome/test_anatomy.py",
+    "tests/connectome/test_freesurfer_subject.py",
+    "tests/connectome/test_assignment.py",
+    "tests/test_fmri_direct_outputs.py",
+    "tests/test_fmri_surface_contracts.py",
+    "tests/test_fmri_volume_contract.py",
+    "tests/test_fmri_volume_cache_integration.py",
+    "tests/test_fmri_surface_pipeline.py",
+    "tests/test_fmri_surface_public_contracts.py",
+    "tests/test_fmri_sampling_reference.py",
+    "tests/test_fmri_single_pass.py",
+    "tests/test_fmri_normalization.py",
+    "tests/test_fmri_timing.py"
+  ],
+  "result": {
+    "passed": 267,
+    "warnings": 2,
+    "exit": 0
+  },
+  "sha256": {
+    "src/fnit/bedpostx/core.py": "da128c0cac0ea9e602a8b4cd0b9369758c99efc0ccf20f312b207ce952657c02",
+    "src/fnit/connectome/anatomy.py": "8a796c63c20303bb444b47e0bbc7b5236a875d527a419bba415baad22022ac97",
+    "src/fnit/connectome/freesurfer_subject.py": "543ef14898e98c1dec169c8a8f53b93bd8317c3ced053dbf12450d6cdb244e9e",
+    "src/fnit/dmri_pipeline/pipeline.py": "1a96608c257700bfd3764cac503fc6ae69e2dd686e9e52432eee7b721dc26115",
+    "src/fnit/dmri_pipeline/tbss.py": "56ac48ff27c6216a0d1008a9232d66f289ea75721c5221098c748fb1dafc0af5",
+    "src/fnit/eddy/fsl2111_strict/_histogram_cuda.py": "09447bca8bccb6237eab8a2378cf539dc4c214dbf570521e982b5cdad4c162ea",
+    "src/fnit/eddy/fsl2111_strict/shell_alignment.py": "4c9291be80b7a18af2d1e56aadb48419f7ad47c22dde1e83cd311ff6efc94cad",
+    "src/fnit/fmri/end_to_end.py": "f0b148b8a1eb3f39f1c6e8ccac89302bf12eb9ed6f85744e4600dea4cf424336",
+    "src/fnit/fmri/surface_fmriprep.py": "85e73475d5317046b815ba9c9eb8797b0c1e80ac3418b20583bd262c225d6e9f",
+    "src/fnit/fnirt/registration.py": "f41d6efc68b40f8c97ff928e584894d40b22498a78559c8d8aaf63879a42a735",
+    "src/fnit/gems/core.py": "a35c706d5dfcdb25513f5795f8456d5d5d9f3a787341fd01661f855a283a148a",
+    "src/fnit/gems/gaussian.py": "eed3ad0486399c7f01ab6741e670abb26cc9187b7c4aa12a76b730418e609047",
+    "src/fnit/invwarp/_simplex.py": "2e8663083c70f646b741770e11658fefc676da30e32647ca1069166e5773f416",
+    "src/fnit/invwarp/_simplex_cuda.py": "8008bf1a6f70e7a21db23bc25d5e23c4b6d6986d3c2efab254cbc60d60b8cf9d",
+    "tests/bedpostx/test_posterior_io.py": "5756416d754fc6a834fbd519ab25a3eb8cd1958be9755ff437054051c4c27029",
+    "tests/connectome/test_anatomy_stencils.py": "19ea8dcbd8e17e78d96194cda09913e9140dc49434553bb2848554d17136a466",
+    "tests/dmri_pipeline/test_save_maps.py": "d3f1a6969858812b101c5b8b76970ed6513f3c7ade5793b67b51476fcb6dedc0",
+    "tests/eddy/test_histogram_cuda.py": "237a4bab942e56f8524c4fb97957edd45b7f9c4decb21dbd14dd4c4baac6a8bc",
+    "tests/fnirt/test_jacobian_work.py": "18c62e0083211a72fdefea97e51ad1cfaa8c36fac305c3a9b628bd4b50d09f50",
+    "tests/gems/test_compact_em_reuse.py": "f5f943b4a451c81798a2e20d1c9a69956ecc574b3c6776ee289dc386c487b4d2",
+    "tests/gems/test_cpu_em_cache.py": "7bf30fbee866e1b0340abf80c54ca5b953300487dbf84734fce0c6b45bd1c7d9",
+    "tests/invwarp/test_frontier.py": "79dfd3707b8d0b44a168479a12409fe817807b686af5798ce1bd5af1b69f0819",
+    "tests/test_fmri_direct_outputs.py": "c9e8c09c5aaacc8421de4cb3389e2d25cda3eb43e24d386d558e59d91dbbd6f6"
+  },
+  "benchmark_cleanup": {
+    "src/fnit/eddy/fsl2111_strict/_histogram_cuda.py": [
+      "5d42d2ea5c3752cbbe2cf8417c3700b9a5f2c3c582ee7734f257205f7979b8ac",
+      "09447bca8bccb6237eab8a2378cf539dc4c214dbf570521e982b5cdad4c162ea"
+    ],
+    "tests/eddy/test_histogram_cuda.py": [
+      "77c19919fc95c500ecfd0371fb67b811431b37356e7aa1525a8d4516e1d9fd88",
+      "237a4bab942e56f8524c4fb97957edd45b7f9c4decb21dbd14dd4c4baac6a8bc"
+    ],
+    "validation/opt1628/dwi/histogram.py": [
+      "f3eb0fb4fd0e1f0cf2f7b5d643b9432ef3a584870f864cfd9b6c0c33797e721b",
+      "b5667cc25791b4e1f0c893cd346f7253f7089701667792cbfb3785f9d8594847"
+    ],
+    "validation/opt1628/dwi/measure.py": [
+      "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "07190dd7cd472c5b0100b6b58467d4637c5676635f613bed5e6ea89abfe039f0"
+    ]
+  },
+  "benchmark_cleanup_note": "The four pairs are pre-cleanup and final SHA-256. Only trailing blank lines changed. Syntax trees checked identical. The final regression used the second hashes."
+}

@@ -4,6 +4,7 @@ The model follows Behrens et al. (2007) and the multi-shell extension of
 Jbabdi et al. (2012). The MCMC implementation does not reuse FSL C++ code.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 import json
@@ -335,9 +336,22 @@ class TorchBEDPOSTX:
             nib.save(nib.Nifti1Image(volume, image.affine, header=header),
                      str(output_dir / f"{name}.nii.gz"))
 
+        # Gzip releases the GIL. Each writer owns one independent NIfTI and
+        # header. Limit additional host storage for large posterior volumes.
+        merged = [(f"merged_{key}{fibre + 1}samples", sample_arrays[key][fibre])
+                  for fibre in range(self.config.nfibres) for key in ("th", "ph", "f")]
+        bytes_per_volume = mask.size * nsamples * np.dtype(np.float32).itemsize
+        workers = max(1, min(3, torch.get_num_threads(), (512 << 20) // bytes_per_volume))
+        if workers == 1:
+            for name, values in merged:
+                save(name, values)
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                jobs = [pool.submit(save, name, values) for name, values in merged]
+                for job in jobs:
+                    job.result()
+
         for fibre in range(self.config.nfibres):
-            for key in ("th", "ph", "f"):
-                save(f"merged_{key}{fibre + 1}samples", sample_arrays[key][fibre])
             save(f"mean_f{fibre + 1}samples", sample_arrays["f"][fibre].mean(axis=1,
                                                                                keepdims=True))
             theta = sample_arrays["th"][fibre]

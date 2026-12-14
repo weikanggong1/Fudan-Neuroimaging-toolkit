@@ -134,10 +134,11 @@ if available:
 
 
     @triton.jit
-    def _extend(offset, status, output, next_status, count,
+    def _extend(offset, status, output, next_status, indices, remaining, count,
                 nx: tl.constexpr, ny: tl.constexpr, nz: tl.constexpr, BLOCK: tl.constexpr):
-        i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
-        mask = i < count
+        j0 = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+        mask = j0 < count
+        i = tl.load(indices + j0, mask, 0).to(tl.int32)
         code = tl.load(status + i, mask, 0)
         fill = code == 1
         sx = i // (ny * nz)
@@ -174,25 +175,38 @@ if available:
         tl.store(output + 3 * i + 1, y, mask)
         tl.store(output + 3 * i + 2, z, mask)
         tl.store(next_status + i, tl.where(accept, 0, code), mask)
+        tl.store(remaining + tl.program_id(0), tl.sum((fill & ~accept).to(tl.int32), 0))
 
 
 def complete(offset, outside, valid, shape):
+    # Only the original exterior can ever change. Both ping-pong buffers
+    # contain identical, read-only values for the rest of the lattice.
+    indices = outside.reshape(-1).nonzero().flatten()
+    missing = len(indices)
+    if not missing:
+        return offset, outside.new_zeros((), dtype=torch.int64), 0
     status = torch.where(valid, 0, torch.where(outside, 1, 2)).int()
-    other = torch.empty_like(offset)
-    next_status = torch.empty_like(status)
+    other = offset.clone()
+    next_status = status.clone()
+    blocks = triton.cdiv(missing, 128)
+    remaining = torch.empty((3, blocks), dtype=torch.int32, device=offset.device)
     layers = 0
-    missing = int(outside.sum())
     with torch.cuda.device(offset.device):
         while missing:
-            _extend[(triton.cdiv(len(offset), 128),)](
-                offset, status, other, next_status, len(offset), *shape, BLOCK=128)
-            remaining = int((next_status == 1).sum())
-            if remaining == missing:
-                break
-            status, next_status = next_status, status
-            offset, other = other, offset
-            layers += 1
-            missing = remaining
+            # Once no further points are fillable, the stencil is a fixed
+            # point. Replaying an extra layer then copies the exact result.
+            for j in range(3):
+                _extend[(blocks,)](offset, status, other, next_status, indices,
+                                   remaining[j], len(indices), *shape, BLOCK=128)
+                status, next_status = next_status, status
+                offset, other = other, offset
+            for count in remaining.sum(1).cpu().tolist():
+                if count == missing:
+                    return offset, status.new_tensor(missing), layers
+                missing = count
+                layers += 1
+                if not missing:
+                    break
     return offset, status.new_tensor(missing), layers
 
 

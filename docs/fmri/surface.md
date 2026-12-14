@@ -1,5 +1,7 @@
 # FNIT_fMRISurface_pipeline
 
+**2026-12-14 分步更新**　一次组装 91k 脑模型轴，分块检查 4D BOLD。十人 184 帧组装与写出时间中位数 7.010→5.783 秒，逐人加速比中位数 1.207×，每份 CIFTI 字节相同。上游配准和投影不在本次计时内。[对照方法和逐人结果](../../validation/opt1628/core/README.md)
+
 > 统一 Python 入口：[`FNIT_fMRISurface_pipeline`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 | 摘要 | 内容 |

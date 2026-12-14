@@ -5,9 +5,21 @@ The numeric LUT follows MRtrix3 3.0.3 ``5ttgen freesurfer -nocrop
 precomputed FreeSurfer 8.2 name-to-ID match; it does not produce aparc+aseg.
 """
 
+from functools import lru_cache
 from importlib.resources import files
 
 import torch
+
+
+@lru_cache(maxsize=1)
+def _tissue_lut():
+    # A CPU tuple is safe to reuse across devices and inference contexts.
+    entries = {}
+    for line in files(__package__).joinpath("FreeSurfer2ACT_sgm_amyg_hipp_ids.tsv").read_text().splitlines():
+        if line and not line.startswith("#"):
+            label, tissue = map(int, line.split())
+            entries[label] = tissue
+    return tuple(entries.get(i, 0) for i in range(max(entries) + 1)) + (0,)
 
 
 def freesurfer_five_tissue(segmentation: torch.Tensor) -> torch.Tensor:
@@ -18,16 +30,17 @@ def freesurfer_five_tissue(segmentation: torch.Tensor) -> torch.Tensor:
         torch.equal(segmentation, segmentation.round())
     ) or bool((segmentation < 0).any()):
         raise ValueError("segmentation must contain finite non-negative integer labels")
-    mapping = torch.zeros(16384, dtype=torch.int8)
-    for line in files(__package__).joinpath("FreeSurfer2ACT_sgm_amyg_hipp_ids.tsv").read_text().splitlines():
-        if line and not line.startswith("#"):
-            label, tissue = (int(value) for value in line.split())
-            mapping[label] = tissue
-    mapping = mapping.to(segmentation.device)
-    indices = segmentation.long()
-    tissue = mapping[indices.clamp_max(len(mapping) - 1)]
-    tissue = torch.where(indices < len(mapping), tissue, 0)
-    return torch.stack([(tissue == channel).to(torch.float32) for channel in range(1, 6)], -1)
+    # Clamp to a dedicated background row before casting large floating labels.
+    lookup = _tissue_lut()
+    mapping = torch.tensor(lookup, device=segmentation.device, dtype=torch.int8)
+    bound = len(lookup) - 1
+    if segmentation.is_floating_point():
+        indices = segmentation.clamp_max(bound).long()
+    else:
+        indices = segmentation.long().clamp_max(bound)
+    tissue = mapping[indices]
+    channels = torch.arange(1, 6, device=segmentation.device, dtype=tissue.dtype)
+    return (tissue[..., None] == channels).to(torch.float32)
 
 
 def gmwmi_from_five_tissue(five_tissue: torch.Tensor) -> torch.Tensor:
@@ -37,21 +50,26 @@ def gmwmi_from_five_tissue(five_tissue: torch.Tensor) -> torch.Tensor:
     gm = five_tissue[..., 0] + five_tissue[..., 1]
     wm = five_tissue[..., 2]
     gradient_squared = torch.zeros_like(gm)
-    for axis in range(3):
-        negative_gm = gm.roll(1, axis)
-        positive_gm = gm.roll(-1, axis)
-        negative_wm = wm.roll(1, axis)
-        positive_wm = wm.roll(-1, axis)
-        negative_gm.select(axis, 0).copy_(gm.select(axis, 0))
-        positive_gm.select(axis, -1).copy_(gm.select(axis, -1))
-        negative_wm.select(axis, 0).copy_(wm.select(axis, 0))
-        positive_wm.select(axis, -1).copy_(wm.select(axis, -1))
-        difference = torch.minimum((positive_gm - negative_gm).abs(),
-                                   (positive_wm - negative_wm).abs())
-        difference *= 0.5
-        difference.select(axis, 0).mul_(2)
-        difference.select(axis, -1).mul_(2)
-        gradient_squared += difference.square()
+    # A view of each stencil avoids twelve full-volume roll copies. Use the
+    # same central difference and the original one-sided boundary arithmetic.
+    for axis, size in enumerate(gm.shape):
+        if size == 0:
+            continue
+        def accumulate(dst, left, right, boundary):
+            diff = torch.minimum((gm[right] - gm[left]).abs(),
+                                 (wm[right] - wm[left]).abs()) * 0.5
+            if boundary:
+                diff = diff * 2
+            gradient_squared[dst].add_(diff.square())
+
+        def at(key):
+            return (slice(None),) * axis + (key,)
+
+        if size > 2:
+            accumulate(at(slice(1, -1)), at(slice(None, -2)), at(slice(2, None)), False)
+        accumulate(at(0), at(0), at(min(1, size - 1)), True)
+        if size > 1:
+            accumulate(at(-1), at(-2), at(-1), True)
     return gradient_squared.sqrt()
 
 

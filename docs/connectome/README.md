@@ -1,5 +1,7 @@
 # FNIT_UKBconnectomePipeline
 
+**2026-12-14 分步更新**　十人 H200 上，5TT、灰白质界面和 84 区重编码的设备计算分别提速 2.853×、1.807× 和 2.332×。30 组结果逐值符合独立参考。这里没有重测追踪或矩阵。[对照方法和逐人结果](../../validation/opt1628/core/README.md)
+
 > 统一 Python 入口：[`FNIT_UKBconnectomePipeline`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 | 摘要 | 内容 |

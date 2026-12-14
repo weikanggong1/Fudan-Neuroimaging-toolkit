@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
@@ -63,8 +64,7 @@ class TBSSResult:
             raise FileExistsError(f"output exists: {existing[0]}; pass overwrite=True")
         standard_dir.mkdir(parents=True, exist_ok=True)
         skeleton_dir.mkdir(parents=True, exist_ok=True)
-        for path, image in {**fixed, **maps}.items():
-            nib.save(image, str(path))
+        _save_maps({**fixed, **maps})
         np.savetxt(matrix_path, self.affine, fmt="%.12g")
         report_path.write_text(json.dumps(self.qc, indent=2) + "\n", encoding="utf-8")
         written = (*fixed, *maps)
@@ -76,6 +76,21 @@ class TBSSResult:
             matrix_path.name: matrix_path,
             report_path.name: report_path,
         }
+
+
+def _save_maps(images):
+    """Compress independent maps concurrently. Finish all writes before QC."""
+    workers = min(4, torch.get_num_threads(), len(images))
+    # Aliases can share mutable NIfTI headers. Preserve serial behaviour if
+    # the caller supplied the same image or header more than once.
+    if workers < 2 or len({id(im.header) for im in images.values()}) != len(images):
+        for path, image in images.items():
+            nib.save(image, str(path))
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        jobs = [pool.submit(nib.save, image, str(path)) for path, image in images.items()]
+        for job in jobs:
+            job.result()
 
 
 def _image_like(data, reference, *, dtype=np.float32):

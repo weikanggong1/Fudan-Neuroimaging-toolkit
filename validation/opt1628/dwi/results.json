@@ -1,0 +1,925 @@
+{
+  "main": "d230979a1e6595d7345af410242647b27279260d",
+  "dataset": {
+    "bedpostx": "ds000114 71 frames",
+    "eddy": "ds003138 52 frames independent",
+    "maps1": "ds003138 117 frames case01"
+  },
+  "units": "Wall seconds. Paired API runs on H200. Official times on separate H200, for context only.",
+  "maps1": {
+    "threads": 4,
+    "source": "56ac48ff27c6216a0d1008a9232d66f289ea75721c5221098c748fb1dafc0af5",
+    "script": "850fd665a9ff0ff7c338a13605130f88d818e286728ef8f1dd2cbf71d8f633da",
+    "nibabel": "5.4.2",
+    "tbss": {
+      "seconds": {
+        "serial": [
+          5.034032703842968,
+          4.999382180161774
+        ],
+        "edited": [
+          2.2443659408017993,
+          2.2828553551808
+        ]
+      },
+      "count": 22,
+      "hashes": {
+        "standard/FA.nii.gz": "77d6ef636d12c85d1ac32f32ac4d2cec9fe90eecfafb4fc5fe0509cf703bdf10",
+        "standard/ICVF.nii.gz": "211625198723daa4390a73f7cd9d2e11c24c88e1d292cd9f12b7db48bfa5bb2c",
+        "standard/ISOVF.nii.gz": "2fbb8020f696324f0438efa520982932d4507390d3fe2dd185a2a40f985402c5",
+        "standard/L1.nii.gz": "01122f47ec556d7ed502930b3c4854c16be5fed38f6ec7c88dabd2c840d52fd4",
+        "standard/L2.nii.gz": "63aa163a98b86f095eebe43cc1054e5aa99d069630f3d5c4e8399cb9f183d5cb",
+        "standard/L3.nii.gz": "6d08dbdd9e9db6476794e5e0c0535e89053484649937c90c59ca90ec85ed1c4f",
+        "standard/MD.nii.gz": "0d0a4aabe39590b91f9a255b6e49145ed502ad2e32f76bc941ef85895fede075",
+        "standard/MO.nii.gz": "279c7fb93bfe7a0786504eb36c5018250aa34c3ff821ac228dbedfb20798c4a2",
+        "standard/OD.nii.gz": "aaca5b97582b456a3dcc3309535e5bf8515af9e2d9b6665a652a603d72f366ea",
+        "skeleton/FA.nii.gz": "7b921db2ace86a8e82aa01e83582ab6dc5e10fab98eeef5066f8294eb92929fc",
+        "skeleton/ICVF.nii.gz": "35b01968af3d0c4770c93abcfe1bca0cc3822b08236e3e15ef8f57a54557aa75",
+        "skeleton/ISOVF.nii.gz": "74f71d41bed345ba1c4def8f178865d913a9e13b313b785c52c1bdc40cb66d3c",
+        "skeleton/L1.nii.gz": "2ebf0bbcc991ddcb5ddbd682221c3c767397059d191e7e623b8af78c157c3ec5",
+        "skeleton/L2.nii.gz": "17cdd8cc090dc4570a2cdba2aebed93fd24e75ccab640b0ae85076ddb108eaec",
+        "skeleton/L3.nii.gz": "5ca105db8bed5c25e2b62279927556a2df6c4a59b3a7305760e7e640c879a7ba",
+        "skeleton/MD.nii.gz": "cc921a686101a1d132a84ab108e02e08334cea654169a200b6c9c54d0f3a4478",
+        "skeleton/MO.nii.gz": "7827ad2655733e922b96f7c5893e54026841005c6bfcc053691fa12ea8acbd34",
+        "skeleton/OD.nii.gz": "071c301db0e319591dd403372f088c4bc93cea239088e56a0f3bc8a07bbe6214",
+        "dti_FA_preprocessed.nii.gz": "06604488b86422c2d195a1e6d8d406373d0761a30fb427b81ced6601f4671e54",
+        "dti_FA_registration_weight.nii.gz": "77c18b2a6199890bc0ef8cfcfa277fbed8c15758542d5580d530e9acd7b0b81b",
+        "dti_FA_to_MNI_jacobian.nii.gz": "6c6c00e4e363845978c06fb7a9dee8c8e1121d8ea23831b6a4c9f18058dcee4c",
+        "dti_FA_to_MNI_warp.nii.gz": "b325f3c846b212346c4a2139b6048273b6e531f9966ca873b2ff8dd73b1c50a5"
+      },
+      "inputs": {
+        "standard/FA.nii.gz": "77d6ef636d12c85d1ac32f32ac4d2cec9fe90eecfafb4fc5fe0509cf703bdf10",
+        "standard/ICVF.nii.gz": "211625198723daa4390a73f7cd9d2e11c24c88e1d292cd9f12b7db48bfa5bb2c",
+        "standard/ISOVF.nii.gz": "2fbb8020f696324f0438efa520982932d4507390d3fe2dd185a2a40f985402c5",
+        "standard/L1.nii.gz": "01122f47ec556d7ed502930b3c4854c16be5fed38f6ec7c88dabd2c840d52fd4",
+        "standard/L2.nii.gz": "63aa163a98b86f095eebe43cc1054e5aa99d069630f3d5c4e8399cb9f183d5cb",
+        "standard/L3.nii.gz": "6d08dbdd9e9db6476794e5e0c0535e89053484649937c90c59ca90ec85ed1c4f",
+        "standard/MD.nii.gz": "0d0a4aabe39590b91f9a255b6e49145ed502ad2e32f76bc941ef85895fede075",
+        "standard/MO.nii.gz": "279c7fb93bfe7a0786504eb36c5018250aa34c3ff821ac228dbedfb20798c4a2",
+        "standard/OD.nii.gz": "aaca5b97582b456a3dcc3309535e5bf8515af9e2d9b6665a652a603d72f366ea",
+        "skeleton/FA.nii.gz": "7b921db2ace86a8e82aa01e83582ab6dc5e10fab98eeef5066f8294eb92929fc",
+        "skeleton/ICVF.nii.gz": "35b01968af3d0c4770c93abcfe1bca0cc3822b08236e3e15ef8f57a54557aa75",
+        "skeleton/ISOVF.nii.gz": "74f71d41bed345ba1c4def8f178865d913a9e13b313b785c52c1bdc40cb66d3c",
+        "skeleton/L1.nii.gz": "2ebf0bbcc991ddcb5ddbd682221c3c767397059d191e7e623b8af78c157c3ec5",
+        "skeleton/L2.nii.gz": "17cdd8cc090dc4570a2cdba2aebed93fd24e75ccab640b0ae85076ddb108eaec",
+        "skeleton/L3.nii.gz": "5ca105db8bed5c25e2b62279927556a2df6c4a59b3a7305760e7e640c879a7ba",
+        "skeleton/MD.nii.gz": "cc921a686101a1d132a84ab108e02e08334cea654169a200b6c9c54d0f3a4478",
+        "skeleton/MO.nii.gz": "7827ad2655733e922b96f7c5893e54026841005c6bfcc053691fa12ea8acbd34",
+        "skeleton/OD.nii.gz": "071c301db0e319591dd403372f088c4bc93cea239088e56a0f3bc8a07bbe6214",
+        "dti_FA_preprocessed.nii.gz": "06604488b86422c2d195a1e6d8d406373d0761a30fb427b81ced6601f4671e54",
+        "dti_FA_registration_weight.nii.gz": "77c18b2a6199890bc0ef8cfcfa277fbed8c15758542d5580d530e9acd7b0b81b",
+        "dti_FA_to_MNI_jacobian.nii.gz": "6c6c00e4e363845978c06fb7a9dee8c8e1121d8ea23831b6a4c9f18058dcee4c",
+        "dti_FA_to_MNI_warp.nii.gz": "b325f3c846b212346c4a2139b6048273b6e531f9966ca873b2ff8dd73b1c50a5"
+      }
+    },
+    "mmorf": {
+      "seconds": {
+        "serial": [
+          2.411099018063396,
+          2.444468282163143
+        ],
+        "edited": [
+          0.8361670817248523,
+          0.836514272261411
+        ]
+      },
+      "count": 9,
+      "hashes": {
+        "standard/FA.nii.gz": "cc455c4b6316d56deeb6aee378fafd6ef660c2892d5c18fedb99752d71c8a0b9",
+        "standard/ICVF.nii.gz": "8a79548d81f1f3a85cc61df0f6c860ac6a4218468103f9d1a3aec238b47c76eb",
+        "standard/ISOVF.nii.gz": "48825acfc8b11340b62e8ee5e02af566c4de3b3a269cb873047245e20fae128c",
+        "standard/L1.nii.gz": "f1dae95516fe004f7014590b61a7162440e18fd83039e8173bc2ebd71fa53d6a",
+        "standard/L2.nii.gz": "bb5f7c722cacff4cf4e269d6d80b8209f1c157bdd74eb65e3c452bdd67079b27",
+        "standard/L3.nii.gz": "2227ea4dcd9e8cb035608c6e173304f99dce67f58592616b18865caf7bec2293",
+        "standard/MD.nii.gz": "58a571b7dc440113e6b5ec74e34aa22e7ec21d786b9d77774e514b8923c81699",
+        "standard/MO.nii.gz": "b52620860d7357e2c2d63864da7c5a22caeb05b861c1a855fb646397ece0c700",
+        "standard/OD.nii.gz": "5e87a3e6bdb26a063b8a6a3616b4244dc062910c0774240238355ece1a9f7c49"
+      },
+      "inputs": {
+        "standard/FA.nii.gz": "cc455c4b6316d56deeb6aee378fafd6ef660c2892d5c18fedb99752d71c8a0b9",
+        "standard/ICVF.nii.gz": "8a79548d81f1f3a85cc61df0f6c860ac6a4218468103f9d1a3aec238b47c76eb",
+        "standard/ISOVF.nii.gz": "48825acfc8b11340b62e8ee5e02af566c4de3b3a269cb873047245e20fae128c",
+        "standard/L1.nii.gz": "f1dae95516fe004f7014590b61a7162440e18fd83039e8173bc2ebd71fa53d6a",
+        "standard/L2.nii.gz": "bb5f7c722cacff4cf4e269d6d80b8209f1c157bdd74eb65e3c452bdd67079b27",
+        "standard/L3.nii.gz": "2227ea4dcd9e8cb035608c6e173304f99dce67f58592616b18865caf7bec2293",
+        "standard/MD.nii.gz": "58a571b7dc440113e6b5ec74e34aa22e7ec21d786b9d77774e514b8923c81699",
+        "standard/MO.nii.gz": "b52620860d7357e2c2d63864da7c5a22caeb05b861c1a855fb646397ece0c700",
+        "standard/OD.nii.gz": "5e87a3e6bdb26a063b8a6a3616b4244dc062910c0774240238355ece1a9f7c49"
+      }
+    }
+  },
+  "post1": {
+    "timing": [
+      {
+        "workers": 1,
+        "seconds": 4.16440218500793
+      },
+      {
+        "workers": 3,
+        "seconds": 2.7803299240767956
+      },
+      {
+        "workers": 3,
+        "seconds": 2.642938326112926
+      },
+      {
+        "workers": 1,
+        "seconds": 4.271707707550377
+      }
+    ],
+    "paired": "95794866af970497d4fe391d44684b2e76502f57bee7a3e66f77be5e9a03c549",
+    "hashes": {
+      "merged_f1samples.nii.gz": "5122e4dd8f58496af4aaa5317dd9b2d7592897a3f79f1c7c25d6d0c7ce289f1a",
+      "merged_f2samples.nii.gz": "0ca28d8fc9a3c61d94d24aa5f397a4868204f58bd375f6fab47956f208621786",
+      "merged_ph1samples.nii.gz": "146bcc488ce2330192e539304c9acaec9561591ff96d0ca8336625aa873a8295",
+      "merged_ph2samples.nii.gz": "1cf8838af2e679088880a34027fe99983bf4a907566bfe7c533110096b28d41c",
+      "merged_th1samples.nii.gz": "a8387d1baf536f086fe6be1a6b7cb6910130f2ca3fa11f7ebb4d5f2bed1309cb",
+      "merged_th2samples.nii.gz": "d12b3bb65a58bded05e92eda16df72a6f6f626cc656624be08c023c8d37d6b61"
+    },
+    "script": "0893f6c66b99fed1385e5fad37354c7a41fefbda481b2cb2d49f7679607624d7"
+  },
+  "hist1": {
+    "seconds_100": [
+      0.05389614775776863,
+      0.0028024502098560333,
+      0.0026358962059020996,
+      0.05207674950361252
+    ],
+    "n": 162517,
+    "gpu": "NVIDIA H200",
+    "torch": "2.10.0a0+b558c986e8.nv25.11",
+    "max_error": 0.0,
+    "allocated": 290822656,
+    "inputs": {
+      "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d",
+      "dwi.nii": "e1f283743ef1ad604ee0fe38db8b8cb67f7df48dfd56a1a8adc563347fb2529b",
+      "mask.nii": "98d9b9611d093425684d5cc20b50330f45787989b2c18e356ade9a19e404db23"
+    },
+    "source": "5d42d2ea5c3752cbbe2cf8417c3700b9a5f2c3c582ee7734f257205f7979b8ac",
+    "script": "f3eb0fb4fd0e1f0cf2f7b5d643b9432ef3a584870f864cfd9b6c0c33797e721b"
+  },
+  "slice1": {
+    "disagreements": [
+      {
+        "frame": 2,
+        "plane": 15,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.30578,
+        "fnit_z": -9.649151802
+      },
+      {
+        "frame": 2,
+        "plane": 25,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -2.79833,
+        "fnit_z": -8.472956657
+      },
+      {
+        "frame": 11,
+        "plane": 19,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.12332,
+        "fnit_z": -8.483440399
+      },
+      {
+        "frame": 15,
+        "plane": 9,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.40528,
+        "fnit_z": -9.143693924
+      },
+      {
+        "frame": 16,
+        "plane": 11,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.6117,
+        "fnit_z": -10.15419197
+      },
+      {
+        "frame": 16,
+        "plane": 21,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.68892,
+        "fnit_z": -9.313197136
+      },
+      {
+        "frame": 17,
+        "plane": 50,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.46759,
+        "fnit_z": -9.311323166
+      },
+      {
+        "frame": 23,
+        "plane": 19,
+        "b": 2000.0,
+        "error": "FP",
+        "official_z": -3.80414,
+        "fnit_z": -4.218891621
+      }
+    ],
+    "hashes": {
+      "native.eddy_outlier_map": "914b1da112fc4837bebd35b36a82421d5fc8bbf03d782120cc4af920805c07fa",
+      "native.eddy_outlier_n_stdev_map": "7732099458ba56b3158cb371ce7d8344e97a32302bf7fb7e203ff0008ef51162",
+      "fnit.eddy_outlier_map": "f0f3ae33e5e3351954046282e517cdb8b472762d52720d655805a003c318f0ae",
+      "fnit.eddy_outlier_n_stdev_map": "814fdc812102f2f7d9a8c9b81e7df7b3e8af290671baf250a3ee848f307e19e0"
+    },
+    "receipt": "11d9c899becb1f2d49bd7751ed231a545a82364b274077093d8180e2780a2050",
+    "scorer": "86f31c411172b25a13163918c3ebb57c2231d90adec5fcbffe3247fe933bcef7",
+    "decisions": 3536
+  },
+  "slice2": {
+    "disagreements": [
+      {
+        "frame": 3,
+        "plane": 18,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -2.62657,
+        "fnit_z": -7.298747063
+      },
+      {
+        "frame": 11,
+        "plane": 14,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.67349,
+        "fnit_z": -9.435464859
+      },
+      {
+        "frame": 11,
+        "plane": 15,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.49869,
+        "fnit_z": -9.108523369
+      },
+      {
+        "frame": 12,
+        "plane": 47,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -2.2637,
+        "fnit_z": -6.663588524
+      },
+      {
+        "frame": 12,
+        "plane": 51,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.26571,
+        "fnit_z": -8.269431114
+      },
+      {
+        "frame": 17,
+        "plane": 12,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.48447,
+        "fnit_z": -9.276481628
+      },
+      {
+        "frame": 18,
+        "plane": 41,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -2.99926,
+        "fnit_z": -8.062096596
+      },
+      {
+        "frame": 20,
+        "plane": 54,
+        "b": 1000.0,
+        "error": "FP",
+        "official_z": -3.41453,
+        "fnit_z": -8.053396225
+      }
+    ],
+    "hashes": {
+      "native.eddy_outlier_map": "b7f0f84e30397e4cb326804d4eba694a4866c88970d4b6daffb18a915485e481",
+      "native.eddy_outlier_n_stdev_map": "ae12a0b85e19523e8b12029ab3f608084fb34580784fd985f86405d11601bd23",
+      "fnit.eddy_outlier_map": "2eb3de16db9a89f1b772791bc6e5ab816770cc5fae3534024ae0cab61be987f3",
+      "fnit.eddy_outlier_n_stdev_map": "7e94ef0ace55c54943d1aa761bfedf4989f10f8730c8da9c609836db42f031e5"
+    },
+    "receipt": "93e31fb748c46bce47d4a72ffc613a1c1f1f8a07bbd337976fc73c29b2176060",
+    "scorer": "86f31c411172b25a13163918c3ebb57c2231d90adec5fcbffe3247fe933bcef7",
+    "decisions": 3536
+  },
+  "bed1_1": {
+    "base": {
+      "task": "bedpostx",
+      "source": {
+        "bedpostx/__init__.py": "d90531a62bc486a55108cef151fd9f8d604ea056dedcdbc5b9448451ee6cea9e",
+        "bedpostx/cli.py": "2496c3aa656bdffdd2d67b570ba06df49e3aa10625d2ea4282f8a42aeb792a8b",
+        "bedpostx/core.py": "f69fde97df536a34e6e3387741cc7f64a054f49aaea79b7fe564ce6e4804ba10"
+      },
+      "inputs": {
+        "data.nii.gz": "5e0fe534d20caec3c4e983b89bb6ff63328d103a5e730dbd2e9fb8d188a6be25",
+        "bvals": "4b15b7c6463627808d623350ee271c72c9784bea0867c12133f5bda7564eee08",
+        "bvecs": "c32acef3cf9cf6df85a30e96b7cfca0ddd0da872b3e0c080d6b6d341a47d91ee",
+        "nodif_brain_mask.nii.gz": "8ccfe85b0d5bd6604210caef382fee3a76043d54671af03748515ba757134b23"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "nfibres": 2,
+        "model": 1,
+        "burnin": 200,
+        "njumps": 200,
+        "sample_every": 10,
+        "seed": 8665904,
+        "chunk_size": 16384
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 104.87040542811155,
+      "reserved": 2952790016,
+      "allocated": 1205948928,
+      "tf32": true,
+      "outputs": {
+        "dyads1.nii.gz": "7d47b332b015ec81e63246c355c59e3b0efb2b000448dacf54d3ecdeffe959e8",
+        "dyads2.nii.gz": "68d42105ccb1bd0c7e5c7e65c6e2b6c523e257bb4b33a97fe8c5927f209bfd01",
+        "mean_S0samples.nii.gz": "797c7d231cc5ad493bb3dfcaf288b53f8b16d7816a4cb1295030fa6d63f2f47d",
+        "mean_dsamples.nii.gz": "121fb29687d190547caea4c3d2036f855da53c12922d90a1ff153c253dbb1b8e",
+        "mean_f1samples.nii.gz": "772ce7159f4f3aab0fa675ac2cbdfe9e25f50d4eb123ec6de8bff2d74c654db3",
+        "mean_f2samples.nii.gz": "5fa5822c0d22979348beeb89034fb64c049eb6236a7ae4d3e6866627695dea2e",
+        "merged_f1samples.nii.gz": "5122e4dd8f58496af4aaa5317dd9b2d7592897a3f79f1c7c25d6d0c7ce289f1a",
+        "merged_f2samples.nii.gz": "0ca28d8fc9a3c61d94d24aa5f397a4868204f58bd375f6fab47956f208621786",
+        "merged_ph1samples.nii.gz": "146bcc488ce2330192e539304c9acaec9561591ff96d0ca8336625aa873a8295",
+        "merged_ph2samples.nii.gz": "1cf8838af2e679088880a34027fe99983bf4a907566bfe7c533110096b28d41c",
+        "merged_th1samples.nii.gz": "a8387d1baf536f086fe6be1a6b7cb6910130f2ca3fa11f7ebb4d5f2bed1309cb",
+        "merged_th2samples.nii.gz": "d12b3bb65a58bded05e92eda16df72a6f6f626cc656624be08c023c8d37d6b61",
+        "nodif_brain_mask.nii.gz": "8ccfe85b0d5bd6604210caef382fee3a76043d54671af03748515ba757134b23",
+        "run.json": "48c50adbbaed36d11c142b61f101f0191b02257ad3057ada0ccc0e4b610854e2"
+      }
+    },
+    "edited": {
+      "task": "bedpostx",
+      "source": {
+        "bedpostx/__init__.py": "d90531a62bc486a55108cef151fd9f8d604ea056dedcdbc5b9448451ee6cea9e",
+        "bedpostx/cli.py": "2496c3aa656bdffdd2d67b570ba06df49e3aa10625d2ea4282f8a42aeb792a8b",
+        "bedpostx/core.py": "da128c0cac0ea9e602a8b4cd0b9369758c99efc0ccf20f312b207ce952657c02"
+      },
+      "inputs": {
+        "data.nii.gz": "5e0fe534d20caec3c4e983b89bb6ff63328d103a5e730dbd2e9fb8d188a6be25",
+        "bvals": "4b15b7c6463627808d623350ee271c72c9784bea0867c12133f5bda7564eee08",
+        "bvecs": "c32acef3cf9cf6df85a30e96b7cfca0ddd0da872b3e0c080d6b6d341a47d91ee",
+        "nodif_brain_mask.nii.gz": "8ccfe85b0d5bd6604210caef382fee3a76043d54671af03748515ba757134b23"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "nfibres": 2,
+        "model": 1,
+        "burnin": 200,
+        "njumps": 200,
+        "sample_every": 10,
+        "seed": 8665904,
+        "chunk_size": 16384
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 24.321096131578088,
+      "reserved": 2952790016,
+      "allocated": 1205948928,
+      "tf32": true,
+      "outputs": {
+        "dyads1.nii.gz": "7d47b332b015ec81e63246c355c59e3b0efb2b000448dacf54d3ecdeffe959e8",
+        "dyads2.nii.gz": "68d42105ccb1bd0c7e5c7e65c6e2b6c523e257bb4b33a97fe8c5927f209bfd01",
+        "mean_S0samples.nii.gz": "797c7d231cc5ad493bb3dfcaf288b53f8b16d7816a4cb1295030fa6d63f2f47d",
+        "mean_dsamples.nii.gz": "121fb29687d190547caea4c3d2036f855da53c12922d90a1ff153c253dbb1b8e",
+        "mean_f1samples.nii.gz": "772ce7159f4f3aab0fa675ac2cbdfe9e25f50d4eb123ec6de8bff2d74c654db3",
+        "mean_f2samples.nii.gz": "5fa5822c0d22979348beeb89034fb64c049eb6236a7ae4d3e6866627695dea2e",
+        "merged_f1samples.nii.gz": "5122e4dd8f58496af4aaa5317dd9b2d7592897a3f79f1c7c25d6d0c7ce289f1a",
+        "merged_f2samples.nii.gz": "0ca28d8fc9a3c61d94d24aa5f397a4868204f58bd375f6fab47956f208621786",
+        "merged_ph1samples.nii.gz": "146bcc488ce2330192e539304c9acaec9561591ff96d0ca8336625aa873a8295",
+        "merged_ph2samples.nii.gz": "1cf8838af2e679088880a34027fe99983bf4a907566bfe7c533110096b28d41c",
+        "merged_th1samples.nii.gz": "a8387d1baf536f086fe6be1a6b7cb6910130f2ca3fa11f7ebb4d5f2bed1309cb",
+        "merged_th2samples.nii.gz": "d12b3bb65a58bded05e92eda16df72a6f6f626cc656624be08c023c8d37d6b61",
+        "nodif_brain_mask.nii.gz": "8ccfe85b0d5bd6604210caef382fee3a76043d54671af03748515ba757134b23",
+        "run.json": "a993b778b342715bee8d2c6c36cc99213862c9878a4fe28f3169da1d014f0f0c"
+      }
+    },
+    "checked": [
+      "dyads1.nii.gz",
+      "dyads2.nii.gz",
+      "mean_S0samples.nii.gz",
+      "mean_dsamples.nii.gz",
+      "mean_f1samples.nii.gz",
+      "mean_f2samples.nii.gz",
+      "merged_f1samples.nii.gz",
+      "merged_f2samples.nii.gz",
+      "merged_ph1samples.nii.gz",
+      "merged_ph2samples.nii.gz",
+      "merged_th1samples.nii.gz",
+      "merged_th2samples.nii.gz",
+      "nodif_brain_mask.nii.gz"
+    ],
+    "different": [],
+    "scorer": "40c4928d535a17d60b08b40bc6c07083f905ecb84f67e00abc2e56389f54cc5b",
+    "reference_receipt": "0967b162ce0cb2e7e7271dd79e88e8faed8a88cb190000e929fbcf83adc09f99",
+    "official_archived_seconds": 28.54673804109916,
+    "mean_f1samples": {
+      "n": 159592,
+      "r": 0.9437498293692678,
+      "mae": 0.03177753036530774,
+      "maximum": 0.4765383005142212,
+      "support_0.1": {
+        "tp": 78995,
+        "fp": 8819,
+        "fn": 8685,
+        "dice": 0.9002586983030759
+      }
+    },
+    "mean_f2samples": {
+      "n": 159592,
+      "r": 0.4472433640678509,
+      "mae": 0.025602935527654185,
+      "maximum": 0.4782005232118536,
+      "support_0.1": {
+        "tp": 3648,
+        "fp": 5443,
+        "fn": 6763,
+        "dice": 0.374115475335863
+      }
+    }
+  },
+  "bed1_2": {
+    "base": {
+      "task": "bedpostx",
+      "source": {
+        "bedpostx/__init__.py": "d90531a62bc486a55108cef151fd9f8d604ea056dedcdbc5b9448451ee6cea9e",
+        "bedpostx/cli.py": "2496c3aa656bdffdd2d67b570ba06df49e3aa10625d2ea4282f8a42aeb792a8b",
+        "bedpostx/core.py": "f69fde97df536a34e6e3387741cc7f64a054f49aaea79b7fe564ce6e4804ba10"
+      },
+      "inputs": {
+        "data.nii.gz": "9368a31b45ebcc010234bd875ca2b8d01a3f99354c73ea75049d0b3240d10634",
+        "bvals": "4b15b7c6463627808d623350ee271c72c9784bea0867c12133f5bda7564eee08",
+        "bvecs": "c32acef3cf9cf6df85a30e96b7cfca0ddd0da872b3e0c080d6b6d341a47d91ee",
+        "nodif_brain_mask.nii.gz": "e0b51d59abaafd4571a64a596bfc5926156fa8026d5a818d238fe48ba614fb04"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "nfibres": 2,
+        "model": 1,
+        "burnin": 200,
+        "njumps": 200,
+        "sample_every": 10,
+        "seed": 8665904,
+        "chunk_size": 16384
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 169.1069470513612,
+      "reserved": 3068133376,
+      "allocated": 1205948928,
+      "tf32": true,
+      "outputs": {
+        "dyads1.nii.gz": "b0e0d018f4cbcea268a8f65f921efa50c5085d053f30702cd7ec8005233e2b0a",
+        "dyads2.nii.gz": "ea57705f95e5ff72300be78ca616b056b43dc6a646f64d6da79c1e75bb46c6f5",
+        "mean_S0samples.nii.gz": "91da283b7f61b1209c511eb703428065686d49672942ceef5e7c482c5bb42af2",
+        "mean_dsamples.nii.gz": "ff9c3b3c2c4532667af17ca178337a3fc0d1f22f26098ad22df358b9ef6a6b88",
+        "mean_f1samples.nii.gz": "1691304e15203cc12eceecf8927fcf940e1775d065b6d4e2b6f4458a06366bc3",
+        "mean_f2samples.nii.gz": "dccd7d191ae4138ea5733b29134a3db5dac33ca15b19124c0accaf8486e04c5c",
+        "merged_f1samples.nii.gz": "2397b49f6315dcdbc78e1ccae022844eb9414eddcb4b2bde5559492342fdf4e5",
+        "merged_f2samples.nii.gz": "ce184b5e5642e6e5c84c798ca1e961928f03c0be768b03f7a5130ade9dd684a9",
+        "merged_ph1samples.nii.gz": "b0283844fb670938a4d594dfa2f6a5ae011932d5376887f53e726c51f3d6537a",
+        "merged_ph2samples.nii.gz": "eae3ce794d8a483d326f3fda3b4266e1677fbb533024f99ccca5cbe603067c01",
+        "merged_th1samples.nii.gz": "c381e8afc0ee767c465f891e8de4d414726ef75769e4785a5bf4ddf76e1a59fd",
+        "merged_th2samples.nii.gz": "032ff8c54829505a9691a2072bcb3ba40906bda5ca87c37ae4a3a01007fb0f64",
+        "nodif_brain_mask.nii.gz": "e0b51d59abaafd4571a64a596bfc5926156fa8026d5a818d238fe48ba614fb04",
+        "run.json": "1a4a6907d6bcc2c9ad7c46ae14a990939dd60f055cfa514020846b1f0e3fa4f7"
+      }
+    },
+    "edited": {
+      "task": "bedpostx",
+      "source": {
+        "bedpostx/__init__.py": "d90531a62bc486a55108cef151fd9f8d604ea056dedcdbc5b9448451ee6cea9e",
+        "bedpostx/cli.py": "2496c3aa656bdffdd2d67b570ba06df49e3aa10625d2ea4282f8a42aeb792a8b",
+        "bedpostx/core.py": "da128c0cac0ea9e602a8b4cd0b9369758c99efc0ccf20f312b207ce952657c02"
+      },
+      "inputs": {
+        "data.nii.gz": "9368a31b45ebcc010234bd875ca2b8d01a3f99354c73ea75049d0b3240d10634",
+        "bvals": "4b15b7c6463627808d623350ee271c72c9784bea0867c12133f5bda7564eee08",
+        "bvecs": "c32acef3cf9cf6df85a30e96b7cfca0ddd0da872b3e0c080d6b6d341a47d91ee",
+        "nodif_brain_mask.nii.gz": "e0b51d59abaafd4571a64a596bfc5926156fa8026d5a818d238fe48ba614fb04"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "nfibres": 2,
+        "model": 1,
+        "burnin": 200,
+        "njumps": 200,
+        "sample_every": 10,
+        "seed": 8665904,
+        "chunk_size": 16384
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 182.76809688843787,
+      "reserved": 3068133376,
+      "allocated": 1205948928,
+      "tf32": true,
+      "outputs": {
+        "dyads1.nii.gz": "b0e0d018f4cbcea268a8f65f921efa50c5085d053f30702cd7ec8005233e2b0a",
+        "dyads2.nii.gz": "ea57705f95e5ff72300be78ca616b056b43dc6a646f64d6da79c1e75bb46c6f5",
+        "mean_S0samples.nii.gz": "91da283b7f61b1209c511eb703428065686d49672942ceef5e7c482c5bb42af2",
+        "mean_dsamples.nii.gz": "ff9c3b3c2c4532667af17ca178337a3fc0d1f22f26098ad22df358b9ef6a6b88",
+        "mean_f1samples.nii.gz": "1691304e15203cc12eceecf8927fcf940e1775d065b6d4e2b6f4458a06366bc3",
+        "mean_f2samples.nii.gz": "dccd7d191ae4138ea5733b29134a3db5dac33ca15b19124c0accaf8486e04c5c",
+        "merged_f1samples.nii.gz": "2397b49f6315dcdbc78e1ccae022844eb9414eddcb4b2bde5559492342fdf4e5",
+        "merged_f2samples.nii.gz": "ce184b5e5642e6e5c84c798ca1e961928f03c0be768b03f7a5130ade9dd684a9",
+        "merged_ph1samples.nii.gz": "b0283844fb670938a4d594dfa2f6a5ae011932d5376887f53e726c51f3d6537a",
+        "merged_ph2samples.nii.gz": "eae3ce794d8a483d326f3fda3b4266e1677fbb533024f99ccca5cbe603067c01",
+        "merged_th1samples.nii.gz": "c381e8afc0ee767c465f891e8de4d414726ef75769e4785a5bf4ddf76e1a59fd",
+        "merged_th2samples.nii.gz": "032ff8c54829505a9691a2072bcb3ba40906bda5ca87c37ae4a3a01007fb0f64",
+        "nodif_brain_mask.nii.gz": "e0b51d59abaafd4571a64a596bfc5926156fa8026d5a818d238fe48ba614fb04",
+        "run.json": "e6a6aad088317f459314eaaa8a68fc0c95f838909bcb21e6e1cd2bc077cd140f"
+      }
+    },
+    "checked": [
+      "dyads1.nii.gz",
+      "dyads2.nii.gz",
+      "mean_S0samples.nii.gz",
+      "mean_dsamples.nii.gz",
+      "mean_f1samples.nii.gz",
+      "mean_f2samples.nii.gz",
+      "merged_f1samples.nii.gz",
+      "merged_f2samples.nii.gz",
+      "merged_ph1samples.nii.gz",
+      "merged_ph2samples.nii.gz",
+      "merged_th1samples.nii.gz",
+      "merged_th2samples.nii.gz",
+      "nodif_brain_mask.nii.gz"
+    ],
+    "different": [],
+    "scorer": "40c4928d535a17d60b08b40bc6c07083f905ecb84f67e00abc2e56389f54cc5b",
+    "reference_receipt": "d2501778c2c3493a9734888481a9059eddf4cb4e88ea754c9460a5cd94b7c0f5",
+    "official_archived_seconds": 22.43872438604012,
+    "mean_f1samples": {
+      "n": 182742,
+      "r": 0.9590762084865982,
+      "mae": 0.0302473863976766,
+      "maximum": 0.5700424909591675,
+      "support_0.1": {
+        "tp": 103864,
+        "fp": 7951,
+        "fn": 7943,
+        "dice": 0.9289247032939514
+      }
+    },
+    "mean_f2samples": {
+      "n": 182742,
+      "r": 0.6172883866953014,
+      "mae": 0.03188765013570824,
+      "maximum": 0.4642860977910459,
+      "support_0.1": {
+        "tp": 12282,
+        "fp": 8202,
+        "fn": 11643,
+        "dice": 0.5531311220698507
+      }
+    }
+  },
+  "ed1_1": {
+    "base": {
+      "task": "eddy",
+      "source": {
+        "eddy/__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+        "eddy/__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+        "eddy/cli.py": "cb36c161665e346ce90eb521ee7db7a180f7a3342ad57216bc5b5e7903433c5e",
+        "eddy/fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+        "eddy/fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+        "eddy/fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+        "eddy/fsl2111_strict/config.py": "6466f8608d1f8311b54f9e9847c11eff919b59c355eb193f00c4779e8028e566",
+        "eddy/fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+        "eddy/fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+        "eddy/fsl2111_strict/outlier.py": "8a25750b0e3ef0a9f8f4bd9d1a0c54c2a259af04854d20cf4e4db753f6b7a21f",
+        "eddy/fsl2111_strict/pipeline.py": "21fb84a13cacb083a05838a338838407125eca4f9dcf0932a3c0102a2b2a921b",
+        "eddy/fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+        "eddy/fsl2111_strict/shell_alignment.py": "a5bd48e16247f2010f64af09062739fa1cfb23cf8283500f72f1189891b70cea",
+        "eddy/fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+        "eddy/fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+        "eddy/topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+        "eddy/ukb.py": "8c9018ba21b8b7c9481b99de46ed0d50206032c82c895df219e2ed653522ec83"
+      },
+      "inputs": {
+        "dwi.nii": "e1f283743ef1ad604ee0fe38db8b8cb67f7df48dfd56a1a8adc563347fb2529b",
+        "mask.nii": "98d9b9611d093425684d5cc20b50330f45787989b2c18e356ade9a19e404db23",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "bvec": "ba3fa6aa63d1725dbfd78a113e08c4b2ebe648f48812b728384062824d4694ad",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "niter": 2,
+        "fwhm_mm": [
+          4.0,
+          0.0
+        ]
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 23.179794209077954,
+      "reserved": 5588910080,
+      "allocated": 3154867712,
+      "tf32": true,
+      "outputs": {
+        "fnit.eddy_movement_rms": "c6d5e2c05e0cf75e2f0aabacee00d1965f28a891ce592afacf13b6278cae32b8",
+        "fnit.eddy_outlier_map": "f0f3ae33e5e3351954046282e517cdb8b472762d52720d655805a003c318f0ae",
+        "fnit.eddy_outlier_n_sqr_stdev_map": "c4a35c40cc81832be7f7a7abc6d36e6dbdc32ed207994275a108097b3c465d6b",
+        "fnit.eddy_outlier_n_stdev_map": "814fdc812102f2f7d9a8c9b81e7df7b3e8af290671baf250a3ee848f307e19e0",
+        "fnit.eddy_outlier_report": "653aef011771764ddcf9ec85d3894ff2d61762a47e11bcb3adf6969850de816b",
+        "fnit.eddy_parameters": "c7b7a125d12c1c30c1d6956e969f8f6660f38e268ea255e6c14a466fcabf3a1f",
+        "fnit.eddy_qc.json": "1def2af5e189c9984c36629a3c59f00b65e8e2bed5d7c236c5bd7f42a5305274",
+        "fnit.eddy_restricted_movement_rms": "c09f3bac4c314ddee2468a492e8db60c3ec3ee6f18dbce739e7d5bf503ea7063",
+        "fnit.eddy_rotated_bvecs": "aca245218ae3c5d4cab20e8bb1a412cefbcdba27beb0372dcb07f0747daa1a8d",
+        "fnit.nii.gz": "10463ed796c30f768e1bd22cb29df800bfbeb16450253d76aded0e160ac971b2"
+      }
+    },
+    "edited": {
+      "task": "eddy",
+      "source": {
+        "eddy/__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+        "eddy/__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+        "eddy/cli.py": "cb36c161665e346ce90eb521ee7db7a180f7a3342ad57216bc5b5e7903433c5e",
+        "eddy/fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+        "eddy/fsl2111_strict/_histogram_cuda.py": "5d42d2ea5c3752cbbe2cf8417c3700b9a5f2c3c582ee7734f257205f7979b8ac",
+        "eddy/fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+        "eddy/fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+        "eddy/fsl2111_strict/config.py": "6466f8608d1f8311b54f9e9847c11eff919b59c355eb193f00c4779e8028e566",
+        "eddy/fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+        "eddy/fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+        "eddy/fsl2111_strict/outlier.py": "8a25750b0e3ef0a9f8f4bd9d1a0c54c2a259af04854d20cf4e4db753f6b7a21f",
+        "eddy/fsl2111_strict/pipeline.py": "21fb84a13cacb083a05838a338838407125eca4f9dcf0932a3c0102a2b2a921b",
+        "eddy/fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+        "eddy/fsl2111_strict/shell_alignment.py": "4c9291be80b7a18af2d1e56aadb48419f7ad47c22dde1e83cd311ff6efc94cad",
+        "eddy/fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+        "eddy/fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+        "eddy/topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+        "eddy/ukb.py": "8c9018ba21b8b7c9481b99de46ed0d50206032c82c895df219e2ed653522ec83"
+      },
+      "inputs": {
+        "dwi.nii": "e1f283743ef1ad604ee0fe38db8b8cb67f7df48dfd56a1a8adc563347fb2529b",
+        "mask.nii": "98d9b9611d093425684d5cc20b50330f45787989b2c18e356ade9a19e404db23",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "bvec": "ba3fa6aa63d1725dbfd78a113e08c4b2ebe648f48812b728384062824d4694ad",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "niter": 2,
+        "fwhm_mm": [
+          4.0,
+          0.0
+        ]
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 21.00824011862278,
+      "reserved": 5588910080,
+      "allocated": 3154867712,
+      "tf32": true,
+      "outputs": {
+        "fnit.eddy_movement_rms": "c6d5e2c05e0cf75e2f0aabacee00d1965f28a891ce592afacf13b6278cae32b8",
+        "fnit.eddy_outlier_map": "f0f3ae33e5e3351954046282e517cdb8b472762d52720d655805a003c318f0ae",
+        "fnit.eddy_outlier_n_sqr_stdev_map": "c4a35c40cc81832be7f7a7abc6d36e6dbdc32ed207994275a108097b3c465d6b",
+        "fnit.eddy_outlier_n_stdev_map": "814fdc812102f2f7d9a8c9b81e7df7b3e8af290671baf250a3ee848f307e19e0",
+        "fnit.eddy_outlier_report": "653aef011771764ddcf9ec85d3894ff2d61762a47e11bcb3adf6969850de816b",
+        "fnit.eddy_parameters": "c7b7a125d12c1c30c1d6956e969f8f6660f38e268ea255e6c14a466fcabf3a1f",
+        "fnit.eddy_qc.json": "ef913fcf06d60eb85474d4bf2ae9e5236fa12fb2a8880ad20d9be3a4e0761ade",
+        "fnit.eddy_restricted_movement_rms": "c09f3bac4c314ddee2468a492e8db60c3ec3ee6f18dbce739e7d5bf503ea7063",
+        "fnit.eddy_rotated_bvecs": "aca245218ae3c5d4cab20e8bb1a412cefbcdba27beb0372dcb07f0747daa1a8d",
+        "fnit.nii.gz": "10463ed796c30f768e1bd22cb29df800bfbeb16450253d76aded0e160ac971b2"
+      }
+    },
+    "checked": [
+      "fnit.eddy_movement_rms",
+      "fnit.eddy_outlier_map",
+      "fnit.eddy_outlier_n_sqr_stdev_map",
+      "fnit.eddy_outlier_n_stdev_map",
+      "fnit.eddy_outlier_report",
+      "fnit.eddy_parameters",
+      "fnit.eddy_restricted_movement_rms",
+      "fnit.eddy_rotated_bvecs",
+      "fnit.nii.gz"
+    ],
+    "different": [],
+    "scorer": "40c4928d535a17d60b08b40bc6c07083f905ecb84f67e00abc2e56389f54cc5b",
+    "reference_receipt": "37f5d9c45cb1b3945d4ce7d1d6dd66c47c906de1920b1c336dffce94f61fcff4",
+    "official_archived_seconds": 885.2158829472028,
+    "dwi": {
+      "n": 8450884,
+      "r": 0.996194670695922,
+      "mae": 1.799673955031831,
+      "maximum": 92.14057159423828
+    },
+    "baseline_vs_edited": {
+      "n": 8450884,
+      "r": 1.0,
+      "mae": 0.0,
+      "maximum": 0.0
+    },
+    "outliers": {
+      "tp": 11,
+      "fp": 8,
+      "fn": 0,
+      "dice": 0.7333333333333333
+    },
+    "outliers_1000": {
+      "tp": 4,
+      "fp": 7,
+      "fn": 0,
+      "dice": 0.5333333333333333
+    },
+    "outliers_2000": {
+      "tp": 7,
+      "fp": 1,
+      "fn": 0,
+      "dice": 0.9333333333333333
+    }
+  },
+  "ed1_2": {
+    "base": {
+      "task": "eddy",
+      "source": {
+        "eddy/__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+        "eddy/__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+        "eddy/cli.py": "cb36c161665e346ce90eb521ee7db7a180f7a3342ad57216bc5b5e7903433c5e",
+        "eddy/fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+        "eddy/fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+        "eddy/fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+        "eddy/fsl2111_strict/config.py": "6466f8608d1f8311b54f9e9847c11eff919b59c355eb193f00c4779e8028e566",
+        "eddy/fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+        "eddy/fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+        "eddy/fsl2111_strict/outlier.py": "8a25750b0e3ef0a9f8f4bd9d1a0c54c2a259af04854d20cf4e4db753f6b7a21f",
+        "eddy/fsl2111_strict/pipeline.py": "21fb84a13cacb083a05838a338838407125eca4f9dcf0932a3c0102a2b2a921b",
+        "eddy/fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+        "eddy/fsl2111_strict/shell_alignment.py": "a5bd48e16247f2010f64af09062739fa1cfb23cf8283500f72f1189891b70cea",
+        "eddy/fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+        "eddy/fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+        "eddy/topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+        "eddy/ukb.py": "8c9018ba21b8b7c9481b99de46ed0d50206032c82c895df219e2ed653522ec83"
+      },
+      "inputs": {
+        "dwi.nii": "4b2d17764442f4e2b15a68ad3771a3b35fe81d3987945270eca6deb623e3bd4f",
+        "mask.nii": "29620bc2ca140474dd98ba27d9e53e4fb9fada7a3c296006a062a3937e8b70cd",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "bvec": "106a5e5f0aa3dec8c8a5a280fae17819749e7dbb7e75826d1fe11da9978069e5",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "niter": 2,
+        "fwhm_mm": [
+          4.0,
+          0.0
+        ]
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 118.44636194780469,
+      "reserved": 5588910080,
+      "allocated": 3154867200,
+      "tf32": true,
+      "outputs": {
+        "fnit.eddy_movement_rms": "51d817bf39959a83ac5a3e03491851a43ae0c71d6024dad35019bbdd96ac1af4",
+        "fnit.eddy_outlier_map": "2eb3de16db9a89f1b772791bc6e5ab816770cc5fae3534024ae0cab61be987f3",
+        "fnit.eddy_outlier_n_sqr_stdev_map": "2418c37c271c585890a5d8ca692d77ce84991caa2f18a455d9ad66a53d8a7d13",
+        "fnit.eddy_outlier_n_stdev_map": "7e94ef0ace55c54943d1aa761bfedf4989f10f8730c8da9c609836db42f031e5",
+        "fnit.eddy_outlier_report": "58f0e4494a7ba2c6355cd24c85f233c6187bd8084f9983bb62042c03e88dd2fc",
+        "fnit.eddy_parameters": "9b1c61f20e304ffb65b42068e352e7ae8764332353de3362bcfc0552ecea3158",
+        "fnit.eddy_qc.json": "2902e646a584f563c058b2013d66019d7aa284c6ac8e5aca8fbb2bfbfc9f2eb2",
+        "fnit.eddy_restricted_movement_rms": "28ce73c4fabf8586a25d1358a8223e9cef080544ea17a894624bcfc3963de608",
+        "fnit.eddy_rotated_bvecs": "dcd0ccd73e04cd3853a8a1458924fa21a6c195f90d1ca3556ed0aa53d7141e7d",
+        "fnit.nii.gz": "11275663c93405779a54b9cc28b7128f1a18837dc8c49820eac385219de7d360"
+      }
+    },
+    "edited": {
+      "task": "eddy",
+      "source": {
+        "eddy/__init__.py": "8ad49c02bc7986fb3bd29647544f75ac425f7f0dddefa61767e3222eaccf5b10",
+        "eddy/__main__.py": "6d8b7d7846a845059d7a3107143f11131f63c5511d669b44085b15ec5e3d2279",
+        "eddy/cli.py": "cb36c161665e346ce90eb521ee7db7a180f7a3342ad57216bc5b5e7903433c5e",
+        "eddy/fsl2111_strict/__init__.py": "82de3ea49caa7ac9460c0172621eef9c76b52074f54f5e9c71fa362178a06b46",
+        "eddy/fsl2111_strict/_histogram_cuda.py": "5d42d2ea5c3752cbbe2cf8417c3700b9a5f2c3c582ee7734f257205f7979b8ac",
+        "eddy/fsl2111_strict/_replay.py": "3555ceb200819c72e75bf8db6434e625371b65f89614d0c07f1f562900268d69",
+        "eddy/fsl2111_strict/_spline_cuda.py": "84392eccaecd85e1da3f71345d74c494dfb091929e7b30b8706749622b2a6b2f",
+        "eddy/fsl2111_strict/config.py": "6466f8608d1f8311b54f9e9847c11eff919b59c355eb193f00c4779e8028e566",
+        "eddy/fsl2111_strict/geometry.py": "4933be355012c36aa281c5cbb309444f3d0e66a3dd493eaa737c1671384981ae",
+        "eddy/fsl2111_strict/gp.py": "1b0cd8303eded816bf986703962f4644f8fb7435ddf25c72f22658c3e9fc8f2a",
+        "eddy/fsl2111_strict/outlier.py": "8a25750b0e3ef0a9f8f4bd9d1a0c54c2a259af04854d20cf4e4db753f6b7a21f",
+        "eddy/fsl2111_strict/pipeline.py": "21fb84a13cacb083a05838a338838407125eca4f9dcf0932a3c0102a2b2a921b",
+        "eddy/fsl2111_strict/registration.py": "da099bbd57ae7c4b43675c9414769c3a557227e18d5c0464b2342404abb98ab5",
+        "eddy/fsl2111_strict/shell_alignment.py": "4c9291be80b7a18af2d1e56aadb48419f7ad47c22dde1e83cd311ff6efc94cad",
+        "eddy/fsl2111_strict/spline.py": "dc17514c0ce7b192d212e0b3db7c0a0c083c56dff6c5e4a4b087a6c235f84369",
+        "eddy/fsl2111_strict/warp.py": "78540c11c14e1b3c5ef414a5fbbe39f4e703bc01ad7c11b59a73cd3102a1133d",
+        "eddy/topup_field.py": "54d076b5187d70596db7778264326dbd797d9972c28f954aa32e43f6db2c6b74",
+        "eddy/ukb.py": "8c9018ba21b8b7c9481b99de46ed0d50206032c82c895df219e2ed653522ec83"
+      },
+      "inputs": {
+        "dwi.nii": "4b2d17764442f4e2b15a68ad3771a3b35fe81d3987945270eca6deb623e3bd4f",
+        "mask.nii": "29620bc2ca140474dd98ba27d9e53e4fb9fada7a3c296006a062a3937e8b70cd",
+        "acqparams.txt": "0bd547bdb228ec52d391d4591812f6c4686a2c7f0513ff33f3da199afc040340",
+        "index.txt": "6d8b34e624f66586451a8f3d8f4a98e5497dd7d28b72461526a727be90ae5023",
+        "bvec": "106a5e5f0aa3dec8c8a5a280fae17819749e7dbb7e75826d1fe11da9978069e5",
+        "bval": "d08c07092c815b39fb1799d0e0f9ede859c569f4812ca6426a73a3b6d2b7e02d"
+      },
+      "torch": "2.10.0a0+b558c986e8.nv25.11",
+      "device": "NVIDIA H200",
+      "threads": 4,
+      "cpus": 4,
+      "config": {
+        "niter": 2,
+        "fwhm_mm": [
+          4.0,
+          0.0
+        ]
+      },
+      "script": "41be0e98193da35d25ae6d3b3d7ba9fe5a41f7dbc8675797be003c614d8e19b4",
+      "seconds": 57.98523275926709,
+      "reserved": 5588910080,
+      "allocated": 3154867200,
+      "tf32": true,
+      "outputs": {
+        "fnit.eddy_movement_rms": "51d817bf39959a83ac5a3e03491851a43ae0c71d6024dad35019bbdd96ac1af4",
+        "fnit.eddy_outlier_map": "2eb3de16db9a89f1b772791bc6e5ab816770cc5fae3534024ae0cab61be987f3",
+        "fnit.eddy_outlier_n_sqr_stdev_map": "2418c37c271c585890a5d8ca692d77ce84991caa2f18a455d9ad66a53d8a7d13",
+        "fnit.eddy_outlier_n_stdev_map": "7e94ef0ace55c54943d1aa761bfedf4989f10f8730c8da9c609836db42f031e5",
+        "fnit.eddy_outlier_report": "58f0e4494a7ba2c6355cd24c85f233c6187bd8084f9983bb62042c03e88dd2fc",
+        "fnit.eddy_parameters": "9b1c61f20e304ffb65b42068e352e7ae8764332353de3362bcfc0552ecea3158",
+        "fnit.eddy_qc.json": "a53fec8b8ff094b85e7415fa465345f202a281879f5a4deee386506cf21d14cb",
+        "fnit.eddy_restricted_movement_rms": "28ce73c4fabf8586a25d1358a8223e9cef080544ea17a894624bcfc3963de608",
+        "fnit.eddy_rotated_bvecs": "dcd0ccd73e04cd3853a8a1458924fa21a6c195f90d1ca3556ed0aa53d7141e7d",
+        "fnit.nii.gz": "11275663c93405779a54b9cc28b7128f1a18837dc8c49820eac385219de7d360"
+      }
+    },
+    "checked": [
+      "fnit.eddy_movement_rms",
+      "fnit.eddy_outlier_map",
+      "fnit.eddy_outlier_n_sqr_stdev_map",
+      "fnit.eddy_outlier_n_stdev_map",
+      "fnit.eddy_outlier_report",
+      "fnit.eddy_parameters",
+      "fnit.eddy_restricted_movement_rms",
+      "fnit.eddy_rotated_bvecs",
+      "fnit.nii.gz"
+    ],
+    "different": [],
+    "scorer": "40c4928d535a17d60b08b40bc6c07083f905ecb84f67e00abc2e56389f54cc5b",
+    "reference_receipt": "d2ff2d25b6ed42113809ec3b0bd175d3616d244b3d01a35742bedb01b1bdecf3",
+    "official_archived_seconds": 667.6171657308005,
+    "dwi": {
+      "n": 8220368,
+      "r": 0.999746084121077,
+      "mae": 0.605606138673747,
+      "maximum": 207.54208374023438
+    },
+    "baseline_vs_edited": {
+      "n": 8220368,
+      "r": 0.9999999999999999,
+      "mae": 0.0,
+      "maximum": 0.0
+    },
+    "outliers": {
+      "tp": 3,
+      "fp": 8,
+      "fn": 0,
+      "dice": 0.42857142857142855
+    },
+    "outliers_1000": {
+      "tp": 1,
+      "fp": 8,
+      "fn": 0,
+      "dice": 0.2
+    },
+    "outliers_2000": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "dice": 1.0
+    }
+  }
+}

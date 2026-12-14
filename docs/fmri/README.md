@@ -1,5 +1,7 @@
 # FNIT_fMRIVolume_pipeline
 
+**2026-12-14 分步更新**　最终重采样在写出前设置 BIDS TR，去掉两次重复文件读写。十人 T1w 阶段 8.479→6.308 秒，另测两人 MNI 阶段。所有对应压缩文件逐字节相同。返回的 timing_seconds 新增 total_before_publication 和 total_including_publication，后者计入发布与临时目录清理。既有 total 仍对应发布前时间。[对照方法和逐人结果](../../validation/opt1628/core/README.md)
+
 > 统一 Python 入口：[`FNIT_fMRIVolume_pipeline`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 | 摘要 | 内容 |

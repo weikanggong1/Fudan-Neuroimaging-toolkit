@@ -1,5 +1,7 @@
 # FNIT_dMRIPipeline
 
+**2026-12-14 更新**　TBSS 和 MMORF 的独立 NIfTI 输出最多由四个线程并发压缩，所有写入成功后才继续生成完成报告。复用 ds003138 首人的真实输出，TBSS 22 图写入均时从 5.017 秒降至 2.264 秒，MMORF 标准空间九图从 2.428 秒降至 0.836 秒，四次写出文件哈希一致。仅复验写盘，配准与全链计时未更新。[实测范围、用时与复验命令](../../validation/opt1628/dwi/README.md)
+
 > 统一 Python 入口：[`FNIT_dMRIPipeline`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 | 项目 | 内容 |

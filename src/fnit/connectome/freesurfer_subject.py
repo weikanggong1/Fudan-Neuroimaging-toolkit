@@ -81,12 +81,17 @@ def fs_aparc_atlas(segmentation: torch.Tensor) -> tuple[torch.Tensor, tuple[Conn
         raise ValueError("segmentation must be a finite nonnegative 3D integer image")
     nodes = fs_aparc_nodes()
     limit = max(node.original_label for node in nodes) + 1
-    mapping = torch.zeros(limit, dtype=torch.int32, device=segmentation.device)
+    # Fill on the host and copy once. Label IDs outside the table map to
+    # the final zero row, so neither a full mask nor a second output is needed.
+    entries = [0] * (limit + 1)
     for node in nodes:
-        mapping[node.original_label] = node.index
-    labels = segmentation.long()
-    atlas = mapping[labels.clamp_max(limit - 1)]
-    atlas = torch.where(labels < limit, atlas, 0)
+        entries[node.original_label] = node.index
+    mapping = torch.tensor(entries, dtype=torch.int32, device=segmentation.device)
+    if segmentation.is_floating_point():
+        labels = segmentation.clamp_max(limit).long()
+    else:
+        labels = segmentation.long().clamp_max(limit)
+    atlas = mapping[labels]
     return atlas, nodes
 
 

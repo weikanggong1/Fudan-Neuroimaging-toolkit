@@ -19,14 +19,21 @@ def _linear_sample(volume: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
                          padding_mode='zeros',align_corners=True)[0,0]
 
 
-def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
-             arange: tuple[float,float], brange: tuple[float,float], bins: int = 256) -> float:
-    # Compact once in C order. Three independent boolean gathers used to
-    # synchronise the GPU three times at every simplex evaluation.
-    valid = (weights > 0).flatten().nonzero().flatten()
-    if valid.numel() < 1000:
-        return 0.0
-    x, y, w = (t.flatten().index_select(0, valid) for t in (a, b, weights))
+def _soft_histogram(x, y, w, arange, brange, bins):
+    if (x.is_cuda and torch.version.cuda is not None and bins == 256
+            and 0 < x.numel() < 2**31 and not torch.are_deterministic_algorithms_enabled()
+            and all(t.dtype == torch.float32 and not t.requires_grad
+                    and t.is_contiguous() for t in (x, y, w))):
+        try:
+            from ._histogram_cuda import soft_histogram
+        except ImportError:
+            pass
+        else:
+            return soft_histogram(x, y, w, arange, brange, bins)
+    return _torch_histogram(x, y, w, arange, brange, bins)
+
+
+def _torch_histogram(x, y, w, arange, brange, bins):
     def soft_index(v, bounds):
         t=(v-bounds[0])*(bins/(bounds[1]-bounds[0]))
         low=t<=0.5; high=t>=bins-0.5
@@ -35,11 +42,23 @@ def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
         r=t-i
         return torch.where(low,0,torch.where(high,bins-1,i)),torch.where(low|high,0,r)
     ix,rx=soft_index(x,arange); iy,ry=soft_index(y,brange)
-    hist=torch.zeros(bins*bins,device=a.device,dtype=torch.float64)
+    hist=torch.zeros(bins*bins,device=x.device,dtype=torch.float64)
     for dx,wx in ((0,1-rx),(1,rx)):
         for dy,wy in ((0,1-ry),(1,ry)):
             jx=(ix+dx).clamp(max=bins-1); jy=(iy+dy).clamp(max=bins-1)
             hist.scatter_add_(0,jy*bins+jx,(w*wx*wy).to(torch.float64))
+    return hist
+
+
+def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
+             arange: tuple[float,float], brange: tuple[float,float], bins: int = 256) -> float:
+    # Compact once in C order. Three independent boolean gathers used to
+    # synchronise the GPU three times at every simplex evaluation.
+    valid = (weights > 0).flatten().nonzero().flatten()
+    if valid.numel() < 1000:
+        return 0.0
+    x, y, w = (t.flatten().index_select(0, valid) for t in (a, b, weights))
+    hist = _soft_histogram(x, y, w, arange, brange, bins)
     joint=hist.reshape(bins,bins)/w.sum()
     px=joint.sum(0); py=joint.sum(1)
     def entropy(p):

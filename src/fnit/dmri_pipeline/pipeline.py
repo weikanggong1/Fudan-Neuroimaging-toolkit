@@ -25,7 +25,7 @@ from ..mmorf import prepare_mmorf_warp, run_mmorf
 from ..topup import run_ukb_topup
 from ..topup.ukb import _metadata
 from .bids import locate_bids_dwi, stage_bids_dwi
-from .tbss import TBSSConfig, TorchTBSS
+from .tbss import _save_maps, TBSSConfig, TorchTBSS
 
 
 STANDARD_MAP_NAMES = ("FA", "MD", "L1", "L2", "L3", "MO", "ICVF", "OD", "ISOVF")
@@ -339,8 +339,9 @@ class DMRIPipeline:
                         affine=tensor_affine.matrix, device=self.device,
                     )
                 warped = sampling_plans[geometry].apply(image, reference=t1_template)
-                nib.save(warped, str(standard_dir / f"{name}.nii.gz"))
                 standard_maps[name] = warped
+            _save_maps({standard_dir / f"{name}.nii.gz": image
+                        for name, image in standard_maps.items()})
             registration_qc = {
                 "synthstrip": {"algorithm": "fnit.synthstrip.SynthStrip",
                                "weights": strip_weights, "model_reused": strip_reused,
