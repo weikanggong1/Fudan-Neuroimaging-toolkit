@@ -656,7 +656,7 @@ def main(argv=None):
     wmh.add_argument('--threads', type=int, default=1)
     wmh.add_argument('--crop', action='store_true')
     wmh.add_argument('--no-cudnn-tf32', action='store_true', help='Use FP32 CUDA convolutions')
-    wmh.add_argument('--full-view-blocks', action='store_true',
+    wmh.add_argument('--full-view-blocks', action=argparse.BooleanOptionalAction, default=True,
                      help='Process the full CUDA decoder in spatial slabs without cropping')
     wmh.add_argument('--save_lesion_probabilities', '--save-lesion-probabilities', action='store_true')
     wmh.add_argument('--weights', help='official checkpoint file or containing directory')

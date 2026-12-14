@@ -80,27 +80,24 @@ def myzoom_torch(X, factor, device, aff=None):
     wcz = vz - fz
     wfz = 1 - wcz
 
-    Y = torch.zeros([newsize[0], newsize[1], newsize[2], X.shape[3]],
-                    dtype=torch.float, device=device)
-    for channel in range(X.shape[3]):
-        Xc = X[:, :, :, channel]
-        tmp1 = torch.zeros([newsize[0], Xc.shape[1], Xc.shape[2]],
-                           dtype=torch.float, device=device)
-        for i in range(newsize[0]):
-            tmp1[i, :, :] = wfx[i] * Xc[fx[i], :, :] + wcx[i] * Xc[cx[i], :, :]
-        tmp2 = torch.zeros([newsize[0], newsize[1], Xc.shape[2]],
-                           dtype=torch.float, device=device)
-        for j in range(newsize[1]):
-            tmp2[:, j, :] = wfy[j] * tmp1[:, fy[j], :] + wcy[j] * tmp1[:, cy[j], :]
-        for k in range(newsize[2]):
-            Y[:, :, k, channel] = wfz[k] * tmp2[:, :, fz[k]] + wcz[k] * tmp2[:, :, cz[k]]
+    # Keep the per-axis evaluation order and FP32 intermediate rounding.
+    def interpolate(data, axis, left, right, weight0, weight1):
+        axes = [1] * data.ndim
+        axes[axis] = -1
+        low = torch.index_select(data, axis, left) * weight0.view(axes)
+        high = torch.index_select(data, axis, right) * weight1.view(axes)
+        return (low + high).float()
+
+    Y = interpolate(X, 0, fx, cx, wfx, wcx)
+    Y = interpolate(Y, 1, fy, cy, wfy, wcy)
+    Y = interpolate(Y, 2, fz, cz, wfz, wcz)
 
     if Y.shape[3] == 1:
         Y = Y[:, :, :, 0]
     if aff is None:
         return Y
-    aff_new = aff.copy()
-    for c in range(3):
-        aff_new[:-1, c] = aff_new[:-1, c] / factor
+    aff_new = np.array(aff, dtype=np.float64, copy=True)
+    # Each column is a voxel axis, including rotated or oblique grids.
+    aff_new[:3, :3] = aff[:3, :3] / factor
     aff_new[:-1, -1] = aff_new[:-1, -1] - aff[:-1, :-1] @ (0.5 - 0.5 / (factor * np.ones(3)))
     return Y, aff_new

@@ -92,6 +92,58 @@ def _join_upsampled_skip(skip, value, max_block_bytes=256 * 1024 ** 2):
     return joined
 
 
+def _full_group_width(skip, groups, width):
+    """Bound the packed input and GroupNorm output together, in bytes."""
+    n, _, d, h, w = skip.shape
+    pair_bytes = 2 * n * width * d * h * w * skip.element_size()
+    budget = 11_300_000_000
+    if skip.is_cuda:
+        # Leave room for reduction buffers and allocation rounding. Do not
+        # change the caller's per-process cap or assume that the GPU is empty.
+        budget = min(budget, 19_000_000_000 - torch.cuda.memory_allocated(skip.device))
+    return max(1, min(4, groups, budget // pair_bytes))
+
+
+def _normalize_pyramid(skip, value, norm):
+    """Batch complete independent groups, including any spanning the skip."""
+    split = skip.shape[1]
+    channels = split + value.shape[1]
+    n, _, d, h, w = skip.shape
+    width = channels // norm.num_groups
+    count = _full_group_width(skip, norm.num_groups, width)
+    start = 0
+    while start < channels:
+        stop = min(channels, start + width * count)
+        hi = skip[:, start:min(split, stop)]
+        lo = value[:, max(0, start - split):max(0, stop - split)]
+        m = hi.shape[1]
+        # Write the nearest-neighbour expansion straight into its destination.
+        # No second full-resolution concatenation is needed.
+        block = None
+        try:
+            block = skip.new_empty((n, stop - start, d, h, w))
+            if m:
+                block[:, :m].copy_(hi)
+            if lo.shape[1]:
+                block[:, m:].view(n, -1, d//2, 2, h//2, 2, w//2, 2).copy_(
+                    lo[:, :, :, None, :, None, :, None])
+            block = F.group_norm(block, (stop - start) // width,
+                                 norm.weight[start:stop], norm.bias[start:stop], norm.eps)
+        except torch.cuda.OutOfMemoryError:
+            # No source slice has changed yet. Retry only the current groups.
+            if not skip.is_cuda or count == 1:
+                raise
+            del block
+            count //= 2
+            continue
+        if m:
+            hi.copy_(block[:, :m])
+        if lo.shape[1]:
+            lo.copy_(block[:, m:, ::2, ::2, ::2])
+        del block
+        start = stop
+
+
 def _blocked_decoder_first(skip, value, layer, block_depth=16):
     """Normalize full spatial groups, then convolve slabs with two-plane halos.
 
@@ -100,31 +152,13 @@ def _blocked_decoder_first(skip, value, layer, block_depth=16):
     GroupNorm applies one affine map per channel, so all eight copies remain
     identical and one copy suffices until a convolution slab is assembled.
     """
-    norm = layer.groupnorm
-    split = skip.shape[1]
-    channels = split + value.shape[1]
     if tuple(2 * n for n in value.shape[2:]) != skip.shape[2:]:
         raise ValueError("Expected a 2:1 decoder pyramid")
     if torch.is_grad_enabled() or layer.training:
         raise RuntimeError("Blocked decoder requires evaluation without gradients")
     if block_depth < 2 or block_depth % 2:
         raise ValueError("Expected an even slab depth")
-    width = channels // norm.num_groups
-    for start in range(0, channels, width):
-        stop = start + width
-        hi = skip[:, start:min(split, stop)]
-        lo = value[:, max(0, start - split):max(0, stop - split)]
-        block = hi
-        if lo.shape[1]:
-            up = F.interpolate(lo, scale_factor=2, mode="nearest")
-            block = torch.cat((hi, up), dim=1) if hi.shape[1] else up
-            del up
-        block = F.group_norm(block, 1, norm.weight[start:stop], norm.bias[start:stop], norm.eps)
-        if hi.shape[1]:
-            hi.copy_(block[:, :hi.shape[1]])
-        if lo.shape[1]:
-            lo.copy_(block[:, hi.shape[1]:, ::2, ::2, ::2])
-        del block
+    _normalize_pyramid(skip, value, layer.groupnorm)
     if skip.is_cuda:
         with torch.cuda.device(skip.device):
             torch.cuda.empty_cache()
@@ -193,7 +227,11 @@ class UNet3D(nn.Module):
                 # each call so the preceding buffer can be freed immediately.
                 skip = encoded.pop(0)
                 if (getattr(self, '_block_full_view', False) and decoder is self.decoders[-1]):
-                    x = _blocked_decoder_first(skip, x, decoder.basic_module.SingleConv1)
+                    # A wider slab amortizes the two-plane halos on standard
+                    # volumes. Keep smaller slabs for larger cross sections.
+                    plane = skip.shape[0] * skip.shape[3] * skip.shape[4]
+                    depth = 32 if plane <= 256 * 256 else 16
+                    x = _blocked_decoder_first(skip, x, decoder.basic_module.SingleConv1, depth)
                     del skip
                     x = decoder.basic_module.SingleConv2(x)
                     continue

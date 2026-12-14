@@ -37,6 +37,14 @@ LABEL_NAMES = ('background', '3rd-ventricle', '4th-ventricle', 'brainstem',
                'right-accumbens', 'right-ventral-DC')
 
 
+def _restore_mirror(logits, channels, shape):
+    """Undo the padded left/right flip and reindex classes in one gather."""
+    d, h, w = shape
+    order = torch.as_tensor(channels, device=logits.device)
+    depth = logits.shape[2] - 1 - torch.arange(d, device=logits.device)
+    return logits[0, order[:, None], depth, :h, :w]
+
+
 def _output_image(data, affine):
     """Match original MRIwrite's fresh float32 NIfTI header on the new grid.
 
@@ -68,21 +76,29 @@ def _write_volumes_csv(volumes_mm3, segmentation_path, csv_path):
 
 class WMHSynthSeg:
     def __init__(self, weights=None, device='cpu', threads=None, *,
-                 full_view_blocks=False, cudnn_tf32=True):
+                 full_view_blocks=True, cudnn_tf32=True):
         validate_cudnn_tf32(cudnn_tf32)
         self.cudnn_tf32 = cudnn_tf32
         self.device = configure_device(device, configure_precision=False)
         if threads is not None:
             torch.set_num_threads(os.cpu_count() if threads < 0 else threads)
         checkpoint_path = resolve_weights('WMH-SynthSeg_v10_231110.pth', explicit=weights)
-        self.model = UNet3D()
-        # The official checkpoint contains NumPy scalars outside its state_dict.
-        # Load on CPU before the single device transfer: otherwise CUDA holds
-        # both the model and every checkpoint tensor during construction.
-        checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
-        self.model.load_state_dict(checkpoint['model_state_dict'], strict=True)
+        # The checkpoint also contains NumPy scalars and optimizer state.
+        # Map regular zip checkpoints lazily. Only the network weights need
+        # to reach the GPU. Older non-zip checkpoints still load normally.
+        cuda = self.device.type == 'cuda'
+        if cuda:
+            with torch.device('meta'):
+                self.model = UNet3D()
+            with Path(checkpoint_path).open('rb') as stream:
+                mapped = stream.read(4) == b'PK\x03\x04'
+        else:
+            self.model = UNet3D()
+            mapped = False
+        checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=False, mmap=mapped)
+        self.model.load_state_dict(checkpoint['model_state_dict'], strict=True, assign=cuda)
         del checkpoint
-        self.model.to(self.device)
+        self.model.to(self.device, dtype=torch.float32 if cuda else None)
         self.model.eval()
         self.full_view_blocks = full_view_blocks
         self.labels = torch.tensor(LABEL_IDS, device=self.device)
@@ -135,7 +151,7 @@ class WMHSynthSeg:
             self._release_cuda_cache()
         shape = upscaled.shape
         padded_shape = tuple((np.ceil(np.array(shape) / 32) * 32).astype(int))
-        padded = torch.zeros(padded_shape, device=self.device)
+        padded = torch.zeros(padded_shape, device=self.device, dtype=next(self.model.parameters()).dtype)
         padded[:shape[0], :shape[1], :shape[2]] = upscaled
         legacy_cuda = self.device.type == 'cuda' and not self.model._memory_efficient_inference
         probabilities = None
@@ -159,9 +175,11 @@ class WMHSynthSeg:
                 probabilities.mul_(0.5)
             del pred1
             self._release_cuda_cache()
-            pred2 = torch.flip(self.model(torch.flip(padded, [0])[None, None]), [2])
-            pred2 = pred2[0, :33, :shape[0], :shape[1], :shape[2]]
-            probabilities += 0.5 * torch.softmax(pred2[flip_channels], dim=0)
+            flipped = self.model(torch.flip(padded, [0])[None, None])
+            pred2 = _restore_mirror(flipped, flip_channels, shape)
+            del flipped
+            probabilities += 0.5 * torch.softmax(pred2, dim=0)
+            del pred2
         segmentation = self.labels[torch.argmax(probabilities, dim=0)].cpu().numpy()
         volumes = probabilities.sum(dim=(1, 2, 3)).cpu().numpy()
         # FreeSurfer MRIwrite uses a default NIfTI header, yielding float32 labels.
@@ -175,7 +193,7 @@ class WMHSynthSeg:
 
     def _crop(self, upscaled, affine):
         target = (192, 224, 192)
-        cuboid = torch.zeros(target, device=self.device)
+        cuboid = torch.zeros(target, device=self.device, dtype=next(self.model.parameters()).dtype)
         input_starts = [max(0, int(np.floor((s - t) / 2))) for s, t in zip(upscaled.shape, target)]
         output_starts = [max(0, int(np.floor((t - s) / 2))) for s, t in zip(upscaled.shape, target)]
         length = [min(s, t) for s, t in zip(upscaled.shape, target)]

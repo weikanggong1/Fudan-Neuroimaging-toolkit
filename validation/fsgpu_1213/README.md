@@ -88,7 +88,7 @@ fnit_mask = Path("/data/fnit") / subject / function_name / "1" / "fnit.nii.gz"
 print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 ```
 
-## 2026-12-13 同机 H200 十人结果
+## 同机 H200 十人结果（2026-12-13，WMH 于 12 月 14 日复测）
 
 [脱敏统计](h200_summary.json)只列十人均完成的项目。原版 FreeSurfer 8.2.0 为每人启动独立进程，包含模型加载和保存。FNIT 复用同机已核验的 GPU API 调用及写出计时。两端运行时间不同，启动范围也不同。原版用时、FNIT 用时、逐人耗时比及逐人精度均取中位数。显存列为原版框架报告的十人分配峰值最大值，未计 CUDA 上下文。
 
@@ -99,7 +99,7 @@ print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 | SynthStrip | 9.252 | 1.567 | 5.95× | 脑掩膜 Dice 0.99999168 | 10/10 | 16.216 |
 | SynthMorph | 12.882 | 1.863 | 6.73× | 仿射后影像 r 0.99878641 | 10/10 | 6.711 |
 | SynthSR | 18.142 | 6.398 | 2.80× | 强度 MAE 0.00306317 | 10/10 | 16.286 |
-| WMH-SynthSeg | 9.077 | 7.651 | 1.17× | 标签 Dice 1.00000000 | 10/10 | 35.849 |
+| [WMH-SynthSeg](../wmh_synthseg/README.md) | 9.077 | 8.358 | 1.09× | 标签 Dice 1.00000000 | 9/10 | 35.849 |
 
 ## 全视野 SynthSeg 的显存与复验
 
@@ -115,7 +115,7 @@ print(compare(fnit_mask, case / "native.nii.gz", "mask"))
 
 第 1 人在原版 20 GB 预算下运行到第 16 次三维卷积后，另申请 10.50 GiB 失败。32 GiB 复验时张量已占 27.70 GiB，另预留 1.53 GiB，申请额外 3.50 GiB 也失败。独立的 48 GiB 协议仅调整原版评测进程的显存上限和 TF32 设置。使用同一模型、权重和四线程参数，保留整个视野。两次显存不足的运行均不计入速度或精度。
 
-本次十人中有 10 人的全部标签一致，合计 133,038,080 个体素中有 0 个体素标签不同。双方至少一方含白质高信号标签 77 的 10 人中，该标签的逐人 Dice 中位数为 1.00000000，最低为 1.00000000。原版分配峰值最大为 33.387 GiB，预留峰值最大为 43.381 GiB。FNIT 分配峰值最大为 13.550 GB。
+本次十人中有 10 人的全部标签一致，合计 133,038,080 个体素中有 0 个体素标签不同。双方至少一方含白质高信号标签 77 的 10 人中，该标签的逐人 Dice 中位数为 1.00000000，最低为 1.00000000。原版分配峰值最大为 33.387 GiB，预留峰值最大为 43.381 GiB。12 月 14 日复测 FNIT 分配和预留峰值最大为 18.248 GB 和 19.392 GB。前版 API 在 12 月 13 日为 7.651 秒，12 月 14 日重跑为 16.413 秒。同一轮前版对本版逐人 API 加速比中位数为 1.952×。原版归档进程对本版完整进程的时间比中位数为 0.833×。
 
 在每个独立进程启动前，调度器锁定一张 H200，间隔 1.4 秒检查两次。两次 GPU UUID 必须相同，每次均需至少 81,920 MiB 空闲，利用率低于 24%，且无其他计算进程。原版进程和 FNIT 都采用 FP32 卷积。评估器检查卷积输入、权重及输出的数据类型与实际 GPU 放置，原版模型不使用 `--crop`。权重文件 `WMH-SynthSeg_v10_231110.pth` 为 790,531,383 字节，SHA-256 为 `0ece39dd651357aa95222fc4d45fa32d00f11e763d2583cae3f869989ce35988`。
 
@@ -141,7 +141,7 @@ fi
 读取同组已验收的原版结果时，指定 `--fs-reference` 和 `--wmh-fp32`。以下命令让 FNIT 使用同一原始 T1w、全视野分块和 FP32 卷积。分割在原网格逐标签评分，另查白质高信号标签 77。请按[标准组说明](../standard/README.md)准备数据和 FNIT 权重。
 
 ```bash
-fnit_root=$(mktemp -d)
+fnit_root=$(mktemp -d)/fnit
 CUDA_VISIBLE_DEVICES="$gpu_index" python -m validation.standard.run \
   --data "$data_root" --out "$fnit_root" --function FNIT_WMHSynthSeg \
   --device cuda:0 --wmh-fp32 --fs-reference "$wmh_reference_root" \
