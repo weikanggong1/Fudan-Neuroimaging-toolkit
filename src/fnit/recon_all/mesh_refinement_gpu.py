@@ -144,6 +144,45 @@ def _refit_pial(surfaces, volumes, solver):
     return solver.finish(surfaces, (white, pial + step*axis), refinement=True)
 
 
+def _local_target_step(inner, value, outer, distance, graph):
+    """Estimate T1 transition residuals against nearby reliable profiles (mm)."""
+    slope = (inner - outer).clamp_min(0)
+    valid = (slope > 8) & (distance > 1.2) & (value > 8) & (value < 110)
+    if not bool(valid.any(dim=1).all()):
+        raise ValueError("no usable local T1 intensity profiles on a hemisphere")
+    scale = torch.stack([side[keep].median() for side, keep in zip(slope, valid)])[:, None]
+
+    def average(signal):
+        return .5 * (signal + graph.mean(signal[..., None], 7)[..., 0])
+
+    # Approximate the five marked-target averages of mris_place_surface
+    # (d932c45) on ico7. Normalize by local support so missing profiles
+    # contribute no artificial intensity, including on the medial wall.
+    signal = torch.where(valid, value, 0.)
+    support = valid.float()
+    for _ in range(5):
+        signal, support = average(signal), average(support)
+    target = signal / support.clamp_min(1.e-6)
+    delta = (value - target) * slope / (slope.square() + scale.square())
+    bounded = torch.where(valid, delta.clamp(-.18, .18), 0.)
+    gate = ((distance - .75) / .6).clamp(0, 1)
+    return gate * average(bounded)
+
+
+def _refit_local_targets(surfaces, volume, pial_volumes, solver):
+    """Correct local profile differences before final geometry export."""
+    white, pial = surfaces
+    distance = (pial - white).norm(dim=-1)
+    offsets = white.new_tensor([-.5, 0., .5])
+    proposed = []
+    for xyz, image in zip(surfaces, (volume, pial_volumes)):
+        axis = normals(xyz, solver.graph)
+        profiles = _sample(image, xyz[:, :, None] + axis[:, :, None] * offsets[:, None])
+        step = _local_target_step(*profiles.unbind(-1), distance, solver.graph)
+        proposed.append(xyz + step[..., None] * axis)
+    return solver.finish(surfaces, tuple(proposed), refinement=True)
+
+
 def refine_subject(root, image, solver, orig, white, pial, volume, *, pial_volumes, prepared=None):
     """Apply T1 refinement. A prepared subject has its own fresh defect map."""
     from .mesh_defect_repair_gpu import repair_embedded
@@ -165,6 +204,8 @@ def refine_subject(root, image, solver, orig, white, pial, volume, *, pial_volum
             qc = screen
     report["before_pial_refit"] = qc
     corrected, qc = _refit_pial(corrected, pial_volumes, solver)
+    report["before_local_refit"] = qc
+    corrected, qc = _refit_local_targets(corrected, volume, pial_volumes, solver)
     for i, h in enumerate(("lh", "rh")):
         _geometry(root, h+".pial.T1", corrected[1][i], solver.graph.faces, image.header)
     return corrected, report, qc

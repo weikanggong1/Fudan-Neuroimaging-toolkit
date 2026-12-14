@@ -34,8 +34,34 @@ def _average(values, adj):
     return values
 
 
+def _dk_posterior(score, seed, cortex, adj, support):
+    """Diffuse atlas likelihoods before adding the subject-specific evidence.
+
+    Use soft, damped updates at uncertain boundaries. A vertex outside the
+    cortex contributes no votes, and the padded self index of a degree-five
+    vertex must not act as a sixth neighbour.
+    """
+    valid = adj != torch.arange(len(adj), device=adj.device)[:, None]
+    # The five passes use the same ordered neighbourhood as curvature.
+    prior = _average(score.softmax(dim=1), adj)
+    unary = prior.clamp_min(1e-5).log()
+    unary[:, [0, 4]] = -torch.inf
+    votes = F.one_hot(seed, 36).float()
+    unary += .325 * (votes + _average(votes, adj))
+    # No unsupported, unseeded island may break a flat tie in favour of
+    # class 1. Only accept messages from already supported cortical sites.
+    known = cortex & (support | ((seed > 0) & (seed != 4)))
+    prob = (unary / 1.5).softmax(dim=1) * known[:, None]
+    for _ in range(8):
+        mass = (prob[adj] * valid[:, :, None]).sum(1)
+        known = cortex & (known | (mass.sum(1) > 0))
+        proposal = ((unary + .9 * mass) / 1.5).softmax(dim=1)
+        prob = torch.lerp(prob, proposal * known[:, None], .6)
+    return prob.argmax(1).masked_fill(~known, 0)
+
+
 def _classify_dk(seed, prior, model, curvature, cortex, adj, second, mask, sphere):
-    """Fuse the T1 network votes with priors at ico7 and curvature models at ico4."""
+    """Fuse T1 evidence and atlas likelihoods on the registered surface."""
     allowed = (prior > 0) & (model[..., 1] > 0)
     allowed[:, [0, 4]] = False
     support = allowed.any(1)
@@ -45,21 +71,9 @@ def _classify_dk(seed, prior, model, curvature, cortex, adj, second, mask, spher
     variance = variance.clamp_min(1e-6) + .005
     score = prior.clamp_min(.002).log() - .5 * (
         (mu - .9 * curvature).square() / variance + variance.log())
-    # A bounded penalty permits the subject's own T1 and its neighbors
-    # to override an unsupported class at a discrete atlas boundary.
     score = score.masked_fill(~allowed, -5.)
-    score[:, [0, 4]] = -torch.inf
-    votes = F.one_hot(seed, 36).float()
-    score += .325 * (votes + _average(votes, adj))
-    labels = torch.where(support, score.argmax(1), seed) * cortex
-    missing = cortex & ~support & (seed == 0)
-    for _ in range(8):
-        neighbors = labels[adj]
-        count = torch.zeros_like(score).scatter_add_(1, neighbors, (neighbors > 0).float())
-        labels = (score + .9 * count).argmax(1) * cortex
-        # An unsupported, unseeded vertex without labeled neighbors has a
-        # flat score. It must abstain instead of propagating parcel 1.
-        labels = labels.masked_fill(missing & ~(neighbors > 0).any(1), 0)
+    labels = _dk_posterior(score, seed, cortex, adj, support)
+    missing = cortex & (labels == 0)
     if missing.any():
         keep = torch.where(cortex & ~missing)[0]
         labels[missing] = labels[keep[_map(sphere[missing], sphere[keep])]]

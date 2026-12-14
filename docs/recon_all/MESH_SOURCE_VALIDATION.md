@@ -1,5 +1,7 @@
 # 单人 T1 重建的 CUDA 实现与 FreeSurfer 8.2.0 源码核对
 
+> 本页为 [ef461c5a](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/ef461c5a45f782ef8025d4e6fbc42774cd1375c6) 发布时的十人记录，含第 9 人的失败与重试。更新后的同一队列见[68 区实测与分步归因](MESH_DK68.md)。
+
 ## 1. 功能、边界和实测结论
 
 `FNIT_recon_all` 的 `backend="mesh"` 从单幅 T1w 开始，在一个进程内完成构像、去颅骨、分割、双侧表面、图谱配准、分区和统计。保留旧调用的默认值。指定网格配方后，不允许混用有序拓扑搜索选项或外部原生程序。缺模型、残留交叉或输出不全会报错。

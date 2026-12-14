@@ -1,5 +1,7 @@
 # recon-all 验证索引
 
+[2026-12-14 单人 GPU 重建和 DK 68 区十人复验](../../docs/recon_all/MESH_DK68.md) · [逐人、逐区和分步结果](optimizations/20261214_dk68/) · [离线分解](optimizations/20261214_dk_decomposition/README.md)
+
 [2026-10-16 cbaffa 两例原始 T1 整例与完成的 v2 事后评估](optimizations/20261016_accelerator-a-1_cbaffa_two_case/README.md)：
 两例均退出 0，138/138 项输出齐全，生产网格门通过；严格逐文件诊断为 14/138、23/138。分区 Dice、双向表面距离、脑区统计和局部异常已评估；扩展网格检查仍发现 white/pial 互穿。整体指标等效、受控退化和同环境提速均未判定。
 

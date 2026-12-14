@@ -112,7 +112,25 @@ def _sample(x, chart):
     return torch.lerp(top, bottom, y)
 
 
-def _fit(unit, parents, faces, subject, target=None):
+def _anatomical_metric(xyz, triangles, start, end, unit_length):
+    """Use relative smoothwm edge lengths and areas at one pyramid level.
+
+    Keep a contribution from the original sphere metric. Each feature is
+    internally normalized so head size does not determine the regularizer.
+    """
+    length = (xyz[start] - xyz[end]).norm(dim=1)
+    a, b, c = xyz[triangles].unbind(1)
+    size = torch.linalg.cross(b - a, c - a).norm(dim=1)
+    mean_length, mean_size = length.mean(), size.mean()
+    if not (torch.isfinite(mean_length) & torch.isfinite(mean_size)
+            & (mean_length > 0) & (mean_size > 0)):
+        raise ValueError("invalid smoothwm metric")
+    edge = unit_length * (.60 + .40 * (length / mean_length).clamp(.45, 1.85))
+    area = .65 + .35 * (size / mean_size).clamp(.30, 2.)
+    return edge, area
+
+
+def _fit(unit, parents, faces, subject, target=None, anatomy=None):
     """Coarse-to-fine spherical relaxation with a local strain penalty."""
     x = unit[:162]
     for k in range(2, 7):
@@ -134,6 +152,11 @@ def _fit(unit, parents, faces, subject, target=None):
             features = torch.cat((_standard(source[:, :2]), source[:, 2:]), 1)
             weight = 0.10 if k < 4 else (.22 if k == 4 else 1.3)
             inflated_weight = min(1., 2.**(3-k))
+            # Normalize anatomical lengths and face areas per resolution.
+            # Penalize subject-specific compression while preserving unit ico7 winding.
+            if anatomy is None:
+                raise ValueError("surface registration requires the smoothwm pyramid")
+            edge0, desired = _anatomical_metric(anatomy[k], ind, start, end, edge0)
         else:
             # Intrinsic expansion of the inflated subject. The directions
             # orient the unregistered sphere in native surface RAS.
@@ -158,11 +181,11 @@ def _fit(unit, parents, faces, subject, target=None):
                 confidence = (2 / (1 + samples[:, -3:].detach())).clamp(.3, 2.)
                 data = ((diff[:, 0].square() * confidence[:, 0]).mean()
                         + weight * (diff[:, 1].square() * confidence[:, 1]).mean()
-                        + 1.5 * diff[:, 2:-1].square().sum(1).mean()
+                        + .25 * diff[:, 2:-1].square().sum(1).mean()
                         + inflated_weight * (diff[:, -1].square() * confidence[:, 2]).mean())
                 # Penalize local stretch and changes of area more strongly than
                 # the absolute template position, especially around small parcels.
-                loss = (data + 8*strain.square().mean() + 4*(ratio-1).square().mean()
+                loss = (data + 6*strain.square().mean() + 2*(ratio-desired).square().mean()
                         + 32*barrier + .5*(y-ref).square().sum(1).mean())
             else:
                 loss = (strain.square().mean() + .12*(ratio-1).square().mean()
@@ -201,6 +224,10 @@ def register_spheres(root, assets, weights, device, *, initial_labels=None, curv
             data = fs.read_morph_data(folder / f"{hemi}.{key}").astype("f")
             return torch.as_tensor(data, device=device)
         sulc = morph("sulc")
+        smooth, smooth_faces = fs.read_geometry(folder / f"{hemi}.smoothwm")
+        if smooth.shape != white.shape or not np.array_equal(f, smooth_faces):
+            raise ValueError("smoothwm must have the white mesh vertex count and face order")
+        smooth = torch.as_tensor(smooth.astype("f"), device=device)
         curv = morph("curv") if curvatures is None else curvatures[index]
         if initial_labels is None:
             labels = fs.read_annot(root / "label" / f"{hemi}.aparc.annot")[0]
@@ -228,7 +255,7 @@ def register_spheres(root, assets, weights, device, *, initial_labels=None, curv
                             F.one_hot(parcels[index][grid], 36).float(),
                             _standard(frames[0].flatten()).view(512, 256, 1),
                             relative.permute(1, 2, 0)), 2)
-        reg = _fit(unit, parents, faces, _pyramid(subject, parents), target)
+        reg = _fit(unit, parents, faces, _pyramid(subject, parents), target, _pyramid(smooth, parents))
         if not torch.isfinite(sphere).all() or not torch.isfinite(reg).all():
             raise ValueError("invalid spherical fit")
         for name, points in (("sphere", sphere), ("sphere.reg", reg)):
