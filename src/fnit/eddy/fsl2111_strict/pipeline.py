@@ -115,6 +115,21 @@ def _unwarp_many(work, params, susceptibility, phase, readout, voxel_sizes, prec
     return torch.stack(imgs), torch.stack(masks)
 
 
+_OUTLIER_JACOBIAN_MAX = 3.0
+
+
+def _outlier_prediction(*args, **kwargs):
+    """Keep registration derivatives untouched, but reject unreliable predictions.
+
+    Inverse-field modulation can magnify the prediction close to a fold.
+    Apply the same validity limit during slice detection and replacement.
+    Zero invalid predictions before residuals are squared (NaN * 0 is NaN).
+    """
+    predicted, valid, inverse_jac, coords = model_to_scan(*args, **kwargs)
+    valid = valid & (inverse_jac > 0) & (inverse_jac <= _OUTLIER_JACOBIAN_MAX)
+    return predicted.masked_fill(~valid, 0), valid, coords
+
+
 def _replace_outliers(outliers, frames, work, gp, params, susceptibility,
                       phase, readout, voxel_sizes, precision, common_mask,
                       model_constants, threshold):
@@ -125,7 +140,7 @@ def _replace_outliers(outliers, frames, work, gp, params, susceptibility,
         slices.setdefault(local, []).append(z)
     for local, planes in slices.items():
         i = frames[local]
-        estimated, valid, _, coords = model_to_scan(
+        estimated, valid, coords = _outlier_prediction(
             gp.predict(local, True), params[i, :6], params[i, 6:], susceptibility,
             phase[i], readout[i], voxel_sizes, precision, True, **model_constants)
         valid &= sample_linear_mask(common_mask, coords, threshold=threshold)
@@ -260,6 +275,10 @@ class TorchEDDYFSL2111:
             if (len(b0_global)>2 and b0_global[0]<0.25*len(bv)
                     and b0_global[-1]>0.75*len(bv)):
                 params[:,:6]=_interpolate_b0_movement(params[:,:6],b0_global,dwi_global)
+        # With TOPUP, displacement modulation can give different residual
+        # scales across b-shells. Pooling those residuals can reject the same
+        # anatomical slice across an entire shell in successive GP updates.
+        shellwise = topup is not None
         # Complete DWI Register, with one GP/outlier/update cycle per FWHM iteration.
         for it,fwhm in enumerate(cfg.fwhm_mm):
             udwi,vmasks=_unwarp_many(work,params,susceptibility,phase,readout,voxel_sizes,cfg.spline_precision,dwi_global,**warp_geometry)
@@ -273,12 +292,12 @@ class TorchEDDYFSL2111:
             gp.fit(udwi,common_mask,cfg.nvoxhp,seed_for_iter,float(fwhm),voxel_sizes)
             pred_obs=[]; pred_masks=[]
             for li,gi in enumerate(dwi_global):
-                po,pm,_,coords=model_to_scan(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,
+                po,pm,coords=_outlier_prediction(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,
                                         phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
                 pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
             ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                      cfg.ol_nstd, cfg.ol_nvox,
-                                     shells=None)
+                                     shells=gp.groups if shellwise else None)
             old_outliers=ol.outlier_map.clone(); nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
             # Register() replaces only from the second DWI iteration onward and then reloads GP.
             replaced = {}
@@ -332,7 +351,8 @@ class TorchEDDYFSL2111:
             groups,_,_= _shell_groups(dwi_local_b,cfg.shell_tolerance)
             shell_globals=[[dwi_global[x] for x in g] for g in groups]
             peas_mask=valid_pre.all(0)
-            updates=[register_shell_mean(b0mean,corrected_pre[g].mean(0),peas_mask,voxel_sizes)
+            updates=[register_shell_mean(b0mean,corrected_pre[g].mean(0),peas_mask,voxel_sizes,
+                                         step=0.5 if shellwise else 1.0)
                      for g in shell_globals]
             params[:,:6]=update_shell_movements(params[:,:6],shell_globals,updates,raw_np.shape[:3],voxel_sizes)
         # eddy.cpp temporarily sets ff=1 for FinalOLCheck, then restores ff.
@@ -342,13 +362,13 @@ class TorchEDDYFSL2111:
         gp.fit(udwi,common_mask,cfg.nvoxhp,gp_seed,0.0,voxel_sizes)
         pred_obs=[]; pred_masks=[]
         for li,gi in enumerate(dwi_global):
-            po,pm,_,coords=model_to_scan(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
+            po,pm,coords=_outlier_prediction(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
             pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
         ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                  cfg.ol_nstd, cfg.ol_nvox,
                                  shells=gp.groups)
         old_outliers=ol.outlier_map; nsv_final=ol.n_stdev; nsq_final=ol.n_sqr_stdev
-        # Registration uses the joint DWI population to keep the motion fit stable.
+        # Without a TOPUP field, pool DWI frames until the last check.
         # The last check uses each shell's residual distribution. Do not carry a
         # registration-time replacement into the output if its flag was cleared.
         work.copy_(original)
@@ -380,7 +400,9 @@ class TorchEDDYFSL2111:
         rrms=_movement_displacement_rms(params[:,:6],mask_t,raw_np.shape[:3],voxel_sizes,pe_axis)
         elapsed=time.perf_counter()-started
         qc={'backend':'fsl2111_strict','fsl_eddy_version':FSL_EDDY_VERSION,'fsl_eddy_commit':FSL_EDDY_COMMIT,
-            'output_fov':cfg.output_fov, 'outlier_check':'within_shell_after_registration',
+            'output_fov':cfg.output_fov, 'outlier_check':(
+                'within_shell_each_iteration' if shellwise else 'within_shell_after_registration'),
+            'outlier_inverse_jacobian_max':_OUTLIER_JACOBIAN_MAX,
             'device':str(device),'tf32':cfg.use_tf32,'elapsed_seconds':elapsed,'iterations':iter_log,
             'gp_seed_override':gp_seed,'peak_cuda_memory_bytes':(torch.cuda.max_memory_allocated(device) if device.type=='cuda' else None)}
         return StrictEDDYResult(image_like(np.moveaxis(out.detach().cpu().numpy(),0,-1),nim),rg.T.detach().cpu().numpy(),

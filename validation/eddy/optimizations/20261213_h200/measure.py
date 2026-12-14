@@ -76,7 +76,8 @@ def main():
                 threads=torch.get_num_threads(), profile=args.profile,
                 filetype=os.getenv("FSLOUTPUTTYPE"), script=digest(__file__),
                 iterations=EDDYConfig(**options).niter, topup=bool(args.topup))
-    meta["outlier_check"] = "within_shell_after_registration"
+    meta["outlier_check"] = ("within_shell_each_iteration" if args.topup
+                             else "within_shell_after_registration")
     print("Implementation", pipe.__file__, "threads", meta["threads"], flush=True)
     (root/"metadata.json").write_text(json.dumps(meta, indent=2))
     events = profile() if args.profile else {}

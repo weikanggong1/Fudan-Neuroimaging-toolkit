@@ -2,7 +2,7 @@
 
 2026-12-13 的实现按线并行计算周期样条系数，在单次运行内复用 CUDA 图和固定几何信息，只对已替换离群切片的帧重新去畸变。默认视野保持 `fsl_cuda`。需要匹配 FSL CPU 端点时，用 `EDDYConfig(output_fov="fsl_cpu")` 或 `--output-fov fsl_cpu`。[参数说明](../../../docs/eddy/README.md) · [实测与逐文件核验](../../../validation/eddy/optimizations/20261213_h200/README.md)
 
-直接输入和原始目录输入共用同一个求解器。运动拟合时合并扩散加权帧估计残差分布，最后一次复核按扩散壳统计。恢复输入信号后只替换最终确认的切片。无论是否提供 TOPUP，运动和二次涡流场均使用 16 参数模型。质控记录固定的 `outlier_check` 字段。详见[当前用法和逐例对照](../../../docs/eddy/README.md)和[四例复测](../../../validation/standard/independent/README.md)。
+直接输入、原始目录和扩散管线共用同一个求解器。传入 TOPUP 场时，每轮在各扩散壳内统计离群切片，壳间刚体配准初始步长为 0.5 mm 和 0.5°。无 TOPUP 时合并扩散加权帧拟合，末轮再分壳复核。两种路径均使用 16 参数模型，在离群检测与替换时排除逆 Jacobian 不在 (0, 3] 的体素。最后恢复原始信号，只替换最终确认的切片。质控字段见[函数说明](../../../docs/eddy/README.md)，另见[三壳对照](../../../validation/eddy/topup117/README.md)。
 
 ## 历史版本 · 2026-10-02 的独立上游整链
 

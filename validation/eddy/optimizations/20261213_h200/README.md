@@ -1,6 +1,6 @@
 # EDDY · H200 复测和历史执行优化
 
-[当前精度和速度](../../../../docs/eddy/README.md)采用配准后分壳复核。下列双版本数据为历史记录，文末的一键命令只运行当前 FNIT。
+[当前精度和速度](../../../../docs/eddy/README.md)区分有 TOPUP 时逐轮分壳和无 TOPUP 时末轮分壳。下列双版本数据为历史记录，文末的一键命令只运行当前 FNIT。
 
 [函数、输入与参数](../../../../docs/eddy/README.md) · [样条逐轴复核](spline/README.md) · [边界诊断](fov/README.md) · [原始双壳基准](../../../standard/advanced_dwi.md)
 

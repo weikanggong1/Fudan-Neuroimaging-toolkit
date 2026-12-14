@@ -184,6 +184,8 @@ def test_field_and_no_field_preserve_full_model_and_final_reference(
     assert result.parameters.shape == (7, 16)
     assert np.isfinite(result.parameters).all()
     np.testing.assert_allclose(result.parameters[1, :6], 0.0, atol=1e-5)
-    assert result.qc["outlier_check"] == "within_shell_after_registration"
-    assert checks == [False, False, True]
+    expected = "within_shell_each_iteration" if with_field else "within_shell_after_registration"
+    assert result.qc["outlier_check"] == expected
+    assert result.qc["outlier_inverse_jacobian_max"] == 3.0
+    assert checks == [with_field, with_field, True]
     assert saved

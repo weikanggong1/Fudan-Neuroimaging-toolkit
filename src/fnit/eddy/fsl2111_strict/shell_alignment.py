@@ -49,7 +49,7 @@ def _soft_mi(a: torch.Tensor, b: torch.Tensor, weights: torch.Tensor,
     return float((entropy(px)+entropy(py)-entropy(joint)).item())
 
 
-def register_shell_mean(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Tensor, voxel_sizes):
+def register_shell_mean(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Tensor, voxel_sizes, *, step=1.0):
     """Register one shell mean to the b0 mean with symmetric soft MI and 6 DOF."""
     from .geometry import identity_grid
     grid=identity_grid(ref.shape,ref.device,ref.dtype)
@@ -85,7 +85,10 @@ def register_shell_mean(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Ten
         fwd, fwd_w, back, back_w = render(mp)
         return -0.5*(_soft_mi(ref,fwd,fwd_w,rr,mr)+_soft_mi(moving,back,back_w,mr,rr))
     x0=np.zeros(6,dtype=np.float64)
-    simplex=np.vstack((x0,x0+np.diag([1.,1.,1.,math.pi/180,math.pi/180,math.pi/180])))
+    # For the residual motion after TOPUP, start the local search closer
+    # to the b0 pose. Only the initial simplex changes, not the stopping rule.
+    rotation = math.radians(step)
+    simplex = np.vstack((x0, x0 + np.diag([step] * 3 + [rotation] * 3)))
     opt=minimize(cost,x0,method='Nelder-Mead',options={'initial_simplex':simplex,'maxiter':500,
                                                        'xatol':1e-5,'fatol':1e-7})
     return torch.as_tensor(opt.x,dtype=ref.dtype,device=ref.device)

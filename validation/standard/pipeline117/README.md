@@ -24,6 +24,10 @@ flowchart TD
 - 原版 EDDY 使用 FSL 2602.0 的 `eddy_cuda diffusion` 和默认 1 个主机线程。两次 SynthStrip 均通过有 CUDA 支持的 Python 执行原版 FreeSurfer 8.2.0 脚本 `mri_synthstrip -g`，分别处理 b0 和 T1。TOPUP、DTIFIT、AMICO、FLIRT、FNIRT 及 applywarp 等步骤仍独立在 CPU 上运行。
 - 原版 MMORF 1.0.1 运行 `mmorf_cuda --config single_T1_tensor.ini`。保留[多模态原配置](https://git.fmrib.ox.ac.uk/fsl/MMORF/-/blob/362d89429cce520c919c84d65fb3391e865cb28d/README.md#L633-679)停用掩膜及偏置输出的五个 `NULL`。使用五级 LM/MM，与[独立五级 SCG 对照](../../mmorf/README.md)分开。现场实测的结果以对应输入和同一版代码的完整接收记录为准。
 
+## 2026-12-14 EDDY 单步复核
+
+[固定各人 TOPUP 和脑掩膜的分步对照](../../eddy/topup117/README.md)包括第 7 人异常的复现和修复，未替换以下冻结整链的任何一项结果。
+
 ## 2026-12-13 冻结版本的十人配对
 
 [逐人脱敏结果](h200_117_frozen.json)对应 [9b02ad2e](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/9b02ad2e7d57610184c848161c4829ff5498cce3) 的 FNIT 源码。逐份比对 20 个候选报告，684 个 Python 文件的摘要与该提交一致。每人各跑一个 TBSS 和一个 MMORF 分支。原版的 b0、T1 SynthStrip、EDDY 和 MMORF 均有对应 H200 进程采样。TBSS 每人 27 对图、MMORF 每人 18 对图均通过网格和有限值核查。原生空间图在两支中重复出现。保留全部样本，包含下述低相关案例。

@@ -94,9 +94,18 @@ eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
 
 ### 离群切片如何影响运动拟合
 
-运动与涡流拟合时合并所有扩散加权帧计算切片残差分布。每轮拟合六个运动参数和十个二次涡流场系数，并在线性模型下分离场偏移与相位编码方向的运动。传入 TOPUP 时，另读取上游估计的磁敏感场与初始运动。省略 TOPUP 时仍拟合全部 16 个参数。
+每轮拟合六个运动参数和十个二次涡流场系数。不同 b 值下的信号衰减和残差分布可能相差很大。使用同一个阈值时，某一壳内同一位置的多张切片可能被反复误判。程序根据输入自动选择残差统计方式。
 
-完成配准后，按 `shell_tolerance` 对扩散加权帧分组，分别估计各壳的阈值。统计时排除上轮离群和有效体素不足的切片，均值按体素数加权，方差分母取合格切片数减一。最后恢复原始信号，再按复核后的标记做替换。这样可以保留拟合出的运动轨迹，并撤销未通过最终复核的临时替换。b0 不参与该检查。
+| 输入 | 运动拟合期间 | 配准后复核 | 壳间刚体配准初始步长 |
+|---|---|---|---|
+| 提供 `topup` 场前缀 | 每次迭代在各扩散壳内统计 | 分壳 | 平移 0.5 mm，旋转 0.5° |
+| 省略 `topup` | 合并扩散加权帧统计 | 分壳 | 平移 1 mm，旋转 1° |
+
+初始步长用于构造 Nelder–Mead 的初始单纯形，不限制最终运动范围。启用 TOPUP 时，程序读取磁敏感场和上游初始运动，壳间配准从更靠近 b0 的位姿开始。两种输入均保持原来的迭代预算和收敛条件。
+
+检测和替换离群切片时，只使用逆位移场 Jacobian 大于 0 且不超过 3 的有效预测体素。这样可以防止接近折叠的局部形变过度放大预测信号。这个限制只作用于离群判断及替换，最终影像不按信号强度截断。
+
+按 `shell_tolerance` 分组。统计时排除上轮离群和有效体素不足的切片，均值按体素数加权，方差分母取合格切片数减一。最后恢复原始信号，再按复核后的标记做替换。b0 不参与离群检查。
 
 复测两轮双壳数据时，在上例中将配置替换为下列参数。输入使用前两壳的完整 52 帧，省略 `topup`。
 
@@ -153,7 +162,7 @@ eddy/
 | `data.eddy_outlier_map` | N×Z，0/1 | 每帧每切片的离群标记；`result.outlier_map` |
 | `data.eddy_outlier_n_stdev_map`、`data.eddy_outlier_n_sqr_stdev_map` | 各 N×Z | 切片残差标准差分数及平方分数；对应 `result` 同名字段 |
 | `data.eddy_outlier_report` | 文本 | 离群切片的帧、切片及分数；`result.outlier_report_lines` |
-| `data.eddy_qc.json` | JSON | `result.qc` 记录视野规则、设备、TF32、种子和迭代，固定的 `outlier_check="within_shell_after_registration"` 表示配准后按壳复核。 |
+| `data.eddy_qc.json` | JSON | `result.qc` 记录视野规则、设备、TF32、种子和迭代，`outlier_check` 在有 TOPUP 时为 `within_shell_each_iteration`，无 TOPUP 时为 `within_shell_after_registration`。`outlier_inverse_jacobian_max` 是离群判断与替换使用的逆 Jacobian 上限 3。 |
 
 校正NIfTI为float32，与imain shape/affine相同，仍为原始DWI空间；参数每行对应输入帧。相位编码空间轴须统一，符号/读出时间可按index区分。梯度旋转依据对应逐帧运动，不改变b值。
 
@@ -216,6 +225,16 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-14 · 117 帧三壳复测
+
+第 7 人在相同 TOPUP 输入下，校正图与 FSL EDDY-CUDA 的脑内相关系数从 0.65549 增至 0.99934，绝对值超过 1000 的信号点从 877 个减到 0。第 6 人的切片误报从 30 个减至 1 个。两人用于定位问题。另测第 2、8 人和两份无 TOPUP 双壳输入。
+
+四人合并的切片误报从 206 个降至 4 个，漏报从 5 个降至 2 个。逐人等权平均 MAE 从 1.4490 降至 0.9235，第 2、8 人的 MAE 上升。四组同卡配对中 3 组更快，首次 API 耗时比中位数为 1.036×，未计 Python 启动。第 2 人用时从 201.15 秒增至 213.81 秒。
+
+[查看逐人误差、计时和复现命令](../../validation/eddy/topup117/README.md) · [数据及校验值](../../validation/eddy/topup117/paired.json)
+
+![第 7 人旧版误差最大位置的原版、新旧 FNIT 和绝对误差](../../validation/eddy/topup117/case07.png)
+
 ### 2026-12-13 · 同机 H200 原版对照
 
 [逐人计时和评分](one_20261213/cuda_progress.json)分开统计原十人和独立四人。两组均取前两壳的 52 帧，配准迭代两轮，未使用 TOPUP。与三壳 117 帧流程分别统计。时间和时间比取逐人中位数，图像指标先按人计算后等权平均。异常阳性 Dice 由组内 TP、FP、FN 总数计算。
@@ -236,7 +255,7 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 | 原 10 人 | 1,551.90 | 20.78 | 73.95× | 0.998966 | 0.8524 | 1.6594 | 76 / 33 / 7 | 91.57% | 0.7917 |
 | 新 4 人 | 1,689.19 | 21.45 | 75.96× | 0.997447 | 1.2887 | 2.7244 | 37 / 30 / 3 | 92.50% | 0.6916 |
 
-[逐人计时、误差、分壳计数及 SHA-256](one_20261213/paired.json)中，`old` 指原十人，`new` 指新增四人。两组均为本版实测。每人分别与该例既有的末轮分壳计算结果核验，校正影像、运动参数、旋转梯度、两份 RMS 与四份离群输出共 9 件科研文件，合计 126 件逐文件 SHA-256 全部相同。QC 含实际计时和新的检查说明，单独核验。与合并统计基线相比，14 人的运动参数、旋转梯度、普通 RMS 和受限 RMS 共 56 件文件也全部相同。
+[逐人计时、误差、分壳计数及 SHA-256](one_20261213/paired.json)中，`old` 指原十人，`new` 指新增四人。两组均使用 12 月 13 日的无 TOPUP 版本。每人分别与该例既有的末轮分壳计算结果核验，校正影像、运动参数、旋转梯度、两份 RMS 与四份离群输出共 9 件科研文件，合计 126 件逐文件 SHA-256 全部相同。QC 含实际计时和新的检查说明，单独核验。与合并统计基线相比，14 人的运动参数、旋转梯度、普通 RMS 和受限 RMS 共 56 件文件也全部相同。
 
 两组平移 MAE 分别为 0.06006 和 0.06731 mm，旋转 MAE 为 0.001254 和 0.002574 rad，旋转后梯度分量 MAE 为 0.001060 和 0.002203。63 处误报中 61 处在 b1000，10 处漏报均在 b2000。这一结果说明高图像相关性不能代替离群切片核验。
 
@@ -255,11 +274,11 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 离群判定以 FSL 为参照，按 DWI 帧与切片组合统计。每人有 50 × 68 个组合，另有两张 b0，离群标记均为零。召回率按各组总计 TP / (TP + FN)，阳性 Dice 按 2TP / (2TP + FP + FN)。脑内误差和相关系数先在同一前景掩膜内计算，再对每人等权平均。用时及单人 CPU 秒数除以 FNIT 秒数的比值分别取中位数。共享节点的实际耗时会变动，不能用不同批次的计时差直接推断代码本身的加速。
 
-**选择依据**　相较早期合并统计，末轮按壳复核使原十人的阳性 Dice 从 0.3673 提至 0.7917，新四人从 0.3411 提至 0.6916。两组共 14 人的脑内 MAE 均降低。全程分壳在两组的历史 Dice 更高，分别为 0.9398 和 0.8974，但会改变迭代中的运动估计。原第 4 人的脑内 MAE 从 1.1529 增至 2.4358，末轮分壳为 1.1417。目前固定在完成配准后进行分壳复核，仍有误报和漏报。新四人的前两人参与开发，后两人曾用于留出评估。本次实现选择参考了历史结果，复测不构成新的盲测。
+**无 TOPUP 时的选择依据**　相较早期合并统计，末轮按壳复核使原十人的阳性 Dice 从 0.3673 提至 0.7917，新四人从 0.3411 提至 0.6916。两组共 14 人的脑内 MAE 均降低。全程分壳在两组的历史 Dice 更高，分别为 0.9398 和 0.8974，但会改变迭代中的运动估计。原第 4 人的脑内 MAE 从 1.1529 增至 2.4358，末轮分壳为 1.1417。不提供 TOPUP 时只在完成配准后进行分壳复核，仍有误报和漏报。新四人的前两人参与开发，后两人曾用于留出评估。本次实现选择参考了历史结果，复测不构成新的盲测。
 
 ![原第 4 人 b2000 校正误差及原十人逐人对照](final_shell_20261213/final_shell.png)
 
-图中列出同一组原十人的历史实现比较。末轮分壳对应当前计算规则。原始资料见[全程分壳历史报告](paired_shell_20261213/README.md)、[末轮复核历史报告](final_shell_20261213/README.md)和[新四人的历史分组数据](../../validation/standard/independent/summary-three/summary.csv)。图中的统计方式用于解释实现选择，现行调用不需要选择版本。
+图中列出同一组原十人的历史实现比较。末轮分壳对应无 TOPUP 时的统计方式。原始资料见[全程分壳历史报告](paired_shell_20261213/README.md)、[末轮复核历史报告](final_shell_20261213/README.md)和[新四人的历史分组数据](../../validation/standard/independent/summary-three/summary.csv)。图中的统计方式用于解释实现选择，现行调用不需要选择版本。
 
 ### 历史对照 · 2026-12-13 的 H200 执行优化
 
@@ -274,7 +293,7 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 全视野参数更新从 33.54 秒降至 9.60 秒，去畸变从 15.60 秒降至 3.47 秒，壳间配准从 38.60 秒降至 23.06 秒。高斯过程拟合从 4.35 秒增至 4.65 秒。新版峰值分配 3.16 GB，保留 5.59 GB。[一键复测、逐轮时钟和全部分步骤结果](../../validation/eddy/optimizations/20261213_h200/README.md)
 
-**带 TOPUP 的默认八轮**在同一例 52 帧上另测一对，旧版 305.69 秒，新版 73.69 秒，观察到 4.15 倍加速。9 份科研文件全部匹配。双方复用同一份 TOPUP 系数和运动参数，用时不含场估计。这一对只比较新旧 FNIT，未运行对应的 FSL 八轮参考。[八轮记录](../../validation/eddy/optimizations/20261213_h200/topup8.json)
+**12 月 13 日旧版带 TOPUP 的默认八轮**在同一例 52 帧上另测一对，旧版 305.69 秒，新版 73.69 秒，观察到 4.15 倍加速。9 份科研文件全部匹配。双方复用同一份 TOPUP 系数和运动参数，用时不含场估计。这一对只比较新旧 FNIT，未运行对应的 FSL 八轮参考。[八轮记录](../../validation/eddy/optimizations/20261213_h200/topup8.json)
 
 ![裁切 22 帧的校正信号和视野边界误差](../../validation/eddy/optimizations/20261213_h200/eddy22.png)
 
@@ -307,7 +326,8 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
-| 2026-12-13 | 当前实现 | 固定运动拟合与最终分壳复核，核对运动与旋转方向 | [新 4 人](../../validation/standard/independent/README.md)及[原 10 人](final_shell_20261213/README.md) |
+| 2026-12-14 | 三壳修复 | 有 TOPUP 时按壳迭代、缩小初始配准步长。两种入口均过滤不可靠的逆场预测。 | [四例 117 帧和两例 52 帧](../../validation/eddy/topup117/README.md) |
+| 2026-12-13 | 无 TOPUP | 固定运动拟合与最终分壳复核，核对运动与旋转方向 | [新 4 人](../../validation/standard/independent/README.md)及[原 10 人](final_shell_20261213/README.md) |
 | 2026-12-13 | 历史消融 | 对比切片统计和场偏移拟合对运动及影像的影响 | [测试与参数检查](../../tests/eddy/test_cpu_reference_options.py) |
 | 2026-12-13 | H200 | 样条预滤波、重复配准和离群重算加速，新增最终视野选项 | [真实双壳对照](../../validation/eddy/optimizations/20261213_h200/README.md) |
 | 2026-10-02 | b3ccafe0 | SynthStrip及匹配TOPUP上游重新配对 | [一例完整105帧](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json) |

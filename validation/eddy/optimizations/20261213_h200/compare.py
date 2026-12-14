@@ -126,7 +126,9 @@ def current(args):
         check(header["inputs"] == inputs and header["source"] == sources and
               header["script"] == digest(Path(__file__).with_name("measure.py")),
               "unexpected source or measurement inputs")
-        check(qc["outlier_check"] == header["outlier_check"] == "within_shell_after_registration"
+        expected_check = "within_shell_each_iteration" if args.topup else "within_shell_after_registration"
+        check(qc["outlier_check"] == header["outlier_check"] == expected_check
+              and qc.get("outlier_inverse_jacobian_max") == 3.0
               and qc["gp_seed_override"] == 12345 and qc["tf32"] and header["output_fov"] == "fsl_cuda"
               and qc["output_fov"] == header["output_fov"] and header["topup"] == bool(args.topup)
               and header["iterations"] == (8 if args.topup else 2), "wrong EDDY configuration")
