@@ -50,7 +50,15 @@ bash run_candidate.sh "$ROOT" sequence2 sub-01 "$GPU_INDEX" "$CPU_PAIR"
 
 官方参考镜像为 `nipreps/fmriprep:25.2.4`，在隔离环境内使用同人已有完整重建，必须传入 `--fs-no-resume`。官方关键参数为 `--fs-subjects-dir`、`--ignore slicetiming fieldmaps`、`--output-spaces T1w MNI152NLin6Asym:res-2`、`--cifti-output 91k`。原始输入、几何、运行参数和许可均留在运行环境。参考端只进行单次联合命令计时。
 
-首次参考 `ref01` 的 Atropos 阶段崩溃，保留记录，排除本次尝试的时间和输出。第 1 人改为全新工作目录的完整重试 `ref01b`，继续使用原有的同人重建和相同参数。第 2 至 10 人仍使用 `ref02` 到 `ref10`。仅凭启动回执不计为完成。评分要求官方程序退出码为零、产物完整且校验通过。
+首次参考 `ref01` 的 PRoot 进程返回 0，但日志报告 Atropos 和两个 MSMSulc 节点失败，留下 3 份崩溃文件。回执的两份 BOLD 相关文件都是参考帧，缺少三份正式时序。保留该次记录，排除其时间和输出。第 1 人改为全新工作目录的完整重试 `ref01b`，继续使用原有的同人重建和相同参数。第 2 至 10 人仍使用 `ref02` 到 `ref10`。
+
+参考验收同时检查以下条件。单例评分与批量队列都从原始文件重新判定。
+
+1. 原始退出码为 0，受试者、镜像、固定参数与本次指定批次相符。
+2. 日志中存在 `fMRIPrep finished successfully!`，且没有 `ERROR`、节点出错、`Saving crash info` 或工作流失败标记。[官方 25.2.4 入口](https://github.com/nipreps/fmriprep/blob/25.2.4/fmriprep/cli/run.py#L137-L160)在工作流无异常返回后写入成功标记。运行目录中不能有崩溃文件。
+3. 同一次任务的 MNI、T1w、fsLR 91k 时序文件各有且仅有一个，位于指定输出目录。每份大小超过 100,000 字节，与原回执逐项一致。NIfTI 头必须显示 184 帧和 TR 2.5 秒，MNI 网格为 91 × 109 × 91。CIFTI 头必须为 184 × 91,282，文件至少容纳头部和全部样本。随后评分器还会读取实际信号、核对时间轴及物理坐标。
+
+公开复测脚本在 `receipt.json` 中分别记录原始 `returncode` 和 `acceptance`。日志旁的 `.exit` 保留原始返回码，`.accepted` 为 1 表示验收通过。进程返回 0 但验收失败时，复测脚本退出 12。现有现场回执无需改写。汇总中 `reference_raw_zero` 仅计原始 0 退出，`counts.reference_ok` 仅计通过验收者，`reference_rejected` 列出当前清单中未通过的参考编号。重试前的失败批次不在正式清单中。
 
 参考目录为 `runs/finish2226/fprep/refXX`。其中 `checked.json` 的 `t1_sha256`、`bold_sha256`、`json_sha256`、`surface_hashes` 必须与 `running.json` 及 `receipt.json` 的 `inputs` 一致。启动回执含 `subject`、`image`、`command`、`node`，完成回执含 `subject`、`returncode`、`elapsed_s`。参考衍生图像位于 `out/sub-XX/ses-test/func`。两端的三份 BIDS 文件和 16 份解剖输入逐项校验 SHA-256。评分开始和结束时复核回执及图像哈希。
 
@@ -97,9 +105,22 @@ python score_queue.py --root "$ROOT" --manifest pairs.json \
 
 ## 如何解释结果
 
-- `status.json` 的 `counts` 分开列出退出成功的两端和已配对人数。`candidate_medians` 仅统计成功候选，`paired_medians` 仅统计成功配对。`subjects.csv` 保留全部十个名额、单人时钟、半球质控和分数。`structures.csv` 为每个已配对样本的 21 组脑结构。`sequenceN/refXX/paired.json` 含逐项哈希、计时和误差。
+- `status.json` 的 `counts` 分开列出候选成功、参考验收通过和已配对人数。`candidate_medians` 仅统计成功候选，`paired_medians` 仅统计成功配对。`subjects.csv` 保留全部十个名额、原始参考退出码、验收状态、单人时钟、半球质控和分数。`structures.csv` 为每个已配对样本的 21 组脑结构。`sequenceN/refXX/paired.json` 含逐项哈希、计时和误差。
 - `fnit_volume_api_s` 为嵌套体积 API，`fnit_joint_api_s` 包含这一次体积处理和后续表面处理。二者由 CUDA 同步围住。`fnit_process_s` 另计整个 Python 进程，含导入、输入核对与输出审计。`reference_joint_s` 为官方单次联合命令墙钟。两端主机和计时范围有差异，分别列秒数。没有官方独立体积时钟。
 - MNI 主指标在 228,483 个固定模板脑体素上计算。另列官方 BOLD 脑掩膜结果。T1w 只在原生网格一致且不超过 50 万个体素时附加全网格得分。不同网格不做额外插值。CIFTI 要求 184 × 91,282，时间轴起点、步长、表面顶点及体积位置一致。将 59,412 个皮层顶点、31,870 个体积位置和各脑结构分开汇总。
 - 每个位置跨帧求 Pearson 相关，再在每人内部求均值。恒定序列令相关未定义，单列数量。NRMSE 为全部逐帧误差的均方根除以参考信号均方根，保留全零位置。最终取逐人中位数。软件一致性结果不代表医学有效性。
+
+## 导出复核结果
+
+[export_scores.py](export_scores.py) 从指定评分目录加载状态、逐人汇总、配对回执和结构表，交叉核对时间、输入与程序版本、参考验收、21 组结构的点数和相关、误差、全零信号及左右翻面计数。导出只保留公开编号和核准字段，不写主机名、路径、日志或许可。跨主机只列绝对耗时。
+
+```bash
+# 校验当前快照，不写文件。
+python export_scores.py --scores "$ROOT/runs/finish2226/fmri/score1" --manifest pairs.json
+# 只有 10/10 完整配对且没有任何错误才能生成终版。指定一个全新输出目录。
+python export_scores.py --scores "$ROOT/runs/finish2226/fmri/score1" --manifest pairs.json --output "$EXPORT_DIR"
+```
+
+终版包含 `summary.json`、`subjects.csv`、`structures.csv` 和 `structure_summary.csv`。如需阶段结果，另加 `--preview`，文件名均带 `preview_` 且 `final` 为假。尚无配对时只有预览汇总和逐人进度表。
 
 参考实现见 [fMRIPrep](https://github.com/nipreps/fmriprep/tree/25.2.4) 和 [Connectome Workbench](https://github.com/Washington-University/workbench)。方法详见 [Esteban 等，Nature Methods，2019](https://doi.org/10.1038/s41592-018-0235-4)。

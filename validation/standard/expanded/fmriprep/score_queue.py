@@ -13,8 +13,10 @@ import traceback
 
 if __package__:
     from .pair_fmri import candidate_qc, digest, pair, read_json, require
+    from .official_reference import reference_acceptance
 else:
     from pair_fmri import candidate_qc, digest, pair, read_json, require
+    from official_reference import reference_acceptance
 
 
 def now():
@@ -76,10 +78,12 @@ def clocks(root, subject, sequence, tag):
     if (ref / "receipt.json").is_file():
         r = read_json(ref / "receipt.json")
         require(r["subject"] == subject, "reference subject")
-        if r["returncode"] == 0:
+        verdict = reference_acceptance(root, subject, tag, r)
+        row.update(reference_rc=verdict["returncode"], reference_crash_files=verdict["crash_files"])
+        if verdict["accepted"]:
             row.update(reference_ok=True, reference_joint_s=r["elapsed_s"])
         else:
-            row["reference_error"] = r["returncode"]
+            row["reference_error"] = "|".join(verdict["reasons"])
     elif (ref / "running.json").is_file():
         row["reference_started"] = True
     return row
@@ -97,6 +101,8 @@ def aggregate(out, rows, results, manifest_sha):
               ("candidate_ok", "reference_ok", "paired", "candidate_error", "reference_error", "score_error")}
     paired = [r for r in rows if r.get("paired")]
     summary = dict(updated_at=now(), expected=10, manifest_sha256=manifest_sha, counts=counts,
+                   reference_raw_zero=sum(r.get("reference_rc") == 0 for r in rows),
+                   reference_rejected=[r["subject"] for r in rows if r.get("reference_error")],
                    missing=[r["subject"] for r in rows if not r.get("paired")],
                    qc_warning=[r["subject"] for r in rows if r.get("orientation") == "warning"],
                    paired_medians={}, paired_sums={})
@@ -138,6 +144,12 @@ def refresh(root, out, spec, errors):
                         res = read_json(saved)
                         require((res["sequence"], res["reference_tag"], res["subject"]) == key, "stale pair")
                         base = root / "runs/finish2226"
+                        ref = read_json(base / "fprep" / tag / "receipt.json")
+                        require(res.get("reference_acceptance") == reference_acceptance(root, subject, tag, ref),
+                                "reference acceptance changed")
+                        require(res["scorer"] == digest(Path(__file__).with_name("pair_fmri.py")) and
+                                res["validator_sha256"] == digest(Path(__file__).with_name("official_reference.py")),
+                                "stale scorer")
                         require(res["sha256"]["candidate_receipt"] == digest(base / "fmri" / sequence / subject /
                                                                               "candidate.json"), "changed candidate")
                         require(res["sha256"]["reference_receipt"] == digest(base / "fprep" / tag / "receipt.json"),

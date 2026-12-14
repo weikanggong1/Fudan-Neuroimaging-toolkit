@@ -1,6 +1,7 @@
 """Independent, offline reference for ds000114 using a prepared fMRIPrep 25.2.4 filesystem."""
 import argparse
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -49,6 +51,86 @@ def reference_args(subject):
             "--output-spaces", "T1w", "MNI152NLin6Asym:res-2", "--cifti-output", "91k",
             "--nprocs", "6", "--omp-nthreads", "4", "--mem", "24000", "--random-seed", "1234",
             "--skull-strip-fixed-seed", "-w", "/work"]
+
+
+def valid_header(image, kind):
+    """Inspect only headers here. The scorer checks physical grids, coordinates and signals."""
+    opener = gzip.open if image.name.endswith(".gz") else open
+    with opener(image, "rb") as stream:
+        header = stream.read(544)
+    if len(header) < 348:
+        return False
+    endian = "<" if struct.unpack_from("<i", header)[0] in (348, 540) else ">"
+    size = struct.unpack_from(endian + "i", header)[0]
+    if size == 348 and header[344:347] == b"n+1":
+        dims = struct.unpack_from(endian + "8h", header, 40)
+        tr = struct.unpack_from(endian + "f", header, 92)[0]
+    elif size == 540 and len(header) >= 540 and header[4:7] == b"n+2":
+        dims = struct.unpack_from(endian + "8q", header, 16)
+        if kind == "cifti":
+            bits = struct.unpack_from(endian + "h", header, 14)[0]
+            offset = struct.unpack_from(endian + "q", header, 168)[0]
+            return (dims[:7] == (6, 1, 1, 1, 1, 184, 91282) and bits in (32, 64) and offset >= 544
+                    and image.stat().st_size >= offset + 184 * 91282 * (bits // 8))
+        tr = struct.unpack_from(endian + "d", header, 136)[0]
+    else:
+        return False
+    return (kind in ("mni", "t1w") and dims[0] == 4 and min(dims[1:4]) > 0 and dims[4] == 184
+            and abs(tr - 2.5) < 1e-5 and (kind != "mni" or dims[1:4] == (91, 109, 91)))
+
+
+def reference_acceptance(root, subject, tag, receipt):
+    """Validate the selected official run independently of its wrapper exit status."""
+    require(re.fullmatch(r"sub-(?:0[1-9]|10)", subject) and
+            re.fullmatch("ref" + subject[-2:] + r"[a-z]?", tag), "reference identity")
+    folder = root / "runs/finish2226/fprep" / tag
+    log = root / "logs/finish2226/fprep" / (tag + ".log")
+    reason = []
+    rc = receipt.get("returncode")
+    if type(rc) is not int or rc != 0:
+        reason.append("nonzero_exit")
+    if (receipt.get("subject") != subject or receipt.get("image") != IMAGE
+            or receipt.get("command") != reference_args(subject)):
+        reason.append("protocol")
+    log_data = log.read_bytes() if log.is_file() else b""
+    # fMRIPrep 25.2.4 cli/run.py only emits this in the workflow's successful else branch.
+    if b"fMRIPrep finished successfully!" not in log_data:
+        reason.append("no_success_marker")
+    if re.search(rb"Saving crash info|\bERROR\b|\[Node\] Error on|fMRIPrep failed:", log_data):
+        reason.append("logged_failure")
+    crashes = sum(1 for _, _, files in os.walk(folder) for name in files
+                  if re.match(r"^crash(?:[._-]|$)", name, re.IGNORECASE))
+    if crashes:
+        reason.append("crash_files")
+    out = folder / "out"
+    func = out / subject / "ses-test/func"
+    stem = f"{subject}_ses-test_task-fingerfootlips_"
+    sizes = {}
+    for key, pattern in [("mni", "space-MNI152NLin6Asym_res-2_desc-preproc_bold.nii.gz"),
+                         ("t1w", "space-T1w*_desc-preproc_bold.nii.gz"),
+                         ("cifti", "space-fsLR_den-91k*bold.dtseries.nii")]:
+        matches = list(func.glob(stem + pattern))
+        if len(matches) != 1:
+            reason.append(key + "_missing_or_duplicate")
+            continue
+        image = matches[0]
+        if not image.is_file() or not image.resolve().is_relative_to(out.resolve()):
+            reason.append(key + "_path")
+            continue
+        size = image.stat().st_size
+        sizes[key] = size
+        if size <= 100_000 or receipt.get("products", {}).get(str(image.relative_to(out))) != size:
+            reason.append(key + "_size")
+            continue
+        try:
+            if not valid_header(image, key):
+                reason.append(key + "_header")
+        except (OSError, EOFError, struct.error):
+            reason.append(key + "_unreadable")
+    if "acceptance" in receipt and receipt["acceptance"].get("accepted") is not True:
+        reason.append("launcher_rejected")
+    return dict(accepted=not reason, returncode=rc, reasons=reason, crash_files=crashes, product_bytes=sizes,
+                log_sha256=hashlib.sha256(log_data).hexdigest())
 
 
 def image_config():
@@ -167,14 +249,20 @@ def run(root, subject, tag, cores):
             run["returncode"] = job.wait()
             run["elapsed_s"] = time.monotonic() - t
         run["end"] = time.time()
-        if run["returncode"] == 0:
-            verify_geometry(inputs, q / "fs" / subject)
         run["products"] = {str(f.relative_to(q / "out")): f.stat().st_size for f in (q / "out").rglob("*bold*")
                            if f.name.endswith((".dtseries.nii", ".nii.gz"))}
+        run["acceptance"] = reference_acceptance(root, subject, tag, run)
+        try:
+            verify_geometry(inputs, q / "fs" / subject)
+        except (OSError, ValueError):
+            run["acceptance"]["accepted"] = False
+            run["acceptance"]["reasons"].append("geometry_changed")
         write_json(q / "receipt.json", run)
         (logs / f"{tag}.exit").write_text(f"{run['returncode']}\n")
-        print(subject, tag, run["returncode"], run["elapsed_s"])
-        return run["returncode"]
+        accepted = run["acceptance"]["accepted"]
+        (logs / f"{tag}.accepted").write_text(f"{int(accepted)}\n")
+        print(subject, tag, "raw_exit", run["returncode"], "accepted", accepted, run["elapsed_s"])
+        return run["returncode"] or (0 if accepted else 12)
 
 
 if __name__ == "__main__":

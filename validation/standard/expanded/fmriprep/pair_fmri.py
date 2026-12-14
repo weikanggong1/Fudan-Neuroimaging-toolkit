@@ -12,8 +12,10 @@ import numpy as np
 
 if __package__:
     from .fmri_metrics import require, read_json, stats
+    from .official_reference import reference_acceptance
 else:
     from fmri_metrics import require, read_json, stats
+    from official_reference import reference_acceptance
 
 
 REVISION = "aea578c4ca101acc8b760c424dc2e8d07432b7c3"
@@ -130,6 +132,8 @@ def check_pair(root, sub, sequence, tag):
     hashes = {k: digest(p) for k, p in records.items()}
     candidate = read_json(records["candidate_receipt"], hashes["candidate_receipt"])
     ref = read_json(records["reference_receipt"], hashes["reference_receipt"])
+    acceptance = reference_acceptance(root, sub, tag, ref)
+    require(acceptance["accepted"], "reference rejected: " + ",".join(acceptance["reasons"]))
     launch = read_json(records["reference_launch"], hashes["reference_launch"])
     checked = read_json(records["reference_inputs"], hashes["reference_inputs"])
     require(candidate["subject"] == ref["subject"] == sub and ref["returncode"] == 0, "reference mismatch")
@@ -168,12 +172,12 @@ def check_pair(root, sub, sequence, tag):
     wall, = re.findall(rf" {sub} exit=0 process_ns=([0-9]+)", log)
     process_s = int(wall) / 1e9
     require(process_s >= candidate["full_seconds"], "invalid candidate wall clock")
-    return fnit_path, ref_path, candidate, ref, launch["node"] == candidate["host"], hashes, process_s
+    return fnit_path, ref_path, candidate, ref, launch["node"] == candidate["host"], hashes, process_s, acceptance
 
 
 def pair(root, sub, sequence, tag):
     start = time.perf_counter()
-    fnit_path, ref_path, candidate, ref, same_host, hashes, process_s = check_pair(root, sub, sequence, tag)
+    fnit_path, ref_path, candidate, ref, same_host, hashes, process_s, acceptance = check_pair(root, sub, sequence, tag)
     qc = candidate_qc(fnit_path, candidate)
     stem = f"{sub}_ses-test_task-fingerfootlips"
     func = ref_path / "out" / sub / "ses-test/func"
@@ -206,7 +210,10 @@ def pair(root, sub, sequence, tag):
         t1_grid["full_grid"] = stats(np.asarray(a.dataobj).reshape(-1, 184).astype(float),
                                      np.asarray(b.dataobj).reshape(-1, 184).astype(float))
     require(before == {k: digest(p) for k, p in paths.items()}, "output changed while scoring")
+    require(acceptance == reference_acceptance(root, sub, tag, ref), "reference state changed during scoring")
     return dict(subject=sub, sequence=sequence, reference_tag=tag, candidate_sha=candidate["revision"],
+                driver_sha256=candidate["driver_sha256"], source_sha256=candidate["source_sha256"],
+                reference_acceptance=acceptance, validator_sha256=digest(Path(__file__).with_name("official_reference.py")),
                 device=candidate["gpu"], peak_bytes=candidate["full_peak"], orientation=candidate["orientation"], qc=qc,
                 time_scope="one joint reference launch, FNIT volume nested in the continuous API",
                 reference_image=IMAGE, same_host=same_host, geometry_checks=16, input_checks=3,
