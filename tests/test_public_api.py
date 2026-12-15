@@ -94,8 +94,6 @@ def test_in_scope_console_script_targets_resolve():
     project = (root / "pyproject.toml").read_text()
     block = project.split("[project.scripts]", 1)[1].split("\n[", 1)[0]
     excluded = {
-        "fnit-setup-recon-all-assets",
-        "fnit-recon-all",
         "fnit-normalize",
         "fnit-normalize-aseg",
         "fnit-fmri",
@@ -200,7 +198,6 @@ def test_public_feature_sources_do_not_import_banned_packages():
         project_root / "pyproject.toml", expand=False
     )["tool"]["setuptools"]["packages"]["find"].get("exclude", [])
     assert not (root / "gems" / "native_samseg").exists()
-    excluded = {"recon_all", "connectome", "fmri"}
     banned = {
         "surfa", "dipy", "trx", "nipype", "fmriprep", "smriprep",
         "qsiprep", "qsirecon", "mriqc", "cpac",
@@ -210,8 +207,6 @@ def test_public_feature_sources_do_not_import_banned_packages():
     for path in root.rglob("*.py"):
         package = ".".join(("fnit", *path.relative_to(root).parent.parts))
         if any(fnmatchcase(package, pattern) for pattern in distribution_excludes):
-            continue
-        if excluded.intersection(path.relative_to(root).parts):
             continue
         scanned.append(path)
         source = path.read_text()
@@ -225,6 +220,7 @@ def test_public_feature_sources_do_not_import_banned_packages():
                     )
     assert root / "gems" / "pipeline.py" in scanned
     assert root / "gems" / "output.py" in scanned
+    assert root / "recon_all" / "mesh_recon_gpu.py" in scanned
     assert not violations, "\n".join(violations)
 
 
@@ -233,13 +229,16 @@ def test_surfa_is_not_an_install_dependency():
     project = (root / "pyproject.toml").read_text()
     default_dependencies = project.split("dependencies = [", 1)[1].split("]", 1)[0]
     assert "surfa" not in default_dependencies
-    assert 'recon-all-python-stages = [' in project
+    assert "recon-all-python-stages" not in project
     assert "surfa==" not in project
     assert "connectome-legacy" not in project
 
     default_environment = (root / "environment.yml").read_text()
-    recon_environment = (root / "environment-recon-all-cpp.yml").read_text()
+    assert not (root / "environment-recon-all-cpp.yml").exists()
     assert "surfa==" not in default_environment
     assert "- -e .\n" in default_environment
-    assert "surfa==" not in recon_environment
-    assert "-e .[recon-all-python-stages]" in recon_environment
+    assert "simpleitk" not in project.lower()
+    assert "simpleitk" not in default_environment.lower()
+    assert "libitk" not in default_environment.lower()
+    assert "fnit-recon-all-mesh" not in project
+    assert "fnit-verify-recon-all-python" not in project

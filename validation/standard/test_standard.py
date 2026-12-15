@@ -106,6 +106,43 @@ def test_reference_recipe_isolation(tmp_path):
     assert "--keepgeom" not in anatomy.command("FNIT_SynthSeg", "a", "b")
 
 
+def test_recon_recipe_selects_mesh_without_launching_reference(tmp_path, monkeypatch):
+    """Check dispatch only. Do not run reconstruction or an original program."""
+    from argparse import Namespace
+    from fnit.recon_all import native_free
+    from . import suite
+
+    name = "FNIT_recon_all"
+    spec = {
+        "args": ["{raw_t1}", "{out}/case", "--device", "{device}",
+                 "--weights-dir", "{data}/weights", "--assets-dir", "{data}/mesh"],
+        "reference": ["recon-all", "-i", "{raw_t1}", "-sd", "{out}", "-s", "case", "-all"],
+        "outputs": {"aseg": ["case/mri/aseg.mgz", "case/mri/aseg.mgz", "labels"]},
+    }
+    assert suite.route(name, Namespace(plans={}, groups={})) is None
+    assert suite.route(name, Namespace(plans={name: spec})) == "standard"
+    t1 = str(tmp_path / "t1.nii.gz")
+    record, captured = {}, {}
+
+    def capture(**options):
+        captured.update(options)
+        return {"page_policy": "inherited"}
+
+    monkeypatch.setattr(native_free, "run_recon_all_python", capture)
+    reference, execute, pairs = recipes.build(name, {"raw_t1": t1}, tmp_path, "cuda:2",
+                                              spec, "sub-06", tmp_path, record)
+    execute()
+    assert captured["backend"] == "mesh" and captured["device"] == "cuda:2"
+    assert captured["t1"] == Path(t1)
+    assert captured["subject_dir"] == tmp_path / "candidate/case"
+    assert captured["weights_dir"] == tmp_path / "weights"
+    assert captured["assets_dir"] == tmp_path / "mesh"
+    assert reference == ["recon-all", "-i", t1, "-sd", str(tmp_path / "reference"),
+                         "-s", "case", "-all"]
+    assert pairs == [("aseg", tmp_path / "candidate/case/mri/aseg.mgz",
+                      tmp_path / "reference/case/mri/aseg.mgz", "labels")]
+
+
 def test_external_acquisition_not_mapped_to_standard(tmp_path):
     d = tmp_path/"different-scan"
     d.mkdir()

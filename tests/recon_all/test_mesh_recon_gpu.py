@@ -34,7 +34,7 @@ def test_asset_verification_offline(tmp_path):
 
 def test_cannot_run_on_cpu(tmp_path):
     with pytest.raises(ValueError, match="CUDA device"):
-        run_mesh_recon("missing.nii", tmp_path / "new", tmp_path, device="cpu")
+        run_mesh_recon("missing.nii", tmp_path / "new", tmp_path, weights_dir=tmp_path, device="cpu")
     assert not (tmp_path / "new").exists()
 
 

@@ -292,19 +292,18 @@ def test_output_folder_symlink_into_subject_rejected(setup, tmp_path):
 def test_recon_options_file_resources_resolve_against_json_directory(tmp_path, monkeypatch):
     config = tmp_path / "config"; config.mkdir()
     path = config / "recon.json"
-    path.write_text(json.dumps({"weights_dir": "weights", "assets_dir": "assets", "native_bin_dir": "bin", "threads": 4}))
+    path.write_text(json.dumps({"weights_dir": "weights", "assets_dir": "assets", "threads": 4}))
     monkeypatch.chdir(tmp_path)
     options = load_recon_options(path)
-    assert options["weights_dir"] == str(config / "weights") and options["native_bin_dir"] == str(config / "bin")
+    assert options["weights_dir"] == str(config / "weights") and options["assets_dir"] == str(config / "assets")
     assert options["threads"] == 4
 
 
 def test_recon_options_inline_resources_resolve_against_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    options = load_recon_options(json.dumps({"weights_dir": "weights", "assets_dir": "assets", "native_bin_dir": "./bin"}))
+    options = load_recon_options(json.dumps({"weights_dir": "weights", "assets_dir": "assets"}))
     assert options["weights_dir"] == str(tmp_path / "weights")
     assert options["assets_dir"] == str(tmp_path / "assets")
-    assert options["native_bin_dir"] == str(tmp_path / "bin")
 
 
 @pytest.mark.parametrize("as_file", [False, True])

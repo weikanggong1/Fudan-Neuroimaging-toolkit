@@ -2,7 +2,7 @@
 
 **2026-12-12 兼容修复** 在 H200 的 Triton 3.6 上，原先直接访问的私有函数 `_path_to_binary` 已移除，导致首次编译前抛出 `AttributeError`。新版本优先保留 Triton 3.1 的路径缓存检查，在 3.6 上通过 `get_ptxas(arch)` 读取实际编译器，继续核对路径、文件哈希和版本。未初始化 CUDA 时按普通 NVIDIA 编译器检查。未识别接口或路径不匹配仍报错。已在 CUDA 13.0 的 H200 上用两个[真实 T1w](MESH_GPU.md)验证。若系统有多套 CUDA，在进入 Python 前将 `TRITON_PTXAS_PATH` 指向与 PyTorch CUDA 版本相符的可执行文件。
 
-[重建入口](README.md) · [Python 安装与预检](PYTHON_RUNTIME_INSTALL.md) · [GPU 距离阶段](TOPOLOGY_GPU_DISTANCE_FITNESS.md)
+[重建入口](README.md) · [资源安装与预检](README.md#resources) · [GPU 距离阶段](TOPOLOGY_GPU_DISTANCE_FITNESS.md)
 
 ## 1. 功能与范围
 
@@ -42,16 +42,14 @@ compiler_runtime = configure_triton_compiler(
 
 ## 3. 安装与命令行
 
-主页 [`environment.yml`](../../environment.yml) 声明 PyTorch 2.5.1、CUDA 11.8、`cuda-nvcc=11.8` 和 Triton 3.1.0。预检入口只调用只读核验，不编译或执行科学内核：
+按[主页环境](../../environment.yml)安装后，可单独核对当前 Python 环境中 CUDA 编译器的版本和摘要。
 
 ```bash
-conda env create -f environment.yml
 conda activate fnit
-fnit-verify-recon-all-python --assets-dir /data/verified_assets \
-  --output /data/new_runtime_check.json
+python -c 'from fnit.recon_all.triton_runtime import inspect_triton_compiler; print(inspect_triton_compiler(device="cuda:0"))'
 ```
 
-`--assets-dir` 为已授权的资源目录，可省略以只检查依赖；`--output` 为 JSON 结果路径。需要显式编译器时，应先在当前进程环境设置 `TRITON_PTXAS_PATH` 为已核验文件，再调用完整重建。这个 helper 没有独立的影像处理 CLI；`fnit-verify-recon-all-python` 成功也不是 CUDA 实际执行或干净环境整例证明。
+如要指定编译器，在启动 Python 前设置 `TRITON_PTXAS_PATH` 指向已核验的文件。此处只检查编译器，完整流程及资产核验见[重建说明](README.md)。
 
 ## 4. 原软件对应关系
 

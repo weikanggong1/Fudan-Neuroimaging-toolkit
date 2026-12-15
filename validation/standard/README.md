@@ -1,5 +1,7 @@
 # FNIT 三模态配对基准
 
+[2026-12-15 · 默认 CUDA 网格重建的单人复核](expanded/mesh_default/README.md)　`FNIT_recon_all` 默认使用网格流程。独立检查覆盖 261 项输出。DK 68 区宏 Dice 为 0.868745，未达 0.99。该次单例不并入早期十人汇总。标准套件仍需[单独配置重建对照](extensions.md#个体分析与流程)。
+
 [2026-12-15 · 独立求解器、白质编辑、曲率和网格重建](expanded/standalone/README.md)
 
 历史对照使用当时绑定的源码和参数。已退出主线的实验脚本、失败尝试和冻结源码可以在[清理前的只读版本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation)复查。当前基准入口及已发表的原始计时、评分记录均保留。

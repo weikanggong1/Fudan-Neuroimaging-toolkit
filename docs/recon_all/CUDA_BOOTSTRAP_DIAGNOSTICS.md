@@ -1,5 +1,7 @@
 # 半球worker的CUDA失败诊断
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/CUDA_BOOTSTRAP_DIAGNOSTICS.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 本次补充记录失败位置和启动参数，尚未证明或修复CUDA OOM机制。算法、精度、CPU线程预算、CUDA首次分配顺序及半球文件发布规则不变。
 
 原Python/CLI入口及参数不变。输入仍为自产subject及明确device、threads、workers；没有新增影像、权重或官方参考输入。正常输出仍由双侧成功屏障发布。

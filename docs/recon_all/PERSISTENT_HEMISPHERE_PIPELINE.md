@@ -1,5 +1,7 @@
 # recon-all 的持久双半球调度
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PERSISTENT_HEMISPHERE_PIPELINE.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 [重建入口](README.md) · [第二轮接线](ROUND2_INTEGRATION.md) · [线程与显存](HEMISPHERE_GPU_MEMORY.md)
 
 ## 1. 功能与流程
@@ -86,4 +88,4 @@ fnit-recon-all /data/public_T1w.nii.gz /data/new_subject \
 - 2026-10-11 前：逐组双侧 worker 与父进程缓存释放已有独立阶段证据。
 - 第二轮接线：新增持久 worker、阶段回执、逐阶段发布、共享缺陷顺序和单独终态指标；本页仅补齐已存在源码的使用约束，没有新增 MRI 实测。
 
-FNIT 实现见 [`hemisphere_pipeline.py`](../../src/fnit/recon_all/hemisphere_pipeline.py)、[`hemisphere_integration.py`](../../src/fnit/recon_all/hemisphere_integration.py)；参考源码见固定 [FreeSurfer recon-all](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)。算法背景：Fischl & Dale, *PNAS* 97:11050–11055 (2000), [DOI:10.1073/pnas.200033797](https://doi.org/10.1073/pnas.200033797)。
+FNIT 实现见 [`hemisphere_pipeline.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/hemisphere_pipeline.py)、[`hemisphere_integration.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/hemisphere_integration.py)；参考源码见固定 [FreeSurfer recon-all](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)。算法背景：Fischl & Dale, *PNAS* 97:11050–11055 (2000), [DOI:10.1073/pnas.200033797](https://doi.org/10.1073/pnas.200033797)。

@@ -1,5 +1,7 @@
 # 半球 worker 启动前的父进程 GPU 缓存释放
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/HEMISPHERE_GPU_MEMORY.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 [重建入口](README.md) · [阶段剖析与显存口径](PROFILING.md) · [半球线程预算](THREAD_BUDGET.md)
 
 ## 功能简介
@@ -171,7 +173,7 @@ recon-all -i "$raw_t1w_image" -s "$official_subject_id" \
 
 ## 参考文献与原实现
 
-- [FNIT 半球调度源码](../../src/fnit/recon_all/hemisphere_parallel.py)、[剖析器源码](../../src/fnit/recon_all/profiling.py)与[调度测试](../../tests/recon_all/test_hemisphere_parallel.py)。
+- [FNIT 半球调度源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/hemisphere_parallel.py)、[剖析器源码](../../src/fnit/recon_all/profiling.py)与[调度测试](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tests/recon_all/test_hemisphere_parallel.py)。
 - [PyTorch 2.5.1 的 empty_cache 与计数 API](https://github.com/pytorch/pytorch/blob/v2.5.1/torch/cuda/memory.py)、[native allocator 的缓存释放实现](https://github.com/pytorch/pytorch/blob/v2.5.1/c10/cuda/CUDACachingAllocator.cpp#L3092-L3094)及[指定设备同步实现](https://github.com/pytorch/pytorch/blob/v2.5.1/torch/cuda/__init__.py#L876-L885)。
 - [FreeSurfer 固定原实现代码库](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)与[官方 recon-all 说明](https://www.freesurfer.net/fswiki/recon-all)。
 - Fischl B. FreeSurfer. *NeuroImage*. 2012;62(2):774–781. [doi:10.1016/j.neuroimage.2012.01.021](https://doi.org/10.1016/j.neuroimage.2012.01.021)。

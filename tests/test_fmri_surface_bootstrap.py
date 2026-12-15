@@ -4,6 +4,8 @@ import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+from nibabel.freesurfer import io as fsio
 import pytest
 
 from fnit.fmri import cli, end_to_end, surface_pipeline as pipeline
@@ -88,7 +90,7 @@ def test_volume_options_cannot_change_run_identity(public_case, key):
 
 
 @pytest.mark.parametrize("backend", ["fnit", "provided"])
-def test_surface_routes_three_backends_and_persists_adapter_output(public_case, monkeypatch, backend):
+def test_surface_routes_two_backends_and_persists_adapter_output(public_case, monkeypatch, backend):
     calls = []
     def prepare(*args, **kwargs):
         calls.append((args, kwargs))
@@ -98,6 +100,10 @@ def test_surface_routes_three_backends_and_persists_adapter_output(public_case, 
     arguments = dict(public_case.arguments, recon_all_backend=backend)
     if backend != "provided":
         arguments.pop("recon_all")
+        middle = tuple(public_case.recon / f"surf/{hemi}.midthickness" for hemi in ("lh", "rh"))
+        for path in middle:
+            fsio.write_geometry(path, np.eye(3), np.array([[0, 1, 2]]))
+        arguments["recon_all_options"] = {"middle_surfaces": middle}
     pipeline.fMRISurface_pipeline(**arguments)
     assert calls[0][0][0] == public_case.source_t1
     assert calls[0][1]["backend"] == backend
@@ -105,7 +111,19 @@ def test_surface_routes_three_backends_and_persists_adapter_output(public_case, 
     assert f"desc-{backend}" in calls[0][1]["output_dir"].name
 
 
-def test_cli_accepts_raw_fnit_without_recon_input(monkeypatch):
+@pytest.mark.parametrize("backend", ["fnit", "provided"])
+def test_missing_middle_stops_before_volume(public_case, monkeypatch, backend):
+    arguments = dict(public_case.arguments, recon_all_backend=backend)
+    if backend == "fnit":
+        arguments.pop("recon_all")
+    else:
+        (public_case.recon / "surf/lh.midthickness").unlink()
+    monkeypatch.setattr(pipeline, "_ensure_surface_volume", lambda *a, **kw: pytest.fail("volume started"))
+    with pytest.raises(FileNotFoundError, match="middle_surfaces"):
+        pipeline.fMRISurface_pipeline(**arguments)
+
+
+def test_cli_accepts_fnit_with_matching_middle_pair(monkeypatch):
     captured = {}
     def surface(**kwargs):
         captured.update(kwargs)
@@ -114,8 +132,10 @@ def test_cli_accepts_raw_fnit_without_recon_input(monkeypatch):
     assert cli.main(["surface", "--bids-root", "raw", "--derivatives-root", "out",
                      "--subject", "CON01", "--surface-assets-dir", "assets",
                      "--recon-all-backend", "fnit", "--recon-all-weights-dir", "weights",
+                     "--middle-surfaces", "lh.graymid", "rh.graymid",
                      "--mni-template", "template.nii.gz"]) == 0
     assert captured["recon_all"] is None
     assert captured["recon_all_backend"] == "fnit" and captured["auto_volume"] is True
     assert captured["volume_options"]["mni_template"] == "template.nii.gz"
     assert captured["recon_all_options"]["weights_dir"] == "weights"
+    assert captured["recon_all_options"]["middle_surfaces"] == ["lh.graymid", "rh.graymid"]

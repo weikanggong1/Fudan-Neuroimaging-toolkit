@@ -1,5 +1,7 @@
 # 单 T1 N4 的独立 Python 库实现
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/N4_SIMPLEITK.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与范围
 
 `n4_simpleitk` 用 SimpleITK 的完整 N4 Python API 替代原版阶段程序。它执行缩小、四层偏置拟合、全分辨率 B-spline 重建、指数与除法，再复用 FNIT 的量化和 nibabel 文件写出；不执行 FreeSurfer 命令、不读取参考结果，也不是旧平滑残差近似。
@@ -177,7 +179,7 @@ Python数组主耗时分别为拟合180.697/180.031秒，重建0.249/0.354秒，
 
 ## 7. 原实现与参考文献
 
-- [FNIT独立N4 Python实现](../../src/fnit/recon_all/n4_simpleitk.py)
+- [FNIT独立N4 Python实现](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/n4_simpleitk.py)
 - [SimpleITK完整N4与全分辨率重建示例](https://simpleitk.readthedocs.io/en/master/link_N4BiasFieldCorrection_docs.html)
 - [SimpleITK N4参数接口](https://simpleitk.org/doxygen/latest/html/classitk_1_1simple_1_1N4BiasFieldCorrectionImageFilter.html)
 - [SimpleITK源码](https://github.com/SimpleITK/SimpleITK)、[ITK N4源码](https://github.com/InsightSoftwareConsortium/ITK/blob/v5.4.0/Modules/Filtering/BiasCorrection/include/itkN4BiasFieldCorrectionImageFilter.hxx)

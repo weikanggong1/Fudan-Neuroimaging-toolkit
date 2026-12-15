@@ -1,5 +1,7 @@
 # recon-all 第二轮候选后端的接线
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/ROUND2_INTEGRATION.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 [重建入口](README.md) · [持久半球调度](PERSISTENT_HEMISPHERE_PIPELINE.md) · [GPU 距离阶段](TOPOLOGY_GPU_DISTANCE_FITNESS.md)
 
 ## 1. 功能与流程
@@ -75,4 +77,4 @@ GCA 对应独立参考中的 `mri_em_register`，拓扑 GA 对应 `mris_fix_topo
 - 2026-10-14：冻结 f016 两例运行仅一例完成，拓扑质量和整例等效问题保留。
 - 2026-10-16：cbaffa 两例整例及 v2 事后评估已完成，未判定项见上方报告；v1 的 MGH 头量化误判单列为评估器历史问题，历史阶段 benchmark 仍绑定原版本。
 
-实现见 [`python_profile.py`](../../src/fnit/recon_all/python_profile.py)、[`native_free.py`](../../src/fnit/recon_all/native_free.py)、[`hemisphere_pipeline.py`](../../src/fnit/recon_all/hemisphere_pipeline.py)。原算法见固定[FreeSurfer 源码](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)及 Fischl, Liu & Dale, *IEEE TMI* 20:70–80 (2001), [DOI:10.1109/42.906426](https://doi.org/10.1109/42.906426)；GPU 核采用 [Triton](https://github.com/triton-lang/triton)。
+实现见 [`python_profile.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/python_profile.py)、[`native_free.py`](../../src/fnit/recon_all/native_free.py)、[`hemisphere_pipeline.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/hemisphere_pipeline.py)。原算法见固定[FreeSurfer 源码](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)及 Fischl, Liu & Dale, *IEEE TMI* 20:70–80 (2001), [DOI:10.1109/42.906426](https://doi.org/10.1109/42.906426)；GPU 核采用 [Triton](https://github.com/triton-lang/triton)。

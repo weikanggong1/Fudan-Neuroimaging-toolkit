@@ -87,7 +87,7 @@ python -m fnit.recon_all.mesh_topology_gpu /data/early/sub-06 --device cuda:0 \
 FNIT_TOPOLOGY_SUBJECT=/data/fnit/sub-06 python -m pytest -q tests/recon_all/test_mesh_topology_gpu.py
 ```
 
-完整的 T1w 重建使用[扩展模式](MESH_EXTENDED.md)的 `--extended` 参数。回归测试只把指定被试的上游文件链接到临时目录，生成候选后再进行 CPU 对照。
+[单人重建](README.md)默认包含这一阶段。回归测试只把指定被试的上游文件链接到临时目录，生成候选后再进行 CPU 对照。
 
 ## 4. FreeSurfer 对应命令
 

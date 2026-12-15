@@ -182,8 +182,7 @@ def prepare_bids_connectome(
     root.mkdir(parents=True, exist_ok=True)
     stages = {}
 
-    # Finish isolated FNIT reconstruction before DWI CUDA allocations exist.
-    # Otherwise the parent EDDY allocator and child reconstruction can coexist.
+    # Finish single-T1 mesh reconstruction before TOPUP/EDDY allocate CUDA tensors.
     name = f"sub-{subject.removeprefix('sub-')}"
     session_label = session or next((part[4:] for part in
         selected.image.relative_to(selected.root).parts if part.startswith("ses-")), None)

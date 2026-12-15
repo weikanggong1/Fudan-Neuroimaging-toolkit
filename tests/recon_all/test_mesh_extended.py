@@ -12,7 +12,7 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 
 def test_extended_never_falls_back_to_cpu(tmp_path):
     with pytest.raises(ValueError, match="CUDA"):
-        run_mesh_recon("missing", tmp_path/"out", tmp_path, device="cpu", extended=True)
+        run_mesh_recon("missing", tmp_path/"out", tmp_path, device="cpu", weights_dir=tmp_path)
     assert not (tmp_path/"out").exists()
 
 
@@ -20,7 +20,7 @@ def test_preserve_existing_subject(tmp_path, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     (tmp_path/"note").write_text("keep")
     with pytest.raises(ValueError, match="nonempty"):
-        run_mesh_recon("missing", tmp_path, tmp_path, extended=True)
+        run_mesh_recon("missing", tmp_path, tmp_path, weights_dir=tmp_path)
     assert (tmp_path/"note").read_text() == "keep"
 
 

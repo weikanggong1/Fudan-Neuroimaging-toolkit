@@ -1,5 +1,7 @@
 # 独立 Python recon-all：本轮合并与实测
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/INTEGRATION_RESULTS_20261011.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与范围
 
 本轮推进backend="python"独立候选，复用FNIT的PyTorch及Python/Numba算法；允许SimpleITK等Python库。生产候选不启动原版FreeSurfer阶段程序。混合native对照及公共默认尚未切换，十分钟目标、最终网格与整体指标等效仍未通过。

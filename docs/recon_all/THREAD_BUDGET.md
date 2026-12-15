@@ -1,5 +1,7 @@
 # recon-all 的 CPU 线程预算
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/THREAD_BUDGET.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能简介
 
 [`thread_budget.py`](../../src/fnit/recon_all/thread_budget.py) 为一个 Python 作用域设置 Torch CPU intraop 数量和当前调用线程的 Numba 工作掩码，默认各为 4，退出时恢复调用方设置。它没有影像输入、坐标变换或输出影像，不改变计算精度、CUDA allocator 或 GPU 选择。Torch、Numba 已在主页 Conda 环境中，无新增依赖。

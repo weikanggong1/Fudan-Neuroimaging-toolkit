@@ -9,8 +9,6 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
-import subprocess
-import sys
 import time
 import zipfile
 
@@ -24,13 +22,8 @@ _MANIFEST = "fnit-surface-reconstruction.json"
 _FILES = ("mri/orig.mgz", "mri/orig/001.mgz") + tuple(
     f"surf/{hemi}.{name}" for hemi in ("lh", "rh")
     for name in ("white", "pial", "sphere", "sphere.reg", "thickness", "sulc"))
-_FNIT_OPTIONS = {"threads", "weights_dir", "assets_dir", "native_bin_dir", "profile_stages",
-                 "cuda_allocator_cache", "hemisphere_workers", "native_optimizations"}
-_COMMON_OPTIONS = {"mris_expand_command", "native_bin_dir", "fs_license", "fsnative_to_t1w"}
-_FNIT_BIN_NAMES = ("fnit_n4_itk", "mri_em_register", "mri_segment",
-                   "mris_fix_topology_fnit", "mris_remove_intersection", "mris_inflate",
-                   "mris_place_surface", "mris_place_surface_white_fast", "mrisp_paint",
-                   "mri_label2vol", "mris_expand")
+_FNIT_OPTIONS = {"threads", "weights_dir", "assets_dir", "profile_stages", "cuda_allocator_cache"}
+_COMMON_OPTIONS = {"middle_surfaces", "fsnative_to_t1w"}
 
 
 @dataclass(frozen=True)
@@ -90,7 +83,7 @@ def _subject_files(subject, *, require_middle):
 
 
 def _validate_subject(subject, *, require_middle=True):
-    """验证 surface 所需 closure；完整 FNIT 的 138 项检查仍由成熟 API 执行。"""
+    """验证投影所需文件。重建接口负责标准 138 项及扩展 261 项检查。"""
     files = _subject_files(subject, require_middle=require_middle)
     orig = nib.load(str(subject / "mri/orig.mgz"))
     if (not isinstance(orig, nib.MGHImage) or orig.ndim != 3
@@ -211,16 +204,66 @@ def _prepare_fnit_t1(source, output):
                     "unknown_spatial_units": "retain source affine as millimeters" if units[0] == "unknown" else None}
 
 
-def _native_dir(options):
-    return Path(options.get("native_bin_dir") or os.environ.get("FNIT_RECON_ALL_BIN_DIR")
-                or Path(sys.prefix) / "bin").expanduser().resolve()
+def check_middle_inputs(recon_all, options, *, members=None):
+    """先检查中层面是否齐全，避免在缺面时启动耗时的 volume 与重建。"""
+    selected = "provided" if recon_all is not None else "fnit"
+    allowed = _COMMON_OPTIONS | (_FNIT_OPTIONS if selected == "fnit" else set())
+    unknown = set(options) - allowed
+    if unknown:
+        raise ValueError(f"unsupported {selected} reconstruction options: {sorted(unknown)}")
+    threads = options.get("threads", 4)
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError("reconstruction threads must be a positive integer")
+    if selected != "provided" and options.get("fsnative_to_t1w") is not None:
+        raise ValueError("fsnative_to_t1w is only for provided recon-all inputs")
+    explicit = options.get("middle_surfaces")
+    if explicit is not None:
+        if (not isinstance(explicit, (tuple, list)) or len(explicit) != 2
+                or any(not isinstance(item, (str, Path)) for item in explicit)):
+            raise ValueError("middle_surfaces must contain two paths in LH, RH order")
+        paths = {}
+        for hemi, path in zip(("lh", "rh"), explicit):
+            path = Path(path).expanduser().resolve()
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            if path.name.lower().startswith("rh." if hemi == "lh" else "lh."):
+                raise ValueError("middle_surfaces must be in LH, RH order")
+            if hemi == "rh" and path.samefile(paths["lh"]):
+                raise ValueError("middle_surfaces must be distinct files")
+            vertices, faces = fsio.read_geometry(str(path))
+            if (not len(vertices) or not len(faces) or not np.isfinite(vertices).all()
+                    or faces.min() < 0 or faces.max() >= len(vertices)):
+                raise ValueError(f"invalid {hemi} middle surface: {path}")
+            paths[hemi] = path
+        return paths
+    if recon_all is not None:
+        source = Path(recon_all).expanduser().resolve()
+        if source.is_dir():
+            subject = source / "FreeSurfer" if (source / "FreeSurfer").is_dir() else source
+            if all(_middle(subject, hemi) is not None for hemi in ("lh", "rh")):
+                return {}
+        elif source.is_file() and source.suffix.lower() == ".zip":
+            members = _zip_members(source) if members is None else members
+            if all(any(f"surf/{hemi}.{name}" in members for name in ("midthickness", "graymid"))
+                   for hemi in ("lh", "rh")):
+                return {}
+        else:
+            raise FileNotFoundError(source)
+    raise FileNotFoundError(
+        "Surface projection needs both midthickness/graymid surfaces. Supply a complete "
+        "reconstruction or middle_surfaces=(LH, RH) from the same mesh. T1w alone is insufficient.")
 
 
-def _executable(value):
-    executable = shutil.which(str(value))
-    if executable is None:
-        raise FileNotFoundError(f"executable not found: {value}")
-    return Path(executable).resolve()
+def _install_middle(subject, inputs, fingerprints):
+    """只补充缺项，保留已有面，已有同侧的显式输入须逐字节一致。"""
+    for hemi, path in inputs.items():
+        existing = _middle(subject, hemi)
+        if existing is None:
+            existing = subject / "surf" / f"{hemi}.graymid"
+            with path.open("rb") as reader, existing.open("xb") as writer:
+                shutil.copyfileobj(reader, writer)
+        if _sha256(existing) != fingerprints[hemi]:
+            raise ValueError(f"{hemi} middle_surfaces conflicts with the reconstruction or changed during copy")
 
 
 def _fnit_resources(options):
@@ -247,84 +290,29 @@ def _producer_fingerprint(backend):
 
 
 def _fnit_resource_fingerprint(weights, assets):
-    """逐文件核对固定清单及真实字节；相同资源路径的覆盖不能复用旧结果。"""
-    from fnit.weights import MODEL_FILES, WEIGHT_FILES
-    from fnit.recon_all.assets import CORE_ASSETS, ASSET_FILES
+    """离线核验重建使用的模型、图谱与两个网格模型及其模板。"""
+    from fnit.weights import MODEL_FILES, WEIGHT_FILES, verify_file
+    from fnit.recon_all.mesh_assets import verify_assets
+    from fnit.recon_all.mesh_extended_gpu import extended_assets
 
-    fingerprint = {}
-    for label, root, names, registry in (
-            ("weights", weights, MODEL_FILES["recon-all"], WEIGHT_FILES),
-            ("assets", assets, CORE_ASSETS, ASSET_FILES)):
-        entries = {}
-        for name in names:
-            path = root / name
-            entry = registry[name]
-            size, expected = entry[1:3] if label == "weights" else entry[:2]
-            if not path.is_file() or path.stat().st_size != size:
-                raise FileNotFoundError(f"missing or changed recon-all {label}: {path}")
-            actual = _sha256(path)
-            if actual != expected:
-                raise ValueError(f"recon-all {label} SHA-256 differs from fixed manifest: {path}")
-            entries[name] = {"size": size, "sha256": actual}
-        fingerprint[label] = entries
-    return fingerprint
+    mesh = verify_assets(assets)
+    anatomical = extended_assets(weights)
+    for name in MODEL_FILES["synthseg"]:
+        _, size, digest = WEIGHT_FILES[name]
+        if not verify_file(weights / name, size, digest):
+            raise ValueError(f"recon-all SynthSeg size or SHA-256 differs from fixed manifest: {name}")
+        anatomical[name] = digest
+    return {"weights": anatomical, "assets": mesh}
 
 
 def _run_fnit(**kwargs):
-    from fnit.recon_all.native_free import run_recon_all_python
-    return run_recon_all_python(**kwargs)
-
-
-def _run_command(argv, *, cwd, env, log):
-    with log.open("w") as stream:
-        subprocess.run(argv, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True)
-
-
-def _command_record(binary, argv, seconds, log):
-    return {"argv": argv, "binary": str(binary), "sha256": _sha256(binary),
-            "seconds": seconds, "log": str(log)}
-
-
-def _complete_middle(subject, binary, environment, output_root, records):
-    for hemi in ("lh", "rh"):
-        if _middle(subject, hemi) is not None:
-            continue
-        # mris_expand resolves the sibling pial/thickness/sphere from the white path.
-        argv = [str(binary), "-thickness", str(subject / "surf" / f"{hemi}.white"),
-                "0.5", str(subject / "surf" / f"{hemi}.graymid")]
-        log = output_root / f"mris-expand-{hemi}.log"
-        started = time.perf_counter()
-        record = _command_record(binary, argv, None, log)
-        records.append(record)
-        try:
-            _run_command(argv, cwd=subject / "surf", env=environment, log=log)
-        finally:
-            record["seconds"] = time.perf_counter() - started
+    from fnit.recon_all import FNIT_recon_all
+    return FNIT_recon_all(**kwargs)
 
 
 def _file_checksums(subject, files):
     return {name: {"size": (subject / name).stat().st_size, "sha256": _sha256(subject / name)}
             for name in files}
-
-
-def _native_records(report):
-    """保留成熟 API 报告中实际选择的 native 程序，供复用时核对二进制。"""
-    records = {}
-
-    def visit(value):
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if isinstance(item, str) and (key == "binary" or key.endswith("_binary")):
-                    path = Path(item)
-                    if path.is_file() and os.access(path, os.X_OK):
-                        records[str(path.resolve())] = {"binary": str(path.resolve()), "sha256": _sha256(path)}
-                visit(item)
-        elif isinstance(value, list):
-            for item in value:
-                visit(item)
-
-    visit(report)
-    return list(records.values())
 
 
 def _cached_report(manifest, request, subject):
@@ -352,10 +340,8 @@ def _cached_report(manifest, request, subject):
         files = _validate_subject(subject)
         if not set(files).issubset(checksums):
             return False
-        for entry in manifest.get("commands", []) + manifest.get("native_binaries", []):
-            binary = Path(entry["binary"])
-            if not binary.is_file() or _sha256(binary) != entry["sha256"]:
-                return False
+        if manifest.get("commands"):
+            return False
     except Exception:
         return False
     return True
@@ -369,12 +355,10 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
     recon_all 只表示已有输入，生成目录由 output_dir 指定（默认 work_dir/reconstruction）。
     backend=None 时，有 recon_all 选择 provided，否则选择 fnit；显式接受
     provided/fnit。生成物放在 output_dir/subject。options 对 FNIT 支持
-    weights_dir/assets_dir 及完整 API 的线程、native、profiling、allocator 参数；
-    mris_expand_command 可明确指定独立程序，否则使用当前 FNIT Conda native；
-    fsnative_to_t1w 供已有来源显式指定 world affine，调用方必须继续传给下游表面坐标转换。
-    原始输入不修改；缺 middle 的 provided 输入复制必需文件到自产目录再扩展。
-    仅本函数 manifest、来源 SHA、参数及输出完整性/校验和均通过时复用自产目录。
-    无资源下载或自动安装；命令通过 argv 执行，失败报告不会标记 complete。
+    weights_dir/assets_dir 及线程、profiling、allocator 参数。
+    缺少中层面时必须用 middle_surfaces=(左侧路径, 右侧路径) 提供同一网格的预制面。
+    FNIT 重建本身不生成中层面。已有来源可显式指定世界仿射 fsnative_to_t1w。
+    原始输入保持只读。校验来源、参数、程序、实际资源和产物后才复用自产目录。
     """
     started = time.perf_counter()
     source = Path(source_t1w).expanduser().resolve()
@@ -386,27 +370,25 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
     if (selected == "provided") != (recon_all is not None):
         raise ValueError("recon_all is an existing input and requires backend=provided")
     options = dict(options or {})
-    allowed = _COMMON_OPTIONS | (_FNIT_OPTIONS if selected == "fnit" else set())
-    unknown = set(options) - allowed
-    if unknown:
-        raise ValueError(f"unsupported {selected} reconstruction options: {sorted(unknown)}")
     threads = options.get("threads", 4)
-    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
-        raise ValueError("reconstruction threads must be a positive integer")
-    if selected != "provided" and options.get("fsnative_to_t1w") is not None:
-        raise ValueError("fsnative_to_t1w is only for provided recon-all inputs")
     request = {"backend": selected, "source_t1w": str(source), "source_sha256": _sha256(source),
                "device": str(device), "options": _json_value(options),
                "producer": _producer_fingerprint(selected)}
+    input_subject, members = None, None
+    if selected == "provided":
+        existing = Path(recon_all).expanduser().resolve()
+        if existing.suffix.lower() == ".zip" and existing.is_file():
+            members = _zip_members(existing)
+    middle = check_middle_inputs(recon_all, options, members=members)
     # Snapshot an external affine's values, not merely its filename, for cache identity.
     affine = options.get("fsnative_to_t1w")
     if isinstance(affine, (str, Path)):
         request["options"]["fsnative_to_t1w"] = np.loadtxt(affine).tolist()
-    input_subject, members = None, None
+    if middle:
+        request["middle_sha256"] = {hemi: _sha256(path) for hemi, path in middle.items()}
+        request["options"]["middle_surfaces"] = [str(path) for path in middle.values()]
     if selected == "provided":
-        existing = Path(recon_all).expanduser().resolve()
-        if existing.is_file() and existing.suffix.lower() == ".zip":
-            members = _zip_members(existing)
+        if members is not None:
             request["provided"] = {"path": str(existing), "sha256": _sha256(existing)}
         elif existing.is_dir():
             input_subject = existing / "FreeSurfer" if (existing / "FreeSurfer").is_dir() else existing
@@ -414,6 +396,9 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
             identity = _validate_identity(input_subject, source, affine)
             request["provided"] = {"path": str(input_subject), "files": _file_checksums(input_subject, files)}
             if all(_middle(input_subject, hemi) is not None for hemi in ("lh", "rh")):
+                for hemi in middle:
+                    if _sha256(_middle(input_subject, hemi)) != request["middle_sha256"][hemi]:
+                        raise ValueError(f"{hemi} middle_surfaces conflicts with the reconstruction")
                 metadata = {"owner": _OWNER, "status": "complete", "request": request,
                             "subject_dir": str(input_subject), "identity": identity,
                             "commands": [], "timing": {"whole_seconds": time.perf_counter() - started}}
@@ -423,22 +408,8 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
     effective = {}
     if selected == "fnit":
         weights, assets = _fnit_resources(options)
-        effective.update(weights_dir=str(weights), assets_dir=str(assets), native_bin_dir=str(_native_dir(options)))
+        effective.update(weights_dir=str(weights), assets_dir=str(assets), backend="mesh")
         effective["resources"] = _fnit_resource_fingerprint(weights, assets)
-        effective["native_binaries"] = {name: _sha256(_native_dir(options) / name)
-            for name in _FNIT_BIN_NAMES if (_native_dir(options) / name).is_file()}
-    needs_middle = (selected != "provided" or
-                    (members is not None and any(not any(f"surf/{hemi}.{name}" in members
-                     for name in ("midthickness", "graymid")) for hemi in ("lh", "rh"))) or
-                    (input_subject is not None and any(_middle(input_subject, hemi) is None
-                                                      for hemi in ("lh", "rh"))))
-    expand = None
-    if needs_middle:
-        if options.get("mris_expand_command"):
-            expand = _executable(options["mris_expand_command"])
-        else:
-            expand = _executable(_native_dir(options) / "mris_expand")
-        effective.update(mris_expand=str(expand), mris_expand_sha256=_sha256(expand))
     request["effective"] = effective
     root = Path(output_dir or Path(work_dir) / "reconstruction").expanduser().resolve()
     subject = root / "subject"
@@ -448,6 +419,10 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
         raise ValueError("generated output must be separate from the read-only provided recon-all directory")
     if source.is_relative_to(subject) or source == root / "source_T1w.nii.gz":
         raise ValueError("source T1w must be separate from generated reconstruction files")
+    for path in middle.values():
+        if path.is_relative_to(subject) or (path.parent == root and path.name in (
+                _MANIFEST, _MANIFEST + ".tmp", "source_T1w.nii.gz", ".fnit-surface-reconstruction.lock")):
+            raise ValueError("middle_surfaces must be separate from generated reconstruction files")
     root.mkdir(parents=True, exist_ok=True)
     manifest_path = root / _MANIFEST
     previous = None
@@ -478,13 +453,6 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
         if subject.exists():
             shutil.rmtree(subject)
         _write_manifest(manifest_path, metadata)
-        environment = dict(os.environ)
-        environment["OMP_NUM_THREADS"] = str(threads)
-        if options.get("fs_license"):
-            license_path = Path(options["fs_license"]).expanduser().resolve()
-            if not license_path.is_file():
-                raise FileNotFoundError(license_path)
-            environment["FS_LICENSE"] = str(license_path)
         if selected == "provided":
             tick = time.perf_counter()
             if members is not None:
@@ -502,17 +470,11 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
             metadata["timing"]["input_preparation_seconds"] = time.perf_counter() - tick
             kwargs = {key: value for key, value in options.items() if key in _FNIT_OPTIONS}
             kwargs.update(t1=t1, subject_dir=subject, weights_dir=weights, assets_dir=assets,
-                          native_bin_dir=Path(effective["native_bin_dir"]), device=device)
-            if options.get("fs_license"):
-                # The mature API reads FS_LICENSE in its native subprocesses. Avoid changing
-                # process-global environment here: the caller must configure it before FNIT.
-                if os.environ.get("FS_LICENSE") != environment["FS_LICENSE"]:
-                    raise ValueError("FNIT fs_license must already equal the process FS_LICENSE environment")
+                          backend="mesh", threads=threads, device=device)
             tick = time.perf_counter()
-            metadata["python_api"] = {"function": "fnit.recon_all.native_free.run_recon_all_python",
+            metadata["python_api"] = {"function": "fnit.recon_all.FNIT_recon_all",
                                       "arguments": _json_value(kwargs)}
             metadata["reconstruction"] = _run_fnit(**kwargs)
-            metadata["native_binaries"] = _native_records(metadata["reconstruction"])
             metadata["timing"]["reconstruction_seconds"] = time.perf_counter() - tick
             if metadata["reconstruction"].get("status") != "complete":
                 raise RuntimeError("FNIT recon-all did not report a complete reconstruction")
@@ -520,16 +482,14 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
         _validate_subject(subject, require_middle=False)
         metadata["identity"] = _validate_identity(subject, source, affine)
         metadata["timing"]["pre_middle_validation_seconds"] = time.perf_counter() - tick
-        if selected == "fnit":
-            environment["FREESURFER_HOME"] = str(assets)
-        metadata["runtime_environment"] = {name: environment[name] for name in
-            ("FS_LICENSE", "FREESURFER_HOME", "OMP_NUM_THREADS") if name in environment}
         tick = time.perf_counter()
-        _complete_middle(subject, expand, environment, root, metadata["commands"])
+        if middle:
+            _install_middle(subject, middle, request["middle_sha256"])
         metadata["timing"]["middle_seconds"] = time.perf_counter() - tick
         tick = time.perf_counter()
         files = _validate_subject(subject)
-        reported_outputs = metadata.get("reconstruction", {}).get("outputs", {})
+        reconstruction = metadata.get("reconstruction", {})
+        reported_outputs = {**reconstruction.get("outputs", {}), **reconstruction.get("extended_outputs", {})}
         extra_files = []
         for value in reported_outputs.values():
             path = Path(value).resolve()
@@ -538,6 +498,8 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
             extra_files.append(path.relative_to(subject).as_posix())
         files = tuple(sorted(set(files) | set(extra_files)))
         metadata["files"] = _file_checksums(subject, files)
+        if any(_sha256(path) != request["middle_sha256"][hemi] for hemi, path in middle.items()):
+            raise RuntimeError("middle_surfaces changed during preparation")
         if _sha256(source) != request["source_sha256"]:
             raise RuntimeError("source T1w changed during reconstruction")
         if selected == "provided":

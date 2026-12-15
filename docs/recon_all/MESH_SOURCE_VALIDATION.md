@@ -4,9 +4,9 @@
 
 ## 1. 功能、边界和实测结论
 
-`FNIT_recon_all` 的 `backend="mesh"` 从单幅 T1w 开始，在一个进程内完成构像、去颅骨、分割、双侧表面、图谱配准、分区和统计。保留旧调用的默认值。指定网格配方后，不允许混用有序拓扑搜索选项或外部原生程序。缺模型、残留交叉或输出不全会报错。
+`FNIT_recon_all` 的 `backend="mesh"` 从单幅 T1w 开始，在一个进程内完成构像、去颅骨、分割、双侧表面、图谱配准、分区和统计。[当前版本](README.md)仅提供网格流程。缺模型、残留交叉或输出不全会报错。
 
-**10 人均在 300 秒内完成重建，9 人首次通过，1 人修复后通过。成功运行的中位耗时为 121.42 秒，逐人加速比中位数为 29.80×。** 这一耗时覆盖 261 项科研文件，其中包含标准 138 项。学习网格跳过了原版逐缺陷遗传搜索，表面顶点和图谱输入存在区别，尚未达到原版全链数值等价。需要有序遗传搜索时使用同一函数的 `backend="python", topology_backend="python-ga"`。原版程序只在独立参考环境运行。
+**10 人均在 300 秒内完成重建，9 人首次通过，1 人修复后通过。成功运行的中位耗时为 121.42 秒，逐人加速比中位数为 29.80×。** 这一耗时覆盖 261 项科研文件，其中包含标准 138 项。学习网格跳过了原版逐缺陷遗传搜索，表面顶点和图谱输入存在区别，尚未达到原版全链数值等价。有序遗传搜索已从当前入口移除。原版程序只在独立参考环境运行。
 
 ```mermaid
 flowchart LR
@@ -51,11 +51,11 @@ print(reconstruction["total_seconds"], reconstruction["mesh_validation"])
 | `assets_dir` | 此配方使用原作者的两个 safetensors 和两个 NPZ 文件，清单见 [mesh_assets.py](../../src/fnit/recon_all/mesh_assets.py)。 |
 | `device` | 带序号的 CUDA 设备，默认 `cuda:0`。未启用半精度。 |
 | `threads` | Torch 和 Numba 线程预算，默认 4，退出时恢复调用者设置。 |
-| `backend` | 单例调用传 `mesh`。这项选择仅适用于此处的单例入口。 |
+| `backend` | 本次显式传 `mesh`。当前单人和批处理调用均可省略。 |
 | `profile_stages` | 默认关闭。开启时在阶段边界同步 CUDA，并记录剖析信息。 |
 | `cuda_allocator_cache` | `auto` 在新进程沿用 PyTorch 的缓存分配器。显式 `enabled` 或 `disabled` 须在 CUDA 初始化前指定。 |
 
-其他有序配方特有的参数保持默认值，不能传入原生程序目录。输出按四个子目录组织。**mri** 保存组织、分区、皮层带和空间变换，**surf** 保存双侧顶点、三角面及厚度等形态图，**label** 保存皮层掩膜和注释，**stats** 保存脑区统计。详见[逐文件清单](../../src/fnit/recon_all/mesh_outputs.py)。表面坐标为 tkReg RAS 毫米，顶点编号仅在同一套网格内对应。
+当前入口不接收原生程序目录和有序配方参数。输出按四个子目录组织。**mri** 保存组织、分区、皮层带和空间变换，**surf** 保存双侧顶点、三角面及厚度等形态图，**label** 保存皮层掩膜和注释，**stats** 保存脑区统计。详见[逐文件清单](../../src/fnit/recon_all/mesh_outputs.py)。表面坐标为 tkReg RAS 毫米，顶点编号仅在同一套网格内对应。
 
 `fnit-native-free-run.json` 中的 `status` 记录本次配方执行状态，`output_validation` 和 `extended_output_validation` 分别核对 138 和 261 项。两者是包含关系。`mesh_validation` 记录共同面序、Euler 数、开边与交叉，`stage_program_boundary` 记录外部程序检查。网格原始报告 `mesh_report.json` 保留 `complete_recon_all=false`，主报告明确 `genetic_search=false`。独立参考评分在退出后进行，`numeric_validation` 不会因文件齐全自动通过。
 
@@ -63,7 +63,7 @@ print(reconstruction["total_seconds"], reconstruction["mesh_validation"])
 
 ```bash
 # 与上面的 Python 示例分开运行，另设输出目录
-fnit-recon-all /data/subject_T1w.nii.gz /data/fnit/subject_cli \
+FNIT_recon_all /data/subject_T1w.nii.gz /data/fnit/subject_cli \
     --weights-dir /data/weights --assets-dir /data/mesh \
     --backend mesh --device cuda:0 --threads 4
 ```

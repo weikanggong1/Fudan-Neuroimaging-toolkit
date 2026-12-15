@@ -1,6 +1,6 @@
 # 主队列之外的 16 项评估
 
-[标准队列](README.md)的 10 人均有原始 T1w、单壳 DWI 和任务态 BOLD。下列接口还需要其他采集、派生数据、模板或独立原软件流程。本次另有 1 人用于 3 项扩散测试，单独报告。其余 10 项个体分析或流程、3 项群体分析均未完成端到端配对。表中的待测指标用于设计下一次比较。
+[标准队列](README.md)的 10 人均有原始 T1w、单壳 DWI 和任务态 BOLD。下列接口还需要其他采集、派生数据、模板或独立原软件流程。初版另有 1 人用于 3 项扩散测试，单独报告。其余 10 项个体分析或流程、3 项群体分析的初版记录保留在[覆盖清单](coverage.csv)。后续复测按[标准基准首页](README.md)列出的版本和人数分别报告。
 
 | 入口 | 数据单位 | 如何使用 |
 | --- | --- | --- |
@@ -33,14 +33,16 @@ python -m validation.standard.run --extras "$EXTRA" --out "$OUT/extra-dwi" \
 | --- | --- | --- |
 | [FNIT_convert_space](../../docs/space_conversion/README.md#4-原软件调用) | 已配准的 MNI 标量图或左右半球顶点文件。指定源空间、目标空间、标量或标签模式，备齐 CBIG 映射、球面及顶点面积 | CBIG Registration Fusion 或 Workbench `-metric-resample`。按方向和半球分别比较标量误差或标签 Dice |
 | [FNIT_fs_segment_subregions](../../docs/subregions/README.md#4-原软件调用) | 同一 T1w、亚区图谱和独立 FreeSurfer 重建。固定输入阶段可用 `norm.mgz`、`aseg.mgz`、`wmparc.mgz` | `segment_subregions` 的 brainstem、thalamus、hippo-amygdala 三次调用。统一分辨率和标签编码后逐区算 Dice，单列左右侧 |
-| [FNIT_recon_all](../../docs/recon_all/README.md#4-原软件调用) | 原始 T1w、合规权重和模板、空输出目录。注明 `native` 或 `python` 后端、线程及双半球并发数 | `recon-all -all`。核对分割 Dice、皮层厚度误差、表面完整性和区域统计。只比较分割图无法验证整个重建 |
+| [FNIT_recon_all](../../docs/recon_all/README.md#4-原软件调用) | 原始 T1w、模型与图谱根目录（`--weights-dir`）、四项网格资源目录（`--assets-dir`）和空输出目录。默认使用 CUDA 网格流程，记录 `--device` 和 `--threads`。详见[单例审计](expanded/mesh_default/README.md) | `recon-all -all`。核对分割 Dice、皮层厚度误差、表面完整性和区域统计。只比较分割图无法验证整个重建 |
 | [FNIT_fslvbm](../../docs/fast_vbm/README.md#4-原软件调用) | T1w、灰质模板及对应掩膜，固定脑提取方式和配准后端。FSL 对照选 `fnirt`，FAST 组织分割采用原序扫描 | `fast`、`fsl_reg -fnirt`、`fslmaths -mul`。分开比较组织概率、Jacobian 和调制灰质图 |
 | [FNIT_fMRIVolume_pipeline](../../docs/fmri/README.md#4-原软件调用) | 同次 BIDS T1w 和 BOLD、目标 MNI 模板，锁定 session、run、切片时序、场图处理和去噪步骤 | fMRIPrep 的 `MNI152NLin6Asym:res-2` 预处理输出与同阶段时序比较。FEAT 或 ICA-AROMA 去噪另做匹配 |
-| [FNIT_fMRISurface_pipeline](../../docs/fmri/surface.md#4-原软件调用) | 补充白质面、软脑膜面、配准球及 fsLR32k 资源。注明重建与体积预处理是现场生成还是预先提供 | fMRIPrep `--cifti-output 91k`，固定输入可对照 Workbench 的皮层采样与重采样。按半球比较时序，核对 CIFTI 脑区轴和时间轴 |
+| [FNIT_fMRISurface_pipeline](../../docs/fmri/surface.md#4-原软件调用) | 补充白质面、软脑膜面、配准球及 fsLR32k 资源。已有重建缺少中层面时，传入同一网格的 `--middle-surfaces LH RH`。注明重建与体积预处理是现场生成还是预先提供 | fMRIPrep `--cifti-output 91k`，固定输入可对照 Workbench 的皮层采样与重采样。按半球比较时序，核对 CIFTI 脑区轴和时间轴 |
 | [FNIT_newmsm](../../docs/msm/README.md#4-原软件调用) | `--inputs-json` 按 L、R 给出被试球面、目标球面和特征。分别固定 `msmsulc` 或 [MSMAll](../../docs/msm/msmall.md) 配置 | `newmsm --inmesh ... --refmesh ...`。逐顶点比较配准坐标和特征，另核对折叠。固定 newMSM 与旧版 MSM 的初始化代价函数不同 |
 | [FNIT_mshbm](../../docs/mshbm/README.md#4-原软件调用) | 同一人的 fsLR32k 时序、逐节保留帧掩膜和 HCP_40 先验。单段拆半需两端一致。空间与邻域权重示例为 `w=200`、`c=50` | CBIG `CBIG_MSHBM_parcellation_single_subject`。核对有效顶点标签、逐网络 Dice 和连接矩阵 |
 | [FNIT_dMRIPipeline](../../docs/dmri_pipeline/README.md#4-原软件调用) | 原始正反相位编码多壳数据、梯度和采集元数据。TBSS 需 FA 模板和骨架，MMORF 另需 T1w 和张量模板 | 独立运行 TOPUP、脑提取、EDDY、DTIFIT、AMICO 和相应配准。比较原生与标准空间参数图，TBSS 另核对骨架。两端各自生成校正结果 |
 | [FNIT_UKBconnectomePipeline](../../docs/connectome/README.md#4-原软件调用) | 同人多壳 DWI 和 T1w、分割、图谱及节点顺序。固定 ACT、种子数、随机种子和追踪线程 | MRtrix3 `dwi2response` 至 `tckgen`、`tcksift2` 和 `tck2connectome`。比较有效轨迹数、权重和节点矩阵。单图谱对称矩阵与跨图谱矩阵分开报告 |
+
+标准套件只在提供 `FNIT_recon_all` 配方时调度重建。参数中把空目录放在 `{out}` 下，例如 `{out}/case`。省略 `--backend` 即使用当前版本，不再传旧的阶段后端或程序目录选项。原版命令只在独立对照端运行，按实际需要设置 `--timeout`，单位为秒。目录型输出和皮层几何检查按[重建协议](../../docs/recon_all/README.md)另行核对。
 
 ### 用本地配方指定两端命令
 

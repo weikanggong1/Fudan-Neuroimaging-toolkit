@@ -4,9 +4,11 @@
 
 本次使用 [OpenNeuro ds000114 v1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 ses-test 访视。重建选用 sub-06，球面配准选用 sub-08，中层面输入复用覆盖十人。精度指与各项原版参考的一致性。重建目标为每例少于 300 秒、DK 68 区宏 Dice 至少 0.99。速度已达标，皮层一致性未达标，未扩大重建样本量。
 
-## 哪些依赖已移除
+以下依赖情况对应[当时的版本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/a1e66d96f56bfe487965e641d14c519974f30aba)。后续已将 CUDA 网格流程设为唯一重建入口，详见[默认重建复核](../mesh_default/README.md)。
 
-| 功能 | 现用实现 | 剩余条件 |
+## 当时已移除的依赖
+
+| 功能 | 测试时的实现 | 当时的条件 |
 |---|---|---|
 | MSMSulc、MSMAll | FNIT 的 HOCR 归约与二值原始对偶图优化，共享稀疏邻接表 | 构建环境仍需 C++17 编译器。运行不加载原 FastPD，MSMAll 本次仅验证共用求解器和单元测试 |
 | 白质编辑 | 有序 Numba 扫描和 PyTorch CUDA，保留原排列顺序，提前检查能否到达特定区域 | 使用原始存储类型和网格 |
@@ -14,7 +16,7 @@
 | MNI 变换 | 已有 FNIT GPU 实现 | 清理三个未使用的构建目标和相关指纹，没有单独宣称加速 |
 | 已有中层面的表面 fMRI | 直接检查并复用同人解剖结果 | 输入需包含左右中层面，缺失时仍用 mris_expand |
 
-默认混合重建的[安装清单](../../../../tools/setup_recon_all_native_conda.sh)由 17 个减到 12 个。删除 mri_edit_wm_with_aseg、mris_curvature_stats、mri_warp_convert、mri_ca_register 和 mri_convert 的构建与运行依赖。仍有独立编译的配准、分割、拓扑、表面放置和标签处理程序。不同选项只使用其中一部分。N4 的原生和 Python 路径还分别涉及 ITK 和 SimpleITK。基础科学计算库、权重、图谱、模板和 Workbench 按功能保留。许可附件不参与计算。
+旧混合重建的[安装清单](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tools/setup_recon_all_native_conda.sh)由 17 个减到 12 个。删除 mri_edit_wm_with_aseg、mris_curvature_stats、mri_warp_convert、mri_ca_register 和 mri_convert 的构建与运行依赖。仍有独立编译的配准、分割、拓扑、表面放置和标签处理程序。不同选项只使用其中一部分。N4 的原生和 Python 路径还分别涉及 ITK 和 SimpleITK。基础科学计算库、权重、图谱、模板和 Workbench 按功能保留。许可附件不参与计算。
 
 ## 单个原始 T1w 的重建
 
@@ -29,7 +31,7 @@
 | DK 分区 | 34.24 | 1.78 |
 | 完整命令，含启动和校验 | **569.499** | **86.471** |
 
-两次命令耗时比为 6.59 倍。前一日同人网格流程为 [107.91 秒](../../../../docs/recon_all/MESH_PRECISION_1214.md)。FreeSurfer 8.2 同输入存档耗时 5,735.363 秒，跨环境耗时比 66.33 倍。该数字不能代表同机同算法加速。网格流程以自有网格修复替代有序遗传拓扑搜索，不能据此认定与默认混合重建完全等价。
+两次命令耗时比为 6.59 倍。前一日同人网格流程为 [107.91 秒](../../../../docs/recon_all/MESH_PRECISION_1214.md)。FreeSurfer 8.2 同输入存档耗时 5,735.363 秒，跨环境耗时比 66.33 倍。该数字不能代表同机同算法加速。网格流程以自有网格修复替代有序遗传拓扑搜索，不能据此认定与旧混合重建完全等价。
 
 两次均通过标准 138 项和扩展 261 项检查，PyTorch 峰值分配 15.30 GB，峰值保留 18.15 GB。直接子进程检查未发现原版阶段命令调用。260 个文件逐字节一致，唯一不同的 `mri/orig.mgz` 的尾部记录了两个输出目录各自的变换路径及长度。其体素、空间矩阵和主头一致。独立评价器除自身计时外的输出完全相同。
 
@@ -67,7 +69,7 @@
 
 ## 表面 fMRI
 
-[中层面独立检查](../mid_surface.md)覆盖十人 20 个半球。直接复用中层面，单人中位 1.599 秒，外部命令尝试为零。逐点均值与已有中层面的最大距离为 1.650 mm。缺失中层面的输入仍需原方法。该项没有计入完整 fMRI 耗时。
+[中层面独立检查](../mid_surface.md)覆盖十人 20 个半球。直接复用中层面，单人中位 1.599 秒，外部命令尝试为零。逐点均值与已有中层面的最大距离为 1.650 mm。当前[表面流程](../../../../docs/fmri/surface.md)在缺少中层面时需另给同网格的双侧中层面。该项没有计入完整 fMRI 耗时。
 
 ## 复核命令
 

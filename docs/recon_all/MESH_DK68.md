@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Python 调用与输出
 
-仍用 [FNIT_recon_all](MESH_SOURCE_VALIDATION.md#2-python-调用) 的单例网格入口。默认参数与有序拓扑调用保持兼容。[模型、图谱、使用范围及校验](MESH_EXTENDED.md)保持不变。只使用原始影像和预先校验的固定资源。模型使用须遵守原有非商业学术许可。
+仍用 [FNIT_recon_all](MESH_SOURCE_VALIDATION.md#2-python-调用) 的单例网格入口。[当前版本](README.md)仅支持网格流程。[模型、图谱、使用范围及校验](MESH_EXTENDED.md)保持不变。只使用原始影像和预先校验的固定资源。模型使用须遵守原有非商业学术许可。
 
 ```python
 from pathlib import Path
@@ -53,7 +53,7 @@ report = FNIT_recon_all(
 
 ```bash
 # 命令行重建，指定独立输出目录
-fnit-recon-all /data/subject_T1w.nii.gz /data/results/subject_cli \
+FNIT_recon_all /data/subject_T1w.nii.gz /data/results/subject_cli \
     --weights-dir /data/weights --assets-dir /data/mesh \
     --backend mesh --device cuda:0 --threads 4
 

@@ -1,7 +1,4 @@
-"""持久半球调度与 GCA 上下文的调用合同；不是影像精度 benchmark。"""
-
-import json
-import os
+"""GCA atlas cache reuse and safety independent of reconstruction scheduling."""
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -10,107 +7,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from fnit.recon_all.hemisphere_parallel import HemisphereGroupError
-from fnit.recon_all.hemisphere_pipeline import run_hemisphere_pipeline
 from fnit.recon_all import mri_em_register_python as registration
-from fnit.recon_all.native_free import _run_defects_volume
 from fnit.recon_all.mri_em_register import GCA, GCARegistrationContext
-
-
-WORKER = '''\
-import time
-from pathlib import Path
-
-def execute(subject, hemi, device, threads, operation):
-    subject = Path(subject)
-    if operation == "surface":
-        if hemi == "lh":
-            time.sleep(.25)  # 让右侧先有机会完成，检验发布仍按左到右。
-        (subject / "surf" / f"{hemi}.orig").write_bytes(hemi.encode())
-        if hemi == "lh" and (subject / "mri" / "trigger-failure").exists():
-            raise RuntimeError("left surface failed after private write")
-    elif operation == "register":
-        (subject / "surf" / f"{hemi}.sphere.reg").write_bytes(hemi.encode())
-    return {"hemi": hemi, "operation": operation, "threads": threads}
-'''
-
-
-def _subject_with_worker(tmp_path):
-    subject = tmp_path / "subject"
-    for name in ("mri", "surf", "label", "stats", "scripts"):
-        (subject / name).mkdir(parents=True)
-    (tmp_path / "persistent_test_target.py").write_text(WORKER)
-    return subject
-
-
-def _run(subject, hook=None):
-    return run_hemisphere_pipeline(
-        subject=subject, operations=["surface", "register"], device="cpu", threads=4,
-        callable_path="persistent_test_target:execute", stage_hook=hook,
-        startup_wait_seconds=90,
-    )
-
-
-class PersistentPipelineContractTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.subject = _subject_with_worker(self.root)
-        environment = patch.dict(os.environ, {
-            "PYTHONPATH": str(self.root) + os.pathsep + os.environ.get("PYTHONPATH", ""),
-        })
-        environment.start()
-        self.addCleanup(environment.stop)
-
-    def test_surface_defects_hook_reads_left_before_right(self):
-        shared = self.subject / "mri/surface.defects.mgz"
-        (self.subject / "mri/orig.mgz").write_bytes(b"orig")
-        for hemi in ("lh", "rh"):
-            (self.subject / "surf" / f"{hemi}.defect_labels").write_bytes(b"labels")
-            (self.subject / "surf" / f"{hemi}.orig.nofix").write_bytes(b"surface")
-            (self.subject / "label" / f"{hemi}.nofix.cortex.label").write_bytes(b"cortex")
-        observations = []
-
-        def project_defects(*, template_file, output_file, merge, offset, **_kwargs):
-            before = Path(template_file).read_bytes()
-            observations.append((before, merge, offset))
-            Path(output_file).write_bytes((before if merge else b"") +
-                                          (b"rh" if merge else b"lh"))
-
-        def publish_defects(operation, hemi, _value, _row):
-            if operation == "surface":
-                _run_defects_volume(
-                    binary=None, subject=self.subject, hemi=hemi, assets=self.subject,
-                    backend="torch", device="cpu",
-                )
-
-        with patch("fnit.recon_all.defects_label_volume_torch.defects_to_volume",
-                   side_effect=project_defects):
-            report = _run(self.subject, publish_defects)
-        self.assertEqual(report["status"], "complete")
-        self.assertEqual(observations, [(b"orig", False, 1000), (b"lh", True, 2000)])
-        self.assertEqual(shared.read_bytes(), b"lhrh")
-        surface_events = [row["hemi"] for row in report["publication_events"]
-                          if row["operation"] == "surface"]
-        self.assertEqual(surface_events, ["lh", "rh"])
-        for hemi in ("lh", "rh"):
-            self.assertEqual((self.subject / "surf" / f"{hemi}.orig").read_bytes(), hemi.encode())
-            self.assertEqual((self.subject / "surf" / f"{hemi}.sphere.reg").read_bytes(), hemi.encode())
-
-    def test_worker_failure_never_publishes_group_success(self):
-        (self.subject / "mri/trigger-failure").write_bytes(b"1")
-        with self.assertRaises(HemisphereGroupError) as caught:
-            _run(self.subject)
-        report = caught.exception.report
-        persisted = json.loads((self.subject / "scripts/pipeline.hemisphere-group.json").read_text())
-        self.assertEqual(report["status"], persisted["status"])
-        self.assertEqual(report["status"], "failed")
-        self.assertEqual(report["stages"]["surface"]["lh"]["status"], "failed")
-        self.assertFalse((self.subject / "surf/lh.orig").exists())
-        self.assertFalse((self.subject / "surf/rh.orig").exists())
-        self.assertFalse((self.subject / "mri/surface.defects.mgz").exists())
-        self.assertFalse(any(row["operation"] == "register" for row in report["publication_events"]))
 
 
 def _register_with_recorded_context(tmp_path, *, reuse):

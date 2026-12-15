@@ -61,7 +61,7 @@ print(placement_report["changed_voxels"], search_volume.shape)
 python -m fnit.recon_all.mesh_placement_gpu /data/fnit/sub-06 --device cuda:0
 ```
 
-命令在标准输出打印 JSON 报告。在实际[网格重建](MESH_GPU.md)中使用 FNIT 的上游影像。第 5 节给出固定上游输入、单独验证体积算子的方法。
+命令在标准输出打印 JSON 报告。在实际[网格重建](README.md)中使用 FNIT 的上游影像。第 5 节给出固定上游输入、单独验证体积算子的方法。
 
 ## 4. 原软件对照
 

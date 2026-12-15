@@ -1,5 +1,7 @@
 # WM 平面补洞的静态几何缓存与有序更新
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/WM_PLANAR_TORCH.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与范围
 
 `fill_planar_holes_cached` 复用既有 WM 分割的 22 个平面、5×5 采样和四向射线配方。PyTorch 一次生成当前 strand 版本的候选采样索引，Numba 编译逐点扫描，读取每次已更新的标签。相同计数的平面仍取最后一个；每条射线检查全部 0.75、1.5 体素位置，阈值为 0.5。

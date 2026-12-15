@@ -1,5 +1,7 @@
 # Python 配方的 batch 预检修复
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/BATCH_PYTHON_PROFILE_PREVALIDATION.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 `run_recon_all_python_batch` 为每个被试启动独立 Python CLI，保持输出隔离、设备分配和总线程预算。本轮修复成熟 pipeline 入口的检查顺序：`backend="python"` 先调用单例使用的 `python_profile_options`，再校验解析后的选项和构造 CLI。N4 的显式 SimpleITK/Torch 选择保留，其余固定配方与单例一致。
@@ -41,7 +43,7 @@ batch_reports = run_recon_all_python_batch(
 
 `jobs`、资源目录、设备列表和线程含义如上；返回 `list[dict]`，与 `jobs` 同序，每项为单例完整报告。MRI 输出仍是 conform XYZ/mm 网格，表面仍是 surface RAS/mm；本修复没有新增影像。输入或组合错误在 dispatch 前抛异常；子进程失败汇总为 `RuntimeError`，保留该被试日志/报告，不回退原版程序。
 
-完整参数见函数中文 docstring 和[主接口](README.md)。21键来自[唯一配方函数](../../src/fnit/recon_all/python_profile.py)：GCA、WM、编辑、defects、inflation、placement、topology、Gibbs、remesh、filled、归一化、sphere、MNI 和双侧调度按配方覆盖；显式 `n4_backend`/`n4_execution` 保留，`input_execution`、`profile_stages`、父 allocator 策略和资源输入保持。`sphere_normals_backend` 不属于这21键，继续原验证。空/重复设备、线程不足、Torch N4 与输入并行、SimpleITK 与隔离 N4 均拒绝。无新增依赖。
+完整参数见函数中文 docstring 和[主接口](README.md)。21键来自[唯一配方函数](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/python_profile.py)：GCA、WM、编辑、defects、inflation、placement、topology、Gibbs、remesh、filled、归一化、sphere、MNI 和双侧调度按配方覆盖；显式 `n4_backend`/`n4_execution` 保留，`input_execution`、`profile_stages`、父 allocator 策略和资源输入保持。`sphere_normals_backend` 不属于这21键，继续原验证。空/重复设备、线程不足、Torch N4 与输入并行、SimpleITK 与隔离 N4 均拒绝。无新增依赖。
 
 ## 3. 命令行
 

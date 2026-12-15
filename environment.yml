@@ -32,8 +32,6 @@ dependencies:
   - patchelf
   - git
   - curl
-  - libitk=5.4.7
-  - libitk-devel=5.4.7
   - eigen=3.4.0
   - libpng
   - libtiff
@@ -44,7 +42,6 @@ dependencies:
   - matplotlib>=3.7  # ProbtrackX real connectivity comparison figure
   - pillow>=9  # FNIRT/TBSS and MMORF real-data comparison figures
   - pip:
-      - SimpleITK==2.5.6  # recon-all 完整 N4 Python API；不启动原版阶段程序
       # AMICO 逐体素等价验证使用该 PyPI manylinux wheel 的 OpenBLAS64 构建。
       - "numpy @ https://files.pythonhosted.org/packages/3a/d0/edc009c27b406c4f9cbc79274d6e46d634d139075492ad055e3d68445925/numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=666dbfb6ec68962c033a450943ded891bed2d54e6755e35e5835d63f4f6931d5"
       - nvidia-ml-py==13.580.82  # recon-all 可选 NVML 显存采样；影像计算不依赖它

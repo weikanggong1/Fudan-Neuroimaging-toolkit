@@ -1,5 +1,7 @@
 # recon-all 的阶段缓存与计时
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PIPELINE_STAGE_EXECUTION_20261009.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 GPU 实现频繁创建临时张量时，关闭 CUDA 分配缓存会增加运行时间。本轮将完整 GCA、WM 的缓存放在独立 exec 子进程中，子进程结束后释放资源；父进程已有的低显存策略和精度设置保持。计算复用现有函数，必要的有序 CPU 反馈保留。WM 为可选接入，默认仍使用独立 Conda 构建的程序。

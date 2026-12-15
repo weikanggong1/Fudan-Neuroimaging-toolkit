@@ -38,14 +38,10 @@ def _check_extended(subject, mesh):
 
 
 def run_mesh_profile(*, t1, subject_dir, weights_dir, assets_dir, device, threads,
-                     native_bin_dir, profile_stages, cuda_allocator_cache, backend,
-                     **stage_overrides):
+                     profile_stages, cuda_allocator_cache):
     """Run the extended mesh once under the public thread budget and program guard."""
     from .native_free import _complete_output_validation
 
-    if backend != "mesh" or native_bin_dir is not None or stage_overrides:
-        raise ValueError("mesh does not accept native binaries or legacy stage options: "
-                         + ", ".join(sorted(stage_overrides)))
     start = time.perf_counter()
     target = torch.device(device)
     if target.type != "cuda" or target.index is None or not torch.cuda.is_available():
@@ -65,7 +61,7 @@ def run_mesh_profile(*, t1, subject_dir, weights_dir, assets_dir, device, thread
         policy = "enabled"
     allocator = configure_cuda_allocator(str(target), policy)
     profiler = StageProfiler(device=str(target), synchronize=profile_stages, allocator=allocator)
-    report = dict(backend=backend, profile="single-t1-mesh-261", device=str(target),
+    report = dict(backend="mesh", profile="single-t1-mesh-261", device=str(target),
                   threads=int(threads), t1=str(t1), subject_dir=str(subject), stages=[],
                   cuda_allocator=allocator, native_programs_used=False, genetic_search=False,
                   numeric_validation={"status": "not_run", "reason": "reference_subject_not_provided"})
@@ -81,7 +77,7 @@ def run_mesh_profile(*, t1, subject_dir, weights_dir, assets_dir, device, thread
         from .mesh_recon_gpu import run_mesh_recon
 
         mesh = stage("mesh_extended", run_mesh_recon, t1, subject, assets,
-                     weights_dir=weights, device=str(target), extended=True)
+                     weights_dir=weights, device=str(target))
         report["mesh_report"] = str(subject / "mesh_report.json")
         if json.loads((subject / "mesh_report.json").read_text()) != json.loads(json.dumps(mesh, allow_nan=False)):
             raise RuntimeError("Mesh report differs from this reconstruction")

@@ -57,16 +57,14 @@ python -m fnit.recon_all.ants_denoise_python \
 
 `--i`、`--o`、`--backend` 和 `--device` 分别对应表中的四个参数。单独运行模块时，省略 `--backend` 使用原有 CPU 核。
 
-完整重建通过当前进程的 `FNIT_RECON_DENOISE_BACKEND` 选择去噪后端，允许 `numba`（默认）和 `triton`。以下命令只为本次调用启用 GPU 去噪，其他步骤仍按完整重建各自的后端执行。该开关不会将其余 CPU 步骤切换到 GPU。
+网格重建的[解剖预处理](../../src/fnit/recon_all/mesh_anatomy_gpu.py)直接调用 `denoise_tensor`。完整重建时不用指定去噪后端。
 
 ```bash
-FNIT_RECON_DENOISE_BACKEND=triton fnit-recon-all \
-  /data/public/sub-06_T1w.nii.gz /data/fnit/runs/new-sub-06 \
-  --weights-dir /data/fnit/weights --assets-dir /data/fnit/assets \
-  --backend python --topology-backend python-ga --device cuda:0 --threads 4
+FNIT_recon_all /data/public/sub-06_T1w.nii.gz /data/fnit/runs/new-sub-06 \
+  --weights-dir /data/fnit/weights --assets-dir /data/fnit/mesh --device cuda:0 --threads 4
 ```
 
-上述命令需要新的被试目录及通过校验的模型和模板，其他参数见[重建手册](README.md)。完整流程的 `fnit-native-free-run.json` 中，`denoising` 记录实际调用结果，`stages` 下的 `ants_denoise` 记录阶段计时。单独运行旧版体积前段脚本时，请核对该脚本是否接入相同选项。
+使用空的被试输出目录。模型、模板与参数见[重建手册](README.md)。`mesh_report.json` 记录 `anatomy` 下的去噪方法和分步耗时。
 
 ## 4. 原软件对应命令
 

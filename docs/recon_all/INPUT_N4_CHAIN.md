@@ -1,5 +1,7 @@
 # 原始 T1 到完整 N4 与 nu 的输入链
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/INPUT_N4_CHAIN.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能和支持范围
 
 `run_input_n4_chain()` 从一幅原始三维 NIfTI-1 T1 连续生成导入、conform、SynthStrip、Talairach、N4 `nu0.mgz` 和最终 `nu.mgz`。默认 `n4_backend="native"` 保留固定 Conda ITK 实现；显式 `torch` 复用已实现的完整固定 N4 配方，含直方图锐化、四层反馈、B-spline 拟合/细化/重建，最多 200 轮。

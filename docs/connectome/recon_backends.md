@@ -8,22 +8,22 @@
 flowchart TD
     INPUT["BIDS T1w 或已完成的 subject 目录"] --> CHOOSE{"recon_backend"}
     CHOOSE -->|provided| READ["只读检查用户 subject"]
-    CHOOSE -->|fnit| FNIT["FNIT 完整单 T1 recon-all"]
-    FNIT --> FNITCHECK["138 项输出、完成报告与网格检查"]
+    CHOOSE -->|fnit| FNIT["FNIT 单 T1 CUDA 网格重建"]
+    FNIT --> FNITCHECK["261 项输出、完成报告与网格检查"]
     READ --> ANATOMY["brain / aparc+aseg / ribbon / white / pial"]
     FNITCHECK --> ANATOMY
     ANATOMY --> DOWNSTREAM["共享核心：配准 → 5TT/GMWMI → PyTorch iFOD2/ACT → SIFT2"]
     DOWNSTREAM --> ASSIGN["已有全脑轨迹的端点分配 → 模板矩阵"]
     ANATOMY --> MAP["模板映射到 DWI / 固定节点表"]
     MAP --> ASSIGN
-    ANATOMY --> CACHE["输入、资源、程序与输出内容 SHA-256"]
+    ANATOMY --> CACHE["输入、资源、源码与输出内容 SHA-256"]
     NEW["更换 surface / volume 模板"] --> MAP
     CACHE -->|身份与完整性检查通过| REUSE["跳过已完成的解剖重建"]
 ```
 
 默认 `auto` 在提供 `freesurfer_subject_dir` 时选择 `provided`，其余情况选择 `fnit`。缺少所需资源会直接报错。原版重建可按[独立对照命令](#4-对应原软件调用)另行完成，然后通过 `provided` 读入。
 
-FNIT 路径复用 `fnit.recon_all.batch.run_recon_all_python_batch` 的单任务、单设备入口，在新进程中调用完整 `run_recon_all_python`。其实现包含 PyTorch/Numba 和 FNIT Conda 独立源码构建程序，解剖准备先于 TOPUP/EDDY；完整子进程退出后才进入 DWI GPU 阶段，避免 parent 的 EDDY allocator 与重建子进程同时驻留。完整能力、安装方式与当前数值差异见 [recon-all 文档](../recon_all/README.md)。完成检查不代表已与官方逐值等价。
+原始 T1w 由 `fnit.recon_all.FNIT_recon_all(..., backend="mesh")` 在当前进程的指定 GPU 上重建。重建完成后才启动 TOPUP 和 EDDY。此路径无需另装重建程序。具体模型、图谱、安装方法和实测差异见 [recon-all 文档](../recon_all/README.md)。
 
 ## 2. Python 调用、输入与输出
 
@@ -46,17 +46,17 @@ connectome_result = UKBConnectome_pipeline(device="cuda:0").run_bids(
 ### FNIT recon-all
 
 ```python
+from fnit.connectome import UKBConnectome_pipeline
+
 connectome_result = UKBConnectome_pipeline(device="cuda:0").run_bids(
     bids_root="/data/bids",
     output_dir="/data/results/sub-01",
     subject="01",
     recon_backend="fnit",
     recon_options={
-        "weights_dir": "/data/fnit-weights",  # FNIT 安装器校验的模型权重
-        "assets_dir": "/data/fnit-recon-assets",  # 固定版本结构像图谱和资产
-        "native_bin_dir": "/opt/conda/envs/fnit/bin",  # FNIT 独立源码构建程序
-        "threads": 4,  # 每个 subject 总线程预算
-        "hemisphere_workers": 1,  # 默认串行；2 使用已有双半球隔离调度
+        "weights_dir": "/data/fnit-weights",  # 已校验的模型和图谱目录
+        "assets_dir": "/data/fnit-mesh-assets",  # 网格模型权重与几何模板目录
+        "threads": 4,  # 限制 PyTorch 和 Numba 的 CPU 工作线程数
     },
     n_seeds=100000,
     atlas="fs-aparc",
@@ -69,7 +69,7 @@ connectome_result = UKBConnectome_pipeline(device="cuda:0").run_bids(
 |---|---|
 | `bids_root`、`subject`、可选 session/run/acquisition/direction | 与主流程相同的 BIDS DWI 选择方式；原始 DWI 从选择的扫描处理。 |
 | `t1` | 可选显式单幅 T1w；否则从 BIDS 选择。不能同时传入 `t1` 与 `freesurfer_subject_dir`。 |
-| `freesurfer_subject_dir` | 已完成 subject 目录，至少包含 `mri/brain.mgz`、`aparc+aseg.mgz`、`ribbon.mgz`、双侧 `surf/*.white` 和 `*.pial`。该目录只读；provided 检查这七个核心文件的格式/几何，不要求官方 done marker 或 FNIT 138 项完整报告。 |
+| `freesurfer_subject_dir` | 已完成 subject 目录，至少包含 `mri/brain.mgz`、`aparc+aseg.mgz`、`ribbon.mgz`、双侧 `surf/*.white` 和 `*.pial`。该目录只读；provided 检查这七个核心文件的格式/几何，不要求官方 done marker 或 FNIT 261 项完整报告。 |
 | 体积 | 3D、有有限且可逆 affine；三个核心体积的 shape 和 affine 必须一致；分割为有限的非负整数标签。 |
 | 表面 | FreeSurfer 二进制三角网格；坐标有限、面索引合法，同侧 white/pial 有相同顶点数和有序三角面。坐标为 subject 的 surface RAS，单位 mm。 |
 | surface 模板依赖 | `sphere.reg`、sphere、annotation 等额外文件由具体模板 builder 检查；七个核心文件检查不代替模板文件检查。 |
@@ -81,14 +81,12 @@ connectome_result = UKBConnectome_pipeline(device="cuda:0").run_bids(
 |---|---|
 | `recon_backend` | 默认为 `auto`，也可指定 `provided` 或 `fnit`。 |
 | `recon_options` | `None`；backend 对应的 Python mapping。未知键会报错，provided 不接受执行选项。 |
-| `threads` | 4；正整数，不接受 bool。 |
-| FNIT `weights_dir`、`assets_dir` | 必填目录；沿已有 FNIT 安装与校验流程获取，不自动从系统 FreeSurfer 取文件。 |
-| FNIT `native_bin_dir` | `None`，沿成熟入口使用 `FNIT_RECON_ALL_BIN_DIR` 或当前 Conda `bin`。指定时使用该 FNIT 构建目录。 |
-| FNIT `profile_stages` | `False`；True 记录已有阶段剖析。 |
-| FNIT `cuda_allocator_cache` | `"auto"`；也允许 enabled/disabled，由隔离进程沿已有 API 初始化。 |
-| FNIT `hemisphere_workers` | 1；允许1/2，2要求总 threads 至少2，保持原调度的预算含义。 |
-| FNIT `native_optimizations` | `"auto"`；也允许 original，沿已有原生能力检查选择。 |
-| `device` | 取自 `UKBConnectome_pipeline(device=...)`，传给 FNIT 单设备任务。 |
+| FNIT `threads` | 默认为 4，必须是正整数，用于限制 PyTorch 和 Numba 线程数。 |
+| FNIT `weights_dir` | 必填。包含已校验的模型和图谱树。 |
+| FNIT `assets_dir` | 必填。包含 `transunet3d.safetensors`、`meshnet.safetensors`、`fsaverage_ico.npz` 与 `fsaverage_label_centroids.npz`。 |
+| FNIT `profile_stages` | 默认为 `False`，设为 `True` 会在阶段边界同步 CUDA 并计时。 |
+| FNIT `cuda_allocator_cache` | 默认为 `"auto"`，沿用当前进程已初始化的分配器。还可选 `"enabled"` 或 `"disabled"`。 |
+| `device` | 取自 `UKBConnectome_pipeline(device=...)`。FNIT 重建要求显式 CUDA 序号，默认为 `"cuda:0"`。读取已有目录无需启动重建或初始化 CUDA。 |
 | `tracking_threads` | 仅兼容已有调用，须为正整数。追踪在所选 PyTorch 设备上执行，参数不改变线程数。 |
 | `overwrite` | False；True 发起新的空目录尝试，保留旧结果，不删除用户或历史 subject。 |
 
@@ -106,7 +104,7 @@ recon_result = prepare_recon_subject(
     output_dir="/data/results/sub-01",
     subject_name="sub-01",
     recon_backend="fnit",
-    recon_options={"weights_dir": "/data/fnit-weights", "assets_dir": "/data/fnit-recon-assets"},
+    recon_options={"weights_dir": "/data/fnit-weights", "assets_dir": "/data/fnit-mesh-assets"},
     device="cuda:0",
 )
 # recon_result.subject_dir 是实际生成或重用的 subject 目录。
@@ -116,9 +114,9 @@ recon_result = prepare_recon_subject(
 
 生成的目录为 `output_dir/anatomy/<backend>/<subject>-<执行身份哈希前缀>/`；重试在新的 `-attempt-N` 目录运行。成功状态保存在 `output_dir/anatomy/state/*.json`。
 
-缓存身份覆盖 T1 内容、执行选项、源码、模型、图谱、程序和解剖输出。仅修改时间戳不会触发重建。内容变化即使保留原文件大小与修改时间也会失效。更换连接组模板可以复用通过完整检查的重建。读取已有目录时不写入完成标记。
+新版缓存使用第 2 版格式，记录 `single-t1-mesh-261`、设备、执行选项以及原始 T1、源码、模型和图谱的 SHA-256。旧重建缓存不会自动复用。只改文件时间戳不会触发重建。更换连接组模板时，仍可复用通过完整检查的重建。已有目录按只读方式使用。
 
-只有 FNIT 完成报告、输出和几何检查全部通过，才发布完成缓存。
+复用前重新检查 261 个文件（含标准 138 项）、`mesh_report.json` 和 `fnit-native-free-run.json` 的内容。两份报告的输入摘要须与当前 T1 一致。阶段执行、文件清单、网格检查和七个核心输入的几何检查全部通过后才发布缓存。模板映射所需的双侧 `sphere.reg`、`aparc.annot` 和 `aparc.a2009s.annot` 也在扩展清单内。自定义表面模板仍须与实际使用的网格顶点顺序一致。
 
 ## 3. 命令行调用
 
@@ -132,12 +130,12 @@ fnit UKBConnectome_pipeline --bids-root /data/bids --subject 01 \
 
 fnit UKBConnectome_pipeline --bids-root /data/bids --subject 01 \
   --recon-backend fnit \
-  --recon-options '{"weights_dir":"/data/fnit-weights","assets_dir":"/data/fnit-recon-assets","threads":4}' \
+  --recon-options '{"weights_dir":"/data/fnit-weights","assets_dir":"/data/fnit-mesh-assets","threads":4}' \
   --atlas fs-aparc --n-seeds 100000 --device cuda:0 \
   --output-dir /data/results/sub-01
 ```
 
-安装仍从主页 Conda 环境与 [FNIT recon-all 安装器](../recon_all/CONDA_CPP_BUILD.md)进行。资产优先从获准分发的固定 FNIT Release 获取，并校验大小/SHA-256；许可未确认的图谱从原作者站点获取。
+基础库见 [Conda 环境](../../environment.yml)。权重与图谱按 [FNIT 重建说明](../recon_all/README.md) 安装。网格资源的作者链接、文件大小和 SHA-256 见[资源清单](../../src/fnit/recon_all/mesh_assets.py)。
 
 ## 4. 对应原软件调用
 
@@ -154,9 +152,9 @@ recon-all -sd /data/subjects -s sub-01 -i /data/sub-01_T1w.nii.gz \
 FNIT 对应入口为：
 
 ```bash
-fnit-recon-all /data/sub-01_T1w.nii.gz /data/subjects/sub-01 \
-  --weights-dir /data/fnit-weights --assets-dir /data/fnit-recon-assets \
-  --device cuda:0 --threads 4
+fnit-recon-all /data/sub-01_T1w.nii.gz /data/fnit-subjects/sub-01 \
+  --weights-dir /data/fnit-weights --assets-dir /data/fnit-mesh-assets \
+  --backend mesh --device cuda:0 --threads 4
 ```
 
 provided 的目录读取与文件/几何检查没有独立官方重建命令。
@@ -165,24 +163,24 @@ provided 的目录读取与文件/几何检查没有独立官方重建命令。
 
 ## 5. 当前验证与精度/耗时范围
 
-当前追踪结果见[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。下列 2026-10-03 历史记录用于说明既有重建和缓存验证范围。
+当前追踪结果见[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。既有 [H200 单例网格重建记录](../../validation/standard/expanded/standalone/README.md) 中，原始 T1 单独重建复测耗时 86.471 秒，对 FreeSurfer 的 68 区皮层宏 Dice 为 0.868745。这次重建计时不包含 DWI、追踪和矩阵计算。连接组从原始 T1 到矩阵的本版端到端性能尚待实测。
 
-测试覆盖文件内容改变但大小和时间戳不变、未改变内容的缓存复用、重建失败、138 个输出与网格报告核验、非法输入以及旧启动选项拒绝。
+本地接口测试检查两份报告和输入的绑定、261 项输出、旧版缓存失效、缺失文件、重建中断后重试、已有输入只读和无效参数拒绝。单元测试使用小型文件核对接口，不计入真实数据评测。
 
-最近已有 FNIT recon-all 整例记录绑定 `8d750e2`：两例候选墙钟2248.712和2322.500秒，138项输出齐全、网格检查通过。同期相对基线的几何、分区与统计未变化；官方的既有差异与整体等效未判定仍保留。该历史记录不能改标为本次接入新版本的整例计时。完整表、官方比较和真实脑图见 [已有整例报告](../../validation/recon_all/optimizations/20261002_parallel/FINAL_RESULTS.md)。
+![既有 H200 单例的 FreeSurfer 与 FNIT 表面和分区对照](../../validation/standard/expanded/standalone/sub06.png)
 
-十例真实四阶段全部完成，共40次正常CLI调用、400个统计数组核对；首次 1111.52 s、同模板复用 18.83 s、换模板 13.21 s、改半径 19.28 s（逐例范围见报告）。30次核心恢复逐值一致、十例同模板对旧square builder一致；本进程采样峰值5.2995 GB，PyTorch allocated/reserved峰值2.9191/3.3848 GB。十例使用supplied corrected DWI和provided官方subject，首次重新计算共享核心；TOPUP/EDDY和重建不是该十例墙钟的组成部分。新生成官方来源的单例检查、既有FNIT subject预检和SC分别记录，见[新十例报告](../../validation/connectome/paired_pipeline_20261003/README.md)。
+上图依次展示原版、FNIT 和分区差异。青色为白质面，橙色为软脑膜面。
 
 ## 6. 更新记录
 
 | 日期 | 修改与验证范围 |
 |---|---|
-| 2026-12-15 | 移除生产流程中的官方重建启动分支，保留 FNIT 重建和已有重建输入。 |
+| 2026-12-15 | 原始 T1 统一使用公共 CUDA 网格重建入口，检查 261 项输出和两份报告。保留已有重建目录的只读输入。 |
 | 2026-10-03 | 加入解剖输入、输出和重建资源的 SHA-256 校验。 |
 
 ## 7. 原实现与参考文献
 
-- FNIT：[`run_recon_all_python`](../../src/fnit/recon_all/native_free.py)、[单设备 batch 调度](../../src/fnit/recon_all/batch.py)、[138项输出合同](../../src/fnit/recon_all/expected_outputs.py)。
+- [FNIT 公开重建入口](../../src/fnit/recon_all/__init__.py)、[网格重建与校验](../../src/fnit/recon_all/mesh_profile.py)、[261 项输出清单](../../src/fnit/recon_all/mesh_outputs.py)。
 - [FreeSurfer recon-all 官方说明](https://surfer.nmr.mgh.harvard.edu/fswiki/recon-all)。
 - [FreeSurfer 源码](https://github.com/freesurfer/freesurfer)。
 - Dale AM, Fischl B, Sereno MI. Cortical surface-based analysis. I. Segmentation and surface reconstruction. *NeuroImage*. 1999;9:179–194.

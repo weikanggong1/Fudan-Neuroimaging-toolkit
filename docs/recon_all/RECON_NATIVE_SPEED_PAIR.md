@@ -1,5 +1,7 @@
 # 两例原始 T1 的整例速度配对
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/RECON_NATIVE_SPEED_PAIR.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与流程
 
 `tools/benchmark_recon_native_speed_pair.py` 在同一节点、同一 GPU 与线程预算
@@ -150,8 +152,8 @@ python tools/benchmark_recon_native_speed_pair.py \
 
 ## 7. 参考
 
-- [FNIT 单例监督器](../../tools/run_recon_native_end_to_end_cases.py)
-- [FNIT 整例 benchmark](../../tools/benchmark_recon_torch_end_to_end.py)
+- [FNIT 单例监督器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tools/run_recon_native_end_to_end_cases.py)
+- [FNIT 整例 benchmark](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tools/benchmark_recon_torch_end_to_end.py)
 - [FreeSurfer recon-all](https://surfer.nmr.mgh.harvard.edu/fswiki/recon-all)
 - [FreeSurfer 源码](https://github.com/freesurfer/freesurfer)
 - Fischl B. FreeSurfer. *NeuroImage* 62, 774–781 (2012).

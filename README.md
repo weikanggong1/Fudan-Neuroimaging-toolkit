@@ -1,6 +1,6 @@
 # Fudan Neuroimaging Toolkit（FNIT）
 
-[2026-12-15 · H200 去依赖实测及仍需的程序](validation/standard/expanded/standalone/README.md)
+[2026-12-15 · 默认 CUDA 重建与 H200 单人复测](validation/standard/expanded/mesh_default/README.md) · [其他功能去依赖实测](validation/standard/expanded/standalone/README.md)
 
 # 本工具尚在开发验证阶段，多数函数未达到原软件精度，切不可作为真实分析使用的标准化工具
 
@@ -19,7 +19,7 @@ python -c "import fnit, torch; print(fnit.__version__, torch.cuda.is_available()
 fnit --help
 ```
 
-环境定义见 [environment.yml](environment.yml)，安装验证见 [Conda 环境报告](validation/environment/README.md)。需要独立编译程序的其他功能，按对应功能页完成安装。recon-all 的 Python 配方使用上述 Python/Numba/SimpleITK/TIFF 依赖，无需配置原版 FreeSurfer 阶段程序；运行前可用 `fnit-verify-recon-all-python --assets-dir /data/fnit_assets --require-nvml` 核验依赖与固定资产，输入与安装验证范围见[独立 Python 安装说明](docs/recon_all/PYTHON_RUNTIME_INSTALL.md)。
+环境定义见 [environment.yml](environment.yml)。[单人重建](docs/recon_all/README.md)使用 CUDA 和固定网格模型。请先准备[权重、图谱和模板](docs/ASSETS.md)，无需编译 FreeSurfer 或配置其运行许可。
 
 `FNIT_UKBconnectomePipeline` 在所选设备上用 PyTorch 完成 iFOD2/ACT 追踪，无需安装或编译 MRtrix3。详见[追踪手册](docs/connectome/TRACKING_OPERATORS.md)和[独立追踪的十人对照](validation/standard/expanded/connectome117/independent/README.md)。
 
@@ -94,8 +94,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_fslfast](docs/fast/README.md) | FSL `fast` | 估计脑组织标签、部分体积分数和偏置场。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
-| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成皮层表面、脑区标签和形态统计。 |
-| [实验性 GPU 皮层重建](docs/recon_all/MESH_EXTENDED.md) | `recon-all` 单 T1w | `--extended` 在单张 H200 上对 3 例公开 T1w 逐例用时 108.161 / 105.498 / 114.196 秒，均读回 261 项科研文件。含[运行时文件审计](docs/recon_all/MESH_NATIVE_AUDIT.md)。小结构、分区和拓扑仍有差异。[默认模式](docs/recon_all/MESH_GPU.md)保留 61 项。外部模型限非商业学术研究。 |
+| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。单例 H200 实测 [81.707 秒，DK68 宏 Dice 0.868745](validation/standard/expanded/mesh_default/README.md)。固定网格流程不含遗传拓扑搜索。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |
 
 ### 功能 MRI
@@ -135,7 +134,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 
 各功能页说明 CPU/GPU 支持、运行资源、输出格式与最新真实数据验证结果。
 
-原版软件由独立对照程序运行。表面功能像和连接组使用已有解剖结果或 FNIT 重建。默认重建仍需[独立编译的阶段程序](docs/recon_all/README.md)，表面投影等操作仍需 Workbench。FSL 原始源码仅作为[许可附件](licenses/fsl/README.md)分发，运行时不读取。
+原版软件由独立对照程序运行。表面功能像和连接组使用已有解剖结果或 FNIT 重建。[默认重建](docs/recon_all/README.md)只运行 FNIT 的 CUDA 网格流程。[表面 fMRI 投影](docs/fmri/surface.md)仍需 Workbench 和同一网格的双侧中层面。FSL 原始源码仅作为[许可附件](licenses/fsl/README.md)分发，运行时不读取。
 
 真实数据 benchmark 摘要见各功能页，详细记录见 [validation](validation)；图像示例见 [真实脑图索引](docs/figures/README.md)。具体算法仍在持续验证，是否适合某项分析应以对应功能的当前结果为依据。
 

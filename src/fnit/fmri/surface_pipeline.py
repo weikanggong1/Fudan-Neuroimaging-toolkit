@@ -30,7 +30,7 @@ from .surface_fmriprep import (
 )
 from .surface_prepare import load_fsnative_to_t1w, prepare_fmriprep_surface_inputs
 from .surface_volume import inspect_surface_volume
-from .surface_reconstruction import prepare_surface_reconstruction
+from .surface_reconstruction import check_middle_inputs, prepare_surface_reconstruction
 
 
 @dataclass(frozen=True)
@@ -462,6 +462,9 @@ def fMRISurface_pipeline(
     omission selects provided when recon_all is passed, otherwise FNIT.
     ``recon_all`` remains a read-only input, and ``recon_all_output_dir``
     stores a generated reconstruction with validated reuse provenance.
+    For FNIT or any supplied subject lacking either midthickness/graymid,
+    pass the matching precomputed LH, RH pair as "middle_surfaces" in
+    recon_all_options. No surfaces are inferred by averaging coordinates.
 
     ``signal='preproc'`` uses the volume's retained T1w/MNI preprocessed
     series, matching fMRIPrep's projection input. ``signal='clean'`` explicitly
@@ -535,7 +538,15 @@ def fMRISurface_pipeline(
         raise TypeError("msm_config must be MSMSulcConfig or a config path")
     registration_details = {"Method": "provided spheres"}
     registration_seconds = None
+    recon_options = dict(recon_all_options or {})
     world_affine = None if fsnative_to_t1w is None else _world_affine(fsnative_to_t1w)
+    if recon_options.get("fsnative_to_t1w") is not None:
+        nested_affine = _world_affine(recon_options["fsnative_to_t1w"])
+        if world_affine is not None and not np.array_equal(world_affine, nested_affine):
+            raise ValueError("conflicting fsnative_to_t1w transforms")
+        world_affine = nested_affine
+    if world_affine is not None:
+        recon_options["fsnative_to_t1w"] = world_affine
     inputs = locate_bids_inputs(
         bids_root, subject=subject, session=session, task=task, run=run,
         acquisition=acquisition, direction=direction, reconstruction=reconstruction, echo=echo,
@@ -555,6 +566,7 @@ def fMRISurface_pipeline(
     report_path, sphere_files, sphere_json = _surface_extra_paths(preliminary, preliminary_signal)
     _check_final_outputs((*preliminary_data, *(sidecar(path) for path in preliminary_data),
                           report_path, *sphere_files, *sphere_json), overwrite)
+    check_middle_inputs(recon_all, recon_options)
     volume_started = time.perf_counter()
     volume_status, volume_details = _ensure_surface_volume(
         inputs, derivatives_root, signal=signal, t1w_image=t1w_image,
@@ -681,9 +693,6 @@ def fMRISurface_pipeline(
         if output_dir is None:
             stem = source_t1.name.removesuffix(".nii.gz").removesuffix(".nii").removesuffix("_T1w")
             output_dir = paths.anat_dir / f"{stem}_desc-{selected_backend}_reconall"
-        recon_options = dict(recon_all_options or {})
-        if world_affine is not None:
-            recon_options["fsnative_to_t1w"] = world_affine
         recon_started = time.perf_counter()
         recon_result = prepare_surface_reconstruction(
             source_t1, work / "recon_all", recon_all=recon_all,

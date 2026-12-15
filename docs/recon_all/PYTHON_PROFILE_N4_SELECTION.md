@@ -1,5 +1,7 @@
 # 独立 Python 配方的 N4 后端选择
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PYTHON_PROFILE_N4_SELECTION.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能与范围
 
 `python_profile_options()` 返回完整独立 Python 配方的调度参数。N4 默认保持 SimpleITK Python API；显式 `torch` 复用仓库已有完整 200 轮 N4。此次仅补齐选择接口，未重写 N4、改变步数、放宽检查或启用半精度。
@@ -177,4 +179,4 @@ Torch 实测子张量 allocated/reserved 为 1,295,297,024 / 1,384,120,320 字�
 - Tustison 等，N4ITK，*IEEE TMI*，2010，[DOI](https://doi.org/10.1109/TMI.2010.2046908)。
 - [ITK 5.4.7 固定 N4 源码](https://github.com/InsightSoftwareConsortium/ITK/blob/v5.4.7/Modules/Filtering/BiasCorrection/include/itkN4BiasFieldCorrectionImageFilter.hxx)。
 - [SimpleITK N4 示例](https://simpleitk.readthedocs.io/en/master/link_N4BiasFieldCorrection_docs.html)。
-- [FNIT 选择接口](../../src/fnit/recon_all/python_profile.py)、[N4 阶段路由](../../src/fnit/recon_all/input_n4_chain.py)、[完整自有 N4](../../src/fnit/recon_all/n4_itk_torch_experimental.py)。
+- [FNIT 选择接口](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/python_profile.py)、[N4 阶段路由](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/input_n4_chain.py)、[完整自有 N4](../../src/fnit/recon_all/n4_itk_torch_experimental.py)。

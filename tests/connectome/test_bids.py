@@ -120,7 +120,7 @@ def test_python_bids_entry_passes_selected_corrected_inputs_once(monkeypatch):
 
 
 def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeypatch):
-    from fnit.recon_all import batch
+    import fnit.recon_all as reconstruction
     from test_recon_backends import fnit_options, subject_fixture
 
     image, _ = _inputs(tmp_path / "bids")
@@ -132,11 +132,11 @@ def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeyp
     rotated.write_text("0 1\n0 0\n0 0\n")
     calls = []
 
-    def run(*, jobs, **kwargs):
-        calls.append((jobs, kwargs))
-        subject_fixture(jobs[0]["subject_dir"], full_fnit=True)
+    def run(*, t1, subject_dir, **kwargs):
+        calls.append((t1, kwargs))
+        subject_fixture(subject_dir, t1=t1)
 
-    monkeypatch.setattr(batch, "run_recon_all_python_batch", run)
+    monkeypatch.setattr(reconstruction, "FNIT_recon_all", run)
     options = dict(subject="01", corrected_dwi=image, rotated_bvecs=rotated,
                    recon_backend="fnit", recon_options=fnit_options(tmp_path))
     first = prepare_bids_connectome(image.parents[2], tmp_path / "output", **options)
@@ -147,7 +147,7 @@ def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeyp
     third = prepare_bids_connectome(image.parents[2], tmp_path / "output", **options)
     assert third.stages["recon_all"] == "skipped"
     assert len(calls) == 1 and calls[0][1]["threads"] == 4
-    assert calls[0][0][0]["t1"] == t1
+    assert calls[0][0] == t1 and calls[0][1]["backend"] == "mesh"
 
 
 @pytest.mark.parametrize("seed", [True, 0, -1, 2**32, 1.5])
@@ -206,7 +206,7 @@ def test_topup_selected_b0_is_reused_by_eddy(tmp_path, monkeypatch):
 
 
 def test_recon_partial_failure_is_never_cached_as_complete(tmp_path, monkeypatch):
-    from fnit.recon_all import batch
+    import fnit.recon_all as reconstruction
     from test_recon_backends import fnit_options, subject_fixture
     image, _ = _inputs(tmp_path / "bids")
     anatomy = image.parents[1] / "anat"; anatomy.mkdir()
@@ -215,15 +215,15 @@ def test_recon_partial_failure_is_never_cached_as_complete(tmp_path, monkeypatch
     rotated = tmp_path / "rotated.bvec"; rotated.write_text("0 1\n0 0\n0 0\n")
     subjects = []
 
-    def run(*, jobs, **kwargs):
-        subject = jobs[0]["subject_dir"]
+    def run(*, t1, subject_dir, **kwargs):
+        subject = subject_dir
         subjects.append(subject)
         if len(subjects) == 1:
             subject.mkdir(parents=True)
             raise RuntimeError("interrupted reconstruction")
-        subject_fixture(subject, full_fnit=True)
+        subject_fixture(subject, t1=t1)
 
-    monkeypatch.setattr(batch, "run_recon_all_python_batch", run)
+    monkeypatch.setattr(reconstruction, "FNIT_recon_all", run)
     options = dict(subject="01", corrected_dwi=image, rotated_bvecs=rotated,
                    recon_backend="fnit", recon_options=fnit_options(tmp_path))
     with pytest.raises(RuntimeError, match="interrupted reconstruction"):

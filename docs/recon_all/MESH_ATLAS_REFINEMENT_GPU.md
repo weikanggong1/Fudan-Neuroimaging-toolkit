@@ -35,7 +35,7 @@ DKT 和 Destrieux 的组织体素、白质面、软脑膜面和有效皮层掩�
 
 ## 2. Python 调用、资源与文件
 
-先按[扩展模式](MESH_EXTENDED.md)安装 FNIT 及模板。该模块复用原折叠图谱和 GCS 模型，无需新增依赖。正式入口核验[固定资源清单](../../src/fnit/recon_all/mesh_extended_gpu.py)中的大小和 SHA-256。下列调用用于已完成前置步骤的新被试目录，运行前应确认目录中没有旧的图谱输出。
+先按[网格流程](MESH_EXTENDED.md)安装 FNIT 及模板。该模块复用原折叠图谱和 GCS 模型，无需新增依赖。正式入口核验[固定资源清单](../../src/fnit/recon_all/mesh_extended_gpu.py)中的大小和 SHA-256。下列调用用于已完成前置步骤的新被试目录，运行前应确认目录中没有旧的图谱输出。
 
 ```python
 from pathlib import Path
@@ -74,8 +74,8 @@ print(sphere_report["lh"]["registered"], atlas_report["lh.aparc.a2009s"])
 
 ```bash
 # 从原始 T1w 开始重建，使用新的被试目录
-fnit-recon-all-mesh /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
-  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --extended
+FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --threads 4
 
 # 在仓库根目录运行测试。三项环境变量分别指定真实 FNIT 上游、图谱目录和网格资源
 FNIT_ATLAS_SUBJECT=/data/fnit/sub-06 FNIT_WEIGHTS_DIR=/data/weights FNIT_MESH_ASSETS=/data/mesh \
@@ -132,7 +132,7 @@ sub-01、03、04 用于比较候选方案。其余七例沿用前期开发队列
 
 ### v17 固定上游
 
-[OpenNeuro ds000114](https://openneuro.org/datasets/ds000114/versions/1.0.2) 三例均为 ses-test。使用 sub-06 和 sub-07 确定一组全局参数，随后在 sub-08 上复测。三例均已参与早期版本的验证，不能视作独立外部队列。回放只读取 FNIT v16 的表面、DK 注释、组织图及固定模板。根据 `white.preaparc`、`aseg.presurf` 和 `entowm` 重算解剖皮层掩膜并纳入环回（gyrus ambiens）修正。单独的评分进程在重建结束后读取 FreeSurfer 参考。下表比较 v16 与 v17 这一独立回放，完整重建还会更新 DK 注释和其他上游结果，端到端数据见[扩展模式](MESH_EXTENDED.md)。
+[OpenNeuro ds000114](https://openneuro.org/datasets/ds000114/versions/1.0.2) 三例均为 ses-test。使用 sub-06 和 sub-07 确定一组全局参数，随后在 sub-08 上复测。三例均已参与早期版本的验证，不能视作独立外部队列。回放只读取 FNIT v16 的表面、DK 注释、组织图及固定模板。根据 `white.preaparc`、`aseg.presurf` 和 `entowm` 重算解剖皮层掩膜并纳入环回（gyrus ambiens）修正。单独的评分进程在重建结束后读取 FreeSurfer 参考。下表比较 v16 与 v17 这一独立回放，完整重建还会更新 DK 注释和其他上游结果，端到端数据见[网格流程](MESH_EXTENDED.md)。
 
 | 宏 Dice，v16 → v17 回放 | sub-06 | sub-07 | sub-08 |
 | --- | ---: | ---: | ---: |

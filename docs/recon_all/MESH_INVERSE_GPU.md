@@ -2,7 +2,7 @@
 
 ## 1. 功能与流程
 
-[网格重建](MESH_GPU.md)扩展模式将个体 T1w 配准到 MNI152 后，需将 MNI 网格上的正向位移场转成个体网格上的逆向位移场。设置 `cuda_splat=True` 后，坐标变换、三线性散射、控制点求均值、全网格填充和平滑均在 GPU 上执行。CPU 负责解析文件头、调度、压缩和读写。
+[网格重建](README.md)将个体 T1w 配准到 MNI152 后，需将 MNI 网格上的正向位移场转成个体网格上的逆向位移场。设置 `cuda_splat=True` 后，坐标变换、三线性散射、控制点求均值、全网格填充和平滑均在 GPU 上执行。CPU 负责解析文件头、调度、压缩和读写。
 
 ```mermaid
 flowchart LR
@@ -77,7 +77,7 @@ print(invert_mni_warp(sys.argv[1], sys.argv[2], device="cuda:0", cuda_splat=True
 PY
 ```
 
-直接从原始 T1w 运行时，按[网格重建说明](MESH_GPU.md)准备资源并给 `fnit-recon-all-mesh` 加上 `--extended`。逆场计算本身不增加模型或模板依赖。
+直接从原始 T1w 运行时，按[网格重建说明](README.md)准备资源并运行 `FNIT_recon_all`。逆场计算本身不增加模型或模板依赖。
 
 ## 4. FreeSurfer 对照
 
@@ -132,7 +132,7 @@ mri_ca_register -invert-and-save /data/forward.nii.gz /data/inverse.fs.nii.gz
 
 首次 CUDA 调用含编译，两步分别为 2.247 和 0.334 秒。正向计算中，CPU 转换坐标用 0.424 秒，散射和求均值用 2.603 秒。CPU 与 GPU 均生成 3,605,550 个控制点，掩模完全相同，三轴初始坐标最大绝对差为 0。四次 GPU 运行的控制点与初始坐标相同。
 
-本次对照核验了更换计算设备后对 FNIT 结果的影响。没有对这两个正场重新运行 FreeSurfer 原命令。已有原软件对照见 [MNI 后处理说明](MNI_WARP_GPU.md)，从原始 T1w 开始的重建结果、脑图与计时见[网格重建说明](MESH_GPU.md)。
+本次对照核验了更换计算设备后对 FNIT 结果的影响。没有对这两个正场重新运行 FreeSurfer 原命令。已有原软件对照见 [MNI 后处理说明](MNI_WARP_GPU.md)，从原始 T1w 开始的重建结果、脑图与计时见[网格重建说明](README.md)。
 
 ## 6. 更新记录
 

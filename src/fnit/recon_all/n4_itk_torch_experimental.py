@@ -1,8 +1,8 @@
-"""固定 recon-all recipe 的完整 N4 Torch 实验后端。
+"""CUDA 网格重建所用的 PyTorch N4 偏场校正。
 
 实现 shrink=4、4×50 次反馈、200-bin triangular histogram、double FFT
 Wiener sharpening、cubic fitting/reconstruction 和 ITK lattice refinement。
-未接入生产默认；控制点与 histogram 改用 FP64 归约，GPU log/exp/FFT
+控制点与 histogram 使用 FP64 归约，GPU log/exp/FFT
 和 convergence 归约也与 ITK 的串行 FP32 有舍入差异，需完整真实回归。
 """
 from __future__ import annotations
@@ -243,7 +243,7 @@ def correct_volume(*, input_path: str | Path, output_path: str | Path,
     """nibabel 输入/输出；整数 MGZ/NIfTI 保留原网格并 floor(clip+0.5) 转 uint8。
 
     输出路径明确由调用者提供；返回时间、网格、dtype、200 次迭代状态。
-    这是实验 API，不替换生产 n4_itk.correct_volume。全部加载、传输、写出
+    网格流程直接使用 correct_tensor。此文件接口的加载、传输和写出
     包含在 total_seconds；失败抛异常，已经写出的文件不会伪装成功报告。
     """
     started = time.perf_counter()

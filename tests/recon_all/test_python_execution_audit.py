@@ -17,12 +17,16 @@ class PythonExecutionAuditTest(unittest.TestCase):
         return subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True)
 
     def test_original_program_is_blocked_before_execution(self):
-        with tempfile.TemporaryDirectory() as directory:
-            result = self.execute(directory, "import subprocess; subprocess.run(['mris_place_surface','--help'])")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Original stage program attempted", result.stderr)
-            rows = [json.loads(line) for path in Path(directory).glob("*.jsonl") for line in path.read_text().splitlines()]
-            self.assertEqual(sum(row["blocked"] for row in rows), 1)
+        for name in ("mris_place_surface", "mrisp_paint"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                command = str(Path(directory) / name)
+                result = self.execute(directory,
+                    f"import subprocess; subprocess.run([{command!r}, '--help'])")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Original stage program attempted", result.stderr)
+                rows = [json.loads(line) for path in Path(directory).glob("*.jsonl")
+                        for line in path.read_text().splitlines()]
+                self.assertEqual(sum(row["blocked"] for row in rows), 1)
 
     def test_python_children_inherit_audit_without_blocking(self):
         with tempfile.TemporaryDirectory() as directory:

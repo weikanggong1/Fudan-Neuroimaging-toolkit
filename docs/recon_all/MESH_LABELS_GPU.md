@@ -29,7 +29,7 @@ flowchart TD
 
 ## 2. Python 调用与文件
 
-按[主页](../../README.md)安装环境，按[扩展模式](MESH_EXTENDED.md)准备资源。`weights` 指向 FNIT 模板目录。投影时按[固定清单](../../src/fnit/recon_all/assets.py)复核两幅 fsaverage 注册球、72 份模板标签和 3 份颜色表的字节数及 SHA-256。资源来自 [assets-v1](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/releases/tag/assets-v1)，使用前请核对 [FreeSurfer 许可](../../licenses/FreeSurfer.txt)。
+按[主页](../../README.md)安装环境，按[网格流程](MESH_EXTENDED.md)准备资源。`weights` 指向 FNIT 模板目录。投影时按[固定清单](../../src/fnit/recon_all/assets.py)复核两幅 fsaverage 注册球、72 份模板标签和 3 份颜色表的字节数及 SHA-256。资源来自 [assets-v1](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/releases/tag/assets-v1)，使用前请核对 [FreeSurfer 许可](../../licenses/FreeSurfer.txt)。
 
 ```python
 from pathlib import Path
@@ -74,8 +74,8 @@ table_sizes = write_ctabs(subject_root)
 
 ```bash
 # 常规使用。由扩展重建按依赖顺序生成表面、标签和注释
-fnit-recon-all-mesh /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
-  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --extended
+FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --threads 4
 
 # 单独复测。另备只有上表输入的目录，已有输出会触发保护
 # 位置参数为 root，--weights 必填，--device 默认 cuda:0

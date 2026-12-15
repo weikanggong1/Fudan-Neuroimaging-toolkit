@@ -218,13 +218,13 @@ def test_atomic_output_replacement_keeps_external_hardlink_source(tmp_path):
     assert destination.read_bytes() == b"new output" and not destination.samefile(atlas)
 
 
-@pytest.mark.parametrize("resource", ["weights_dir", "assets_dir", "native_bin_dir"])
+@pytest.mark.parametrize("resource", ["weights_dir", "assets_dir"])
 def test_python_preparation_protects_recon_resources(setup, tmp_path, resource):
     from fnit.connectome.bids import prepare_bids_connectome
 
     image, _ = _inputs(tmp_path / "bids")
     output = setup["output"]
-    options = {name: tmp_path / name for name in ("weights_dir", "assets_dir", "native_bin_dir")}
+    options = {name: tmp_path / name for name in ("weights_dir", "assets_dir")}
     options[resource] = output / "preproc/eddy" / resource
     for directory in options.values():
         directory.mkdir(parents=True)

@@ -1,5 +1,7 @@
 # 完整自有 GA 的 recon-all 接线
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PYTHON_GENETIC_PROFILE.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 `backend="python", topology_backend="python-ga"` 显式选择安装包内的完整有序遗传拓扑算法，替代拓扑阶段程序。Python、NumPy、Numba 的顺序更新保留；已有 GPU 体积、球面和指标函数继续使用。数字拓扑的旧选择 `topology_backend="python"` 和现有默认值保持。
@@ -156,7 +158,7 @@ installation_report = verify(
 )
 ```
 
-四项参数均为必填 `Path`，没有隐式默认目录。输出目录包含构建副本、wheel、独立安装目标、入口报告和总 `report.json`；返回字典记录代码/程序哈希、完整构建及安装墙钟、fresh CLI时间、导入前后精度设置。入口核对清单中完整EM、可选GPU距离、动态重连、有序扫描、程序边界、MNI、统计缓存与隔离worker等关键模块在源码、wheel及安装目标中的SHA，确认库默认Python扫描和具名配方选项；另外逐字节核验pial放置、清理、结构质量、观测器和显存采样五模块，并从实际安装入口读取cleanup_constraint_mode默认source_rip。此次检查不执行清理或GPU前向，不能代替同输入回归或网格验收；不调用扫描核或影像计算。它另复用所选 N4 与完整Python配方的生产依赖预检，报告 `n4_runtime_dependencies` 中的 SimpleITK/ITK 版本和扩展库 SHA、`python_runtime_dependencies` 中的依赖状态，以及实际安装的 `fnit-verify-recon-all-python` console 返回值。四个worker的fresh CLI help显式继承生产禁令，只核验解析和导入，不运行影像。NVML保持可选，资产不读取，CUDA不初始化；不运行 N4、不下载依赖、不改变精度或线程。原冻结源码不改写；清单路径越界、大小/SHA不同、已有输出、缺少依赖或安装/入口失败会抛异常，详细日志只保存在本次目录。命令行同名参数为 `--source-directory`、`--source-manifest`、`--output-directory`、`--python-executable`。本工具属于FNIT包装验证，没有原软件等价命令，也没有影像或坐标输出。
+四项参数均为必填 `Path`，没有隐式默认目录。输出目录包含构建副本、wheel、独立安装目标、入口报告和总 `report.json`；返回字典记录代码/程序哈希、完整构建及安装墙钟、fresh CLI时间、导入前后精度设置。入口核对清单中完整EM、可选GPU距离、动态重连、有序扫描、程序边界、MNI、统计缓存与隔离worker等关键模块在源码、wheel及安装目标中的SHA，确认库默认Python扫描和具名配方选项；另外逐字节核验pial放置、清理、结构质量、观测器和显存采样五模块，并从实际安装入口读取cleanup_constraint_mode默认source_rip。此次检查不执行清理或GPU前向，不能代替同输入回归或网格验收；不调用扫描核或影像计算。它另复用所选 N4 与完整Python配方的生产依赖预检，报告 `n4_runtime_dependencies` 中的 SimpleITK/ITK 版本和扩展库 SHA、`python_runtime_dependencies` 中的依赖状态，以及实际安装的 旧环境预检命令 返回值。四个worker的fresh CLI help显式继承生产禁令，只核验解析和导入，不运行影像。NVML保持可选，资产不读取，CUDA不初始化；不运行 N4、不下载依赖、不改变精度或线程。原冻结源码不改写；清单路径越界、大小/SHA不同、已有输出、缺少依赖或安装/入口失败会抛异常，详细日志只保存在本次目录。命令行同名参数为 `--source-directory`、`--source-manifest`、`--output-directory`、`--python-executable`。本工具属于FNIT包装验证，没有原软件等价命令，也没有影像或坐标输出。
 
 当前配方增加输入DAG选项后共有22个键，旧安装工具曾硬编码21并拒绝合法的新配方。安装检查现按具名后端与依赖选项校验，不把字典键数当作阶段数或算法完整性。原16模块核验见[首轮集成安装回归](../../validation/recon_all/optimizations/20261011_integrated_python_install/README.md)；完整EM合并后的24模块、实际console与依赖检查见[后续安装回归](../../validation/recon_all/optimizations/20261011_integrated_python_install_v2/README.md)；四个隔离worker守卫合并后的29模块与实际入口见[最新冻结安装回归](../../validation/recon_all/optimizations/20261011_integrated_python_install_v3/README.md)。各报告绑定各自实测提交，不将安装检查解释为整例完成。
 

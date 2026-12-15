@@ -22,13 +22,12 @@ def demo(tmp_path, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "is_initialized", lambda: False)
     monkeypatch.delenv("PYTORCH_NO_CUDA_MEMORY_CACHING", raising=False)
-    monkeypatch.setattr(native_free, "_run_recon_all_python",
-                        lambda **kwargs: pytest.fail("unexpected fallback"))
+    assert not hasattr(native_free, "_native_binary")
 
     def install(fault=None):
-        def fake(input_path, output, resources, *, weights_dir, device, extended):
+        def fake(input_path, output, resources, *, weights_dir, device):
             assert (input_path, output, resources) == (t1, subject, assets)
-            assert weights_dir == weights and device == "cuda:0" and extended is True
+            assert weights_dir == weights and device == "cuda:0"
             for name in extended_paths():
                 path = output / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,24 +70,28 @@ def demo(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("cli", [False, True])
-def test_single_entry_reports_both_manifests(demo, cli, capsys):
+@pytest.mark.parametrize("explicit", [False, True])
+def test_single_entry_reports_both_manifests(demo, cli, explicit, capsys):
     args, _ = demo
     t1, subject, weights, assets = args
     assert FNIT_recon_all is native_free.run_recon_all_python
-    assert inspect.signature(FNIT_recon_all).parameters["backend"].default == "native"
+    assert inspect.signature(FNIT_recon_all).parameters["backend"].default == "mesh"
     if cli:
-        native_free.main([str(t1), str(subject), "--backend", "mesh", "--threads", "1",
-                          "--weights-dir", str(weights), "--assets-dir", str(assets)])
+        native_free.main([str(t1), str(subject), "--threads", "1",
+                          "--weights-dir", str(weights), "--assets-dir", str(assets),
+                          *(["--backend", "mesh"] if explicit else [])])
         result = json.loads(capsys.readouterr().out)
     else:
-        result = FNIT_recon_all(*args, backend="mesh", threads=1)
+        result = FNIT_recon_all(*args, threads=1, **({"backend": "mesh"} if explicit else {}))
     assert result == json.loads((subject / "fnit-native-free-run.json").read_text())
+    assert result["backend"] == "mesh" and not result["native_programs_used"]
     assert result["status"] == "complete" and not result["genetic_search"]
     assert result["output_validation"]["present"] == len(result["outputs"]) == 138
     assert result["extended_output_validation"]["present"] == len(result["extended_outputs"]) == 261
     assert result["mesh_validation"]["status"] == "passed"
     assert result["thread_budget"]["restoration_complete"]
     assert result["stage_program_boundary"]["enabled"]
+    assert result["page_policy"] in {"disabled_for_command", "inherited"}
     assert result["numeric_validation"]["status"] == "not_run"
     assert not json.loads((subject / "mesh_report.json").read_text())["complete_recon_all"]
 
@@ -112,6 +115,6 @@ def test_failure_cannot_publish_success(demo, fault):
                                     {"topology_backend": "python-ga"}])
 def test_invalid_combinations_do_not_start_reconstruction(demo, option):
     args, _ = demo
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError if "device" in option else TypeError):
         FNIT_recon_all(*args, backend="mesh", threads=1, **option)
     assert not args[1].exists()

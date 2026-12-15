@@ -26,7 +26,7 @@
 可以使用命名atlas，也可以提供surface–surface、volume–volume或surface–volume模板对。
 第一套模板定义行，第二套定义列；更换模板复用内容核验通过的模型与轨迹checkpoint。
 重建来源默认 `auto`。已有 subject 时读取其内容，否则使用 FNIT。下文示例复用已有解剖数据。
-FNIT重建的native节点和部分atlas的Workbench需求见各模块，不将此整链称为全部GPU。
+从原始 T1w 开始时，FNIT 在指定 GPU 上执行网格重建。部分图谱仍需 Workbench，详见[解剖准备](recon_backends.md)。
 
 ```mermaid
 flowchart TD
@@ -156,7 +156,7 @@ template_pair = TemplatePair(                         # 第一模板为行、第
 | `rotated_bvecs` | 否 | 路径/None | `None` | 同一次校正的旋转bvec。 |
 | `eddy_gp_seed` | 否 | int/None | `None` | EDDY GP体素采样种子，与追踪seed独立；None沿用时间种子。 |
 | `recon_backend` | 否 | str | `'auto'` | auto有subject用provided，否则fnit。 |
-| `recon_options` | 否 | Mapping/None | `None` | FNIT重建weights_dir/assets_dir/native程序与线程等。 |
+| `recon_options` | 否 | Mapping/None | `None` | FNIT 重建必填 `weights_dir` 与 `assets_dir`，可配置线程数、分阶段计时与 CUDA 缓存。 |
 | `checkpoint_dir` | 否 | 路径/None | `None` | run_bids默认输出下checkpoints；直接调用None关闭core缓存。 |
 | `overwrite` | 否 | bool | `False` | 强制新generation重算，不用于请求模板复用。 |
 | `connectome_options` | 否 | 关键字参数 | 无 | 下方__call__中的可选科学参数。 |
@@ -284,7 +284,7 @@ JSON和节点表实际格式见 [模板说明](template_pairs.md)。
 | `--rotated-bvecs` | `rotated_bvecs` | 同一次校正的旋转bvec。 |
 | `--eddy-gp-seed` | `eddy_gp_seed` | EDDY GP体素采样种子，与追踪seed独立；None沿用时间种子。 |
 | `--recon-backend` | `recon_backend` | auto有subject用provided，否则fnit。 |
-| `--recon-options` | `recon_options` | FNIT重建weights_dir/assets_dir/native程序与线程等。 |
+| `--recon-options` | `recon_options` | FNIT 重建必填 `weights_dir` 与 `assets_dir`，可配置线程数、分阶段计时与 CUDA 缓存。 |
 | `--checkpoint-dir` | `checkpoint_dir` | run_bids默认输出下checkpoints；直接调用None关闭core缓存。 |
 | `--overwrite` | `overwrite` | 强制新generation重算，不用于请求模板复用。 |
 | `--dwi` | `dwi` | 已校正4D DWI，float32。 |
@@ -364,7 +364,7 @@ tck2connectome tracks.tck atlas_dwi.nii.gz connectome.csv -assignment_radial_sea
 
 **2026-12-14**　[十人共享流线复核](../../validation/standard/expanded/connectome/README.md)逐条检查 FA 采样和 84 区计数、平均长度及平均 FA。独立 MRtrix CPU 中位数为 0.450 秒，FNIT H200 为 0.314 秒，逐人耗时比中位数为 1.395×。全组 35,700 个上三角计数均一致。此项固定了轨迹，单列于独立追踪试验之外。
 
-**2026-12-14**　[十人 H200 分步更新](../../validation/opt1628/core/README.md)中，5TT、灰白质界面和 84 区重编码的设备计算分别提速 2.853×、1.807× 和 2.332×。30 组结果逐值符合独立参考。该测试不含追踪或矩阵。
+**2026-12-14**　十人 H200 分步更新中，5TT、灰白质界面和 84 区重编码的设备计算分别提速 2.853×、1.807× 和 2.332×。30 组结果逐值符合独立参考。该测试不含追踪或矩阵。
 
 ## 6. 最近版本和 benchmark
 
@@ -377,15 +377,15 @@ tck2connectome tracks.tck atlas_dwi.nii.gz connectome.csv -assignment_radial_sea
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-15 | `single-t1-mesh-261` | 原始 T1 直接调用 FNIT 网格重建，保留已有结构输入。 | [独立重建与连接组测试范围](recon_backends.md#5-当前验证与精度耗时范围)。 |
 | 2026-12-15 | `torch-ifod2-act-v3` | FNIT 独立执行 PyTorch 追踪，保留接受的播种点，更新缓存指纹。 | [十人 84 区连接矩阵对照](../../validation/standard/expanded/connectome117/independent/README.md)。 |
-| 2026-10-09 | 历史 CPU 追踪 | 该版本依赖外部追踪程序，已停用。 | [当时的两图谱结果](../../validation/connectome/native_tracking_20261009/README.md)。 |
-| 2026-10-09 | 历史 `6ae32945`，SH 源码 `76a6b293` | 旧 PyTorch eager 合并 SH 列；编译与梯度保留原运算。 | [原 A100 两模式 100k、119 项回归及官方参考](../../validation/connectome/tracking_accelerator-b_20261009/README.md)。 |
-| 2026-10-03～04 | `8bc337c4`冻结 / `7ba73de2`整合 | 两模板、checkpoint与输入保护。 | [10例40CLI及源码收据](../../validation/connectome/paired_pipeline_20261003/README.md)。 |
+| 2026-10-09 | 历史 CPU 追踪 | 该版本依赖外部追踪程序，已停用。 | 当时的两图谱结果。 |
+| 2026-10-09 | 历史 `6ae32945`，SH 源码 `76a6b293` | 旧 PyTorch eager 合并 SH 列；编译与梯度保留原运算。 | 原 A100 两模式 100k、119 项回归及官方参考。 |
+| 2026-10-03～04 | `8bc337c4`冻结 / `7ba73de2`整合 | 两模板、checkpoint与输入保护。 | 10例40CLI及源码收据。 |
 | 2026-10-03 | accuracy_20261003 | 梯度、FA与ACT方向修正。 | [历史原软件比较](ACCURACY_OPTIMIZATION_20261003.md)。 |
 | 2026-10-02 | tenraw_20261002 | 数据流与矩阵构建优化。 | [历史完整矩阵判定](FINAL_RAW_MATRIX_RESULTS.md)。 |
-| 2026-10-09 | 历史 `d4327049` | 旧 PyTorch 5TT 有序八角点取值与权重复用。 | [原 H100 同输入完整记录](../../validation/connectome/tracking_exact_20261009/README.md)。 |
+| 2026-10-09 | 历史 `d4327049` | 旧 PyTorch 5TT 有序八角点取值与权重复用。 | 原 H100 同输入完整记录。 |
 
-早期版本、逐被试长表和候选profiling见 [迁移前技术记录](../../validation/connectome/readme_archive_20261005.md)。
 源码入口 [pipeline.py](../../src/fnit/connectome/pipeline.py)，CLI [cli.py](../../src/fnit/cli.py)。
 
 ## 7. 参考文献、原软件和资源

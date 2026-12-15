@@ -1,5 +1,7 @@
 # 显式 Conda 表面加速配方
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/NATIVE_TOPOLOGY_FINISH.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与流程
 
 本配方针对表面步骤的完整墙钟：拓扑遗传搜索继续由固定源码独立编译的 `mris_fix_topology_fnit` 执行，先以同一 Conda 安装的 `mris_remove_intersection` 清理 GA 的私有 premesh 副本，再以 `mris_remesh` 执行三轮 remesh，最后再次执行相交清理。原始 `orig.premesh` 始终保留。`surface_placement_backend="native"` 调用自编译程序放置 `white.preaparc`、最终 `white` 和 pial，并用 `mrisp_paint` 绘制 `avg_curv`、`mris_curvature_stats` 生成完整曲率统计。此次新增的 `topology_finish_backend` 只选择 preclean、remesh 与 postclean。CUDA 上的厚度、面积、平均曲率和脑区统计继续使用自有 PyTorch 函数。默认 `topology_finish_backend="python"` 保留原流程；完整独立 Python 配方也保持可用。
@@ -67,7 +69,7 @@ fnit-recon-all /data/public/sub-06_T1w.nii.gz /data/runs/sub-06 \
 
 命令行位置参数依次是原始 T1 路径、全新空输出目录；各具名参数含义与上方 Python 调用逐项相同。整例计时包含资源检查、加载、数据传输、计算和写出；阶段秒数嵌套在半球组中，不能相加成整例墙钟。
 
-本轮测速冻结科学源码为 `93affde8d369ee6ade22f2c105701ed6577e89a4`。完整调度使用[两例整例复现脚本](../../tools/run_recon_native_end_to_end_cases.py)，从两个原始 T1 的全新空目录顺序启动，逐例保存外层墙钟、退出码及 benchmark。`cases-json` 是列表，每项包含唯一的 `case` 目录名、原始影像的绝对路径 `t1` 和文件 `sha256`；所有输入哈希通过后才创建输出。权重、资产和程序目录需已经安装、校验；`FS_LICENSE` 在私有环境指向个人许可证。调用前应将目标 GPU UUID 映射到 `CUDA_VISIBLE_DEVICES`，脚本中的 `cuda:0` 是该可见设备的逻辑编号。
+本轮测速冻结科学源码为 `93affde8d369ee6ade22f2c105701ed6577e89a4`。完整调度使用[两例整例复现脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tools/run_recon_native_end_to_end_cases.py)，从两个原始 T1 的全新空目录顺序启动，逐例保存外层墙钟、退出码及 benchmark。`cases-json` 是列表，每项包含唯一的 `case` 目录名、原始影像的绝对路径 `t1` 和文件 `sha256`；所有输入哈希通过后才创建输出。权重、资产和程序目录需已经安装、校验；`FS_LICENSE` 在私有环境指向个人许可证。调用前应将目标 GPU UUID 映射到 `CUDA_VISIBLE_DEVICES`，脚本中的 `cuda:0` 是该可见设备的逻辑编号。
 
 ```bash
 python tools/run_recon_native_end_to_end_cases.py \

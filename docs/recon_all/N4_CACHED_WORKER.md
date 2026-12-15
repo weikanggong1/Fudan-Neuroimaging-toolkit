@@ -1,5 +1,7 @@
 # 完整 N4 的缓存隔离执行
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/N4_CACHED_WORKER.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能与范围
 
 `run_isolated_n4()` 在新exec进程中复用现有 `n4_itk_torch_experimental.correct_volume()`。固定算法、200轮、重建和uint8写出保持相同，仅子进程开启CUDA分配缓存，退出后释放其CUDA上下文。父进程分配器/TF32和当前recon-all默认不改。

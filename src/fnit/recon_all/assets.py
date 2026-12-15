@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shutil
-import sys
 import tarfile
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -272,16 +271,6 @@ def download_asset(name, directory, verify_only=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         return target
-    if name in SOURCE_FILES:
-        for source_root in (Path(sys.prefix) / "share/fnit/recon_all_fs_source_d932c45_full",
-                            Path(sys.prefix) / "share/fnit/recon_all_native_full/source",
-                            Path(sys.prefix) / "share/fnit/recon_all_fs_source_d932c45",
-                            Path(sys.prefix) / "share/fnit/recon_all_native/source"):
-            source = source_root / "distribution" / name
-            if verify_file(source, size, sha256):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, target)
-                return target
     release_url = release_url_for(sha256, size)
     if release_url is not None:
         try:

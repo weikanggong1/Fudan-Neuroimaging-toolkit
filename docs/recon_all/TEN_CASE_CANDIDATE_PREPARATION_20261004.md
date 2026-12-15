@@ -1,5 +1,7 @@
 # 十例精度候选准备（2026-10-04）
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/TEN_CASE_CANDIDATE_PREPARATION_20261004.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 版本与范围
 
 候选工作分支以创建时真实 `origin/main` 的 `cc9402734faeba93b3a13c29932fa1392eaccf62` 为固定基线。合入启动补丁 `5f75ed5c` 后的冲突解决提交为 `9f7ed77308224ef1bd5d5c7d3eb89cd648a1c949`，五个精度文件合入后的源码提交为 `127eb30656ae60a639e44634b642bbb945bc93d1`。真实 GPU 阶段和后续整例实际使用的冻结生产源码为 `3a0c9aba6321b4981fd8174b4b191515459aa38b`。本次文档及证据归档提交没有重新冻结、修改或替换该运行源码。

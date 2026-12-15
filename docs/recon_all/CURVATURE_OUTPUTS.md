@@ -1,5 +1,7 @@
 # 图谱平均曲率与曲率统计
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/CURVATURE_OUTPUTS.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 [返回阶段索引](CONDA_CPP_STAGES.md) · [单 T1 输出结构](README.md)
 
 标准流程先在每侧已配准球面上映射 folding atlas 的第 6 幅图，再对 `smoothwm` 计算曲率附图及统计。所有完整重建配方统一使用 FNIT 的 Python、Numba 和 PyTorch 曲率统计。原生表面配方仅在图谱曲率映射时使用独立构建的 `mrisp_paint`。
@@ -67,7 +69,7 @@ H/K 严格比较失败，原报告保持 `comparison_failed` / EXIT 2。同一 A
 CLI观察缩短4.10%/3.02%，同期已报脑区量无变化；各44张局部图仍有20张
 零容差失败，完整自有同时显存仍未知。没有将阶段尾差改成严格通过。
 独立契约测试见
-[`test_principal_curvature_schedule.py`](../../tests/recon_all/test_principal_curvature_schedule.py)。
+[`test_principal_curvature_schedule.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/tests/recon_all/test_principal_curvature_schedule.py)。
 
 ## `avg_curv`：`_run_avg_curv(...)`
 

@@ -1,5 +1,7 @@
 # N4 的 PyTorch 实验入口
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/N4_TORCH_BACKEND.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能与流程
 
 `run_input_n4_chain(n4_backend="torch")` 现已复用完整固定 N4，实现直方图锐化、四层 B-spline 拟合/细化和最多 200 次自产反馈。输入链的完整空间/文件约定见[原始 T1 到 nu](INPUT_N4_CHAIN.md)，算法见[完整 N4](N4_COMPLETE_TORCH_20261009.md)。生产默认仍为独立 Conda ITK。

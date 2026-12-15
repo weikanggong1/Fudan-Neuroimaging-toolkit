@@ -1,5 +1,7 @@
 # Python N4 与原始 T1 到 filled 的连续验证
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/N4_VOLUME_PREFIX_PYTHON.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 `volume_prefix_python.run_volume_prefix` 复用 FNIT 已有函数，完整运行单个原始 T1 到 `filled.mgz`，用于评估 N4 差异是否在归一化和白质分割中放大。它不调用原版神经影像阶段程序，不跳过步骤，不读取原版中间结果。SimpleITK 使用独立 Python 库；Torch N4 保留完整 200 轮。

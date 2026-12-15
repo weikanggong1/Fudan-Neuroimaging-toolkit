@@ -1,5 +1,7 @@
 # 球面配准的独立进程分配缓存
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/SPHERE_REGISTRATION_ALLOCATOR.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1．功能与流程
 
 球面配准复用已有`run_register_sphere()`：完整sulc配准、smoothwm配准和最后重叠清理均保留。有序梯度平均可在GPU执行；目标函数、步长接受/拒绝及其余CPU步骤不在本次改写。

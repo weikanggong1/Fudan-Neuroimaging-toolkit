@@ -9,7 +9,6 @@ from numbers import Integral
 import os
 from pathlib import Path
 import re
-import sys
 from typing import Mapping
 
 import nibabel as nib
@@ -20,16 +19,8 @@ CORE_FILES = (
     "mri/brain.mgz", "mri/aparc+aseg.mgz", "mri/ribbon.mgz",
     "surf/lh.white", "surf/rh.white", "surf/lh.pial", "surf/rh.pial",
 )
-FNIT_OPTIONS = {
-    "weights_dir", "assets_dir", "native_bin_dir", "threads", "profile_stages",
-    "cuda_allocator_cache", "hemisphere_workers", "native_optimizations",
-}
-# Programs consumed by the existing, complete FNIT recon-all entry point.
-NATIVE_PROGRAMS = (
-    "fnit_n4_itk", "mri_em_register", "mris_fix_topology_fnit",
-    "mris_place_surface", "mris_place_surface_white_fast", "mris_inflate",
-    "mris_remove_intersection", "mrisp_paint", "mri_label2vol", "mri_segment",
-)
+FNIT_OPTIONS = {"weights_dir", "assets_dir", "threads", "profile_stages", "cuda_allocator_cache"}
+MESH_PROFILE = "single-t1-mesh-261"
 
 
 @dataclass(frozen=True)
@@ -106,18 +97,10 @@ def _options(backend: str, options: Mapping | None) -> dict:
         if not directory.is_dir():
             raise FileNotFoundError(directory)
         values[name] = str(directory)
-    if values.get("native_bin_dir") is not None:
-        values["native_bin_dir"] = str(Path(values["native_bin_dir"]).expanduser().resolve())
-    for name in ("profile_stages",):
-        if name in values and not isinstance(values[name], bool):
-            raise ValueError(f"recon_options['{name}'] must be bool")
-    for name, allowed_values in (("cuda_allocator_cache", {"auto", "enabled", "disabled"}),
-                                ("native_optimizations", {"auto", "original"})):
-        if name in values and values[name] not in allowed_values:
-            raise ValueError(f"invalid recon_options['{name}']")
-    workers = values.get("hemisphere_workers", 1)
-    if isinstance(workers, bool) or not isinstance(workers, Integral) or workers not in (1, 2) or workers > threads:
-        raise ValueError("hemisphere_workers must be 1 or 2 and no greater than threads")
+    if "profile_stages" in values and not isinstance(values["profile_stages"], bool):
+        raise ValueError("recon_options['profile_stages'] must be bool")
+    if values.get("cuda_allocator_cache", "auto") not in ("auto", "enabled", "disabled"):
+        raise ValueError("invalid recon_options['cuda_allocator_cache']")
     return values
 
 
@@ -130,12 +113,59 @@ def validate_recon_configuration(
     return backend, _options(backend, recon_options)
 
 
-def inspect_recon_subject(subject_dir: str | Path, *, full_fnit: bool = False) -> dict:
+def _outputs_passed(validation: object, count: int) -> bool:
+    return (isinstance(validation, dict) and validation.get("status") == "passed"
+            and validation.get("expected") == count and validation.get("present") == count
+            and validation.get("missing") == [])
+
+
+def _mesh_receipt(path: Path, required: tuple[str, ...], input_sha256: str | None) -> dict:
+    from ..recon_all.expected_outputs import paths
+
+    if not path.is_file():
+        raise ValueError("FNIT recon-all is missing its completion report")
+    report = json.loads(path.read_text())
+    if not isinstance(report, dict):
+        raise ValueError("Invalid FNIT recon-all report")
+    stages = report.get("stages")
+    guard = report.get("stage_program_boundary", {})
+    if (report.get("status") != "complete"
+            or report.get("backend") != "mesh" or report.get("profile") != MESH_PROFILE
+            or report.get("native_programs_used") is not False
+            or not isinstance(guard, dict) or guard.get("enabled") is not True
+            or guard.get("attempted_forbidden") != []
+            or not _outputs_passed(report.get("output_validation"), len(paths()))
+            or not _outputs_passed(report.get("extended_output_validation"), len(required))
+            or not isinstance(report.get("mesh_validation"), dict)
+            or report["mesh_validation"].get("status") != "passed"
+            or not isinstance(stages, list) or not stages
+            or any(not isinstance(stage, dict) or stage.get("error")
+                   or stage.get("status", "complete") in {"failed", "incomplete", "running"}
+                   for stage in stages)):
+        raise ValueError("FNIT mesh report is not complete with all stages, outputs and meshes passed")
+    mesh_path = path.with_name("mesh_report.json")
+    if not mesh_path.is_file():
+        raise ValueError("FNIT reconstruction is missing its mesh report")
+    mesh = json.loads(mesh_path.read_text())
+    if (not isinstance(mesh, dict) or mesh.get("all_paths_present") is not True
+            or mesh.get("missing") != [] or not isinstance(mesh.get("generated"), list)
+            or sorted(mesh["generated"]) != sorted(required)):
+        raise ValueError("FNIT mesh report has an incomplete output catalogue")
+    digest = report.get("input_sha256")
+    if (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or digest != mesh.get("input_sha256") or (input_sha256 is not None and digest != input_sha256)):
+        raise ValueError("FNIT mesh report does not match the input T1 SHA-256")
+    return report
+
+
+def inspect_recon_subject(
+    subject_dir: str | Path, *, full_fnit: bool = False, expected_input_sha256: str | None = None,
+) -> dict:
     """Read-only format/geometry checks and hashes of anatomy files actually present.
 
     Provided subjects need the seven core files. Surface templates additionally
     require matching annotation/sphere files, checked by their atlas builder.
-    FNIT-generated subjects require all 138 outputs and the complete public report.
+    FNIT-generated subjects require all 261 outputs and the complete public report.
     This checks usable data and completion, rather than official numeric equality.
     """
     subject = Path(subject_dir).expanduser().resolve()
@@ -143,8 +173,8 @@ def inspect_recon_subject(subject_dir: str | Path, *, full_fnit: bool = False) -
         raise FileNotFoundError(subject)
     required = CORE_FILES
     if full_fnit:
-        from ..recon_all.expected_outputs import paths
-        required = paths()
+        from ..recon_all.mesh_outputs import extended_paths
+        required = extended_paths()
     missing = [name for name in required if not (subject / name).is_file() or not (subject / name).stat().st_size]
     if missing:
         raise ValueError(f"incomplete recon-all subject directory {subject}: {missing}")
@@ -177,18 +207,7 @@ def inspect_recon_subject(subject_dir: str | Path, *, full_fnit: bool = False) -
     report = None
     report_path = subject / "fnit-native-free-run.json"
     if full_fnit:
-        if not report_path.is_file():
-            raise ValueError("FNIT recon-all is missing its completion report")
-        report = json.loads(report_path.read_text())
-        if (report.get("status") != "complete"
-                or report.get("output_validation", {}).get("status") != "passed"
-                or report.get("mesh_validation", {}).get("status") != "passed"
-                or report.get("output_validation", {}).get("expected") != len(required)
-                or report.get("output_validation", {}).get("present") != len(required)
-                or report.get("output_validation", {}).get("missing") != []
-                or not report.get("stages")
-                or any(stage.get("status", "complete") in {"failed", "incomplete", "running"} for stage in report["stages"])):
-            raise ValueError("FNIT recon-all report is not complete with all stages, outputs and meshes passed")
+        report = _mesh_receipt(report_path, required, expected_input_sha256)
     # Include annotations, surfaces and volumes so an edited supplied atlas or
     # structure invalidates downstream anatomy even when size/mtime is unchanged.
     records = {}
@@ -201,23 +220,24 @@ def inspect_recon_subject(subject_dir: str | Path, *, full_fnit: bool = False) -
     for name in required:
         if name not in records:
             records[name] = file_fingerprint(subject / name)
+    if full_fnit:
+        records["mesh_report.json"] = file_fingerprint(subject / "mesh_report.json")
     if report_path.is_file():
         records[report_path.name] = file_fingerprint(report_path)
     return {"subject_dir": str(subject), "shape": [int(value) for value in brain.shape],
             "affine": brain.affine.tolist(), "surface_geometry": hemispheres,
             "files": records, "content_sha256": _digest(records),
-            "completion_scope": "FNIT complete 138 outputs and mesh report" if full_fnit else "readable core anatomy and compatible geometry",
+            "completion_scope": "FNIT mesh 261 outputs and completion reports" if full_fnit else "readable core anatomy and compatible geometry",
             "numeric_equivalence": "not_assessed",
-            "reconstruction_report": {name: report.get(name) for name in ("status", "total_seconds", "numeric_validation")} if report else None}
+            "reconstruction_report": {name: report.get(name) for name in ("backend", "profile", "status", "total_seconds", "numeric_validation")} if report else None}
 
 
 def _execution_identity(t1: Path, options: dict, device: str) -> dict:
-    identity = {"schema_version": 1, "backend": "fnit", "input": file_fingerprint(t1), "options": options}
+    identity = {"schema_version": 2, "backend": "fnit", "profile": MESH_PROFILE,
+                "input": file_fingerprint(t1), "options": options}
     identity["device"] = device
     identity["source"] = _tree_fingerprint(Path(__file__).resolve().parents[1], source=True)
     identity["resources"] = {name: _tree_fingerprint(Path(options[name])) for name in ("weights_dir", "assets_dir")}
-    binaries = Path(options.get("native_bin_dir") or os.environ.get("FNIT_RECON_ALL_BIN_DIR", Path(sys.prefix) / "bin")).resolve()
-    identity["native_programs"] = {name: file_fingerprint(binaries / name) for name in NATIVE_PROGRAMS if (binaries / name).is_file()}
     return identity
 
 
@@ -230,8 +250,7 @@ def prepare_recon_subject(
 
     auto uses the supplied subject, otherwise FNIT. Failed/changed results are retained;
     a new attempt uses a fresh subject directory. Source subjects are never edited.
-    FNIT execution uses the existing one-job batch API, isolating CUDA state in a
-    fresh process; all public recon parameters retain their existing meaning.
+    Raw T1 uses the public single-subject mesh API on one explicit CUDA device.
     """
     backend, options = validate_recon_configuration(recon_backend, freesurfer_subject_dir=freesurfer_subject_dir, recon_options=recon_options)
     if backend == "provided":
@@ -244,18 +263,25 @@ def prepare_recon_subject(
     image = Path(t1).expanduser().resolve()
     if not image.is_file():
         raise FileNotFoundError(image)
+    device = str(device)
+    if not re.fullmatch(r"cuda:[0-9]+", device):
+        raise ValueError("FNIT mesh reconstruction requires an explicit CUDA device such as cuda:0")
     identity = _execution_identity(image, options, device)
+    input_sha256 = identity["input"]["sha256"]
     fingerprint = _digest(identity)
     root = Path(output_dir).expanduser().resolve()
     state_path = root / "anatomy" / "state" / f"{backend}-{subject_name}-{fingerprint}.json"
     if not overwrite and state_path.is_file():
         try:
             state = json.loads(state_path.read_text())
-            if state.get("status") == "complete" and state.get("identity") == identity:
-                anatomy = inspect_recon_subject(state["subject_dir"], full_fnit=True)
+            if (state.get("status") == "complete" and state.get("identity") == identity
+                    and state.get("execution_sha256") == fingerprint
+                    and state.get("input_sha256") == input_sha256):
+                anatomy = inspect_recon_subject(state["subject_dir"], full_fnit=True,
+                                                expected_input_sha256=input_sha256)
                 if anatomy["content_sha256"] == state.get("anatomy", {}).get("content_sha256"):
                     return ReconSubjectResult(Path(state["subject_dir"]), "skipped", dict(state, resolved_backend=backend))
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             # An unreadable/tampered result never passes as a completed cache.
             pass
     subjects_dir = root / "anatomy" / backend
@@ -266,17 +292,13 @@ def prepare_recon_subject(
         attempt += 1
         subject = subjects_dir / f"{base}-attempt-{attempt}"
     subjects_dir.mkdir(parents=True, exist_ok=True)
-    from ..recon_all.batch import run_recon_all_python_batch
-    kwargs = {key: value for key, value in options.items() if key not in {"weights_dir", "assets_dir"}}
-    run_recon_all_python_batch(
-        jobs=[{"t1": image, "subject_dir": subject}],
-        weights_dir=options["weights_dir"], assets_dir=options["assets_dir"],
-        devices=(device,), **kwargs)
+    from ..recon_all import FNIT_recon_all
+    FNIT_recon_all(t1=image, subject_dir=subject, backend="mesh", device=device, **options)
     if _execution_identity(image, options, device) != identity:
-        raise RuntimeError("recon-all source, input, program or resource contents changed during execution; completion cache not published")
-    anatomy = inspect_recon_subject(subject, full_fnit=True)
+        raise RuntimeError("recon-all source, input or resource contents changed during execution; completion cache not published")
+    anatomy = inspect_recon_subject(subject, full_fnit=True, expected_input_sha256=input_sha256)
     state = {"status": "complete", "resolved_backend": backend, "identity": identity,
-             "input_sha256": identity["input"]["sha256"], "execution_sha256": fingerprint,
+             "input_sha256": input_sha256, "execution_sha256": fingerprint,
              "subject_dir": str(subject), "anatomy": anatomy, "command": None}
     # Completion is published only after the public API and output checks succeed.
     _atomic_record(state_path, state)

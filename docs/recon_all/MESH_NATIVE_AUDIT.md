@@ -2,7 +2,7 @@
 
 ## 1. 目的
 
-[离线审计工具](../../tools/audit_mesh_native.py)检查一次 `fnit-recon-all-mesh --extended` 的进程和文件访问记录。它允许原始 T1w、固定静态资源、程序运行环境和本次新建的输出。固定资源中包含 fsaverage 模板、分区标签、群体先验和训练权重。个体的 FreeSurfer 结果只在重建结束后的独立评估进程中读取。
+[离线审计工具](../../tools/audit_mesh_native.py)检查一次 `FNIT_recon_all` 的进程和文件访问记录。它允许原始 T1w、固定静态资源、程序运行环境和本次新建的输出。固定资源中包含 fsaverage 模板、分区标签、群体先验和训练权重。个体的 FreeSurfer 结果只在重建结束后的独立评估进程中读取。
 
 ```mermaid
 flowchart TD
@@ -48,7 +48,7 @@ Linux 需要有 `strace` 和本机跟踪权限。设置最小运行环境，保�
 set -eu
 cd /data/fnit
 umask 077
-unset FREESURFER_HOME SUBJECTS_DIR FS_TORCH_MODEL_DIR
+unset FREESURFER_HOME SUBJECTS_DIR FS_TORCH_MODEL_DIR FS_LICENSE
 mkdir -p private
 trace_directory=$(mktemp -d "$PWD/private/capture-XXXXXXXX")
 input_t1="$PWD/data/sub-06_ses-test_T1w.nii.gz"
@@ -57,9 +57,9 @@ mesh_directory="$PWD/assets/mesh"
 weights_directory="$PWD/assets/weights"
 # 先在不挂载个体参考结果的环境中完成重建
 strace -f -qq -s 4096 -yy -e trace=open,openat,openat2,execve,execveat,creat \
-  -o "$trace_directory/sub-06.trace" python -m fnit.recon_all.mesh_recon_gpu \
+  -o "$trace_directory/sub-06.trace" python -m fnit.recon_all.native_free \
   "$input_t1" "$subject_directory" --assets-dir "$mesh_directory" \
-  --weights-dir "$weights_directory" --device cuda:0 --extended
+  --weights-dir "$weights_directory" --device cuda:0 --threads 4
 # 使用独立进程读取日志，避免把后续对照分析计入重建
 python workspaces/recon_gpu/tools/audit_mesh_native.py "$trace_directory/sub-06.trace" \
   --cwd "$PWD" --t1 "$input_t1" --subject-dir "$subject_directory" \
@@ -76,7 +76,9 @@ python workspaces/recon_gpu/tools/audit_mesh_native.py "$trace_directory/sub-06.
 - 本工具检查已捕获的系统调用范围。无法据此证明原始 T1 的采集来源、模型的训练集组成、通过继承描述符或进程间通信传入的内容，以及未跟踪的系统调用。运行时应隔离参考目录、既有被试输出和无关数据，禁止临时替换输入或资源。保留原始 trace 和运行版本，以便复核。
 - 支持的命令列表和默认运行目录见脚本。其他工具或环境可能触发误报，先在本地按行号复核。不要为通过审计而放宽个体输入限制。
 
-## 5. 三例实测与测试
+## 5. 单例复核、早期三例与测试
+
+2026-12-15 的[单入口候选审计](../../validation/standard/expanded/mesh_default/README.md)覆盖同一命令及其子进程，116 项固定资源全部读取。原始记录中 10 条未分类访问来自 HPC-X 的 Open MPI、UCX、UCC 库与 UCX 配置。逐项确认后用同一份日志复核，没有发现 FreeSurfer 程序、动态库或个体参考目录访问。
 
 三例 `strace` 记录均在重建命令启动前开始，随命令退出而结束。v18 运行环境额外显式允许 HPC-X 动态库目录。每例读取 116 项固定资源以及一份原始扫描，成功启动的程序名包括 Python、CUDA 汇编器和系统运行环境查询工具。跟踪未发现启动外部影像软件、读取历史被试目录或原版分析文件。完整日志保留在运行机器，公开报告仅含[汇总和违规计数](../../validation/recon_all/optimizations/20261213_h200_dice/native-audit.json)及[日志哈希](../../validation/recon_all/optimizations/20261213_h200_dice/changes.json)。
 

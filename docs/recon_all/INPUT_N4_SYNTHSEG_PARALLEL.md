@@ -1,5 +1,7 @@
 # N4 与 SynthSeg 的独立并行组
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/INPUT_N4_SYNTHSEG_PARALLEL.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能与范围
 
 `run_input_stage_group` 从已有 conformed `orig.mgz` 同时计算完整 N4 与 SynthSeg。它复用 SimpleITK N4 和 FNIT 自有 GPU SynthSeg，没有重新实现算法。两个 fresh-exec Python 子进程隔离模型精度和 ITK 线程，父进程只负责调度、等待与显存采样。

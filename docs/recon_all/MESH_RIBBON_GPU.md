@@ -55,7 +55,7 @@ fusion_report, combined_labels = finish_labels(
 | `directory` | 被试根目录。只读 `mri/orig.mgz` 的图像头，不向原图和输入分区图写入数据。 |
 | `return_tensor` | 仅限关键字，默认 `False`，独立模式额外写简化版 `aseg.mgz` 并只返回报告。v6 指定 `True`，返回 `(报告, 双侧掩膜)`，不在本函数写 `aseg.mgz`。 |
 | `annotations` | 仅 `finish_labels` 使用。按左、右排列的两组 CUDA 整数张量，每侧每个顶点一个分区索引，大于 0 表示有效皮层分区。 |
-| `with_hypos` | `finish_labels` 的可选参数，默认 False。[扩展模式](MESH_EXTENDED.md)传 True，先以白质面修订 presurf，再按皮层带[修订低信号标签](MESH_HYPOS_GPU.md)。 |
+| `with_hypos` | `finish_labels` 的可选参数，默认 False。[网格流程](MESH_EXTENDED.md)传 True，先以白质面修订 presurf，再按皮层带[修订低信号标签](MESH_HYPOS_GPU.md)。 |
 
 输出位于 `directory/mri`。已有同名结果会被替换，应使用当前候选独立的被试目录。
 
@@ -72,18 +72,14 @@ fusion_report, combined_labels = finish_labels(
 
 ## 3. 命令行调用
 
-### 从原始 T1w 运行 v6 并复核同输入结果
+### 从原始 T1w 重建
 
 ```bash
-PYTHONPATH=src python -m fnit.recon_all.mesh_recon_gpu \
-  /data/public/sub-06_T1w.nii.gz /data/fnit/new-sub-06 \
+FNIT_recon_all /data/public/sub-06_T1w.nii.gz /data/fnit/new-sub-06 \
   --assets-dir /data/fnit/mesh-assets --weights-dir /data/fnit/weights --device cuda:0
-
-PYTHONPATH=src python tools/compare_mesh_label_stages.py \
-  /data/fnit/new-sub-06 /data/fnit/sub-06-stages.json
 ```
 
-首条命令的两个位置参数分别为单幅原始 T1w 和新的被试输出目录。`--assets-dir` 指向已校验的网格模型和模板，`--weights-dir` 指向 SynthSeg 权重，省略时沿用资产目录。`--device` 默认 `cuda:0`。第二条命令只做离线验证，位置参数为已完成的被试目录和新建的 JSON 报告路径。详见[网格重建流程、安装与真实脑图](MESH_GPU.md)。
+两个位置参数分别为三维结构像和空的被试输出目录。`--assets-dir` 指向四份网格资源，`--weights-dir` 指向权重、模板和图谱目录。`--device` 是带编号的 CUDA 设备。详见[安装、参数和独立核对](README.md)。早期 v6 采用不同的上游输入，旧对照方法仅用于解读该版本的实测记录。
 
 ### 单独生成三张皮层带掩膜
 

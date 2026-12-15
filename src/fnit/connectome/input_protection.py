@@ -23,9 +23,9 @@ def template_readonly_paths(pairs, subject_dir=None) -> tuple[Path, ...]:
 
 
 def recon_resource_paths(options) -> tuple[Path, ...]:
-    """Protect FNIT weights, atlases and native tools from output overwrites."""
+    """Protect FNIT model weights, atlases and mesh templates from output overwrites."""
     paths = [Path(options[name]) for name in
-             ("weights_dir", "assets_dir", "native_bin_dir")
+             ("weights_dir", "assets_dir")
              if options.get(name) is not None]
     return tuple(dict.fromkeys(paths))
 

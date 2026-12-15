@@ -1,6 +1,7 @@
 import hashlib
 import io
 import re
+import sys
 import tarfile
 
 import pytest
@@ -131,19 +132,39 @@ def test_corrupt_download_is_discarded_and_retried(tmp_path, monkeypatch):
     assert not (tmp_path / "asset.dat.part").exists()
 
 
-def test_source_asset_uses_verified_conda_build_source(tmp_path, monkeypatch):
+@pytest.mark.parametrize("use_release", [True, False])
+def test_source_asset_ignores_retired_conda_build(tmp_path, monkeypatch, use_release):
     name = "average/colortable_BA.txt"
     content = b"verified source data"
-    monkeypatch.setitem(assets.ASSET_FILES, name,
-                        (len(content), hashlib.sha256(content).hexdigest(), ".txt"))
-    monkeypatch.setattr(assets.sys, "prefix", str(tmp_path / "conda"))
-    source = (tmp_path / "conda/share/fnit/recon_all_native/source/distribution" / name)
+    digest = hashlib.sha256(content).hexdigest()
+    monkeypatch.setitem(assets.ASSET_FILES, name, (len(content), digest, ".txt"))
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "conda"))
+    source = tmp_path / "conda/share/fnit/recon_all_native/source/distribution" / name
     source.parent.mkdir(parents=True)
     source.write_bytes(content)
-    monkeypatch.setattr(assets, "urlopen", lambda *args, **kwargs:
-                        pytest.fail("verified Conda source should not use network"))
+    mirror = "https://example.invalid/fixed-release/" + name
+
+    def release_url(sha256, size):
+        assert (sha256, size) == (digest, len(content))
+        return mirror if use_release else None
+
+    class Response(io.BytesIO):
+        status = 200
+        headers = {}
+
+    requests = []
+
+    def get(request, timeout):
+        requests.append(request.full_url)
+        return Response(content)
+
+    monkeypatch.setattr(assets, "release_url_for", release_url)
+    monkeypatch.setattr(assets, "urlopen", get)
     target = assets.download_asset(name, tmp_path / "assets")
+    assert requests == [mirror if use_release else f"{assets.SOURCE_BASE}/{name}"]
     assert target.read_bytes() == content
+    assert assets.download_asset(name, tmp_path / "assets", verify_only=True) == target
+    assert len(requests) == 1
 
 
 def test_brainstem_lookup_table_is_installed_from_verified_package_data(tmp_path):
@@ -200,7 +221,7 @@ def test_cli_uses_configured_asset_environment(tmp_path, monkeypatch, capsys):
     assert str(target) in capsys.readouterr().out
 
 
-def test_default_python_profile_selects_required_assets(monkeypatch, tmp_path):
+def test_default_asset_installation_selects_required_assets(monkeypatch, tmp_path):
     downloaded = []
     monkeypatch.setattr(assets, "download_asset",
                         lambda name, directory, verify_only=False: downloaded.append(name) or tmp_path / name)

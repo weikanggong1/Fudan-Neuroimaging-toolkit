@@ -4,7 +4,7 @@
 
 ## 1. 功能和流程
 
-[网格重建](MESH_GPU.md)的扩展模式在生成 `aseg.mgz` 前，用白质面的几何位置检查初始皮层标签，随后用双侧皮层带修订低信号标签。两个函数只处理 CUDA 张量，无需额外模型、T1 强度图或参考分割。这里的 77 是分割标签，不能据此诊断白质病变。
+[网格重建](README.md)在生成 `aseg.mgz` 前，用白质面的几何位置检查初始皮层标签，随后用双侧皮层带修订低信号标签。两个函数只处理 CUDA 张量，无需额外模型、T1 强度图或参考分割。这里的 77 是分割标签，不能据此诊断白质病变。
 
 ```mermaid
 flowchart TD
@@ -98,14 +98,14 @@ final_tissue_segmentation = correct_hypos(
 
 ## 3. 命令行调用
 
-按[网格重建说明](MESH_GPU.md)准备资源，在 Linux 上以三维 T1w、空的被试输出目录、模型目录、权重目录和进程可见的 CUDA 设备执行扩展模式。
+按[网格重建说明](README.md)准备资源，在 Linux 上以三维 T1w、空的被试输出目录、模型目录、权重目录和进程可见的 CUDA 设备执行重建。
 
 ```bash
-time fnit-recon-all-mesh /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
-  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --extended
+time FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --threads 4
 ```
 
-`--extended` 额外保留 `mri/aseg.auto_noCCseg.mgz`、`mri/aseg.auto.mgz` 和 `mri/aseg.presurf.hypos.mgz`。前两者分别取自[胼胝体分区](MESH_CC_GPU.md)前后的标签图。未做人工修订时 `aseg.auto.mgz` 与 `aseg.presurf.mgz` 逐体素相同。低信号修订只在最终白质面确定后进行。
+重建默认保留 `mri/aseg.auto_noCCseg.mgz`、`mri/aseg.auto.mgz` 和 `mri/aseg.presurf.hypos.mgz`。前两者分别取自[胼胝体分区](MESH_CC_GPU.md)前后的标签图。未做人工修订时 `aseg.auto.mgz` 与 `aseg.presurf.mgz` 逐体素相同。低信号修订只在最终白质面确定后进行。
 
 ## 4. FreeSurfer 对照
 
@@ -138,7 +138,7 @@ DK 基线的十例中，两人的低信号结果发生变化。sub-05 的误标�
 
 邻域条件在这些开发数据上比较后选取。旧版 ds000030 减少误标的同时额外漏掉 11 个原版体素，其中 7 个来自 sub-10193。这条规则不能恢复白质面初筛时已经漏掉的区域。各组样本有重叠，不能合并为独立验证集。
 
-本表单独回放的内容限于新增的检查。原版 DK 基线十例的完整 `mri_relabel_hypointensities` 历史命令耗时为 8.95–12.91 秒。整例 FNIT 中的重标计入皮层带与组织融合步骤，新增检查和原版命令的计时边界不同。完整流程和分步计时见[扩展模式](MESH_EXTENDED.md)。
+本表单独回放的内容限于新增的检查。原版 DK 基线十例的完整 `mri_relabel_hypointensities` 历史命令耗时为 8.95–12.91 秒。整例 FNIT 中的重标计入皮层带与组织融合步骤，新增检查和原版命令的计时边界不同。完整流程和分步计时见[网格流程](MESH_EXTENDED.md)。
 
 ### v18 三例端到端
 

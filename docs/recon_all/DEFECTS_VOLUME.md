@@ -1,5 +1,7 @@
 # 拓扑缺陷体积图
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/DEFECTS_VOLUME.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 `native_free._run_defects_volume(binary, subject, hemi, assets)` 将拓扑修复阶段写出的顶点缺陷标记投射到被试 conform 体积网格。标准单 T1 流程先生成 `label/H.nofix.cortex.label`，再调用 Conda 源码构建的 `mri_label2vol --defects`。`H` 为 `lh` 或 `rh`。
 
 | 参数 | 输入含义 |

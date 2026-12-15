@@ -42,13 +42,14 @@ print(nonlinear_outputs["forward"])  # 目标 MNI152 网格上的前向变换绝
 
 ## 3. 命令行
 
-本组合函数以 Python API 接入 `fnit-recon-all`；完整流程的全部原始 T1 参数见[Python 配方](PYTHON_GENETIC_PROFILE.md)。只验证本阶段时运行独立脚本：
+本组合函数已接入 `FNIT_recon_all`，所需的 T1w 与资源参数见[重建说明](README.md)。完整重建会运行非线性配准并写出正向和逆向位移场。
 
 ```bash
-python tools/benchmark_recon_python_metrics_install.py --config /data/validation/config.json
+FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --weights-dir /data/weights --assets-dir /data/mesh --device cuda:0 --threads 4
 ```
 
-`--config` 必填，为私有 JSON：`code_commit` 指 installed 源码提交；`benchmark_commit` 指验证脚本提交；`cases` 为列表，每项 `alias` 为公开别名、`subject` 为已完成 FNIT 目录、`hemi` 为 lh/rh；`assets`/`weights` 为经校验的资源目录；`reference_bin` 为独立参考程序目录；`baseline_cache` 为固定旧缓存模块；`output` 为不存在的新输出目录；`gpu_uuid`/`gpu_index` 分别为物理设备 UUID/编号。逻辑设备固定 cuda:0，线程固定4，通过 CUDA_VISIBLE_DEVICES 与 CPU affinity 选择实际资源。报告含数值误差、各阶段 wall 和源码/输入 SHA，不输出私有路径；大图和原日志留在本地。
+复核单个阶段可用第 2 节的 Python 接口。此前的独立阶段评价器与配置示例留在[实验存档](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/MNI_NONLINEAR_CHAIN.md)。
 
 ## 4. 原软件调用
 

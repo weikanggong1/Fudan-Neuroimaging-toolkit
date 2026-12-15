@@ -26,7 +26,7 @@ from .prepare_data import SUBJECTS, verify_subject, verify_fixed
 EXTRA = {
     "FNIT_convert_space": "MNI volume or fsaverage surface and the corresponding projection templates",
     "FNIT_fs_segment_subregions": "atlas and matched subregion reference from a reconstructed subject",
-    "FNIT_recon_all": "full independent reconstructions and licensed resources",
+    "FNIT_recon_all": "CUDA mesh weights, atlases, mesh assets and an independent recon-all reference",
     "FNIT_fslvbm": "standard-space template, priors and matched FSL VBM recipe",
     "FNIT_fMRIVolume_pipeline": "matched BIDS volume reference and T1 to template assets",
     "FNIT_fMRISurface_pipeline": "matched surface reconstruction and fsLR reference",

@@ -8,7 +8,7 @@ import numba
 import pytest
 import torch
 
-from fnit.recon_all import native_free
+from fnit.recon_all import mesh_profile, native_free
 
 
 def test_between_stage_import_failure_finalizes_partial_report_and_restores_threads(
@@ -33,7 +33,7 @@ def test_between_stage_import_failure_finalizes_partial_report_and_restores_thre
         }))
         raise original
 
-    monkeypatch.setattr(native_free, "_run_recon_all_python", fail_between_stages)
+    monkeypatch.setattr(mesh_profile, "run_mesh_profile", fail_between_stages)
     monkeypatch.setattr(native_free, "time", SimpleNamespace(
         perf_counter=Mock(side_effect=[100.0, 110.0])))
 
@@ -58,45 +58,3 @@ def test_between_stage_import_failure_finalizes_partial_report_and_restores_thre
     assert report["thread_budget"]["torch"]["restored"] == before_torch
     assert report["thread_budget"]["numba"]["restored"] == before_numba
     assert not any("KeyError" in note for note in getattr(original, "__notes__", []))
-
-
-def test_missing_tifffile_is_checked_before_pipeline_imports_and_outputs(
-        monkeypatch, tmp_path):
-    original = ModuleNotFoundError("No module named 'tifffile'", name="tifffile")
-    preflight = Mock(side_effect=original)
-    monkeypatch.setattr(native_free, "_validate_standard_python_dependencies", preflight)
-    t1, weights, assets = tmp_path / "raw.nii.gz", tmp_path / "weights", tmp_path / "assets"
-    t1.touch()
-    weights.mkdir()
-    assets.mkdir()
-    subject = tmp_path / "subject"
-    with pytest.raises(ModuleNotFoundError) as raised:
-        native_free._run_recon_all_python(
-            t1=t1, subject_dir=subject, weights_dir=weights,
-            assets_dir=assets, device="cuda:0", threads=1)
-    assert raised.value is original
-    preflight.assert_called_once_with()
-    assert not subject.exists()
-
-
-def test_preflight_imports_complete_registration_module_without_running_it(monkeypatch):
-    registration = Mock()
-    importer = Mock(side_effect=[SimpleNamespace(), SimpleNamespace(
-        run_register_sphere=registration)])
-    monkeypatch.setattr(native_free.importlib, "import_module", importer)
-    native_free._validate_standard_python_dependencies()
-    assert [call.args[0] for call in importer.call_args_list] == [
-        "tifffile", "fnit.recon_all.mris_register_run"]
-    registration.assert_not_called()
-
-
-def test_invalid_input_preserves_validation_error_before_dependency_preflight(
-        monkeypatch, tmp_path):
-    preflight = Mock(side_effect=ModuleNotFoundError("No module named 'tifffile'"))
-    monkeypatch.setattr(native_free, "_validate_standard_python_dependencies", preflight)
-    with pytest.raises(FileNotFoundError, match="T1, weights, and assets must exist"):
-        native_free._run_recon_all_python(
-            t1=tmp_path / "missing.nii.gz", subject_dir=tmp_path / "subject",
-            weights_dir=tmp_path / "weights", assets_dir=tmp_path / "assets",
-            device="cuda:0", threads=1)
-    preflight.assert_not_called()

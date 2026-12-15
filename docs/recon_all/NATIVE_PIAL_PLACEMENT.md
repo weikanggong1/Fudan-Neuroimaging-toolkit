@@ -1,5 +1,7 @@
 # 标准流程的 pial 放置
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/NATIVE_PIAL_PLACEMENT.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 标准单 T1 流程使用 Conda 环境中从固定 FreeSurfer 8.2 源码独立编译的 `mris_place_surface` 执行四轮 pial 放置。它读取 FNIT 已生成的最终 white、MRI、皮层标签和注释，不读取官方参考被试。独立的 [Python pial 函数](PYTHON_PIAL_PLACEMENT.md)仍可用于单阶段计算与算法核对；在自产上游的真实 T1 测试中，Python 路径明显较慢，因此不作为标准流程的默认阶段。
 
 ## 输入、输出与空间

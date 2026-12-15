@@ -1,5 +1,7 @@
 # 不执行原版阶段程序的完整 Python 候选
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PYTHON_SURFACE_PIPELINE.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 `surface_placement_python` 将已有完整四轮优化器接入 recon-all，生成 `white.preaparc`、最终 `white` 和 `pial.T1`，不运行 `mris_place_surface`。允许 Python、NumPy、SciPy、Numba 和 PyTorch；有序 CPU 计算继续复用，CUDA 计算完整候选和相交标记。`backend="python"` 另提供不执行原版阶段程序的完整候选配方；完整数字拓扑与原 GA 不同，整例输出、形状和指标仍须单独验证。

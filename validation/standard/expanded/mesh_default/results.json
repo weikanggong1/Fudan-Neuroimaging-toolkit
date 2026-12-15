@@ -1,0 +1,420 @@
+{
+  "date": "2026-12-15",
+  "base_commit": "a1e66d96f56bfe487965e641d14c519974f30aba",
+  "subject_count": 1,
+  "dataset": "OpenNeuro ds000114 v1.0.2 sub-06 ses-test",
+  "input_sha256": "7e33afb28f631fac31d81e2428a6144f61aba4102859c694eeb49ee584de04f7",
+  "command": "FNIT_recon_all T1w.nii.gz OUT --assets-dir MESH --weights-dir WEIGHTS",
+  "backend": "mesh",
+  "device": "NVIDIA H200",
+  "cpu_threads": 4,
+  "page_policy": "disabled_for_command",
+  "precision": "FP32/TF32, FP64 centroid fit",
+  "genetic_search": false,
+  "complete_recon_all": false,
+  "limitations": [
+    "Approximate GCA registration, control selection and bias smoothing",
+    "Volume-derived Euler counts and approximate defect masks",
+    "Approximate spherical fit and atlas probabilities",
+    "Intersection screen is per hemisphere only"
+  ],
+  "verified_assets_count": 116,
+  "reference": "FreeSurfer 8.2.0, archived outputs, offline only",
+  "archived_reference_seconds": 5735.363,
+  "previous_explicit_mesh_seconds": 86.471,
+  "default_cli_seconds": 81.707,
+  "api_seconds": 80.05816555581987,
+  "stage_seconds": {
+    "preflight": 4.419993309304118,
+    "import_conform": 3.0182459745556116,
+    "synthseg": 1.5199101269245148,
+    "anatomy": 9.885916696861386,
+    "callosum": 0.7184925600886345,
+    "auxiliary": 19.151614490896463,
+    "aparc_aseg": 0.38830938562750816,
+    "deformation_and_intersections": 0.6024780385196209,
+    "white_matter": 2.5407682806253433,
+    "transforms": 0.39119134470820427,
+    "initial_surfaces": 0.23175192065536976,
+    "topology": 3.0145727805793285,
+    "surface_refinement": 1.3610388617962599,
+    "lh_annotation_and_surfaces": 0.015241799876093864,
+    "lh_morphometry": 0.7649966813623905,
+    "lh_folding": 0.8693790584802628,
+    "rh_annotation_and_surfaces": 0.016973955556750298,
+    "rh_morphometry": 0.7653093058615923,
+    "rh_folding": 0.6335663385689259,
+    "registration": 4.324772711843252,
+    "dk_parcellation": 1.609943425282836,
+    "dk_export": 0.7158876936882734,
+    "ribbon_aseg": 1.4017413891851902,
+    "wmparc": 0.3220443092286587,
+    "label_projection": 2.154054967686534,
+    "atlases": 3.480227455496788,
+    "morphometry_extra": 0.8719679396599531,
+    "volume_statistics": 0.9974084571003914
+  },
+  "peak_allocated_bytes": 15303482368,
+  "peak_reserved_bytes": 18150850560,
+  "output_validation": {
+    "profile": "single-t1-138",
+    "expected": 138,
+    "present": 138,
+    "missing": [],
+    "status": "passed"
+  },
+  "extended_output_validation": {
+    "profile": "single-t1-mesh-261",
+    "expected": 261,
+    "present": 261,
+    "missing": [],
+    "status": "passed"
+  },
+  "mesh_validation": {
+    "lh": {
+      "vertices": 163842,
+      "faces": 327680,
+      "euler": 2,
+      "unclosed_edges": 0,
+      "ordered_faces_preserved": true,
+      "finite_coordinates": true,
+      "intersecting_faces": {
+        "white": 0,
+        "pial": 0
+      },
+      "status": "passed"
+    },
+    "rh": {
+      "vertices": 163842,
+      "faces": 327680,
+      "euler": 2,
+      "unclosed_edges": 0,
+      "ordered_faces_preserved": true,
+      "finite_coordinates": true,
+      "intersecting_faces": {
+        "white": 0,
+        "pial": 0
+      },
+      "status": "passed"
+    },
+    "status": "passed",
+    "method": "CUDA FP64 grid, original interval and coplanar checks"
+  },
+  "compatibility": {
+    "checked": 261,
+    "expected": 261,
+    "errors": {}
+  },
+  "read_only_connectome_input_check": true,
+  "vs_previous_explicit_mesh": {
+    "ref_hashes": 261,
+    "byte_identical": 260,
+    "different": [
+      "mri/orig.mgz"
+    ],
+    "mri_changes": {
+      "mri/orig.mgz": {
+        "voxel_diff": 0,
+        "same_affine": true,
+        "same_header": true
+      }
+    }
+  },
+  "score_differences_except_timing": [],
+  "segmentations": {
+    "synthseg.rca": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 32,
+      "macro_dice": 0.9999997738802133,
+      "different_voxels": 2
+    },
+    "aseg.presurf": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 37,
+      "macro_dice": 0.999957971968818,
+      "different_voxels": 3
+    },
+    "aseg": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 37,
+      "macro_dice": 0.9954360301079919,
+      "different_voxels": 50631
+    },
+    "aparc+aseg": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 103,
+      "macro_dice": 0.9127998340023574,
+      "different_voxels": 78446
+    },
+    "aparc.a2009s+aseg": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 183,
+      "macro_dice": 0.8213661858626509,
+      "different_voxels": 109813
+    },
+    "aparc.DKTatlas+aseg": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 97,
+      "macro_dice": 0.91397688661667,
+      "different_voxels": 80128
+    },
+    "wmparc": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 171,
+      "macro_dice": 0.8994714171197901,
+      "different_voxels": 110780
+    },
+    "ribbon": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 4,
+      "macro_dice": 0.9513373481727497,
+      "different_voxels": 70077
+    },
+    "filled": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 2,
+      "macro_dice": 0.9826825461720261,
+      "different_voxels": 17521
+    },
+    "wm": {
+      "grid": {
+        "same_grid": true,
+        "max_corner_difference_mm": 0.0,
+        "shapes": [
+          [
+            256,
+            256,
+            256
+          ],
+          [
+            256,
+            256,
+            256
+          ]
+        ]
+      },
+      "n_labels": 63,
+      "macro_dice": 0.3116082562313307,
+      "different_voxels": 178184
+    }
+  },
+  "dk68": {
+    "reference": 446546,
+    "candidate": 448746,
+    "common": 422448,
+    "missing": 24098,
+    "extra": 26298,
+    "wrong_shared": 27815,
+    "wrong_hemisphere": 0,
+    "shared_error": 0.06584242320948377,
+    "support_dice": 0.9437099851221724,
+    "macro_dice": 0.8687451454146601,
+    "macro_loss": {
+      "missing": 0.02825569939851211,
+      "extra": 0.03403431209788479,
+      "wrong_shared": 0.06896484308894302
+    },
+    "correct_shared_keep_extra": 0.9378961492618164,
+    "fixed_support_max": 0.9647029029449912,
+    "correct_support_keep_shared": 0.930568350782367
+  },
+  "prior_audited_run": {
+    "seconds_with_strace": 99.055,
+    "scope": "strace -f -qq -yy -s 4096 --seccomp-bpf -e trace=open,openat,openat2,creat,execve,execveat",
+    "trace_sha256": "fbcfe8a270c573dd1956153461485d0f3b8f85f58154196a44ae43361a6f6f73",
+    "runtime_roots_verified": [
+      "HPC-X Open MPI",
+      "UCX including ucx.conf",
+      "UCC"
+    ],
+    "audit": {
+      "passed": true,
+      "open_counts": {
+        "failed_syscalls": 1440,
+        "runtime": 3887,
+        "directory": 2,
+        "t1": 4,
+        "asset": 435,
+        "output": 677
+      },
+      "executables": {
+        "bash": 1,
+        "file": 1,
+        "ldconfig": 1,
+        "ldconfig.real": 1,
+        "ptxas": 4,
+        "python": 1,
+        "uname": 1
+      },
+      "created_files": 263,
+      "assets_expected": 116,
+      "assets_read": 116,
+      "manifest_sha256": "29bf8150e207a2cf776977db2fa781d0e9d64bfb37f511ab6fd8e6a0d986f740",
+      "violations": {},
+      "examples": []
+    }
+  },
+  "default_run_program_guard": {
+    "enabled": true,
+    "observed_exec_names": [
+      "uname",
+      "ptxas",
+      "ptxas",
+      "ptxas",
+      "ldconfig",
+      "file",
+      "ptxas"
+    ],
+    "attempted_forbidden": [],
+    "scope": "direct Python subprocess/exec/posix_spawn, including path aliases; not external shell descendant sandbox"
+  },
+  "gate": {
+    "seconds_under_300": true,
+    "dk68_at_least_0.99": false,
+    "expanded": false
+  },
+  "source_sha256": {
+    "native_free.py": "334551cdcb276ac29b8a26b6e6e72d3fa51d10ffd61ba2d8134a5abee79090b9",
+    "mesh_profile.py": "1abc3c8b610153d9d29ed04ae696cfd81b1684f39278e2885fc5a14156f27ac3",
+    "mesh_recon_gpu.py": "3ae83a593bd3d2226ad7ec97d18ca8e69c356c63d9e664502cce17747ed4cc31",
+    "mesh_dk_gpu.py": "884845c60cad687a120b7b197624561066a3933cda47f04029ce24f79fd174aa",
+    "mesh_atlas_gpu.py": "6b35ea31fea9a2fff6b9386aaccd19646239f0ee28806976079eae64f597a88e",
+    "_command_pages.py": "9fca2ed2cc8237efb00da0ec0762aefa8e25c68452b6882e8bf4180702fc2ed9",
+    "execution_recipe.py": "2557b08eefb57dc6440a62a7aad021b79c2436a67528cfb05648f6e2c89b0d3c"
+  }
+}

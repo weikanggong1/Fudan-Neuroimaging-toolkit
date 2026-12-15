@@ -30,22 +30,24 @@ flowchart TD
 
 ## 2. Python 调用、输入和输出
 
-在[主页 Conda 环境](../../README.md)中按[扩展模式](MESH_EXTENDED.md)准备权重。固定 Release 的 `average` 目录须含两侧 `DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`。左侧 18,842,086 字节，右侧 18,610,793 字节。入口依照[资源目录](../../src/fnit/recon_all/assets.py)逐项核验长度与 [SHA-256](../../validation/recon_all/optimizations/20261213_h200_dice/asset-sha256.json)。
+在[主页 Conda 环境](../../README.md)中按[网格流程](MESH_EXTENDED.md)准备权重。固定 Release 的 `average` 目录须含两侧 `DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`。左侧 18,842,086 字节，右侧 18,610,793 字节。入口依照[资源目录](../../src/fnit/recon_all/assets.py)逐项核验长度与 [SHA-256](../../validation/recon_all/optimizations/20261213_h200_dice/asset-sha256.json)。
 
 ```python
+import json
 from pathlib import Path
-from fnit.recon_all.mesh_recon_gpu import run_mesh_recon
+from fnit import FNIT_recon_all
 
-reconstruction = run_mesh_recon(
+reconstruction = FNIT_recon_all(
     t1=Path("/data/sub-06_ses-test_T1w.nii.gz"),  # 单帧三维结构像
     subject_dir=Path("/data/fnit/sub-06"),        # 空的被试输出目录
     assets_dir=Path("/data/mesh"),               # 外置网格及网络
     weights_dir=Path("/data/weights"),           # 固定模型、模板和群体图谱
     device="cuda:0",                             # 进程内带编号的 CUDA 设备
-    extended=True,                               # 启用球面配准及图谱分类
+    threads=4,                                   # CPU 线程预算
 )
-print(reconstruction["dk"]["lh"], reconstruction["dk"]["rh"])
-print(reconstruction["seconds"]["dk_parcellation"])
+mesh_report = json.loads(Path(reconstruction["mesh_report"]).read_text())
+print(mesh_report["dk"]["lh"], mesh_report["dk"]["rh"])
+print(reconstruction["mesh_stage_seconds"]["dk_parcellation"])
 ```
 
 开发者可在 `register_spheres` 返回后调用 `classify_subject(root, weights, initial, geometry, names)`。各项输入都来自正在运行的被试和固定资源。
@@ -64,8 +66,8 @@ print(reconstruction["seconds"]["dk_parcellation"])
 
 ```bash
 # 前两个位置参数为输入结构像与空输出目录，其余选项同 Python
-fnit-recon-all-mesh /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
-  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --extended
+FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --threads 4
 ```
 
 ## 4. 对应原软件

@@ -1,5 +1,7 @@
 # MNI 非线性与末尾网格验证并行
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/MNI_MESH_PARALLEL.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介
 
 `run_mni_and_validate` 复用完整 MNI 非线性 GPU 后处理与当前生产 CPU 网格验证。两项计算读取的文件互不依赖，合并墙钟可以减少；所有必要输出和验证保持。仅在双侧表面、指标和统计阶段全部完成后调用，不在半球目录复制期间启动。
@@ -111,6 +113,6 @@ python benchmark/recon_mni_mesh_parallel.py \
 
 ## 7. 原代码与参考文献
 
-- [FNIT helper源码](../../src/fnit/recon_all/mni_mesh_parallel.py)、[公共逆场函数](../../src/fnit/recon_all/mni_warp_inverse.py)。
+- [FNIT helper源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/src/fnit/recon_all/mni_mesh_parallel.py)、[公共逆场函数](../../src/fnit/recon_all/mni_warp_inverse.py)。
 - [FreeSurfer 固定源码 mri_ca_register](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/mri_ca_register/mri_ca_register.cpp)。生产使用FNIT GPU后处理，不读取官方输出。
 - Hoffmann M, et al. SynthMorph. *IEEE Transactions on Medical Imaging*. 2022;41:543–558. [doi:10.1109/TMI.2021.3116879](https://doi.org/10.1109/TMI.2021.3116879)。

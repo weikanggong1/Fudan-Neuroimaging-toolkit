@@ -1,5 +1,7 @@
 # recon-all 验证索引
 
+当前公开入口只运行 CUDA 网格流程。见[单例 H200 默认参数复测](../standard/expanded/mesh_default/README.md)和[调用说明](../../docs/recon_all/README.md)。下列旧版本记录用于回溯，原混合入口和有序拓扑路线的命令请参照[改版前源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/a1e66d96f56bfe487965e641d14c519974f30aba)。
+
 [2026-12-14 单人 GPU 重建和 DK 68 区十人复验](../../docs/recon_all/MESH_DK68.md) · [逐人、逐区和分步结果](optimizations/20261214_dk68/) · [离线分解](optimizations/20261214_dk_decomposition/README.md)
 
 [2026-10-16 cbaffa 两例原始 T1 整例与完成的 v2 事后评估](optimizations/20261016_accelerator-a-1_cbaffa_two_case/README.md)：

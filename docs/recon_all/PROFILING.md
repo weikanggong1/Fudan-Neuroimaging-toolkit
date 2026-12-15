@@ -1,5 +1,7 @@
 # recon-all 的计时、线程与显存剖析
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PROFILING.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 PyTorch 2.5.1 的 native allocator 根据 `PYTORCH_NO_CUDA_MEMORY_CACHING` 是否存在决定绕过缓存，`0` 和空字符串也会关闭。`enabled` 在初始化前移除该变量；`auto` 保留已有值。已初始化 API 的实际策略仍标为未知，不能用后来修改的环境推断。依据为[实际安装提交的分配器源码](https://github.com/pytorch/pytorch/blob/a8d6afb511a69687bbb2b7e88a3cf67917e1697e/c10/cuda/CUDACachingAllocator.cpp#L3129-L3133)。本次整例使用值 `1`，这项报告边界修正没有改变其计算或缓存策略。
 
 [重建入口](README.md) · [线程预算](THREAD_BUDGET.md) · [SynthSeg 实际精度](SYNTHSEG_PRECISION.md) · [半球启动前父进程缓存释放](HEMISPHERE_GPU_MEMORY.md)

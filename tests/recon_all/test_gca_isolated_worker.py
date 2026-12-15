@@ -9,7 +9,6 @@ from unittest.mock import patch
 import torch
 
 from fnit.recon_all.gca_torch_worker import run_isolated_registration, run_worker
-from fnit.recon_all.native_free import _run_native_em_register
 
 
 class GCAIsolationTest(unittest.TestCase):
@@ -44,36 +43,3 @@ class GCAIsolationTest(unittest.TestCase):
                 run_worker(nu_path=Path('nu.mgz'), mask_path=Path('brainmask.mgz'), atlas_path=Path('fixed.gca'),
                            output_path=Path('new.lta'), report_path=Path('report.json'), code_version='test')
             registration.assert_not_called()
-
-    def test_native_selection_cannot_ignore_isolated_execution(self):
-        with patch('fnit.recon_all.native_free.subprocess.run') as native:
-            with self.assertRaisesRegex(ValueError, 'Torch GCA'):
-                _run_native_em_register(Path('/native'), Path('/mri'), Path('/fixed.gca'), Path('/assets'),
-                                        backend='original', execution='isolated')
-            native.assert_not_called()
-
-    def test_isolated_stage_only_passes_candidate_inputs(self):
-        with tempfile.TemporaryDirectory() as directory:
-            subject = Path(directory)
-            mri = subject/'mri'
-            (mri/'transforms').mkdir(parents=True)
-
-            def worker(**kwargs):
-                kwargs['output_path'].write_text('LTA')
-                return {'isolation': 'fresh exec'}
-
-            with patch('fnit.recon_all.gca_torch_worker.run_isolated_registration', side_effect=worker) as run, \
-                    patch('fnit.recon_all.native_free.subprocess.run') as native:
-                result = _run_native_em_register(
-                    Path('/unused-native'), mri, Path('/declared.gca'), Path('/assets'), backend='torch',
-                    device='cuda:1', threads=4, inverse_backend='torch', candidate_chunk=1024, execution='isolated')
-            self.assertEqual(run.call_args.kwargs['nu_path'], mri/'nu.mgz')
-            self.assertEqual(run.call_args.kwargs['mask_path'], mri/'brainmask.mgz')
-            self.assertEqual(run.call_args.kwargs['atlas_path'], Path('/declared.gca'))
-            self.assertEqual(run.call_args.kwargs['report_path'], subject/'scripts/gca-isolated.json')
-            self.assertEqual(result['isolation'], 'fresh exec')
-            native.assert_not_called()
-
-
-if __name__ == '__main__':
-    unittest.main()

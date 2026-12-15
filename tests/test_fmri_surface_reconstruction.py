@@ -1,10 +1,9 @@
-"""重建路由与文件契约回归；native 重计算被 mock，这些小 fixture 不是 benchmark。"""
+"""重建路由与文件契约回归；网格重建被 mock，这些小 fixture 不是 benchmark。"""
 
 import hashlib
 import json
 from pathlib import Path
 import stat
-import subprocess
 import zipfile
 
 import nibabel as nib
@@ -52,36 +51,20 @@ def _tree_hash(path):
             for p in path.rglob("*") if p.is_file()}
 
 
-def _binary(tmp_path, name="mris_expand"):
-    path = tmp_path / "native" / name
-    path.parent.mkdir(exist_ok=True)
-    path.write_text("#!/bin/sh\nexit 0\n")
-    path.chmod(0o755)
-    return path
-
-
 @pytest.fixture
-def native(tmp_path, monkeypatch):
-    executable = _binary(tmp_path)
-    monkeypatch.setenv("FNIT_RECON_ALL_BIN_DIR", str(executable.parent))
-    calls = []
-
-    def run(argv, *, cwd, env, log):
-        calls.append({"argv": argv, "cwd": cwd, "env": dict(env)})
-        log.write_text("mock native contract check\n")
-        assert "-thickness" in argv
-        vertices, faces = fsio.read_geometry(argv[2])
-        fsio.write_geometry(argv[-1], vertices + [0, 0, 0.5], faces)
-
-    monkeypatch.setattr(adapter, "_run_command", run)
-    return executable, calls
+def middle(tmp_path):
+    paths = (tmp_path / "lh.midthickness", tmp_path / "rh.graymid")
+    vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+    for index, path in enumerate(paths):
+        fsio.write_geometry(path, vertices + [0.003, 0.005, 0.41 + index * 0.02], np.array([[0, 1, 2]]))
+    return paths
 
 
-def test_provided_complete_is_read_only_and_needs_no_native(tmp_path, monkeypatch):
+def test_provided_complete_is_read_only_and_needs_no_program(tmp_path, monkeypatch):
     source = _source(tmp_path)
     subject = _subject(tmp_path / "original", source, middle=True)
     before = _tree_hash(subject)
-    monkeypatch.setenv("FNIT_RECON_ALL_BIN_DIR", str(tmp_path / "absent"))
+    monkeypatch.setattr("shutil.which", lambda *args: pytest.fail("unexpected program lookup"))
     result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=subject)
     assert result.backend == "provided" and result.reused
     assert result.subject_dir == subject and result.source_t1w == source
@@ -90,23 +73,64 @@ def test_provided_complete_is_read_only_and_needs_no_native(tmp_path, monkeypatc
     assert result.metadata["commands"] == []
 
 
-def test_missing_middle_is_expanded_in_owned_copy(tmp_path, native):
+def test_missing_middle_preserves_precomputed_coordinates_in_owned_copy(tmp_path, middle):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
     before = _tree_hash(original)
     output = tmp_path / "derivatives"
-    result = adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, output_dir=output)
-    executable, calls = native
+    result = adapter.prepare_surface_reconstruction(
+        source, tmp_path, recon_all=original, output_dir=output, options={"middle_surfaces": middle})
     assert result.subject_dir == output / "subject"
     assert not result.reused and _tree_hash(original) == before
-    assert len(calls) == 2
-    for hemi, call in zip(("lh", "rh"), calls):
-        assert call["argv"] == [str(executable), "-thickness", str(result.subject_dir / "surf" / f"{hemi}.white"),
-                                "0.5", str(result.subject_dir / "surf" / f"{hemi}.graymid")]
-        assert call["cwd"] == result.subject_dir / "surf"
-    assert result.metadata["commands"][0]["sha256"] == adapter._sha256(executable)
-    assert result.metadata["status"] == "complete"
-    assert all((result.subject_dir / "surf" / f"{hemi}.graymid").is_file() for hemi in ("lh", "rh"))
+    assert not result.metadata["commands"] and result.metadata["status"] == "complete"
+    for hemi, path in zip(("lh", "rh"), middle):
+        assert (result.subject_dir / "surf" / f"{hemi}.graymid").read_bytes() == path.read_bytes()
+        assert result.metadata["request"]["middle_sha256"][hemi] == adapter._sha256(path)
+
+
+@pytest.mark.parametrize("kind", ["directory", "zip", "fnit"])
+def test_missing_middle_stops_before_compute_or_approximation(tmp_path, monkeypatch, kind):
+    source = _source(tmp_path)
+    original = _subject(tmp_path / "provided", source)
+    if kind == "zip":
+        original = _zip_subject(tmp_path / "subject.zip", original)
+    if kind == "fnit":
+        original = None
+    monkeypatch.setattr(adapter, "_run_fnit", lambda **kwargs: pytest.fail("should not reconstruct"))
+    with pytest.raises(FileNotFoundError, match="middle_surfaces"):
+        adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
+    assert not (tmp_path / "work").exists()
+
+
+def test_partial_middle_keeps_matching_side_and_rejects_conflicts(tmp_path, middle):
+    source = _source(tmp_path)
+    original = _subject(tmp_path / "provided", source)
+    left = original / "surf/lh.midthickness"
+    left.write_bytes(middle[0].read_bytes())
+    options = {"middle_surfaces": middle}
+    result = adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, options=options)
+    assert not (result.subject_dir / "surf/lh.graymid").exists()
+    assert (result.subject_dir / "surf/lh.midthickness").read_bytes() == left.read_bytes()
+    assert (result.subject_dir / "surf/rh.graymid").read_bytes() == middle[1].read_bytes()
+    left.write_bytes(middle[1].read_bytes())
+    with pytest.raises(ValueError, match="conflicts"):
+        adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, options=options)
+    assert not (original / "surf/rh.graymid").exists()
+
+
+def test_middle_pair_requires_valid_separate_files_in_hemisphere_order(tmp_path, middle):
+    source = _source(tmp_path)
+    for bad in (middle[:1], middle[::-1], middle[0], [middle[0]] * 2, [middle[0], None]):
+        with pytest.raises(ValueError, match="middle_surfaces"):
+            adapter.prepare_surface_reconstruction(source, tmp_path, options={"middle_surfaces": bad})
+    with pytest.raises(FileNotFoundError):
+        adapter.prepare_surface_reconstruction(
+            source, tmp_path, options={"middle_surfaces": [middle[0], tmp_path / "missing"]})
+    vertices, faces = fsio.read_geometry(middle[1])
+    vertices[0, 2] = np.nan
+    fsio.write_geometry(middle[1], vertices, faces)
+    with pytest.raises(ValueError, match="invalid rh"):
+        adapter.prepare_surface_reconstruction(source, tmp_path, options={"middle_surfaces": middle})
 
 
 def _zip_subject(path, subject, *, prefix="FreeSurfer/"):
@@ -117,22 +141,23 @@ def _zip_subject(path, subject, *, prefix="FreeSurfer/"):
     return path
 
 
-def test_standard_zip_without_middle_uses_native_and_preserves_archive(tmp_path, native):
+def test_zip_uses_middle_pair_and_preserves_archive(tmp_path, middle):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
     archive = _zip_subject(tmp_path / "recon.zip", original)
     digest = adapter._sha256(archive)
-    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=archive)
+    result = adapter.prepare_surface_reconstruction(
+        source, tmp_path / "work", recon_all=archive, options={"middle_surfaces": middle})
     assert result.backend == "provided" and not result.reused
-    assert len(native[1]) == 2 and adapter._sha256(archive) == digest
+    assert not result.metadata["commands"] and adapter._sha256(archive) == digest
     assert not (original / "surf/lh.graymid").exists()
 
 
-def test_zip_with_middle_does_not_require_expand_binary(tmp_path, monkeypatch):
+def test_zip_with_middle_needs_no_program(tmp_path, monkeypatch):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source, middle=True)
     archive = _zip_subject(tmp_path / "recon.zip", original, prefix="subject-a/")
-    monkeypatch.setenv("FNIT_RECON_ALL_BIN_DIR", str(tmp_path / "absent"))
+    monkeypatch.setattr("shutil.which", lambda *args: pytest.fail("unexpected program lookup"))
     result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=archive)
     assert result.metadata["commands"] == []
     second = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=archive)
@@ -170,7 +195,7 @@ def test_zip_rejects_symlink_and_multiple_subjects(tmp_path):
         adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=archive)
 
 
-def test_fnit_reuses_api_and_converts_scaled_integer_input_without_resampling(tmp_path, native, monkeypatch):
+def test_fnit_reuses_api_and_converts_scaled_integer_input_without_resampling(tmp_path, middle, monkeypatch):
     source = _source(tmp_path, dtype=np.int16, units=False, scaled=True)
     source_sha = adapter._sha256(source)
     weights, assets = tmp_path / "weights", tmp_path / "assets"
@@ -192,33 +217,56 @@ def test_fnit_reuses_api_and_converts_scaled_integer_input_without_resampling(tm
         _subject(kwargs["subject_dir"], kwargs["t1"])
         return {"status": "complete", "stages": [], "outputs": {}}
 
-    monkeypatch.setattr(adapter, "_run_fnit", run_fnit)
+    import fnit.recon_all
+    monkeypatch.setattr(fnit.recon_all, "FNIT_recon_all", run_fnit)
     result = adapter.prepare_surface_reconstruction(
-        source, tmp_path / "work", device="cpu", options={"threads": 2, "profile_stages": True})
+        source, tmp_path / "work", device="cuda:0", options={"threads": 2, "profile_stages": True, "middle_surfaces": middle})
     assert result.backend == "fnit" and result.source_t1w == source
-    assert calls[0]["device"] == "cpu" and calls[0]["threads"] == 2 and calls[0]["profile_stages"]
+    assert calls[0]["device"] == "cuda:0" and calls[0]["threads"] == 2 and calls[0]["profile_stages"]
     assert calls[0]["subject_dir"] == result.subject_dir and calls[0]["weights_dir"] == weights
     assert calls[0]["assets_dir"] == assets and calls[0]["t1"] != source
     assert adapter._sha256(source) == source_sha
     assert result.metadata["input_preparation"]["converted"]
-    assert len(native[1]) == 2
+    assert calls[0]["backend"] == "mesh" and "middle_surfaces" not in calls[0]
 
 
-@pytest.mark.parametrize("key", ["t1", "subject_dir", "device", "arbitrary_flag"])
+@pytest.mark.parametrize("key", ["t1", "subject_dir", "device", "arbitrary_flag", "native_bin_dir",
+                                 "mris_expand_command", "native_optimizations", "fs_license", "hemisphere_workers"])
 def test_options_cannot_override_locked_inputs(tmp_path, key):
     source = _source(tmp_path)
     with pytest.raises(ValueError, match="unsupported"):
         adapter.prepare_surface_reconstruction(source, tmp_path, options={key: "/other"})
 
 
-def test_official_reconstruction_is_rejected_before_output(tmp_path, native):
+def test_official_reconstruction_is_rejected_before_output(tmp_path):
     source = _source(tmp_path)
     with pytest.raises(ValueError, match="backend"):
         adapter.prepare_surface_reconstruction(source, tmp_path / "work", backend="freesurfer")
-    assert not native[1] and not (tmp_path / "work").exists()
+    assert not (tmp_path / "work").exists()
 
 
-def test_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, native, monkeypatch):
+def test_mesh_cache_verifies_extended_outputs(tmp_path, middle, monkeypatch):
+    source = _source(tmp_path)
+
+    def run(**kwargs):
+        subject = kwargs["subject_dir"]
+        _subject(subject, source)
+        extra = subject / "surf/extra"
+        extra.write_bytes(b"extended")
+        return {"status": "complete", "extended_outputs": {"surf/extra": str(extra)}}
+
+    monkeypatch.setattr(adapter, "_run_fnit", run)
+    monkeypatch.setattr(adapter, "_fnit_resource_fingerprint", lambda *args: {})
+    options = {"weights_dir": tmp_path, "assets_dir": tmp_path, "middle_surfaces": middle}
+    first = adapter.prepare_surface_reconstruction(source, tmp_path, options=options)
+    assert adapter.prepare_surface_reconstruction(source, tmp_path, options=options).reused
+    extra = first.subject_dir / "surf/extra"
+    extra.write_bytes(b"corrupt")
+    assert not adapter.prepare_surface_reconstruction(source, tmp_path, options=options).reused
+    assert extra.read_bytes() == b"extended"
+
+
+def test_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, middle, monkeypatch):
     source = _source(tmp_path)
     source_sha = adapter._sha256(source)
 
@@ -234,13 +282,12 @@ def test_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, native, 
 
     monkeypatch.setattr(adapter, "_run_fnit", run)
     monkeypatch.setattr(adapter, "_fnit_resource_fingerprint", lambda *args: {})
-    kwargs = {"backend": "fnit", "options": {"weights_dir": tmp_path, "assets_dir": tmp_path}}
+    kwargs = {"backend": "fnit", "options": {"weights_dir": tmp_path, "assets_dir": tmp_path, "middle_surfaces": middle}}
     first = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     before = _tree_hash(first.subject_dir)
-    calls_before = len(native[1])
+    monkeypatch.setattr(adapter, "_run_fnit", lambda **kwargs: pytest.fail("cache missed"))
     second = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     assert not first.reused and second.reused
-    assert len(native[1]) == calls_before == 2
     assert _tree_hash(first.subject_dir) == before and adapter._sha256(source) == source_sha
     for hemi in ("lh", "rh"):
         pial = second.subject_dir / "surf" / f"{hemi}.pial"
@@ -248,10 +295,11 @@ def test_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, native, 
 
 
 @pytest.mark.parametrize("unsafe", ["external_file", "parent_escape", "subject_link", "broken", "directory", "changed_bytes"])
-def test_cached_output_links_reject_escapes_invalid_targets_and_changed_bytes(tmp_path, native, unsafe):
+def test_cached_output_links_reject_escapes_invalid_targets_and_changed_bytes(tmp_path, middle, unsafe):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
-    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
+    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original,
+                                                    options={"middle_surfaces": middle})
     subject = result.subject_dir
     pial = subject / "surf/lh.pial"
     original_before = _tree_hash(original)
@@ -284,67 +332,66 @@ def test_cached_output_links_reject_escapes_invalid_targets_and_changed_bytes(tm
     assert external_before == external_after
 
 
-def test_cache_checks_source_options_binary_and_actual_output(tmp_path, native):
+def test_cache_checks_source_options_middle_and_actual_output(tmp_path, middle):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
-    options = {"native_bin_dir": native[0].parent}
-    kwargs = dict(recon_all=original, options=options)
-    first = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
-    second = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
-    assert second.reused and len(native[1]) == 2
+    kwargs = dict(recon_all=original, options={"middle_surfaces": middle})
+
+    def prepare():
+        return adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
+
+    first = prepare()
+    assert prepare().reused
     vertices, faces = fsio.read_geometry(first.subject_dir / "surf/lh.graymid")
     fsio.write_geometry(first.subject_dir / "surf/lh.graymid", vertices + 0.1, faces)
-    third = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
-    assert not third.reused and len(native[1]) == 4
-    native[0].write_text("#!/bin/sh\n# new independently built program\nexit 0\n")
-    fourth = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
-    assert not fourth.reused and len(native[1]) == 6
+    assert not prepare().reused
+    fsio.write_geometry(middle[0], vertices + 0.01, faces)
+    assert not prepare().reused
     fsio.write_geometry(original / "surf/lh.pial", vertices + [0, 0, 1.1], faces)
-    fifth = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
-    assert not fifth.reused and len(native[1]) == 8
-    sixth = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original,
-                                                  options={**options, "mris_expand_command": native[0]})
-    assert not sixth.reused and len(native[1]) == 10
+    assert not prepare().reused
+    kwargs["options"]["fsnative_to_t1w"] = np.eye(4)
+    assert not prepare().reused
 
 
-def test_middle_failure_records_failed_command_and_retry_rebuilds_owned_output(tmp_path, native, monkeypatch):
+def test_wrong_middle_topology_records_failure_and_retry_rebuilds_owned_output(tmp_path, middle):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
-    successful_runner = adapter._run_command
-
-    def fail_right(argv, **kwargs):
-        if argv[-1].endswith("rh.graymid"):
-            raise subprocess.CalledProcessError(1, argv)
-        successful_runner(argv, **kwargs)
-
-    monkeypatch.setattr(adapter, "_run_command", fail_right)
-    with pytest.raises(subprocess.CalledProcessError):
-        adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
+    vertices, faces = fsio.read_geometry(middle[1])
+    fsio.write_geometry(middle[1], vertices, faces[:, ::-1])
+    kwargs = dict(recon_all=original, options={"middle_surfaces": middle})
+    with pytest.raises(ValueError, match="face order"):
+        adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     report = json.loads((tmp_path / "work/reconstruction" / adapter._MANIFEST).read_text())
-    assert report["status"] == "failed" and len(report["commands"]) == 2
-    assert report["commands"][1]["seconds"] >= 0
+    assert report["status"] == "failed" and not report["commands"]
     assert not (tmp_path / "work/reconstruction/.fnit-surface-reconstruction.lock").exists()
-    monkeypatch.setattr(adapter, "_run_command", successful_runner)
-    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
+    fsio.write_geometry(middle[1], vertices, faces)
+    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     assert result.metadata["status"] == "complete" and not result.reused
 
 
-def test_generated_directory_needs_own_manifest_and_cannot_overlap_provided(tmp_path, native):
+def test_generated_directory_needs_own_manifest_and_cannot_overlap_provided(tmp_path, middle):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
     output = tmp_path / "output"
     (output / "subject").mkdir(parents=True)
     user_file = output / "subject/user.txt"
     user_file.write_text("preserve me")
+    kwargs = dict(recon_all=original, options={"middle_surfaces": middle})
     with pytest.raises(FileExistsError, match="no FNIT adapter manifest"):
-        adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, output_dir=output)
+        adapter.prepare_surface_reconstruction(source, tmp_path, output_dir=output, **kwargs)
     assert user_file.read_text() == "preserve me"
     with pytest.raises(ValueError, match="separate"):
-        adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, output_dir=original / "nested")
+        adapter.prepare_surface_reconstruction(source, tmp_path, output_dir=original / "nested", **kwargs)
     assert not (original / "nested").exists()
+    unsafe = output / "subject/lh.graymid"
+    unsafe.write_bytes(middle[0].read_bytes())
+    with pytest.raises(ValueError, match="separate"):
+        adapter.prepare_surface_reconstruction(source, tmp_path, recon_all=original, output_dir=output,
+                                               options={"middle_surfaces": [unsafe, middle[1]]})
+    assert unsafe.read_bytes() == middle[0].read_bytes()
 
 
-def test_provided_identity_is_checked_and_affine_is_explicit(tmp_path, native):
+def test_provided_identity_is_checked_and_affine_is_explicit(tmp_path):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source, middle=True)
     changed = nib.load(source)
@@ -367,7 +414,7 @@ def test_existing_input_cannot_be_reinterpreted_as_generation_output(tmp_path):
 
 def test_resource_fingerprint_checks_bytes_against_fixed_manifest(tmp_path, monkeypatch):
     from fnit import weights as weight_module
-    from fnit.recon_all import assets as asset_module
+    from fnit.recon_all import mesh_assets, mesh_extended_gpu
 
     weight_dir, assets_dir = tmp_path / "weights", tmp_path / "assets"
     weight_dir.mkdir()
@@ -376,21 +423,25 @@ def test_resource_fingerprint_checks_bytes_against_fixed_manifest(tmp_path, monk
     digest = hashlib.sha256(payload).hexdigest()
     (weight_dir / "model.pt").write_bytes(payload)
     (assets_dir / "atlas.dat").write_bytes(payload)
-    monkeypatch.setitem(weight_module.MODEL_FILES, "recon-all", ("model.pt",))
+    monkeypatch.setitem(weight_module.MODEL_FILES, "synthseg", ("model.pt",))
     monkeypatch.setitem(weight_module.WEIGHT_FILES, "model.pt", ("https://original.example/model", len(payload), digest))
-    monkeypatch.setattr(asset_module, "CORE_ASSETS", ("atlas.dat",))
-    monkeypatch.setitem(asset_module.ASSET_FILES, "atlas.dat", (len(payload), digest, ""))
+    monkeypatch.setattr(mesh_assets, "FILES", {"atlas.dat": ("", len(payload), digest)})
+    monkeypatch.setattr(mesh_extended_gpu, "extended_assets", lambda root: {"extended": digest})
     fingerprint = adapter._fnit_resource_fingerprint(weight_dir, assets_dir)
-    assert fingerprint["weights"]["model.pt"]["sha256"] == digest
-    (assets_dir / "atlas.dat").write_bytes(b"x" * len(payload))
+    assert fingerprint == {"weights": {"model.pt": digest, "extended": digest}, "assets": {"atlas.dat": digest}}
+    (weight_dir / "model.pt").write_bytes(b"x" * len(payload))
     with pytest.raises(ValueError, match="SHA-256"):
+        adapter._fnit_resource_fingerprint(weight_dir, assets_dir)
+    (assets_dir / "atlas.dat").write_bytes(b"x" * len(payload))
+    with pytest.raises(ValueError, match="asset"):
         adapter._fnit_resource_fingerprint(weight_dir, assets_dir)
 
 
-def test_producer_change_invalidates_owned_cache(tmp_path, native, monkeypatch):
+def test_producer_change_invalidates_owned_cache(tmp_path, middle, monkeypatch):
     source = _source(tmp_path)
     original = _subject(tmp_path / "provided", source)
-    adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
+    kwargs = dict(recon_all=original, options={"middle_surfaces": middle})
+    adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     monkeypatch.setattr(adapter, "_producer_fingerprint", lambda backend: {"adapter": "new source digest"})
-    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", recon_all=original)
-    assert not result.reused and len(native[1]) == 4
+    result = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
+    assert not result.reused

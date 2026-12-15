@@ -40,24 +40,20 @@ print(callosum_report["label_voxels"])
 
 函数不读写文件。返回的第一项为新建的同网格 CUDA int32 标签图。251 到 255 依次为后部、中后部、中央、中前部、前部，其他位置保留输入标签。第二项为可写入 JSON 的字典，包含切面分数、候选角度数量、旋转角度、旋转后中心切片索引、五个标签的体素数、改变的体素数、运行设备和墙钟秒数。无双侧标签、没有可用种子或连通域迭代失败时抛出异常。输出不含 `cc_up.lta`。
 
-[扩展重建](MESH_EXTENDED.md)在本轮生成 `norm.mgz` 后直接使用内存中的归一化强度图，输出 `aseg.auto.mgz` 和 `aseg.presurf.mgz`。默认 61 项模式使用构像 T1。主轴协方差采用并行归约和 CUDA 特征分解，角度循环采用整数步数。输入的强度标定、特征向量尾差或相同得分的候选顺序都可能改变五区边界。报告将此实现标记为实验候选。
+[扩展重建](MESH_EXTENDED.md)在本轮生成 `norm.mgz` 后直接使用内存中的归一化强度图，输出 `aseg.auto.mgz` 和 `aseg.presurf.mgz`。早期 v6 实验使用构像 T1。主轴协方差采用并行归约和 CUDA 特征分解，角度循环采用整数步数。输入的强度标定、特征向量尾差或相同得分的候选顺序都可能改变五区边界。报告将此实现标记为实验候选。
 
-[v6 重建入口](../../src/fnit/recon_all/mesh_recon_gpu.py) 在 SynthSeg 完成后直接传入未分区的组织图和 `mri/orig.mgz` 对应的构像 T1。调用方将返回张量保存为 `mri/aseg.presurf.mgz`，将诊断写入 `mesh_report.json` 的 `callosum` 字段。随后[皮层带与组织标签融合](MESH_RIBBON_GPU.md)从该组织图生成最终 `aseg.mgz`。
+[早期 v6 实验](MESH_GPU.md)在 SynthSeg 完成后直接传入未分区的组织图和 `mri/orig.mgz` 对应的构像 T1。调用方将返回张量保存为 `mri/aseg.presurf.mgz`，将诊断写入 `mesh_report.json` 的 `callosum` 字段。随后[皮层带与组织标签融合](MESH_RIBBON_GPU.md)从该组织图生成最终 `aseg.mgz`。
 
 ## 3. 命令行调用
 
-### 从原始 T1w 运行 v6 并复核同输入结果
+### 从原始 T1w 重建
 
 ```bash
-PYTHONPATH=src python -m fnit.recon_all.mesh_recon_gpu \
-  /data/public/sub-06_T1w.nii.gz /data/fnit/new-sub-06 \
+FNIT_recon_all /data/public/sub-06_T1w.nii.gz /data/fnit/new-sub-06 \
   --assets-dir /data/fnit/mesh-assets --weights-dir /data/fnit/weights --device cuda:0
-
-PYTHONPATH=src python tools/compare_mesh_label_stages.py \
-  /data/fnit/new-sub-06 /data/fnit/sub-06-stages.json
 ```
 
-首条命令的两个位置参数分别为单幅原始 T1w 和新的被试输出目录。`--assets-dir` 指向已校验的网格模型和模板，`--weights-dir` 指向 SynthSeg 权重，省略时沿用资产目录。`--device` 默认 `cuda:0`。第二条命令只做离线验证，位置参数为已完成的被试目录和新建的 JSON 报告路径。详见[网格重建流程、安装与真实脑图](MESH_GPU.md)。
+两个位置参数分别为三维结构像和空的被试输出目录。`--assets-dir` 指向四份网格资源，`--weights-dir` 指向权重、模板和图谱目录。`--device` 是带编号的 CUDA 设备。详见[安装、参数和独立核对](README.md)。早期 v6 采用不同的上游输入，旧对照方法仅用于解读该版本的实测记录。
 
 ### 单独运行五分区
 

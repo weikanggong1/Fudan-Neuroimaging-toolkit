@@ -31,7 +31,7 @@ python -m fnit.recon_all.ants_denoise_python \
   --o /data/sub01/mri/antsdn.brain.mgz
 ```
 
-`--i` 和 `--o` 分别对应上述 `input_file` 和 `output_file`。完整重建由 `fnit-recon-all` 自动调用同一个 `denoise_volume` 函数，无须单独执行本命令。
+`--i` 和 `--o` 分别对应上述 `input_file` 和 `output_file`。当前重建直接使用 [CUDA 去噪](ANTS_DENOISE_CUDA.md)。本命令用于单独运行 CPU 实现。
 
 官方 FreeSurfer 对应命令仅用于配对验证：
 

@@ -105,7 +105,7 @@ HCP来源固定为 `f8cac6892f88bdf889d644711ff038198eb81533`。资源许可随�
 | Tian及Schaefer连接组atlas | Tian S1/S4及Schaefer 200/500/1000，共10文件；[Tian](https://github.com/yetianmed/subcortex)、[CBIG Schaefer](https://github.com/ThomasYeoLab/CBIG/tree/35b5664bec8822e2f77da5e090e96f91d0095be6/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal) | [atlas_manifest.json](../src/fnit/connectome/atlas_manifest.json) | 按原Tian/CBIG条款保留许可与科学引用；已发布项优先Release，保留清单中的固定来源回退。 |
 | MS-HBM投影 | 两项MNI中层表面和一个皮层估计掩膜；[固定CBIG来源](https://github.com/ThomasYeoLab/CBIG/tree/b69b822a15e2a94f1e439606552fc44b6858cf3c) | [大小/SHA定义](../src/fnit/mshbm/assets_setup.py) | 三项资源均已收录Release；保留Caret/CBIG来源与引用，大小/SHA按原清单校验。 |
 | FSL标准模板 | dMRI profile 5文件、registration profile 7文件，去重联集11文件 | [标准安装器](../src/fnit/standard_assets.py)和发布目录 | 只分发核验后的标准数据；保留原非商业条件，不安装或执行FSL。 |
-| 固定native源码归档 | FreeSurfer源码`d932c45b7941662ea380a05efef580568b98d41a`，用于Conda内构建必要程序 | [构建安装器](../tools/setup_recon_all_native_conda.sh)中的固定SHA和发布目录大小 | 获许可且已发布的源码归档优先Release，保留固定上游回退；公共软件许可与个人运行许可证分别处理。 |
+| CUDA 网格重建 | [ScaleSurfer 权重与几何模板](../src/fnit/recon_all/mesh_assets.py)共四项，来自固定作者版本 | [权重与图谱组合](../src/fnit/recon_all/mesh_extended_gpu.py)及 SynthSeg 共 112 项 | 使用前检查原作者许可与摘要。见[安装说明](recon_all/README.md)。 |
 
 表内文件数表示各功能的资源路径数量，跨功能可共享同一SHA，不等于Release附件总数。Tian的压缩NIfTI保留与原作者未压缩文件的来源关系，具体原始大小/SHA见atlas manifest。
 

@@ -70,6 +70,9 @@ def public_case(tmp_path, monkeypatch):
     scanner = recon / "mri/orig/001.mgz"
     scanner.parent.mkdir(parents=True)
     nib.save(nib.MGHImage(values, affine), scanner)
+    (recon / "surf").mkdir()
+    for hemi in ("lh", "rh"):
+        (recon / f"surf/{hemi}.midthickness").touch()
     # These tests exercise volume/surface control flow. Reconstruction mesh
     # and read-only preparation contracts have their own adapter tests.
     monkeypatch.setattr(pipeline, "prepare_surface_reconstruction", lambda *args, **kwargs:
@@ -613,7 +616,8 @@ def test_retained_qc_and_spheres_are_also_protected(public_case, artifact):
     assert not public_case.calls
 
 
-def test_explicit_world_affine_is_forwarded_and_recorded(public_case, monkeypatch):
+@pytest.mark.parametrize("nested", [False, True])
+def test_explicit_world_affine_is_forwarded_and_recorded(public_case, monkeypatch, nested):
     matrix = np.eye(4)
     matrix[0, 3] = 0.25
     original = pipeline.prepare_fmriprep_surface_inputs
@@ -624,11 +628,22 @@ def test_explicit_world_affine_is_forwarded_and_recorded(public_case, monkeypatc
         return original(**kwargs)
 
     monkeypatch.setattr(pipeline, "prepare_fmriprep_surface_inputs", prepare)
-    result = pipeline.fMRISurface_pipeline(**public_case.arguments, fsnative_to_t1w=matrix)
+    transform = {"fsnative_to_t1w": matrix}
+    options = {"recon_all_options": transform} if nested else transform
+    result = pipeline.fMRISurface_pipeline(**public_case.arguments, **options)
     np.testing.assert_array_equal(seen[0], matrix)
     metadata = json.loads(result.metadata.read_text())
     np.testing.assert_array_equal(metadata["FNIT"]["Geometry"]["FsnativeToT1wWorldAffine"], matrix)
     assert metadata["FNIT"]["Geometry"]["OriginalT1Identity"] == "explicit fsnative-to-T1w world affine"
+
+
+def test_conflicting_world_affines_stop_before_volume(public_case, monkeypatch):
+    matrix = np.eye(4)
+    matrix[0, 3] = 0.25
+    monkeypatch.setattr(pipeline, "_ensure_surface_volume", lambda *a, **kw: pytest.fail("volume started"))
+    with pytest.raises(ValueError, match="conflicting fsnative_to_t1w"):
+        pipeline.fMRISurface_pipeline(**public_case.arguments, fsnative_to_t1w=matrix,
+                                      recon_all_options={"fsnative_to_t1w": np.eye(4)})
 
 
 def test_symlinked_freesurfer_directory_preserves_relative_middle_provenance(public_case, monkeypatch):

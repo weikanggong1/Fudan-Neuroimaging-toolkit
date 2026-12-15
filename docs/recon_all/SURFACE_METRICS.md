@@ -1,5 +1,7 @@
 # 最终 white/pial 的厚度、面积与曲率
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/SURFACE_METRICS.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 [返回 recon-all](README.md) · [阶段与命令](CONDA_CPP_STAGES.md)
 
 CUDA 流程复用仓库已有的 `thickness_map`、`area_map` 和 `curvature_map`。CPU 流程保留 Conda 内从固定源码构建的 `mris_place_surface`。两条路径都读取最终放置后的 white/pial，不改变网格、标注或厚度定义。中间面积和顶点体积继续使用原有 PyTorch 实现。

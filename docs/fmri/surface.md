@@ -6,23 +6,22 @@
 
 | 摘要 | 内容 |
 |---|---|
-| 输入 | 配对BIDS T1w＋BOLD、HCP表面资源；可提供已有recon-all。 |
+| 输入 | 配对的 BIDS T1w、BOLD、HCP 表面资源和左右同源中层面。可复用已有解剖重建。 |
 | 输出 | 双侧fsLR32k GIFTI、91k CIFTI、注册球面与QC。 |
 | 对应原软件 | recon-all、fMRIPrep皮层采样和CIFTI组装。 |
 | Python / CLI | `fnit.fMRISurface_pipeline` / `fnit-fmri surface`。 |
-| CPU / GPU | 混合CPU/GPU；使用Workbench及独立native重建程序。 |
+| CPU / GPU | FNIT 在 CPU 与 GPU 上计算。外部影像程序只用 Connectome Workbench。 |
 
 ## 1. 功能简介
 
-入口从一个原始BIDS run完成volume检查、解剖重建与表面处理。
+入口需要一个原始 BIDS run 和同一解剖网格上的左右中层面。
 该run的volume完全缺失时先自动运行 [Volume pipeline](README.md)，
 已有完整结果时核验并复用，随后输出双侧32,492顶点时序与91,282灰坐标CIFTI。
 默认使用 `preproc`，也可明确选择经过ICA-AROMA的 `clean`。
 
-解剖来源支持由 FNIT 新建重建结果，或读取已有的 subject 目录或 ZIP。
-已有结果使用 `provided`，没有结果时使用 `fnit`。如需与原版重建比较，请先在独立参考环境中运行，再将产物提供给 FNIT。
-FNIT重建使用PyTorch/Numba和Conda中独立编译的native节点；皮层采样使用Workbench，
-所以本流程仍有CPU/C++阶段，不能称为全GPU或全部纯PyTorch。
+已有重建用 `provided` 读取 subject 目录或 ZIP。若其中缺少任一侧中层面，可另传一对与原网格匹配的预制中层面。选择 `fnit` 时，FNIT 用 GPU 从 T1w 重建白质面和软脑膜面，表面投影仍需要这对预制中层面。只提供 T1w 和 BOLD 无法完成表面投影。独立的体积预处理和解剖重建不受这个输入限制。
+
+开始自动体积处理前，流程会检查中层面是否齐全。缺少文件时会报告需要的输入并停止。FNIT 在本地核验网格和体素，Workbench 负责皮层采样和重采样。
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryTextColor": "#000000", "primaryBorderColor": "#000000", "lineColor": "#000000", "secondaryColor": "#ffffff", "tertiaryColor": "#ffffff"}}}%%
@@ -40,11 +39,13 @@ flowchart TD
 
     A1 --> C0{recon_all 来源}:::decision
     C0 -->|provided| C1[只读已有 subject/ZIP<br/>检查 orig、white、pial、mid、sphere]:::fnit
-    C0 -->|fnit| C2[FNIT 重建<br/>左右解剖与表面阶段缓存]:::fnit
+    C0 -->|fnit| C2[FNIT 网格重建<br/>输入同源左右中层面]:::fnit
 
     B0 --> D0[体表几何准备<br/>white/pial/midthickness/thickness/sulc]:::fnit
-    C1 --> D0
-    C2 --> D0
+    C1 --> C3{两侧中层面均匹配?}:::decision
+    C2 --> C3
+    C3 -->|是| D0
+    C3 -->|否| CX[停止表面投影并报告缺失或不匹配的输入]:::output
     D0 --> D1[建立 native sphere 与 sphere.reg<br/>核验顶点/三角拓扑]:::fnit
 
     subgraph REG[球面注册，可按左右半球并行]
@@ -129,22 +130,27 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 返回最终路径
 print(surface_result.dtseries)                        # 91k CIFTI文件
 ```
 
-选择 `recon_all_backend="provided"` 并传入完整重建目录时，FNIT 先核对 `mri/orig/001.mgz` 与源 T1w 的物理网格和体素，再检查两侧表面。每侧优先读 `surf/{lh,rh}.midthickness`，其次读同侧的 `graymid`。两侧均已具备中层面时，FNIT 直接复用原文件，不启动 `mris_expand`，也不需要为这一步配置 FreeSurfer 许可。完整目录的复用时间只含输入校验和读取。后续投影仍使用 Workbench。
+选择 `recon_all_backend="provided"` 并传入完整重建目录时，FNIT 先核对 `mri/orig/001.mgz` 与源 T1w 的物理网格和体素，再检查两侧表面。每侧优先读 `surf/{lh,rh}.midthickness`，其次读同侧的 `graymid`。两侧齐全时直接读取原文件。完整目录不会写入工作副本，ZIP 仅提取必需文件到独立目录。
 
-缺中层面时，现有补面路径仍需独立构建的 `mris_expand`。FNIT 只在工作目录内的副本上生成缺失面，原目录保持只读。[FreeSurfer 的球面配准](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_integrate.cpp#L2139-L2260)先调整白面和软脑膜面之间的顶点对应，再由[扩面算法](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_timeStep.cpp#L2055-L2375)分阶段平滑梯度、限制移动距离并检查碰撞。直接取同编号顶点坐标的平均值会省略这些步骤。详见[中层面复用和顶点误差核对](../../validation/standard/expanded/mid_surface.md)。
+缺任一侧中层面时，在 `recon_all_options["middle_surfaces"]` 中依次放入左、右半球文件路径。使用 FreeSurfer 二进制三角网格格式，坐标以毫米为单位，必须来自同一受试者、同一次解剖重建并与对应白质面共享顶点顺序和三角形连接。若已有一侧，对应传入文件必须与原文件逐字节相同。FNIT 校验两侧路径、有限坐标、顶点数、三角形索引与排列，按原字节将缺失面复制到输出的 `subject/surf/{lh,rh}.graymid`。输入、复制结果和缓存均通过 SHA-256 核验。不同受试者可能共享固定拓扑，单靠三角形一致无法鉴定受试者，请核对预制文件来源。
 
-选择FNIT新重建前，按 [recon-all安装](../recon_all/README.md) 配置权重、图谱和native程序：
+[FreeSurfer 的球面配准](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_integrate.cpp#L2139-L2260)先调整白面和软脑膜面之间的顶点对应，再由[扩面算法](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_timeStep.cpp#L2055-L2375)分阶段平滑梯度、限制移动距离并检查碰撞。直接取同编号顶点坐标的平均值会省略这些步骤。详见[中层面复用和顶点误差核对](../../validation/standard/expanded/mid_surface.md)。
+
+已有配套的左右中层面时，可按 [recon-all 安装说明](../recon_all/README.md) 配置模型和图谱，再调用 FNIT 的网格重建。旧版或不同算法产生的中层面不能直接移植到新网格。
 
 ```python
 from fnit import FNIT_fMRISurface_pipeline
 
 reconstruction_options = {                            # FNIT重建所需资源与CPU预算
-    "weights_dir": "/data/recon_weights",              # 完整recon-all模型组
-    "assets_dir": "/data/recon_assets",                # 经哈希校验的图谱
-    "native_bin_dir": "/data/fnit_native/bin",          # 独立源码构建程序
+    "weights_dir": "/data/recon_weights",              # 重建权重与图谱目录
+    "assets_dir": "/data/recon_assets",                # 网格网络与几何模板
+    "middle_surfaces": (                              # 与本次重建对应的中层面
+        "/data/middle/sub-01/lh.graymid",              # 左半球
+        "/data/middle/sub-01/rh.graymid",              # 右半球
+    ),
     "threads": 4,                                    # 重建CPU线程
 }
-surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成缺失阶段
+surface_result = FNIT_fMRISurface_pipeline(                 # 使用解剖网格和已有中层面
     bids_root="/data/bids",                            # 配对原始BIDS
     derivatives_root="/data/derivatives/fnit",          # 新输出根目录
     subject="01",                                    # 被试标签
@@ -165,7 +171,7 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
   原生BOLD、T1w和MNI不是相同网格，必须使用实际变换连接。
 - `provided`：subject目录或无路径越界的ZIP。
   包含 `mri/orig.mgz`、`mri/orig/001.mgz` 和左右 white/pial/sphere/sphere.reg/thickness/sulc。
-  每侧有midthickness或graymid；没有时在自产目录运行厚度一半处的 `mris_expand`。
+  每侧需有 `midthickness` 或 `graymid`。缺面时提供 `middle_surfaces` 双侧输入。
 - 重建与源T1w：省略 `fsnative_to_t1w` 时，原始T1在规范RAS后网格与体素内容必须相符。
   若来自不同T1空间，明确提供经过核对的正向scanner-RAS世界仿射。
 - 变换：4×4有限、可逆、齐次矩阵，单位mm。
@@ -213,7 +219,7 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
 | `parallel` | 否 | bool | `True` | 左右半球独立准备、注册和投影可并行。 |
 | `cpu_threads` | 否 | int/None | `None` | 总CPU线程预算；None读取OMP_NUM_THREADS或Torch当前预算。 |
 | `recon_all_backend` | 否 | str/None | `None` | 仅接受 `fnit` 或 `provided`。省略时有 recon_all 则选 provided，否则选 fnit。 |
-| `recon_all_output_dir` | 否 | 路径/None | `None` | 生成/复制并补面的持久目录，与只读输入分开。 |
+| `recon_all_output_dir` | 否 | 路径/None | `None` | 存放重建结果和预制中层面副本的目录，与只读输入分开。 |
 | `recon_all_options` | 否 | dict/None | `None` | 所选重建backend公开选项，见下表。 |
 | `t1w_image` | 否 | 路径/None | `None` | 明确同源T1w；已有volume时须匹配其SourceT1w。 |
 | `auto_volume` | 否 | bool | `True` | 该run完全缺失volume时先自动执行；False要求已有完整volume。 |
@@ -223,16 +229,12 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
 
 | `recon_all_options` 键 | 适用来源 | 含义 |
 |---|---|---|
-| weights_dir / assets_dir | fnit | 已核验的模型与图谱目录。 |
-| native_bin_dir | fnit / provided | 独立native程序目录。 |
+| weights_dir / assets_dir | fnit | 前者为重建权重和图谱目录，后者为网格模型与模板目录。 |
+| middle_surfaces | fnit / provided | 一对预制中层面文件路径，顺序为左、右。FNIT 新建或已有重建缺面时必填。 |
 | threads | fnit | 重建 CPU 线程预算，默认 4。 |
-| hemisphere_workers | fnit | 左右重建工作数。 |
-| cuda_allocator_cache | fnit | 是否保留CUDA allocator缓存。 |
-| native_optimizations | fnit | 原生节点优化策略。 |
-| profile_stages | fnit | 是否保存阶段profiling。 |
-| mris_expand_command | fnit / provided | 缺中层面时使用的独立扩面程序路径。 |
-| fsnative_to_t1w | provided | 与入口相同的正向世界变换；两处同时给出须一致。 |
-| fs_license | fnit / provided | 作者许可文件路径；仅记录路径，不读取内容展示。 |
+| cuda_allocator_cache | fnit | CUDA 内存缓存策略，可选 `auto`、`enabled` 或 `disabled`。 |
+| profile_stages | fnit | 布尔值，默认关闭。开启后逐阶段同步 CUDA 并计时。 |
+| fsnative_to_t1w | provided | 从重建所在的 scanner RAS 到源 T1w 的正向世界变换。与入口同时提供时，两个矩阵必须一致。 |
 
 自动volume仅在该run所有volume影像、变换及sidecar均不存在时运行。
 残缺结果为 `partial`、来源或几何不符为 `invalid`，保留文件并报告原因。
@@ -327,6 +329,8 @@ fnit-fmri surface --bids-root /data/bids \
   --surface-assets-dir /data/hcp_assets --threads 4 --device cuda:0
 ```
 
+若已有重建缺面，可在上述命令中增加 `--middle-surfaces /data/middle/sub-01/lh.graymid /data/middle/sub-01/rh.graymid`。双侧文件必须匹配该重建。
+
 如需FNIRT自动volume，将 `{"registration_backend":"fnirt"}` 保存到 `/data/volume_options.json`，
 再添加 `--volume-options-json /data/volume_options.json`。
 Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型组 `fmri`。
@@ -345,7 +349,7 @@ Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型�
 | `--echo` | `echo` | echo筛选。 |
 | `--recon-all` | `recon_all` | provided输入：已有subject目录或ZIP，保持只读。 |
 | `--recon-all-backend` | `recon_all_backend` | 有 `--recon-all` 时默认为 `provided`，否则默认为 `fnit`。 |
-| `--recon-all-output-dir` | `recon_all_output_dir` | 生成/复制并补面的持久目录，与只读输入分开。 |
+| `--recon-all-output-dir` | `recon_all_output_dir` | 存放重建结果和预制中层面副本的目录，与只读输入分开。 |
 | `--recon-all-options-json` | `recon_all_options` | 所选重建backend公开选项，见下表。 |
 | `--surface-assets-dir` | `hcp_assets_dir` | 安装器准备的HCP/fsLR与TemplateFlow资源根目录。 |
 | `--wb-command` | `wb_command` | Conda环境中的Connectome Workbench命令。 |
@@ -366,9 +370,9 @@ Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型�
 | `--t1w-image` | `t1w_image` | 明确同源T1w；已有volume时须匹配其SourceT1w。 |
 | `--overwrite` | `overwrite` | 只控制surface最终文件，不覆盖volume输入。 |
 | `--mni-template`, `--mni-brain-mask` | volume_options | 自动volume的模板/脑mask。 |
-| `--recon-all-weights-dir`, `--recon-all-assets-dir`, `--recon-all-native-bin-dir` | recon_all_options | FNIT重建资源。 |
-| `--recon-all-threads`, `--mris-expand-command` | recon_all_options | 重建预算/补面程序。 |
-| `--fs-license` | recon_all_options | 所选重建或中层表面程序所需的许可路径。 |
+| `--recon-all-weights-dir`, `--recon-all-assets-dir` | recon_all_options | 重建权重和图谱目录、网格资源目录。 |
+| `--recon-all-threads` | recon_all_options | 重建 CPU 线程数。 |
+| `--middle-surfaces LH RH` | recon_all_options | 同一解剖网格上的左、右预制中层面文件。 |
 
 CLI默认与Python一致：preproc、CUDA0、自动volume、左右并行。
 `--threads` 为总CPU预算；`--serial-hemispheres` 将parallel设为False。
@@ -414,6 +418,8 @@ wb_command -metric-mask atlas.func.gii atlas_roi.shape.gii final.func.gii
 原软件整链的不同前处理结果另行比较，不把固定输入零差写成整链数值等价。
 
 ## 5. 最新精度和运行时间
+
+**中层面复用与局部偏差**　[前次 H200 真实数据核验](../../validation/standard/expanded/mid_surface.md)覆盖 10 人、20 个半球、2,498,029 个顶点。完整目录检查与复用的单人中位耗时为 1.599 秒，未调用外部程序。这段计时仅覆盖解剖输入检查。逐点平均白质面和软脑膜面的坐标，与原中层面的距离均方根为 0.005365 mm，最大达 1.649745 mm。为避免局部采样位置改变，本次修改保留已有坐标，尚未验证独立生成中层面的精度和耗时。
 
 **2026-12-15**　[十人独立连续对照与 21 个结构的精度图](../../validation/standard/expanded/fmriprep/README.md)　从同一 T1w、184 帧 BOLD 和已有解剖重建出发，十人均完成独立 fMRIPrep 25.2.4 与 FNIT 对照。固定 MNI 掩膜平均时间 r 的中位数为 0.799740，全部 CIFTI 为 0.912664，其中皮层为 0.950732、非皮层为 0.846051。原版联合进程 5261.30 秒，FNIT 联合进程 344.57 秒，FNIT 体积接口 107.46 秒。两端在不同节点上运行，未计算同机加速比。
 
@@ -567,7 +573,7 @@ NRMSE使用全部91,282灰坐标，恒定时序仍保留；不筛零值或拟合
 |---|---|---|---|
 | 2026-10-04 | `140c3739` | 参考来源/输入覆盖保护。 | 原冻结MRI保持；77项相关合同通过。 |
 | 2026-10-04 | `cc940273`＋source_v1 | 稳健参考连续链和同输入皮层采样控制。 | [两例报告](../../validation/fmri/reference_alignment_20261004/surface/SURFACE_ALIGNMENT.md)。 |
-| 2026-12-15 | 当前 | 移除显式官方重建启动分支，已有重建仍可通过 provided 读取。 | [十人实测](../../validation/standard/expanded/fmriprep/README.md) |
+| 2026-12-15 | 当前 | 支持预制双侧中层面，移除外部扩面程序及许可选项。修复仅在重建选项内提供的世界仿射没有传给投影步骤的问题。 | [前次中层面检查](../../validation/standard/expanded/mid_surface.md)与[已有重建十人对照](../../validation/standard/expanded/fmriprep/README.md) |
 | 2026-10-03 | `1128bc52` | 自动volume与三种重建来源接通。 | [十例正式报告](../../validation/fmri/threeway_20261004/final10/REPORT.md)。 |
 | 2026-10-02 | `81f1bb3` | 公共采样接口接入连续链。 | [历史连续链](../../validation/fmri/e2e_latest/README.md)。 |
 
@@ -587,6 +593,7 @@ NRMSE使用全部91,282灰坐标，恒定时序仍保留；不筛零值或拟合
 |---|---|---|---|---|---|
 | HCP固定模板/配置 | fsLR球面、ROI、sulc、MSMAll低维参考和配准 | [HCP固定commit](https://github.com/Washington-University/HCPpipelines/tree/f8cac6892f88bdf889d644711ff038198eb81533) | 按选项逐文件见目录 | [发布目录](../../src/fnit/_release_asset_catalog.json) | 按固定HCP许可，已发布项优先Release。 |
 | TemplateFlow MNI6-2mm文件 | volume目标/皮层下dseg | [TemplateFlow](https://github.com/templateflow/tpl-MNI152NLin6Asym) | 3文件逐项见清单 | [发布目录](../../src/fnit/_release_asset_catalog.json) | 按逐资源许可；已发布项优先Release，保留官方来源回退。 |
-| recon-all模型/图谱 | 新重建与native节点 | [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/) | 模型11文件；默认核心图谱98项（完整清单111项） | [重建资源说明](../recon_all/README.md) | 模型/图谱含VPNL均已发布，优先Release；个人许可证由用户提供。 |
+| recon-all 权重与图谱 | T1w 解剖重建 | [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/) | 见[重建资源说明](../recon_all/README.md) | [模型](../../src/fnit/weights.py)和[图谱](../../src/fnit/recon_all/assets.py) | 按各自许可，优先核验固定 Release。 |
+| 网格模型与模板 | 两项网络权重和两项几何模板 | [ScaleSurfer](https://github.com/voytekresearch/scalesurfer) | [四项资源清单](../../src/fnit/recon_all/mesh_assets.py) | [固定摘要](../../src/fnit/recon_all/mesh_assets.py) | 按作者许可使用，从原作者发布位置获取。 |
 
 权重/模板分开安装，下载例外及完整大小/SHA见[统一安装说明](../ASSETS.md)与[资源手册](../WEIGHTS.md)。

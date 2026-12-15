@@ -1,4 +1,4 @@
-"""Limit large-page compaction to the lifetime of a dedicated Linux CLI run."""
+"""Limit Linux large-page compaction during a single reconstruction and restore on exit."""
 from __future__ import annotations
 
 from contextlib import contextmanager

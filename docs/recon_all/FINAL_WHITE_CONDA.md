@@ -1,5 +1,7 @@
 # Conda 最终 white 表面放置
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/FINAL_WHITE_CONDA.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 `fnit.recon_all.final_white_conda.run_final_white(subject_dir, hemi, binary, assets_dir, threads=4)` 调用 Conda 从 FreeSurfer 8.2 源码编译的 `mris_place_surface`，生成单侧最终 white 表面。该函数已接入标准 `fnit-recon-all` 流程的球面注释之后；当前串联尚未完成从原始 T1 到最终表面的整例验收。
 
 ## 输入与输出

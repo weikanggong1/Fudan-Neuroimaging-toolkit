@@ -80,12 +80,11 @@ def main(argv=None):
                          help="默认有 --recon-all 时 provided，否则 fnit")
     surface.add_argument("--recon-all-output-dir", help="新重建的持久目录，与只读输入分开")
     surface.add_argument("--recon-all-options-json", help="重建参数 JSON，完整参数见 surface 文档")
-    surface.add_argument("--recon-all-weights-dir", help="FNIT recon-all 模型目录")
-    surface.add_argument("--recon-all-assets-dir", help="FNIT recon-all GCA/atlas 目录")
-    surface.add_argument("--recon-all-native-bin-dir", help="Conda 独立源码编译的 native 目录")
+    surface.add_argument("--recon-all-weights-dir", help="FNIT 重建权重和图谱目录")
+    surface.add_argument("--recon-all-assets-dir", help="FNIT 网格模型和模板目录")
     surface.add_argument("--recon-all-threads", type=int, help="重建 CPU 线程数（默认 4）")
-    surface.add_argument("--fs-license", help="重建或中层表面程序所需的个人许可证路径")
-    surface.add_argument("--mris-expand-command", help="补齐 graymid 的独立编译 mris_expand")
+    surface.add_argument("--middle-surfaces", nargs=2, metavar=("LH", "RH"),
+                         help="同一网格的左、右预制中层面，FNIT 重建或已有重建缺面时必填")
     surface.add_argument("--require-volume", action="store_true", help="要求 volume 已完整，关闭自动运行")
     surface.add_argument("--volume-options-json", help="自动 volume 全部科学参数的 JSON")
     surface.add_argument("--mni-template", help="自动 volume 的 MNI res-2 T1w；默认读取 surface assets")
@@ -151,10 +150,8 @@ def main(argv=None):
         for key, value in {
             "weights_dir": args.recon_all_weights_dir,
             "assets_dir": args.recon_all_assets_dir,
-            "native_bin_dir": args.recon_all_native_bin_dir,
             "threads": args.recon_all_threads,
-            "fs_license": args.fs_license,
-            "mris_expand_command": args.mris_expand_command,
+            "middle_surfaces": args.middle_surfaces,
         }.items():
             if value is not None:
                 recon_options[key] = value

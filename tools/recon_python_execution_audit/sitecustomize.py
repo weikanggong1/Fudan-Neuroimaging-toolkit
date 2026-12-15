@@ -29,7 +29,7 @@ if _directory:
         words = (shlex.split(os.fsdecode(command)) if isinstance(command, (str, bytes))
                  else [os.fsdecode(word) for word in command])
         names = [Path(word).name for word in words]
-        blocked = any(name in _names or name.startswith(("mri_", "mris_", "fsl")) for name in names)
+        blocked = any(name in _names or name.startswith(("mri_", "mris_", "mrisp_", "fsl")) for name in names)
         blocked |= "/native/bin/" in executable
         _record({"event": event, "executable": executable, "command": words, "blocked": blocked})
         if blocked:

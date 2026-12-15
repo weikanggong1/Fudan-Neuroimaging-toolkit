@@ -1,5 +1,7 @@
 # Python重建候选：程序边界、调度和测量（2026-10-11）
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/EXECUTION_RECIPE_20261011.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 1. 功能简介与流程
 
 本次复用项目已有影像计算核，补齐入口配方绑定、原版阶段程序拦截和半球子步骤测量。`backend="python"` 不发现或探测原版程序；所有阶段程序槽位须为 `None`。输入串行/并行选择进入统一配方与报告，非法组合直接报错。完整stable/all-sample EM已接入；默认仍为 `native`，GA与最终pial组件质量及当前整例验证完成前，不发布默认Python配方。

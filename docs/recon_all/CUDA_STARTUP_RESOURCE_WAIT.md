@@ -1,5 +1,7 @@
 # CUDA 半球启动资源等待
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/CUDA_STARTUP_RESOURCE_WAIT.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 ## 功能与范围
 
 `run_hemisphere_group` 在调用算法前让实际 worker 完成 CUDA 标量分配、同步和设备检查，原子写 READY 并保持上下文。父进程确认当批全部 READY 后发送 GO；每侧函数最多进入一次。CPU 也使用屏障，但不重启资源失败。

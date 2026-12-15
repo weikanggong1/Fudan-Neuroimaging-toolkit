@@ -1,5 +1,7 @@
 # recon-all 性能候选的生产接入
 
+> 本页保留[旧版调用与实验记录](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/PERFORMANCE_INTEGRATION.md)。其中的重建参数和调度代码仅适用于当时的版本。当前安装、调用和输出请见 [FNIT_recon_all](README.md)。
+
 本轮整例接口继续读取一份原始 T1，在空被试目录生成标准 MRI、双侧表面、
 顶点图、注释和统计。五个专属分支已合并，候选 Python wheel 复用主页 Conda 依赖，安装到私有target目录，已核对171个
 recon-all源码文件。两例原始T1空目录整例已完成：3440.429→2248.712秒、3668.963→2322.500秒，分别减少34.64%和36.70%。两例三方比较亦完成：最终几何、分割和脑区统计相对基线无变化，顶点图浮点差通过既有门槛；严格135/138的三个失败仅为MNI头字节。相对官方的既有差异、局部穿越和未判定的整体等效单列。完整报告见[当前结果](../../validation/recon_all/optimizations/20261002_parallel/FINAL_RESULTS.md)。冻结阶段或MRI前缀表面链不代替整例。

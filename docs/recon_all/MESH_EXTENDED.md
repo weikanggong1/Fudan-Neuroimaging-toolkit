@@ -1,16 +1,18 @@
-# 单卡 T1w 重建扩展模式
+# 单卡 T1w 网格重建的步骤与对照
+
+**2026-12-15**　[`FNIT_recon_all`](README.md) 默认在单卡上完成 261 项重建。[同一人的 H200 复测](../../validation/standard/expanded/mesh_default/README.md)中，直接运行默认命令用时 81.707 秒，早先含系统调用跟踪的候选用时 99.055 秒。两次 DK 68 区体积宏 Dice 均为 0.868745。下文保留各次网格算法更新时的历史对照，复现当前版本时按第 2、3 节调用。
 
 **2026-12-14** [新一轮十例配对及脑图](MESH_PRECISION_1214.md)。同一批 ds000030、ds000114 各 5 人，网格流程从 9 人通过质控提高到 10 人。新版命令行中位数 98.73 秒。旧版和新版都通过的 9 人中，低信号合并 Dice 从 0.4667 升至 0.6077，召回率下降。
 
-**2026-12-14** [前版 DK 68 区、源码核对与十人对照](MESH_DK68.md)。单卡 H200 的网格重建有 10/10 人低于 300 秒，中位数 97.28 秒，配对加速比中位数 38.22×。68 区宏 Dice 中位数从 0.873744 升至 0.879689，0/10 人达到 0.99。[前版与第 9 人重试记录](MESH_SOURCE_VALIDATION.md)单独保留。有序拓扑另行评估。
+**2026-12-14** [前版 DK 68 区、源码核对与十人对照](MESH_DK68.md)。单卡 H200 的网格重建有 10/10 人低于 300 秒，中位数 97.28 秒，配对加速比中位数 38.22×。68 区宏 Dice 中位数从 0.873744 升至 0.879689，0/10 人达到 0.99。[前版与第 9 人重试记录](MESH_SOURCE_VALIDATION.md)单独保留。有序拓扑路线的旧记录见[版本存档](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all/README.md)。
 
 2026-12-14 更新了软脑膜面定位和初始表面的局部修复。[查看两例同机独立对照](#pial-retest)。
 
 ## 1. 功能与范围
 
-`fnit-recon-all-mesh --extended` 把一幅 T1w 转换为结构像、分割、空间变换、双侧表面、分区和形态学统计。单张 H200 完成三例分别用时 108.161、105.498 和 114.196 秒。每例读回[单 T1w 科研清单](../../src/fnit/recon_all/mesh_outputs.py)的 261 项。精细分区、拓扑缺陷和低信号小区域仍有误差。原有[完整流程](README.md)与[默认 61 项模式](MESH_GPU.md)均可单独使用。
+`FNIT_recon_all` 把一幅 T1w 转换为结构像、分割、空间变换、双侧表面、分区和形态学统计，核对[单 T1w 科研清单](../../src/fnit/recon_all/mesh_outputs.py)的 261 项。精细分区、拓扑缺陷和低信号小区域仍有误差。下文 v18 在单张 H200 上完成三例分别用时 108.161、105.498 和 114.196 秒。
 
-以三例 FreeSurfer 8.2.0 结果中的科研文件为对照。原版目录共 350 项，其中 64 个 touch 标记、19 个 scripts 文件和 6 个 MRI 日志属于运行记录。FNIT 保留自己的日志，不生成原版完成凭据。v11 在[原有 138 项](../../src/fnit/recon_all/expected_outputs.py)之外已写出另外 8 个同名科研文件，v14 补齐其余 115 项。路径齐全和算法一致性分别评估。
+早期 v18 以三例 FreeSurfer 8.2.0 结果中的科研文件为对照。原版目录共 350 项，其中 64 个 touch 标记、19 个 scripts 文件和 6 个 MRI 日志属于运行记录。FNIT 保留自己的日志，不生成原版完成凭据。v11 在[原有 138 项](../../src/fnit/recon_all/expected_outputs.py)之外已写出另外 8 个同名科研文件，v14 补齐其余 115 项。路径齐全和算法一致性分别评估。
 
 ```mermaid
 flowchart TD
@@ -53,7 +55,7 @@ flowchart TD
 沿用[主页的 Conda 环境](../../README.md)，使用 Linux、CUDA PyTorch 和兼容的 Triton。下载前核对[原作者模型条款](MESH_GPU.md)及 [FreeSurfer 许可](../../licenses/FreeSurfer.txt)。网格及体积网络限非商业学术研究。项目代码不包含这些模型或原始扫描。
 
 ```bash
-# 从 FNIT 固定 Release 获取 SynthSeg、辅助网络、图谱与模板
+# 优先从 FNIT 固定 Release 获取 SynthSeg、辅助网络、图谱与模板
 fnit-setup-weights --model synthseg --dest /data/weights
 python -m fnit.recon_all.mesh_extended_gpu /data/weights --download
 # 从原作者的固定版本获取两套网络和网格资源
@@ -67,41 +69,42 @@ python -m fnit.recon_all.mesh_assets /data/mesh
 
 ```python
 from pathlib import Path
-from fnit.recon_all.mesh_recon_gpu import run_mesh_recon
+from fnit import FNIT_recon_all
 
-reconstruction_report = run_mesh_recon(
+reconstruction_report = FNIT_recon_all(
     t1=Path("/data/sub-06_ses-test_T1w.nii.gz"),  # 单例、单帧、带空间信息的三维结构像
     subject_dir=Path("/data/fnit/sub-06"),        # 新建或空目录，每次运行单独保存
     assets_dir=Path("/data/mesh"),               # 原作者发布的网络和网格资源
-    weights_dir=Path("/data/weights"),           # FNIT 权重及模板，省略时沿用 assets_dir
+    weights_dir=Path("/data/weights"),           # FNIT 权重及模板，须显式提供根目录
     device="cuda:0",                             # CUDA 可见设备中的逻辑编号，必须显式带编号
-    extended=True,                               # 默认 False 生成 61 项，True 增加 200 项
+    threads=4,                                   # 每例 CPU 线程预算
 )
-print(reconstruction_report["total_seconds"], reconstruction_report["missing"])
-print(reconstruction_report["screen_pass"], reconstruction_report["limitations"])
+print(reconstruction_report["total_seconds"], reconstruction_report["extended_output_validation"]["missing"])
+print(reconstruction_report["mesh_validation"]["status"], reconstruction_report["limitations"])
 ```
 
-以三维 NIfTI-1 T1w（.nii 或 .nii.gz，float32，斜率 1、截距 0，有效 sform）为输入，需能构像为 256 × 256 × 256 的 1 mm LIA 网格。大视野构像结果超出该尺寸时停止。未验证多时间点、额外 T2w、人工修订或病变样本。
+以三维 NIfTI-1 T1w（.nii 或 .nii.gz，float32，斜率 1、截距 0，有效 sform，空间单位 mm，时间单位 sec、msec 或 usec）为输入，需能构像为 256 × 256 × 256 的 1 mm LIA 网格。大视野构像结果超出该尺寸时停止。未验证多时间点、额外 T2w、人工修订或病变样本。
 
 | 子目录 | 主要结果及解释 |
 | --- | --- |
 | `mri/` | `orig/001.mgz`、`rawavg.mgz` 和 `orig.mgz` 保存输入与构像。[结构预处理](MESH_ANATOMY_GPU.md)生成去颅骨、校正、归一化、六帧控制点、脑掩膜和去噪影像。[辅助分割](MESH_AUX_GPU.md)生成内嗅区白质、硬脑膜、静脉窦及定位掩膜。 |
 | `mri/transforms/` | [原始网格、胼胝体、Talairach、GCA 和 MNI 变换](MESH_TRANSFORMS_GPU.md)，包括 LTA 和 XFM。另写 `mri/rawavg2orig.lta` 和白质分割阈值 `mri/segment.dat`。子目录 `synthmorph.1.0mm.1.0mm` 包含检查图、目标网格正场与个体网格[逆场](MESH_INVERSE_GPU.md)。NIfTI 位移为 `X × Y × Z × 1 × 3`，最后三分量为 scanner RAS 毫米。 |
 | `mri/` 中的组织与脑区 | [白质与半球填充](MESH_WM_GPU.md)、[定位图](MESH_PLACEMENT_GPU.md)、[皮层带](MESH_RIBBON_GPU.md)、[低信号修订](MESH_HYPOS_GPU.md)、`aseg`、三种 `aparc*+aseg` 和 `wmparc`。白质步骤使用初始网格生成的临时皮层带，最终 `ribbon.mgz` 由精修后网格重新生成。 |
-| `surf/` | 最终面左右各 163,842 顶点、327,680 三角形。白质面、软脑膜面及中间面使用 tkReg RAS 毫米。另存膨胀面、半径 100 的两种球面、逐顶点厚度、面积、体积、沟深、曲率和 Jacobian。[修复前白质面](MESH_TOPOLOGY_GPU.md)使用单独的体素网格，顶点数随解剖结构变化。另有缺陷标签、边界、凸包、点集和灰白质强度阈值。 |
+| `surf/` | 最终面左右各 163,842 顶点、327,680 三角形。白质面和软脑膜面使用 tkReg RAS 毫米。另存膨胀面、半径 100 的两种球面、逐顶点厚度、面积、体积、沟深、曲率和 Jacobian。[修复前白质面](MESH_TOPOLOGY_GPU.md)使用单独的体素网格，顶点数随解剖结构变化。另有缺陷标签、边界、凸包、点集和灰白质强度阈值。 |
 | `label/` | 每侧 DK、Destrieux、DKT、BA、阈值 BA 和 VPNL 共六组 `.annot`。[表面标签与色表](MESH_LABELS_GPU.md)包括 72 个图谱标签、左右各 3 个个体掩膜和 5 份色表。 |
 | `stats/` | 每侧八个表，另有七个全局文件。包括 DK 34 区、DKT 31 区、Destrieux 74 区及 BA 14 区、[灰白质对比和曲率统计](MESH_MORE_METRICS_GPU.md)、[体积统计](MESH_STATS_GPU.md)等。面积以 mm²、体积以 mm³、厚度以 mm 计。 |
-| `mesh_report.json` | 额外的运行报告，含资源哈希、分步用时、显存峰值、网格质控、近似步骤和缺失文件。另有 4 个配准工作文件和 `scripts/recon-all.log`、`scripts/recon-all-status.log` 两份 FNIT 日志。上述 7 项都在科研清单之外。 |
+| `mesh_report.json` | 记录资源哈希、分步用时、显存峰值、网格质控、近似步骤和缺失文件。 |
+| `fnit-native-free-run.json` | 记录公开入口状态、计时、线程、程序调用和路径清单，解释见[运行报告](README.md#outputs)。 |
 
-科研清单按目录计为 mri 53、surf 90、label 95、stats 23 项。每例有 268 个文件路径。左右侧各自的 `white.H`、`white.K`、`fsaverage.sphere.reg` 为同目录相对链接，指向 `white.preaparc.H`、`white.preaparc.K`、`sphere.reg`。
+科研清单按目录计为 mri 53、surf 90、label 95、stats 23 项。诊断报告、工作文件及 FNIT 日志另计。左右侧各自的 `white.H`、`white.K`、`fsaverage.sphere.reg` 为同目录相对链接，指向 `white.preaparc.H`、`white.preaparc.K`、`sphere.reg`。
 
-`expected_count` 为 261。`all_paths_present` 检查文件存在且非空，`screen_pass` 只反映同侧相交筛查。CLI 在缺少输出或筛查失败时以非零状态退出。即便两项通过，`complete_recon_all` 仍为 `false`，避免下游误认为已验证原算法等效。
+`mesh_report.json` 的 `expected_count` 为 261。`all_paths_present` 检查文件存在且非空，`screen_pass` 只反映同侧相交筛查。CLI 在缺少输出或筛查失败时以非零状态退出。即便两项通过，`complete_recon_all` 仍为 `false`，避免下游误认为已验证原算法等效。
 
 ### 表面与图谱子步骤
 
 先准备初始面，再调用 [run_topology](MESH_TOPOLOGY_GPU.md) 生成修复前网格和缺陷图。传入 `defer_sphere_alias=True` 时两条配准球面链接推迟到配准完成后创建。随后精修两层表面，结合缺陷位置修复深陷区，执行[分区与球面配准](MESH_ATLAS_REFINEMENT_GPU.md)。
 
-推荐通过上面的 `run_mesh_recon` 使用。下表列出开发者单步复核时的输入。各步的 `root` 均为同一被试的临时工作目录，步骤会写入相应的 `surf`、`label`、`mri` 或 `stats` 文件。复核时请单独复制候选目录，保留原始结果与参考目录。
+推荐通过上面的 `FNIT_recon_all` 使用。下表列出开发者单步复核时的输入。各步的 `root` 均为同一被试的临时工作目录，步骤会写入相应的 `surf`、`label`、`mri` 或 `stats` 文件。复核时请单独复制候选目录，保留原始结果与参考目录。
 
 | 子函数 | 其余参数 | 返回内容 |
 | --- | --- | --- |
@@ -115,8 +118,8 @@ print(reconstruction_report["screen_pass"], reconstruction_report["limitations"]
 
 ```bash
 # 与 Python 示例二选一。同一目录不能重复使用
-time fnit-recon-all-mesh /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
-  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --extended
+time FNIT_recon_all /data/sub-06_ses-test_T1w.nii.gz /data/fnit/sub-06 \
+  --assets-dir /data/mesh --weights-dir /data/weights --device cuda:0 --threads 4
 
 # 下列评估命令在仓库根目录执行，不参与重建
 candidate_directory=/data/fnit/sub-06
@@ -397,7 +400,7 @@ sub-08 右侧有一处深部缺陷，局部修复涉及 361 对顶点，白质�
 
 | 版本 | 本次改动 | 06 / 07 CLI 秒 | 06 / 07 DK 厚度 MAE，mm |
 | --- | --- | ---: | ---: |
-| [v6](MESH_GPU.md) | 默认 61 项 | 21.290 / 22.054 | 0.1399 / 0.1124 |
+| [v6](MESH_GPU.md) | 早期 61 项 | 21.290 / 22.054 | 0.1399 / 0.1124 |
 | v7 | 增加 77 项，原有 CPU 有序散射 | 91.645 / 98.013 | 0.1030 / 0.1178 |
 | v8 | GPU 有序散射、辅助分割、稠密 RAS 转换及强度精修 | 88.082 / 82.050 | 0.0980 / 0.1189 |
 | v9 | 调整两层边界的强度响应，记录逆场子步骤 | 78.482 / 83.263 | 0.1000 / 0.1073 |
@@ -424,4 +427,4 @@ sub-08 从 v14 至 v16 的端到端用时分别为 68.714、79.821 和 103.713 �
 - Fischl B. FreeSurfer. *NeuroImage*, 2012. [论文](https://doi.org/10.1016/j.neuroimage.2012.01.021)，[固定版本 recon-all](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/scripts/recon-all)。
 - Fischl B 等. High-resolution intersubject averaging and a coordinate system for the cortical surface. *Human Brain Mapping*, 1999. [球面配准实现](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a/mris_register)，[分区实现](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a/mris_ca_label)。
 - Fischl B, Dale AM. Measuring the thickness of the human cerebral cortex from magnetic resonance images. *PNAS*, 2000. [厚度测量](https://doi.org/10.1073/pnas.200033797)，[表面定位实现](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/mris_make_surfaces/mris_place_surface.cpp)。
-- [FNIT 重建入口](../../src/fnit/recon_all/mesh_recon_gpu.py)，[逐文件核验](../../tools/audit_mesh_compat.py)，[独立表面与体积评估](../../tools/evaluate_recon_gpu.py)。
+- [FNIT 重建入口](../../src/fnit/recon_all/native_free.py)、[网格计算](../../src/fnit/recon_all/mesh_recon_gpu.py)，[逐文件核验](../../tools/audit_mesh_compat.py)，[独立表面与体积评估](../../tools/evaluate_recon_gpu.py)。
