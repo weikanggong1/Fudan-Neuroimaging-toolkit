@@ -42,22 +42,22 @@ The complete FreeSurfer Software License terms appear in [`licenses/FreeSurfer.t
 
 This package is an independent adaptation; it is not an official FreeSurfer release.
 
-`src/fnit/msm/_fastpd_src/FastPD.h`, `graph.h`, and `block.h` are the FastPD
-implementation distributed with [newMSM commit 2607189](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/include/FastPD).
-`FastPD.h` has a local include change so it can use FNIT's small model adapter.
-FastPD is restricted to research and non-commercial use; the upstream notice is
-preserved in [`licenses/FastPD-research-only.txt`](licenses/FastPD-research-only.txt).
-The containing newMSM repository also publishes an MIT license, preserved in
-[`licenses/newMSM-MIT.txt`](licenses/newMSM-MIT.txt); the FastPD-specific
-restriction remains applicable to this component.
-FNIT's triangle-to-quadratic HOCR reduction in `fastpd_module.cpp` is an
+The FNIT binary fusion solver in `src/fnit/msm/_fusion_src/binary_fusion.h`
+implements the two-label primal-dual move schedule described by Komodakis,
+Tziritas and Paragios (CVPR 2007), using a shared sparse graph for the two
+residual networks. The earlier [FastPD implementation](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/include/FastPD)
+served as a separate benchmark reference. Its three headers and the model adapter
+are no longer distributed with the runtime. The [historical notice](licenses/FastPD-research-only.txt)
+and the [newMSM MIT notice](licenses/newMSM-MIT.txt) are retained.
+
+FNIT's triangle-to-quadratic HOCR reduction in `fusion_module.cpp` is an
 independent implementation. Upstream ELC source is not included. Its
 `source_wls_cost`, `source_rotation_matrices`, `source_radial_selection`, and
 `source_sphere_warp`, `source_triangle_nearest`, and `source_unfold` helpers reproduce the pinned newMSM weighted-similarity,
 Point/Rodrigues, radial projection, and sphere reconstruction arithmetic using standard
 C++ double operations and libm; the newMSM MIT notice applies to these
 source-derived helpers. They do not link to newMSM or FSL libraries.
-`src/fnit/msm/_fastpd_src/source_unfold.h` independently implements the sequential
+`src/fnit/msm/_fusion_src/source_unfold.h` independently implements the sequential
 area-gradient unfolding and preserves the source's scalar multiply, dot,
 normalization and vertex-update order. The pinned `reg_tools.cpp`, `point.cpp`
 and `triangle.cpp` MIT notices are retained in that header; source and relevant
@@ -72,9 +72,9 @@ strain objective. The newMSM MIT notice above applies to these source-derived
 parts. Official newMSM binaries and additional upstream test-oracle source
 are not distributed or invoked at runtime.
 
-`src/fnit/msm/_fastpd_src/ordered_face_octree.h`, the
+`src/fnit/msm/_fusion_src/ordered_face_octree.h`, the
 `build_ordered_face_octree` and `source_ordered_selection` helpers in
-`fastpd_module.cpp`, and the ordered face search in `_sphere_map.py` are
+`fusion_module.cpp`, and the ordered face search in `_sphere_map.py` are
 independent adaptations of the leaf insertion, candidate ordering and
 triangle selection rules in newMSM's pinned
 [`node.cpp`](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/node.cpp)
@@ -88,8 +88,7 @@ permission under the same license, and Copyright (C) Washington University
 School of Medicine. FNIT preserves this complete MIT notice and attribution
 in `ordered_face_octree.h`; the two pinned source hashes are recorded in
 [`docs/provenance.json`](docs/provenance.json). FNIT does not distribute these
-two upstream source files or link to upstream Octree libraries. The existing
-FastPD research and non-commercial restriction continues to apply to FastPD.
+two upstream source files or link to upstream Octree libraries.
 
 `src/fnit/fmri/surface_fmriprep.py` adapts the 91k CIFTI assembly and metadata
 rules of [NiWorkflows 1.14.4](https://github.com/nipreps/niworkflows/blob/1.14.4/niworkflows/interfaces/cifti.py),

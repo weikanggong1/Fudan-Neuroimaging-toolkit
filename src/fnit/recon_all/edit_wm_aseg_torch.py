@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 from pathlib import Path
 import time
 
@@ -280,12 +281,20 @@ def write_late_wm_edits_torch(core_file: str | Path, aseg_file: str | Path,
             "fill_seg_wm": fill_seg_wm, "full_native_core_replaced": False}
 
 
+def _load_edit_image(path: str | Path) -> nib.MGHImage:
+    """解压一次后复用同一份体素和头尾，避免 MGZ 代理为读取尾部重复解压。"""
+    path = Path(path)
+    if path.suffix == ".mgz":
+        return nib.MGHImage.from_bytes(gzip.decompress(path.read_bytes()))
+    return nib.load(str(path))
+
+
 def edit_wm_aseg_hybrid_diagnostic(wm: np.ndarray, brain: np.ndarray,
                                   aseg: np.ndarray, entowm: np.ndarray, *,
                                   device: str = "cuda:0",
                                   fill_seg_wm: bool = False,
                                   aseg_storage_dtype: str | np.dtype = "int32") -> tuple[np.ndarray, dict]:
-    """同输入完整 WM 编辑诊断：有序 Numba 前段 + Torch 确定性子阶段。
+    """同输入完整 WM 编辑，复用有序 Numba 前段和 Torch 确定性子阶段。
 
     输入为同网格3D数组，WM/brain uint8、aseg/entowm int32；device
     默认cuda:0，fill_seg_wm默认False。aseg_storage_dtype默认int32，
@@ -300,7 +309,7 @@ def edit_wm_aseg_hybrid_diagnostic(wm: np.ndarray, brain: np.ndarray,
     )
     target = torch.device(device)
     if target.type != "cuda":
-        raise ValueError("hybrid diagnostic requires an explicit CUDA device")
+        raise ValueError("hybrid WM edit requires a CUDA device")
     if (wm.ndim != 3 or wm.shape != brain.shape or wm.shape != aseg.shape
             or wm.shape != entowm.shape or wm.dtype != np.uint8
             or brain.dtype != np.uint8 or aseg.dtype.newbyteorder("=") != np.dtype("int32")
@@ -317,18 +326,25 @@ def edit_wm_aseg_hybrid_diagnostic(wm: np.ndarray, brain: np.ndarray,
     torch.cuda.synchronize(target)
     seed_seconds = time.perf_counter() - tick
     tick = time.perf_counter()
-    filled = _edit_until_propagation(ordered, aseg, fill_seg_wm=fill_seg_wm,
-                                     fill_seed=seed, propagate_wm=False)
+    # The immutable source order is Z, Y, X, with X innermost. Keep XYZ
+    # indexing and copy only storage layout for the ordered CPU scans.
+    labels_x = np.asfortranarray(aseg)
+    ordered = np.asfortranarray(ordered)
+    filled = _edit_until_propagation(ordered, labels_x, fill_seg_wm=fill_seg_wm,
+                                     fill_seed=None if seed is None else np.asfortranarray(seed),
+                                     propagate_wm=False)
     first_scan_seconds = time.perf_counter() - tick
     tick = time.perf_counter()
     propagated = propagate_wm_from_filled_torch(
-        torch.as_tensor(ordered, device=target), labels,
+        torch.as_tensor(np.ascontiguousarray(ordered), device=target), labels,
         torch.as_tensor(filled, device=target))
     ordered = propagated.cpu().numpy()
     propagation_seconds = time.perf_counter() - tick
     tick = time.perf_counter()
-    _post_spackle_early(ordered, brain, aseg)
-    _post_spackle_late(ordered, aseg)
+    ordered = np.asfortranarray(ordered)
+    _post_spackle_early(ordered, np.asfortranarray(brain), labels_x)
+    _post_spackle_late(ordered, labels_x)
+    ordered = np.ascontiguousarray(ordered)
     post_scan_seconds = time.perf_counter() - tick
     tick = time.perf_counter()
     original = torch.as_tensor(wm, device=target)
@@ -339,7 +355,7 @@ def edit_wm_aseg_hybrid_diagnostic(wm: np.ndarray, brain: np.ndarray,
         torch.as_tensor(entowm, device=target), original, fill_seg_wm=False)
     output = result.cpu().numpy()
     cuda_seconds = time.perf_counter() - tick
-    return output, {"implementation": "FNIT ordered Numba + PyTorch CUDA diagnostic",
+    return output, {"implementation": "FNIT ordered Numba + PyTorch CUDA",
         "device": str(target), "used_native_programs": False,
         "ordered_cpu_seconds": path_seconds + first_scan_seconds + post_scan_seconds,
         "torch_seconds_including_transfers": seed_seconds + propagation_seconds + cuda_seconds,
@@ -351,8 +367,7 @@ def edit_wm_aseg_hybrid_diagnostic(wm: np.ndarray, brain: np.ndarray,
         "path_proof_changed": int(path_changed), "fill_seg_wm": fill_seg_wm,
         "paths_filled": int(path_changed),
         "aseg_storage_dtype": np.dtype(aseg_storage_dtype).newbyteorder("=").name,
-        "fill_insertion": "native first ordered WM-case scan; fixed filled flags GPU propagation",
-        "production_default": False}
+        "fill_insertion": "first ordered WM-case scan; fixed filled flags GPU propagation"}
 
 
 def write_wm_asegedit_hybrid_diagnostic(wm_file: str | Path,
@@ -362,7 +377,7 @@ def write_wm_asegedit_hybrid_diagnostic(wm_file: str | Path,
                                        output_file: str | Path, *,
                                        device: str = "cuda:0",
                                        fill_seg_wm: bool = False) -> dict:
-    """独立完整混合诊断文件API；不是默认生产入口。
+    """完整混合白质编辑文件 API。CUDA 混合重建流程显式设置 fill_seg_wm=True。
 
     wm_file/brain_file为同网格3D uint8 MGH/MGZ，aseg_file/entowm_file
     为同网格整数语义标签。aseg原存储须int32或float32精确整数，
@@ -373,8 +388,9 @@ def write_wm_asegedit_hybrid_diagnostic(wm_file: str | Path,
     未支持的路径/错误网格/非整数标签/CUDA失败分别抛异常，不回退。
     """
     started = time.perf_counter()
-    images = [nib.load(str(path)) for path in
+    images = [_load_edit_image(path) for path in
               (wm_file, brain_file, aseg_file, entowm_file)]
+    decoded = time.perf_counter()
     first = images[0]
     if any(image.shape != first.shape or len(image.shape) != 3 or
            not np.allclose(image.affine, first.affine, rtol=0, atol=1e-4)
@@ -383,13 +399,20 @@ def write_wm_asegedit_hybrid_diagnostic(wm_file: str | Path,
     if any(image.get_data_dtype() != np.dtype(np.uint8) for image in images[:2]):
         raise ValueError("WM and brain input storage must be uint8")
     _validate_hybrid_aseg_storage(images[2])
-    wm, brain = [np.array(image.dataobj, dtype=np.uint8, order="C", copy=True)
-                 for image in images[:2]]
+    wm = np.array(images[0].dataobj, dtype=np.uint8, order="C", copy=True)
+    brain = np.array(images[1].dataobj, dtype=np.uint8, order="F", copy=True)
     aseg, entowm = [_integer_label_array(image) for image in images[2:]]
+    storage_dtype = images[2].get_data_dtype()
+    del images, first
+    prepared = time.perf_counter()
     output, report = edit_wm_aseg_hybrid_diagnostic(wm, brain, aseg, entowm,
         device=device, fill_seg_wm=fill_seg_wm,
-        aseg_storage_dtype=images[2].get_data_dtype())
+        aseg_storage_dtype=storage_dtype)
+    computed = time.perf_counter()
     save_same_dtype_mgh(wm_file, output_file, output)
+    report["file_stage_seconds"] = {"open_and_decode": decoded - started,
+        "grid_checks_and_arrays": prepared - decoded, "edit": computed - prepared,
+        "write": time.perf_counter() - computed}
     report["array_stage_seconds"] = report["total_seconds"]
     report["total_seconds"] = time.perf_counter() - started
     report["output"] = str(output_file)

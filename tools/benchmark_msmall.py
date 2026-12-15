@@ -69,7 +69,7 @@ def main(argv=None):
     source = Path(args.source_root).resolve()
     sys.path.insert(0, str(source / "src"))
     import torch
-    from fnit.msm import MSMAllConfig, MSMAllInputs, run_msmall, _fastpd_native
+    from fnit.msm import MSMAllConfig, MSMAllInputs, run_msmall, _fusion_native
     helpers = support()
     directory = Path(args.output_dir).resolve()
     directory.mkdir(parents=True, exist_ok=False)
@@ -92,13 +92,13 @@ def main(argv=None):
         torch.cuda.set_device(selected)
         torch.cuda.init()
     files = sorted((source / "src/fnit/msm").glob("*.py"))
-    files += sorted((source / "src/fnit/msm/_fastpd_src").glob("*"))
+    files += sorted((source / "src/fnit/msm/_fusion_src").glob("*"))
     report = {
         "schema_version": 1, "function": "run_msmall",
         "configuration": configuration.to_dict(), "execution": "optimized",
         "source_sha256": {str(p.relative_to(source)): helpers.sha256(p) for p in files if p.is_file()},
         "benchmark_tool_sha256": helpers.sha256(__file__),
-        "native_extension_sha256": helpers.sha256(_fastpd_native.__file__),
+        "native_extension_sha256": helpers.sha256(_fusion_native.__file__),
         "environment": {"torch": torch.__version__, "cuda_runtime": torch.version.cuda,
                         "device": selected.type, "cpu_threads": args.threads,
                         "gpu_name": torch.cuda.get_device_properties(selected).name if selected.type == "cuda" else None},

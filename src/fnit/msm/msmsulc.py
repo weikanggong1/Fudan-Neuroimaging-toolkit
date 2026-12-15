@@ -1,4 +1,4 @@
-"""MSMSulc registration with independent HOCR reduction and FastPD fusion."""
+"""MSMSulc registration with independent HOCR reduction and binary primal-dual fusion."""
 from pathlib import Path
 import json
 import time
@@ -7,9 +7,7 @@ from functools import lru_cache
 import nibabel as nib
 import numpy as np
 from scipy import sparse
-from scipy.spatial import cKDTree
 import torch
-import torch.nn.functional as F
 
 from ._affine import _surface, _affine_initialization
 from .config import MSMSulcConfig
@@ -109,10 +107,10 @@ def _sphere_warp(points,from_vertices,faces,to_vertices,device,*,source_precisio
     mapper=RadialSphereMap(from_vertices,faces,device)
     ids,weights,patch=mapper.weights(points)
     if source_precision:
-        from . import _fastpd_native
+        from . import _fusion_native
         query=points.detach().cpu().numpy().astype(np.float64,copy=False)
         destination=to_vertices.detach().cpu().numpy().astype(np.float64,copy=False)
-        values=np.frombuffer(_fastpd_native.source_sphere_warp(
+        values=np.frombuffer(_fusion_native.source_sphere_warp(
             mapper.vertex_bytes,mapper.face_bytes,destination.tobytes(),query.tobytes(),
             patch.detach().cpu().numpy().astype(np.int64,copy=False).tobytes(),
             len(from_vertices),len(faces),len(query)),dtype=np.float64).reshape(-1,3)
@@ -275,10 +273,10 @@ def _rescaled_labels(centre,samples,scale):
 
 def _rotation_matrices(positions,centre,device):
     """Cache the source Point/libm Rodrigues matrices once per iteration."""
-    from . import _fastpd_native
+    from . import _fusion_native
     points=np.ascontiguousarray(positions,dtype=np.float64)
     origin=np.ascontiguousarray(centre,dtype=np.float64)
-    data=_fastpd_native.source_rotation_matrices(points,origin,len(points))
+    data=_fusion_native.source_rotation_matrices(points,origin,len(points))
     matrices=np.frombuffer(data,dtype=np.float64).reshape(-1,3,3).copy()
     return torch.as_tensor(matrices,device=device)
 
@@ -407,9 +405,9 @@ def _unfold(vertices,faces,*,maximum_sweeps=1000):
     tolerance=max(1e-12,32*epsilon)+4*(first_error+other_error+first_error*other_error)
     uncertain=(length<=1e-8+length_error).any() | (~torch.isfinite(length)).any() | (~torch.isfinite(agreement)).any() | (~torch.isfinite(tolerance)).any()
     if not bool(uncertain | (agreement<=0.5+tolerance).any()):return vertices,0
-    from . import _fastpd_native
+    from . import _fusion_native
     points=vertices.detach().cpu().numpy().astype(np.float64,copy=False)
-    data,moved=_fastpd_native.source_unfold(points.tobytes(),faces_np.tobytes(),
+    data,moved=_fusion_native.source_unfold(points.tobytes(),faces_np.tobytes(),
                                            len(points),len(faces_np),maximum_sweeps)
     if not moved:return vertices,0
     result=np.frombuffer(data,dtype=np.float64).reshape(-1,3).copy()
@@ -471,7 +469,9 @@ def run_msmsulc(
     the surface pipeline both keep ``report`` as the compatibility default;
     repair is an explicit production option.
     """
-    from . import _fastpd_native
+    from . import _fusion_native
+    if not callable(getattr(_fusion_native, "optimize", None)):
+        raise ImportError("Build the FNIT binary fusion extension before MSMSulc registration")
     if set(inputs) != {"L", "R"}:
         raise ValueError("inputs must contain L and R MSMSulc inputs")
     if config is None:config=MSMSulcConfig()
@@ -505,7 +505,7 @@ def run_msmsulc(
 
 
 def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="report"):
-    from . import _fastpd_native
+    from . import _fusion_native
     selected=torch.device(device)
     started=time.perf_counter()
     native,native_faces=_surface(entry.rotated_sphere)
@@ -595,7 +595,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="rep
                                       layout,target_map,target_values,lam,
                                       simval=config.simval[stage_index],config=config,fold_reference=prior)
                     ordered=costs.astype(np.float64)
-                    choice=np.frombuffer(_fastpd_native.optimize(
+                    choice=np.frombuffer(_fusion_native.optimize(
                         face_bytes,ordered.tobytes(),len(regular_np)),dtype=np.uint8)
                     update=(choice==1)&(labels!=label)
                     if update.any():

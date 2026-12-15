@@ -89,7 +89,7 @@ python tools/benchmark_recon_torch_end_to_end.py \
   --threads 4 \
   --hemisphere-workers 2 \
   --defects-backend native \
-  --wm-edit-backend native \
+  --wm-edit-backend auto \
   --sphere-normals-backend numba \
   --native-optimizations auto \
   --code-version ACTUAL_TESTED_COMMIT

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from fnit.msm import _fastpd_native
+from fnit.msm import _fusion_native
 from fnit.msm.msmsulc import _ico, _unfold
 
 
@@ -20,7 +20,7 @@ def test_scalar_unfold_matches_fixed_original_on_small_mathematical_mesh():
     points[first] = .55 * points[second] + .55 * points[third] - .1 * points[first]
     points[first] *= 100 / np.linalg.norm(points[first])
     before = points.copy()
-    raw, updates = _fastpd_native.source_unfold(
+    raw, updates = _fusion_native.source_unfold(
         points.tobytes(), faces.astype(np.int64).tobytes(), len(points), len(faces), 1000
     )
     assert updates == 11684
@@ -34,7 +34,7 @@ def test_clear_mesh_stays_on_device_without_native_copy(monkeypatch, dtype):
     tensor = torch.tensor(points, dtype=dtype)
     def forbidden(*args):
         raise AssertionError("a clearly smooth sphere must bypass scalar unfolding")
-    monkeypatch.setattr(_fastpd_native, "source_unfold", forbidden)
+    monkeypatch.setattr(_fusion_native, "source_unfold", forbidden)
     result, updates = _unfold(tensor, faces)
     assert result is tensor and updates == 0
 
@@ -50,7 +50,7 @@ def test_near_intersection_threshold_uses_scalar_gate(monkeypatch, cosine):
     def scalar(v, f, nv, nf, sweeps):
         calls.append((nv, nf, sweeps))
         return v, 0
-    monkeypatch.setattr(_fastpd_native, "source_unfold", scalar)
+    monkeypatch.setattr(_fusion_native, "source_unfold", scalar)
     result, updates = _unfold(points, faces, maximum_sweeps=7)
     assert calls == [(4, 2, 7)] and result is points and updates == 0
 
@@ -62,7 +62,7 @@ def test_degenerate_face_cannot_pass_device_clear_gate(monkeypatch):
     def scalar(v, f, nv, nf, sweeps):
         calls.append(True)
         return v, 0
-    monkeypatch.setattr(_fastpd_native, "source_unfold", scalar)
+    monkeypatch.setattr(_fusion_native, "source_unfold", scalar)
     _unfold(points, faces)
     assert calls == [True]
 
@@ -85,7 +85,7 @@ def test_ambiguous_normal_arithmetic_uses_scalar_gate(monkeypatch, geometry):
     def scalar(v, f, nv, nf, sweeps):
         calls.append(True)
         return v, 0
-    monkeypatch.setattr(_fastpd_native, "source_unfold", scalar)
+    monkeypatch.setattr(_fusion_native, "source_unfold", scalar)
     _unfold(tensor, faces)
     assert calls == [True]
 
@@ -93,7 +93,7 @@ def test_ambiguous_normal_arithmetic_uses_scalar_gate(monkeypatch, geometry):
 def test_scalar_zero_budget_keeps_coordinates_exact():
     points, faces = _ico(0)
     points[0] = points[1]
-    raw, updates = _fastpd_native.source_unfold(
+    raw, updates = _fusion_native.source_unfold(
         points.tobytes(), faces.astype(np.int64).tobytes(), len(points), len(faces), 0
     )
     assert raw == points.tobytes() and updates == 0
@@ -109,4 +109,4 @@ def test_scalar_rejects_invalid_buffers_without_unsafe_access(bad):
     if bad == "negative_budget": limit = -1
     raw = points.tobytes()[:-1] if bad == "shape" else points.tobytes()
     with pytest.raises(ValueError):
-        _fastpd_native.source_unfold(raw, faces.tobytes(), len(points), len(faces), limit)
+        _fusion_native.source_unfold(raw, faces.tobytes(), len(points), len(faces), limit)

@@ -716,7 +716,7 @@ def fMRISurface_pipeline(
                                    parallel=parallel, cpu_threads=budget,
                                    qc_policy=msmsulc_qc_policy)
             spheres = (Path(estimates["L"]), Path(estimates["R"]))
-            registration = "MSMSulc-HOCR-FastPD"
+            registration = "MSMSulc-HOCR-BinaryPrimalDual"
             registration_qc = {
                 "Report": json.loads((work / "msmsulc" / "registration_report.json").read_text()),
                 "InputsSHA256": {
@@ -738,7 +738,7 @@ def fMRISurface_pipeline(
                 hemi: entry.rotated_sphere for hemi, entry in sulc_inputs.items()
             }
             registration_details = {
-                "Method": "FNIT MSMSulc-HOCR-FastPD",
+                "Method": "FNIT MSMSulc-HOCR-BinaryPrimalDual",
                 "Configuration": configuration.to_dict(),
                 "Execution": "optimized",
                 "QCPolicy": msmsulc_qc_policy,
@@ -783,9 +783,9 @@ def fMRISurface_pipeline(
                     for hemi, entry in msmall_inputs.items()
                 }},
             }
-            registration = "MSMAll-HOCR-FastPD"
+            registration = "MSMAll-HOCR-BinaryPrimalDual"
             registration_details = {
-                "Method": "FNIT MSMAll-HOCR-FastPD",
+                "Method": "FNIT MSMAll-HOCR-BinaryPrimalDual",
                 "InitialRegistration": registration_details,
                 "Configuration": msmall_configuration.to_dict(), "Execution": "optimized",
                 "QCPolicy": msmall_qc_policy,

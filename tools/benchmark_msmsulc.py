@@ -223,7 +223,7 @@ class Measure:
         affine_module = sys.modules.get(getattr(getattr(self.msm, '_affine_initialization', None), '__module__', ''))
         if affine_module is not None and hasattr(affine_module, '_RigidCost'):
             self.wrap(affine_module._RigidCost, 'evaluate_positions', 'rigid_cost_evaluation')
-        self.wrap(self.native, 'optimize', 'hocr_fastpd', work=True)
+        self.wrap(self.native, 'optimize', 'hocr_binary_fusion', work=True)
         self.wrap(self.native, 'source_wls_cost', 'affine_source_wls')
         self.wrap(self.native, 'source_rotation_matrices', 'source_rotation_matrices')
         if self.full:
@@ -324,7 +324,7 @@ def main():
     source = Path(args.source_root).resolve(); output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False); sys.path.insert(0, str(source/'src'))
     import torch
-    from fnit.msm import MSMSulcInputs, _fastpd_native
+    from fnit.msm import MSMSulcInputs, _fusion_native
     from fnit.msm import msmsulc
     selected = torch.device(args.device)
     if selected.type == 'cuda': torch.cuda.set_device(selected); torch.cuda.init()
@@ -335,11 +335,11 @@ def main():
         for name in entry.__dataclass_fields__:
             if not getattr(entry, name).is_file(): raise FileNotFoundError('missing prepared MSMSulc input')
     options, configuration = registration_options(case)
-    files = sorted((source/'src/fnit/msm').glob('*.py')) + sorted((source/'src/fnit/msm/_fastpd_src').glob('*'))
+    files = sorted((source/'src/fnit/msm').glob('*.py')) + sorted((source/'src/fnit/msm/_fusion_src').glob('*'))
     report = {'schema_version': 1, 'function': 'run_msmsulc',
               'source_sha256': {str(path.relative_to(source)): sha256(path) for path in files if path.is_file()},
               'benchmark_tool_sha256': sha256(__file__),
-              'native_extension_sha256': sha256(_fastpd_native.__file__),
+              'native_extension_sha256': sha256(_fusion_native.__file__),
               'environment': {'torch': torch.__version__, 'cuda_runtime': torch.version.cuda,
                               'device': selected.type, 'cpu_threads': torch.get_num_threads(),
                               'gpu_name': torch.cuda.get_device_properties(selected).name if selected.type == 'cuda' else None},
@@ -367,7 +367,7 @@ def main():
         if selected.type == 'cuda': torch.cuda.synchronize(selected); torch.cuda.reset_peak_memory_stats(selected)
         with load_support().GPUMonitor(torch, selected) as monitor:
             started = time.perf_counter()
-            with Measure(torch, msmsulc, _fastpd_native, directory, full=full) as measure:
+            with Measure(torch, msmsulc, _fusion_native, directory, full=full) as measure:
                 spheres = msmsulc.run_msmsulc(inputs, directory/'spheres', device=args.device, **options)
                 if selected.type == 'cuda': torch.cuda.synchronize(selected)
             elapsed = time.perf_counter()-started

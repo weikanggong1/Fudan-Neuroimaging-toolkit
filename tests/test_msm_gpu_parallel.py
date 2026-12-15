@@ -10,7 +10,7 @@ from scipy import sparse
 from scipy.spatial import cKDTree
 import torch
 
-from fnit.msm import _fastpd_native
+from fnit.msm import _fusion_native
 from fnit.msm._execution import cpu_workers, register_hemispheres
 from fnit.msm._ordered_sparse import adaptive_values
 from fnit.msm._spatial import ExactCellNearest
@@ -77,16 +77,16 @@ def test_native_kernels_are_reentrant_and_exception_safe():
     costs = rng.normal(size=(2,8)).astype(np.float64).tobytes()
     points = rng.normal(size=(193,3)); centre = np.array([2.,-1.,3.])
     payload = np.stack((rng.random((191,11)),rng.normal(size=(191,11)),np.ones((191,11))),axis=-1)
-    expected = (_fastpd_native.optimize(faces,costs,4),
-                _fastpd_native.source_rotation_matrices(points,centre,len(points)),
-                _fastpd_native.source_wls_cost(payload,191,11,2.))
+    expected = (_fusion_native.optimize(faces,costs,4),
+                _fusion_native.source_rotation_matrices(points,centre,len(points)),
+                _fusion_native.source_wls_cost(payload,191,11,2.))
     def native(index):
-        result = (_fastpd_native.optimize(faces,costs,4),
-                  _fastpd_native.source_rotation_matrices(points,centre,len(points)),
-                  _fastpd_native.source_wls_cost(payload,191,11,2.))
+        result = (_fusion_native.optimize(faces,costs,4),
+                  _fusion_native.source_rotation_matrices(points,centre,len(points)),
+                  _fusion_native.source_wls_cost(payload,191,11,2.))
         bad = payload.copy(); bad[0,0,0] = -1
         with pytest.raises(ValueError,match='nonnegative'):
-            _fastpd_native.source_wls_cost(bad,191,11,2.)
+            _fusion_native.source_wls_cost(bad,191,11,2.)
         assert result == expected
     with ThreadPoolExecutor(max_workers=2) as executor:
         list(executor.map(native,range(20)))

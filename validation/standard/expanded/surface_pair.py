@@ -179,7 +179,7 @@ def pair(a):
         targets[key], = (cand / "derivatives").rglob(match)
         require(digest(targets[key]) == left["outputs"][key], "Changed candidate " + key)
     qc = read(targets["qc_report"])
-    require(qc["Registration"] == "MSMSulc-HOCR-FastPD" and
+    require(qc["Registration"] in {"MSMSulc-HOCR-FastPD", "MSMSulc-HOCR-BinaryPrimalDual"} and
             qc["Coverage"]["execution"] == {"parallel": True, "cpu_threads": 2} and
             not qc["VolumePrerequisite"]["Executed"] and qc["VolumePrerequisite"]["Reused"],
             "Wrong upstream or surface settings")

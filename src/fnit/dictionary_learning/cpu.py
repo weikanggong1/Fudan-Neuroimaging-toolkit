@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Mapping
 
 import numpy as np
-from sklearn.decomposition import MiniBatchDictionaryLearning
 
 
 def fit_dicl(projected: Mapping[str, np.ndarray], dicl_dim: int,
@@ -21,6 +20,8 @@ def fit_dicl(projected: Mapping[str, np.ndarray], dicl_dim: int,
         return fit_dicl_gpu_arrays(projected, dicl_dim, device, max_iter, random_state)
     if target.type != "cpu":
         raise ValueError("device must be cpu or cuda:N")
+    from sklearn.decomposition import MiniBatchDictionaryLearning
+
     result = {}
     for name, data in projected.items():
         if data.shape[0] < dicl_dim:

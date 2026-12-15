@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 
-from fnit.msm import _fastpd_native
+from fnit.msm import _fusion_native
 from fnit.msm._execution import current_statistics, execution_budget
 from fnit.msm._sphere_map import RadialSphereMap
 from fnit.msm.msmsulc import _ico, _sphere_warp
@@ -61,7 +61,7 @@ def ordered_manual(vertices, faces, query, leaf, siblings, threads=1):
     q = np.asarray(query, np.float64)
     offset = np.array([0, len(leaf)], np.int64)
     fallback = np.array([0, len(siblings)], np.int64)
-    raw = _fastpd_native.source_ordered_selection(
+    raw = _fusion_native.source_ordered_selection(
         v.tobytes(), f.tobytes(), q.tobytes(), np.zeros(len(q), np.int32).tobytes(),
         offset.tobytes(), np.asarray(leaf, np.int32).tobytes(),
         fallback.tobytes(), np.asarray(siblings, np.int32).tobytes(), len(v), len(f), len(q), threads)
@@ -99,4 +99,4 @@ def test_native_selection_rejects_invalid_query_and_candidate_buffers():
     with pytest.raises(ValueError, match='outside the mesh'):
         ordered_manual(vertices, faces, [[0, 0, 100]], [2], [])
     with pytest.raises(ValueError, match='float64 vertices'):
-        _fastpd_native.build_ordered_face_octree(b'', b'', 3, 1)
+        _fusion_native.build_ordered_face_octree(b'', b'', 3, 1)

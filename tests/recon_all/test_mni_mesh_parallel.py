@@ -96,7 +96,7 @@ class MNIParallelTests(unittest.TestCase):
         names = ("mri/orig.mgz", "mri/transforms/synthmorph.1.0mm.1.0mm/invol.crop.nii.gz",
                  "mri/transforms/synthmorph.1.0mm.1.0mm/aff.lta", "synthmorph.deform.3.h5",
                  str(TEMPLATE_DIR / "mni152.1.0mm.cropped.nii.gz"),
-                 str(TEMPLATE_DIR / "mni152.1.0mm.nii.gz"), "one", "two", "three", "result")
+                 str(TEMPLATE_DIR / "mni152.1.0mm.nii.gz"), "result")
         for name in names:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,9 +104,10 @@ class MNIParallelTests(unittest.TestCase):
         result = {name: str(self.root / "result") for name in ("forward", "inverse", "check")}
         with patch("fnit.recon_all.mni_nonlinear_chain.run_mni_nonlinear_chain", return_value=result), \
              patch.object(torch.cuda, "device") as scope:
-            api.run_mni_stage(subject=str(self.root), weights=str(self.root), assets=str(self.root),
+            report = api.run_mni_stage(subject=str(self.root), weights=str(self.root), assets=str(self.root),
                 warp_binaries=[str(self.root / name) for name in ("one", "two", "three")],
                 device="cuda:1", threads=2)
+            self.assertEqual(report["declared_programs"], {})
             scope.assert_called_once_with("cuda:1")
             self.assertTrue(scope.return_value.__enter__.called)
             self.assertTrue(scope.return_value.__exit__.called)

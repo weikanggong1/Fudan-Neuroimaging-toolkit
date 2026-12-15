@@ -60,6 +60,23 @@ class BatchPythonProfileTest(unittest.TestCase):
         self._assert_recipe(captured)
         self.assertEqual(command[command.index("--n4-backend") + 1], "simpleitk")
 
+    def test_wm_edit_device_selection_reaches_cli(self):
+        for profile, requested, selected in (
+                ("native", "auto", "torch-hybrid"), ("native", "python", "python"),
+                ("python", "auto", "python"), ("python", "torch-hybrid", "torch-hybrid")):
+            with self.subTest(profile=profile, requested=requested):
+                captured, command = self._cli_fixture(backend=profile, wm_edit_backend=requested)
+                self.assertEqual(captured["wm_edit_backend"], selected)
+                self.assertEqual(command[command.index("--wm-edit-backend") + 1], selected)
+
+    def test_retired_edit_backend_rejected_before_dispatch(self):
+        for profile in ("native", "python"):
+            with self.subTest(profile=profile), patch("fnit.recon_all.batch.subprocess.run") as child:
+                with self.assertRaisesRegex(ValueError, "wm_edit_backend"):
+                    run_recon_all_python_batch([], "unused", "unused", backend=profile,
+                                              devices=("cuda:1",), wm_edit_backend="native")
+                child.assert_not_called()
+
     def test_covered_parameters_resolve_before_preflight(self):
         # 历史batch以native WM/单worker校验，错误拒绝；单例始终先解析配方。
         captured, _ = self._cli_fixture(backend="python", wm_execution="isolated",

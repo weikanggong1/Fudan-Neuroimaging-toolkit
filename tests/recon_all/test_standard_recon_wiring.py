@@ -123,6 +123,18 @@ class StandardReconWiringTest(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["wm_edit_backend"], "torch-hybrid")
         self.assertEqual(run.call_args.kwargs["sphere_normals_backend"], "torch")
 
+    def test_wm_edit_selection_does_not_initialize_cuda(self):
+        from fnit.recon_all.python_profile import resolve_wm_edit_backend
+        with patch("torch.cuda._lazy_init", side_effect=AssertionError("unexpected CUDA initialization")):
+            self.assertEqual(resolve_wm_edit_backend("auto", device="cpu", backend="native"), "python")
+            self.assertEqual(resolve_wm_edit_backend("auto", device="cuda:1", backend="native"), "torch-hybrid")
+            self.assertEqual(resolve_wm_edit_backend("auto", device="cuda", backend="native"), "torch-hybrid")
+            self.assertEqual(resolve_wm_edit_backend("auto", device="cuda:1", backend="python"), "python")
+            with self.assertRaisesRegex(ValueError, "explicit cuda:N"):
+                resolve_wm_edit_backend("torch-hybrid", device="cpu", backend="native")
+            with self.assertRaisesRegex(ValueError, "wm_edit_backend"):
+                resolve_wm_edit_backend("native", device="cuda:0", backend="native")
+
     def test_torch_wm_edit_uses_only_candidate_inputs(self):
         with patch("fnit.recon_all.edit_wm_aseg_torch.write_wm_asegedit_hybrid_diagnostic",
                    return_value={"device": "cuda:1"}) as edit:

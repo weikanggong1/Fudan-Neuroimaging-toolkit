@@ -122,15 +122,6 @@ def _run_torch_wm_segment(mri: Path, *, device: str, optimized: bool = False,
         mri / "antsdn.brain.mgz", mri / "wm.seg.mgz", device=device, **options)
 
 
-def _run_native_wm_edit(binary: Path, mri: Path, assets: Path) -> None:
-    env = dict(os.environ, FREESURFER_HOME=str(assets))
-    subprocess.run([str(binary), "-keep-in", "-fix-ento-wm", "entowm.mgz",
-                    "3", "255", "255", "-fix-acj", "aseg.presurf.mgz",
-                    "255", "255", "-fill-seg-wm", "-fix-scm-ha", "1",
-                    "wm.seg.mgz", "brain.mgz", "aseg.presurf.mgz",
-                    "wm.asegedit.mgz"], cwd=mri, env=env, check=True)
-
-
 def _run_torch_wm_edit(mri: Path, *, device: str) -> dict:
     """自产同网格WM/brain/aseg/EntoWM→wm.asegedit，保留有序Numba反馈。
 
@@ -961,35 +952,22 @@ def _run_avg_curv(binary: Path | None, subject: Path, hemi: str,
         raise FileNotFoundError(output)
 
 
-def _run_curvature_stats(binary: Path | None, subject: Path, hemi: str,
-                         assets: Path, *, device: str = "cpu",
-                         python_only: bool = False) -> dict | None:
-    """同序smoothwm/curv/sulc→完整curv.stats与八张离散曲率图。
+def _run_curvature_stats(subject: Path, hemi: str, *, device: str) -> dict:
+    """同侧有序 smoothwm/curv/sulc 生成八张离散曲率图及完整统计。
 
-    subject/hemi为自产目录与lh/rh；图以原顶点顺序、surface RAS/mm解释。
-    python_only默认False保留参考程序，True复用自有Torch/Numba完整统计，
-    device默认cpu且不回退。生产固定零平滑和source_libm源浮点规则，
-    overwrite仅允许覆盖本阶段标准输出。返回完整路径/统计/读写秒数字典，
-    原生返回None；命令成功后要求stats与全部八图存在且非空，缺失或空文件
-    抛FileNotFoundError；输入和写出失败传播，不复制参考。官方命令见功能页。
+    在指定设备执行 FNIT 几何核，保持 source_libm 角度计算与有序统计。
+    只有最终统计可以覆盖早期 smoothwm 图。任一输出缺失或为空时终止。
     """
-    if python_only:
-        from .curvature_stats_python import write_curvature_stats
-        return write_curvature_stats(subject_dir=subject, hemisphere=hemi,
-            device=device, angle_backend="source_libm", averages=0, overwrite=True)
-    if binary is None:
-        raise ValueError("native curvature statistics require a declared binary")
+    from .curvature_stats_python import MAP_ORDER, write_curvature_stats
+
+    report = write_curvature_stats(subject_dir=subject, hemisphere=hemi,
+        device=device, angle_backend="source_libm", averages=0, overwrite=True)
     output = subject / "stats" / f"{hemi}.curv.stats"
-    env = dict(os.environ, SUBJECTS_DIR=str(subject.parent),
-               FREESURFER_HOME=str(assets))
-    subprocess.run([str(binary), "-m", "--writeCurvatureFiles", "-G",
-                    "-o", str(output), "-F", "smoothwm", subject.name,
-                    hemi, "curv", "sulc"], cwd=subject / "scripts",
-                   env=env, check=True)
     for path in (output, *(subject / "surf" / f"{hemi}.smoothwm.{name}.crv"
-                           for name in ("H", "K", "K1", "K2", "BE", "C", "FI", "S"))):
+                           for name in MAP_ORDER)):
         if not path.is_file() or path.stat().st_size == 0:
             raise FileNotFoundError(path)
+    return report
 
 
 def _run_defects_volume(binary: Path | None, subject: Path, hemi: str,
@@ -1054,9 +1032,7 @@ def _run_white_mri_chain(subject: Path, weights: Path, assets: Path,
               device=device, threads=threads)
     if not defer_mni_nonlinear:
         stage("mni_nonlinear", run_mni_nonlinear_chain, subject, weights, assets,
-              warp_convert=warp_binaries[0], ca_register=warp_binaries[1],
-              mri_convert=warp_binaries[2], device=device, threads=threads,
-              postprocess_backend="gpu")
+              device=device, threads=threads, postprocess_backend="gpu")
     # ``finalsurfs_python`` has a validated CUDA implementation for the
     # volume masks and entorhinal/ACJ edits. Keep its FP32 semantics while
     # avoiding an unnecessary device round-trip on GPU recon-all runs.
@@ -1252,8 +1228,7 @@ def _surface_pair(subject: Path, hemi: str, filled: Path, norm: Path,
                             for surface in ("white.preaparc", "inflated") for name in ("H", "K")]
                            + ([f"surf/{hemi}.smoothwm.{name}.crv" for name in ("H", "K", "K1", "K2")]
                               if include_smoothwm else []),
-        "smoothwm_final_producer": ("fnit.recon_all.curvature_stats_python.write_curvature_stats"
-                                    if include_smoothwm else "conda-source-cpp:mris_curvature_stats"),
+        "smoothwm_final_producer": "fnit.recon_all.curvature_stats_python.write_curvature_stats",
         "smoothwm_final_stage": f"stats_{hemi}_curv",
         "timing_scope": "included in surface hemisphere wall clock; not an additional stage"}
     white, faces = fs.read_geometry(str(surf / f"{hemi}.smoothwm"))
@@ -1832,7 +1807,7 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                          normalization_initial_bias_backend: str = "cpu",
                          wm_backend: str = "native",
                          wm_execution: str = "in-process",
-                         wm_edit_backend: str = "native",
+                         wm_edit_backend: str = "auto",
                          defects_backend: str = "native",
                          sphere_normals_backend: str = "numba",
                          inflate_backend: str = "native",
@@ -1895,7 +1870,7 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     的分块 PyTorch CUDA scorer；EM 精修仍为 Python FP32，并在报告中明确标注。
     defects_backend=native 使用原生投射；torch 使用完整 PyTorch 投射，仍按
     左侧清零、右侧合并执行。标签值/空间保持，随机调色板改为固定颜色。
-    wm_edit_backend 默认 native；torch-hybrid 将完整 WM/aseg 编辑的静态
+    wm_edit_backend 默认 auto，在 CUDA 混合配方下将 WM/aseg 编辑的静态
     子步骤交给 CUDA，有序反馈仍复用 Numba CPU。python使用完整CPU配方。
     路径几何证明失败时执行完整源序搜索；不支持的存储/网格仍报错。
     sphere_normals_backend 默认 numba；torch 只替换标准 sphere 的有序面法向，
@@ -1941,6 +1916,8 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                               n4_execution=n4_execution, device=device, threads=threads)
     if backend not in {"native", "python"}:
         raise ValueError("backend must be native or python")
+    from .python_profile import resolve_wm_edit_backend
+    wm_edit_backend = resolve_wm_edit_backend(wm_edit_backend, device=device, backend=backend)
     if topology_backend not in {"native", "python", "python-ga"}:
         raise ValueError("topology_backend must be native, python or python-ga")
     _validate_topology_finish_backend(topology_finish_backend,
@@ -1952,6 +1929,7 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     if backend == "python":
         from .python_profile import python_profile_options
         expected = python_profile_options(device=device, threads=threads,
+                                          wm_edit_backend=wm_edit_backend,
                                           n4_backend=n4_backend, n4_execution=n4_execution,
                                           topology_backend=topology_backend, input_execution=input_execution,
                                           hemisphere_execution=hemisphere_execution,
@@ -1999,10 +1977,6 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         raise ValueError("fill_backend must be python, numba or torch-numba")
     if fill_backend == "torch-numba" and not str(device).startswith("cuda"):
         raise ValueError("fill_backend='torch-numba' requires an explicit CUDA device")
-    if wm_edit_backend not in {"native", "python", "torch-hybrid"}:
-        raise ValueError("wm_edit_backend must be native, python or torch-hybrid")
-    if wm_edit_backend == "torch-hybrid" and not str(device).startswith("cuda"):
-        raise ValueError("wm_edit_backend='torch-hybrid' requires an explicit CUDA device")
     if defects_backend not in {"native", "torch"}:
         raise ValueError("defects_backend must be native or torch")
     if sphere_normals_backend not in {"numba", "torch"}:
@@ -2081,16 +2055,10 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                            if topology_finish_backend == "conda-cpp" else (None, None))
     paint_binary = (_native_binary(native_bin_dir, "mrisp_paint")
                     if surface_placement_backend == "native" else (None, None))
-    curvature_stats_binary = (_native_binary(native_bin_dir, "mris_curvature_stats")
-                              if surface_placement_backend == "native" else (None, None))
     defect_binary = (_native_binary(native_bin_dir, "mri_label2vol")
                      if defects_backend == "native" else None)
-    # Complete MNI uses the own GPU implementation in both reconstruction profiles.
-    warp_binaries = ((None, None),) * 3
     wm_segment_binary = (_native_binary(native_bin_dir, "mri_segment")
                          if wm_backend == "native" else None)
-    wm_edit_binary = (_native_binary(native_bin_dir, "mri_edit_wm_with_aseg")
-                      if wm_edit_backend == "native" else None)
     from .execution_recipe import validate_program_boundary, execution_dag
     validate_program_boundary(backend=backend, programs={
         "n4": n4_binary[0] if n4_binary else None,
@@ -2098,11 +2066,9 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         "em": native_em[0], "white": white_binary[0],
         "inflate": inflate_binary[0], "remesh": remesh_binary[0],
         "intersection": intersection_binary[0],
-        "paint": paint_binary[0], "curvature_stats": curvature_stats_binary[0],
+        "paint": paint_binary[0],
         "defects": defect_binary[0] if defect_binary else None,
-        "wm_segment": wm_segment_binary[0] if wm_segment_binary else None,
-        "wm_edit": wm_edit_binary[0] if wm_edit_binary else None,
-        **{f"warp_{i}": value[0] for i, value in enumerate(warp_binaries)}})
+        "wm_segment": wm_segment_binary[0] if wm_segment_binary else None})
     registration_atlases = {hemi: _folding_atlas(assets, hemi)
                             for hemi in ("lh", "rh")}
     if torch.device(device).type == "cuda":
@@ -2197,20 +2163,22 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         "intersection_binary": str(intersection_binary[0]) if intersection_binary[0] else None,
         "intersection_sha256": intersection_binary[1],
         "upstream": "intensity-derived WM and aseg-guided fill"}
+    registration_device = torch.device(device)
+    if registration_device.type == "cuda" and registration_device.index is None:
+        registration_device = torch.device("cuda", torch.cuda.current_device() if torch.cuda.is_initialized() else 0)
     report["white_matter_chain"] = {
         "implementation": (
             ("FNIT PyTorch hybrid segmentation" if wm_backend != "native"
              else "Conda C++ segmentation") + " + " +
-            ("Conda C++ edit" if wm_edit_binary else
-             "Python/Numba CPU edit" if wm_edit_backend == "python" else
+            ("Python/Numba CPU edit" if wm_edit_backend == "python" else
              "ordered Numba + PyTorch CUDA edit")),
         "mri_segment_sha256": wm_segment_binary[1] if wm_segment_binary else None,
         "segmentation_backend": wm_backend,
         "segmentation_execution": wm_execution if wm_backend != "native" else "native-subprocess",
         "edit_backend": wm_edit_backend,
-        "edit_implementation": ("Conda C++" if wm_edit_binary else
-                                "Python/Numba CPU" if wm_edit_backend == "python" else "ordered Numba + PyTorch CUDA"),
-        "mri_edit_wm_with_aseg_sha256": wm_edit_binary[1] if wm_edit_binary else None}
+        "edit_implementation": ("Python/Numba CPU" if wm_edit_backend == "python" else "ordered Numba + PyTorch CUDA"),
+        "edit_device": "cpu" if wm_edit_backend == "python" else str(registration_device),
+        "mri_edit_wm_with_aseg_sha256": None}
     report["white_preaparc"] = {
         "implementation": ("FNIT Python/Numba + Torch candidates/cleanup" if surface_placement_backend == "python"
                            else "Python MNI/aux/finalsurfs + Conda C++ placement"),
@@ -2249,9 +2217,6 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         "normals_device": device if sphere_normals_backend == "torch" else "cpu",
         "finish_backend": sphere_finish_backend,
         "finish_device": device if sphere_finish_backend == "torch" else "cpu", "upstream": "repaired topology"}
-    registration_device = torch.device(device)
-    if registration_device.type == "cuda" and registration_device.index is None:
-        registration_device = torch.device("cuda", torch.cuda.current_device() if torch.cuda.is_initialized() else 0)
     report["sphere_registration"] = {
         "implementation": "Python/Numba + ordered CUDA averaging" if registration_device.type == "cuda" else "Python/Numba",
         "averaging_device": str(registration_device), "overlap_device": "cpu",
@@ -2259,8 +2224,8 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     report["extra_curvature"] = {
         "mrisp_paint_sha256": paint_binary[1],
         "paint_backend": "python-numba-cpu" if surface_placement_backend == "python" else "native",
-        "mris_curvature_stats_sha256": curvature_stats_binary[1],
-        "statistics_backend": "python" if surface_placement_backend == "python" else "native",
+        "mris_curvature_stats_sha256": None,
+        "statistics_backend": "python", "statistics_device": str(registration_device),
         "reports": {}}
     report["defects_volume"] = ({"backend": "native", "binary": str(defect_binary[0]),
                                  "sha256": defect_binary[1]} if defect_binary else
@@ -2448,13 +2413,10 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
               wm_segment_binary[0], mri, assets)
     if wm_edit_backend == "torch-hybrid":
         report["white_matter_chain"]["edit_runtime"] = stage(
-            "mri_edit_wm_with_aseg", _run_torch_wm_edit, mri, device=device)
-    elif wm_edit_backend == "python":
+            "mri_edit_wm_with_aseg", _run_torch_wm_edit, mri, device=str(registration_device))
+    else:
         report["white_matter_chain"]["edit_runtime"] = stage(
             "mri_edit_wm_with_aseg", _run_python_wm_edit, mri)
-    else:
-        stage("mri_edit_wm_with_aseg", _run_native_wm_edit,
-              wm_edit_binary[0], mri, assets)
     stage("wm_pretess", pretess_mgh, mri / "wm.asegedit.mgz", "wm",
           mri / "norm.mgz", mri / "wm.mgz")
     stage("wm_fix_ento", wm_edit_function, mri / "wm.mgz",
@@ -2480,7 +2442,7 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
           mri / "filled.mgz", mri / "filled.auto.mgz")
     try:
         report["Synth_auxiliary_runtime"] = _run_white_mri_chain(subject, weights, assets, threads,
-                             tuple(binary[0] for binary in warp_binaries), stage,
+                             (None, None, None), stage,
                              device=device,
                              **({"defer_mni_nonlinear": True}
                                 if mni_execution == "parallel-late" else {}))
@@ -2684,13 +2646,11 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         from .segstats_surface_snr_python import write_surface_snr_stats
         stage(f"stats_{hemi}_w-g.pct", write_surface_snr_stats,
               subject, hemi, stats / f"{hemi}.w-g.pct.stats")
-        report["extra_curvature"]["reports"][hemi] = stage(f"stats_{hemi}_curv", _run_curvature_stats,
-              curvature_stats_binary[0], subject, hemi, assets, device=device,
-              python_only=surface_placement_backend == "python")
+        report["extra_curvature"]["reports"][hemi] = stage(
+            f"stats_{hemi}_curv", _run_curvature_stats, subject, hemi, device=str(registration_device))
     late_mni_options = None
     if mni_execution == "parallel-late":
         late_mni_options = {"subject": subject, "weights": weights, "assets": assets,
-            "warp_binaries": tuple(binary[0] for binary in warp_binaries),
             "report_path": subject / "scripts/mni-mesh-parallel.json", "device": device,
             "threads": threads, "execution": "parallel", "profile_stages": profile_stages}
     report.update(_complete_output_validation(subject, stage, late_mni_options=late_mni_options))
@@ -2725,7 +2685,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                          normalization_initial_bias_backend: str = "cpu",
                          wm_backend: str = "native",
                          wm_execution: str = "in-process",
-                         wm_edit_backend: str = "native",
+                         wm_edit_backend: str = "auto",
                          defects_backend: str = "native",
                          sphere_normals_backend: str = "numba",
                          inflate_backend: str = "native",
@@ -2807,8 +2767,8 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     join后才检查138输出；同一原始scanner RAS毫米变换，失败传播。
     defects_backend=native 使用原生缺陷投射，torch 用本项目完整投射规则
     并保持双侧累积顺序；仅颜色表换成固定颜色，当前默认为 native。
-    wm_edit_backend=native 调用独立构建编辑程序；python使用完整Numba
-    CPU编辑；torch-hybrid 使用 CUDA 静态编辑和 Numba 有序核心，不是纯GPU。
+    wm_edit_backend=auto 在 CUDA 混合配方下使用 torch-hybrid，在独立 Python
+    配方中使用 python。可显式指定完整 Numba CPU 编辑或静态 CUDA 加有序 CPU 核。
     路径几何证明失败时执行完整有序搜索，不支持的4字节存储/网格或
     源内循环不再推进时报错。两例同输入解码0差、真实active未触发见WM_REMOVE_PATHS.md。
     wm_backend=torch-optimized复用已有Torch直方图和缓存平面几何；有序反馈仍CPU。
@@ -2855,6 +2815,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         from .python_profile import python_profile_options
         # 历史API缺省native在独立配方中解析为SimpleITK；显式Torch保持。
         options = python_profile_options(device=device, threads=threads,
+            wm_edit_backend=wm_edit_backend,
             n4_backend="simpleitk" if n4_backend == "native" else n4_backend,
             n4_execution=n4_execution,
             topology_backend="python" if topology_backend == "native" else topology_backend,
@@ -2950,7 +2911,7 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
                        if normalization_initial_bias_backend != "cpu" else {}),
                     **({"wm_backend": wm_backend} if wm_backend != "native" else {}),
                     **({"wm_execution": wm_execution} if wm_execution != "in-process" else {}),
-                    **({"wm_edit_backend": wm_edit_backend} if wm_edit_backend != "native" else {}),
+                    **({"wm_edit_backend": wm_edit_backend} if wm_edit_backend != "auto" else {}),
                     **({"defects_backend": defects_backend} if defects_backend != "native" else {}),
                     **({"sphere_normals_backend": sphere_normals_backend}
                        if sphere_normals_backend != "numba" else {}),
@@ -3072,8 +3033,8 @@ def main(argv: list[str] | None = None) -> None:
                         help="isolated Torch GCA enables caching in a fresh child, preserving parent allocator")
     parser.add_argument("--fill-backend", choices=("python", "numba", "torch-numba"), default="python",
                         help="ordered fill; numba CPU heap, optionally CUDA initial boundary")
-    parser.add_argument("--wm-edit-backend", choices=("native", "python", "torch-hybrid"), default="native",
-                        help="native edit or ordered NumBa + Torch GPU edit, rejects unsupported byte-access paths")
+    parser.add_argument("--wm-edit-backend", choices=("auto", "python", "torch-hybrid"), default="auto",
+                        help="FNIT ordered Numba edits. Auto uses Torch CUDA for static steps in the mixed profile")
     parser.add_argument("--defects-backend", choices=("native", "torch"), default="native",
                         help="native mri_label2vol or FNIT PyTorch exact voxel projection; colors differ")
     parser.add_argument("--sphere-normals-backend", choices=("numba", "torch"), default="numba",
@@ -3086,41 +3047,47 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--cuda-allocator-cache", choices=("auto", "enabled", "disabled"),
                         default="auto")
     args = parser.parse_args(argv)
-    report = run_recon_all_python(args.t1, args.subject_dir, args.weights_dir,
-                                  args.assets_dir, device=args.device,
-                                  threads=args.threads,
-                                  native_bin_dir=args.native_bin_dir,
-                                  profile_stages=args.profile_stages,
-                                  cuda_allocator_cache=args.cuda_allocator_cache,
-                                  hemisphere_workers=args.hemisphere_workers,
-                                  hemisphere_execution=args.hemisphere_execution,
-                                  native_optimizations=args.native_optimizations,
-                                  n4_backend=args.n4_backend,
-                                  n4_execution=args.n4_execution,
-                                  input_execution=args.input_execution,
-                                  normalization_controls_backend=args.normalization_controls_backend,
-                                  normalization_initial_bias_backend=args.normalization_initial_bias_backend,
-                                  wm_backend=args.wm_backend,
-                                  wm_execution=args.wm_execution,
-                                  wm_edit_backend=args.wm_edit_backend,
-                                  defects_backend=args.defects_backend,
-                                  sphere_normals_backend=args.sphere_normals_backend,
-                                  inflate_backend=args.inflate_backend,
-                                  sphere_finish_backend=args.sphere_finish_backend,
-                                  surface_placement_backend=args.surface_placement_backend,
-                                  topology_backend=args.topology_backend,
-                                  topology_finish_backend=args.topology_finish_backend,
-                                  topology_distance_backend=args.topology_distance_backend,
-                                  topology_state_backend=args.topology_state_backend,
-                                  annotation_gibbs_backend=args.annotation_gibbs_backend,
-                                  remesh_scalar_storage=args.remesh_scalar_storage,
-                                  mni_execution=args.mni_execution,
-                                  gca_inverse_backend=args.gca_inverse_backend,
-                                  gca_candidate_chunk=args.gca_candidate_chunk,
-                                  gca_execution=args.gca_execution,
-                                  gca_reuse_atlas_context=args.gca_reuse_atlas_context,
-                                  fill_backend=args.fill_backend,
-                                  backend=args.backend)
+    from contextlib import nullcontext
+    from ._command_pages import reconstruction_command_pages
+    policy = reconstruction_command_pages() if args.backend in ("mesh", "native") else nullcontext()
+    with policy as page_policy:
+        report = run_recon_all_python(args.t1, args.subject_dir, args.weights_dir,
+                                      args.assets_dir, device=args.device,
+                                      threads=args.threads,
+                                      native_bin_dir=args.native_bin_dir,
+                                      profile_stages=args.profile_stages,
+                                      cuda_allocator_cache=args.cuda_allocator_cache,
+                                      hemisphere_workers=args.hemisphere_workers,
+                                      hemisphere_execution=args.hemisphere_execution,
+                                      native_optimizations=args.native_optimizations,
+                                      n4_backend=args.n4_backend,
+                                      n4_execution=args.n4_execution,
+                                      input_execution=args.input_execution,
+                                      normalization_controls_backend=args.normalization_controls_backend,
+                                      normalization_initial_bias_backend=args.normalization_initial_bias_backend,
+                                      wm_backend=args.wm_backend,
+                                      wm_execution=args.wm_execution,
+                                      wm_edit_backend=args.wm_edit_backend,
+                                      defects_backend=args.defects_backend,
+                                      sphere_normals_backend=args.sphere_normals_backend,
+                                      inflate_backend=args.inflate_backend,
+                                      sphere_finish_backend=args.sphere_finish_backend,
+                                      surface_placement_backend=args.surface_placement_backend,
+                                      topology_backend=args.topology_backend,
+                                      topology_finish_backend=args.topology_finish_backend,
+                                      topology_distance_backend=args.topology_distance_backend,
+                                      topology_state_backend=args.topology_state_backend,
+                                      annotation_gibbs_backend=args.annotation_gibbs_backend,
+                                      remesh_scalar_storage=args.remesh_scalar_storage,
+                                      mni_execution=args.mni_execution,
+                                      gca_inverse_backend=args.gca_inverse_backend,
+                                      gca_candidate_chunk=args.gca_candidate_chunk,
+                                      gca_execution=args.gca_execution,
+                                      gca_reuse_atlas_context=args.gca_reuse_atlas_context,
+                                      fill_backend=args.fill_backend,
+                                      backend=args.backend)
+    if page_policy is not None:
+        print(f"FNIT CLI page policy: {page_policy}", file=sys.stderr)
     print(json.dumps(report, indent=2))
 
 

@@ -4,9 +4,24 @@ from __future__ import annotations
 import torch
 
 
+def resolve_wm_edit_backend(value: str, *, device: str, backend: str) -> str:
+    """选择自有白质编辑核，不启动 CUDA。完整重建另行校验 MNI 设备。"""
+    if value not in ("auto", "python", "torch-hybrid"):
+        raise ValueError("wm_edit_backend must be auto, python or torch-hybrid")
+    if value == "python" or (value == "auto" and backend == "python"):
+        return "python"
+    target = torch.device(device)
+    if target.type == "cuda":
+        return "torch-hybrid"
+    if value == "auto" and target.type == "cpu":
+        return "python"
+    raise ValueError("wm_edit_backend='torch-hybrid' requires explicit cuda:N")
+
+
 def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
                            n4_backend: str = "simpleitk",
                            n4_execution: str = "in-process",
+                           wm_edit_backend: str = "auto",
                            topology_backend: str = "python",
                            input_execution: str = "serial",
                            hemisphere_execution: str = "groups",
@@ -18,6 +33,7 @@ def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
 
     device须为显式cuda:N；当前完整MNI/WM接口仍需GPU，CPU核允许保留。
     threads为整例正整数总预算且至少2，双侧worker各使用threads//2。
+    wm_edit_backend="auto" 保留该配方的有序 CPU 编辑，可显式选择 torch-hybrid。
     n4_backend默认simpleitk，使用通用SimpleITK Python完整N4；显式torch
     复用既有完整200轮N4，不使用blur残差近似或原版阶段程序。n4_execution
     默认in-process，沿用父分配器；isolated仅允许torch，在新Python进程
@@ -90,7 +106,8 @@ def python_profile_options(*, device: str = "cuda:0", threads: int = 4,
         "normalization_controls_backend": "torch",
         "normalization_initial_bias_backend": "torch",
         "sphere_finish_backend": "torch", "mni_execution": "parallel-late",
-        "wm_execution": "isolated", "wm_edit_backend": "python",
+        "wm_execution": "isolated",
+        "wm_edit_backend": resolve_wm_edit_backend(wm_edit_backend, device=device, backend="python"),
         "defects_backend": "torch", "inflate_backend": "torch",
         "surface_placement_backend": "python", "topology_backend": topology_backend,
         "annotation_gibbs_backend": "numba", "remesh_scalar_storage": "python",

@@ -13,6 +13,6 @@ __all__ = ["MSMSulcInputs", "MSMSulcConfig", "prepare_msmsulc_inputs", "run_msms
            "compute_msmall_variance_normalization", "prepare_msmall_inputs",
            "run_msmall_regression"]
 
-from .api import FNIT_newmsm
+from .api import FNIT_newmsm as FNIT_newmsm
 
 __all__.append("FNIT_newmsm")

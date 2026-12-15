@@ -72,7 +72,7 @@ def test_standalone_cpu_entry_uses_its_reference_module_and_output_contract(monk
             self.components_ = components.copy()
             return self
 
-    monkeypatch.setattr(cpu, "MiniBatchDictionaryLearning", Reference)
+    monkeypatch.setattr("sklearn.decomposition.MiniBatchDictionaryLearning", Reference)
     values = np.array([[1., 2., 8.], [2., 3., 8.], [3., 5., 8.],
                        [4., 7., 8.], [5., 11., 8.], [6., 13., 8.]])
     actual = dictionary_learning.fit_dictionary_learning({"modality": values}, 2,
@@ -104,7 +104,7 @@ def test_regular_cuda_fits_array_without_cpu_training_or_hdf5(monkeypatch):
     reference = cpu.fit_dicl({"real": samples}, 4, max_iter=1)
     def forbidden(*args, **kwargs):
         raise AssertionError("Array CUDA fit must not use HDF5 or the CPU estimator")
-    monkeypatch.setattr(cpu, "MiniBatchDictionaryLearning", forbidden)
+    monkeypatch.setattr("sklearn.decomposition.MiniBatchDictionaryLearning", forbidden)
     monkeypatch.setattr(torch_backend.h5py, "File", forbidden)
     actual = cpu.fit_dicl({"real": samples}, 4, max_iter=1, device="cuda:0")
     np.testing.assert_array_equal(samples, before)

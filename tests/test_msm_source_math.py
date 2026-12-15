@@ -379,11 +379,11 @@ def test_cached_label_rotation_preserves_source_three_term_order(device):
 
 @pytest.mark.parametrize('device',['cpu','cuda'])
 def test_source_rotation_cache_matches_native_matrix_buffer(device):
-    from fnit.msm import _fastpd_native
+    from fnit.msm import _fusion_native
     if device=='cuda' and not torch.cuda.is_available():pytest.skip('CUDA unavailable')
     xyz,_=_ico(1)
     centre=xyz[12]
-    expected=np.frombuffer(_fastpd_native.source_rotation_matrices(xyz,centre,len(xyz)),np.float64).reshape(-1,3,3)
+    expected=np.frombuffer(_fusion_native.source_rotation_matrices(xyz,centre,len(xyz)),np.float64).reshape(-1,3,3)
     cached=_rotation_matrices(xyz,centre,device)
     np.testing.assert_array_equal(cached.cpu().numpy(),expected)
     # The zero label is still transformed, rather than replacing the source
@@ -448,15 +448,15 @@ def test_complete_small_mesh_parallel_and_serial_match(tmp_path,monkeypatch):
     # Small mathematical fixture checks the full level/fusion/serialization
     # path. Accuracy and timing benchmarks use the server's real sulcal data.
     import nibabel as nib
-    from fnit.msm import MSMSulcInputs,run_msmsulc,_fastpd_native
+    from fnit.msm import MSMSulcInputs,run_msmsulc,_fusion_native
     # Source get_rotations runs once per iteration, then all fusion labels
     # reuse those matrices. Keep that boundary independent of label count.
     rotation_calls=[]
-    original_rotation=_fastpd_native.source_rotation_matrices
+    original_rotation=_fusion_native.source_rotation_matrices
     def observe_rotation(prior,centre,count):
         rotation_calls.append(count)
         return original_rotation(prior,centre,count)
-    monkeypatch.setattr(_fastpd_native,'source_rotation_matrices',observe_rotation)
+    monkeypatch.setattr(_fusion_native,'source_rotation_matrices',observe_rotation)
     previous=torch.get_num_threads()
     torch.set_num_threads(1)
     try:

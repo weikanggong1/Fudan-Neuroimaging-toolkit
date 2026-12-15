@@ -1,4 +1,4 @@
-"""Independent HCP MSMAll vector-feature registration using FNIT HOCR/FastPD."""
+"""Independent HCP MSMAll vector-feature registration using FNIT HOCR/binary primal-dual."""
 
 from dataclasses import dataclass
 from functools import partial
@@ -85,11 +85,11 @@ def _same_sphere_coordinates(first, second):
 def _nearest_weights(vertices, faces, values, grid, device):
     # Official nearest interpolation first selects the containing triangle;
     # it then compares only its corners, in original mesh order.
-    from . import _fastpd_native
+    from . import _fusion_native
     mapper = RadialSphereMap(vertices, faces, device)
     query = np.asarray(grid, dtype=np.float64)
     _, _, patches = mapper.weights(torch.as_tensor(query, device=device))
-    ids = np.frombuffer(_fastpd_native.source_triangle_nearest(
+    ids = np.frombuffer(_fusion_native.source_triangle_nearest(
         mapper.vertex_bytes, mapper.face_bytes, query.tobytes(),
         patches.detach().cpu().numpy().astype(np.int64, copy=False).tobytes(),
         len(vertices), len(faces), len(grid)), dtype=np.int64)
@@ -170,7 +170,7 @@ def _multivariate_face_costs(current, candidate, original, faces, layout,
 
 def _register_msmall_one(entry, output_dir, *, hemi="L", device="cuda:0", config=None):
     """One hemisphere entry point for paired checkpoint diagnostics."""
-    from . import _fastpd_native
+    from . import _fusion_native
     if not isinstance(entry, MSMAllInputs):
         raise TypeError("MSMAll inputs must be MSMAllInputs")
     if config is None:
@@ -301,7 +301,7 @@ def _register_msmall_one(entry, output_dir, *, hemi="L", device="cuda:0", config
                     costs = _multivariate_face_costs(
                         cp_positions, candidate, strain_original, face_tensor, layout, target_map,
                         target_values, feature_weights, absolute, lam, config, fold_reference=prior)
-                    choice = np.frombuffer(_fastpd_native.optimize(
+                    choice = np.frombuffer(_fusion_native.optimize(
                         face_bytes, costs.astype(np.float64).tobytes(), len(regular_np)), dtype=np.uint8)
                     update = (choice == 1) & (labels != label)
                     if update.any():

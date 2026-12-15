@@ -1,5 +1,10 @@
 # FNIT_recon_all
 
+**2026-12-15 实测**　[独立实现、同卡复测和仍需的阶段程序](../../validation/standard/expanded/standalone/README.md)。单个原始 T1w 的 mesh 命令在同一张 H200 上从 569.499 秒降至 86.471 秒。两个输出目录的 261 个文件都通过核验。单例 DK 68 区宏 Dice 为 0.868745。该路线用网格修复，默认 native 配方仍包含单独编译的程序。
+
+Linux 将透明大页设为 `always` 时，mesh 和 native 单例命令仅在自身执行期间关闭透明大页，结束后恢复。系统设置、持久 Python 调用和其他进程不变。受限系统或其他平台沿用原策略。命令行策略写入标准错误流，标准输出和 JSON 报告保持相同。
+
+
 **2026-12-14** [新一轮十例配对及脑图](MESH_PRECISION_1214.md)。同一批 ds000030、ds000114 各 5 人，网格流程从 9 人通过质控提高到 10 人。新版命令行中位数 98.73 秒。旧版和新版都通过的 9 人中，低信号合并 Dice 从 0.4667 升至 0.6077，召回率下降。
 
 **2026-12-14** [前版 DK 68 区、源码核对与十人对照](MESH_DK68.md)。单卡 H200 的网格重建有 10/10 人低于 300 秒，中位数 97.28 秒，配对加速比中位数 38.22×。68 区宏 Dice 中位数从 0.873744 升至 0.879689，0/10 人达到 0.99。[前版与第 9 人重试记录](MESH_SOURCE_VALIDATION.md)单独保留。有序拓扑另行评估。
@@ -65,7 +70,10 @@ GCA候选评分及新批量求逆见 [GCA说明](MRI_EM_TORCH_BACKEND.md)。
 [WM/aseg编辑](WM_ASEG_TORCH.md)、[WM直方图](WM_HISTOGRAM_TORCH.md)及[完整缺陷投射](DEFECTS_TORCH.md)。
 [固定主曲率的GPU衍生图](CURVATURE_DERIVATIVES_TORCH_20261009.md)单列算子精度，
 不替代离散主曲率计算；新的[完整曲率统计](FULL_CURVATURE_STATS_PYTHON_20261010.md)
-已完成两例双侧同输入八图及文本逐字节回归；整例接入另测。
+已完成两例双侧同输入八图及文本逐字节回归。2026-12-15 起两种完整配方均直接使用这一实现。
+[MNI 转换、求逆及检查图](MNI_NONLINEAR_CHAIN.md)使用已有的 GPU 计算，
+[白质编辑](WM_NATIVE_INDEPENDENT.md)使用 FNIT 有序 CPU 及 CUDA 混合实现。
+[独立安装清单](CONDA_CPP_BUILD.md)已移除对应的五项原生程序。历史阶段计时均绑定各自版本。
 [完整配准的当前几何复用](REGISTRATION_CURRENT_STATE_REUSE.md)保留相同算法与GPU平均器，
 按完整同输入ABBA检验重复法向和弧距计算的移除；阶段收益与整例结果分开。
 原始T1空目录配对采用[整例复现脚本](TORCH_INTEGRATION_20261009.md)。
@@ -120,7 +128,7 @@ reconstruction_report = run_recon_all_python(
     wm_backend="native",  # torch启用FNIT PyTorch/CPU有序混合WM分割
     wm_execution="in-process",  # isolated仅配torch-optimized，子exec局部缓存、父策略保持
     defects_backend="native",  # torch启用完整PyTorch缺陷投射；标签相同，颜色表不同
-    wm_edit_backend="native",  # python为完整Numba CPU编辑；torch-hybrid另用静态CUDA编辑
+    wm_edit_backend="auto",  # CUDA 混合流程用 GPU 处理静态标签，CPU 处理有序扫描
     sphere_normals_backend="numba",  # torch只迁移标准sphere法向；其余算法和finish保留
     gca_inverse_backend="cpu",  # torch显式复用相同公式的批量求逆；完整注册仍需回归
     gca_candidate_chunk=64,  # 完整候选的分块大小；较大块增加显存
@@ -192,7 +200,7 @@ python_reconstruction_report = run_recon_all_python(
 | `wm_backend` | 否 | `str` | `'native'` | native调用Conda mri_segment；torch为已有混合分割，torch-optimized另复用Torch直方图和缓存平面几何 |
 | `wm_execution` | 否 | `str` | `'in-process'` | isolated只允许torch-optimized，在新exec启用缓存，返回完整阶段报告；父CUDA/TF32保持 |
 | `defects_backend` | 否 | `str` | `'native'` | torch使用完整缺陷投射；保持双侧顺序/标签，采用确定性颜色 |
-| `wm_edit_backend` | 否 | `str` | `'native'` | native为原编辑对照；python为完整Numba CPU编辑；torch-hybrid为CUDA静态编辑加有序CPU核心。python配方固定python，输入证明失败报错 |
+| `wm_edit_backend` | 否 | `str` | `'auto'` | `auto` 在混合重建中使用 `torch-hybrid`（CUDA 静态标签及 CPU 有序扫描），在独立 Python 流程中使用 `python`（Numba CPU）。两种流程均可显式指定任一编辑方式，均不调用外部编辑程序。 |
 | `sphere_normals_backend` | 否 | `str` | `'numba'` | torch仅迁移标准sphere法向，要求CUDA；其余优化及所选收尾后端保持，收尾由sphere_finish_backend独立选择 |
 | `gca_inverse_backend` | 否 | `str` | `'cpu'` | torch批量求逆；非默认设置仅允许CUDA的Torch GCA；python配方固定torch。 |
 | `gca_candidate_chunk` | 否 | `int` | `64` | 正整数完整候选分块，不删候选；非默认仅用于CUDA Torch GCA；python配方固定1024。 |
@@ -229,7 +237,7 @@ python_reconstruction_report = run_recon_all_python(
 | `mni_execution` | 否 | `str` | `'in-process'` | parallel-late须cuda:N及整数threads≥2，caller autocast关闭；全部半球写出后，完整MNI与CPU网格检查分配同一线程预算并行，join后检查输出；返回完整mni_mesh_parallel报告；python配方固定parallel-late。 |
 | `wm_backend` | 否 | `str` | `'native'` | native调用Conda mri_segment；torch为已有混合分割，torch-optimized另复用Torch直方图和缓存平面几何 |
 | `wm_execution` | 否 | `str` | `'in-process'` | isolated只允许torch-optimized，在新exec启用缓存，返回完整阶段报告；父CUDA/TF32保持 |
-| `wm_edit_backend` | 否 | `str` | `'native'` | native为原编辑对照；python为完整Numba CPU编辑；torch-hybrid为CUDA静态编辑加有序CPU核心。python配方固定python，输入证明失败报错 |
+| `wm_edit_backend` | 否 | `str` | `'auto'` | `auto` 在混合重建中使用 `torch-hybrid`（CUDA 静态标签及 CPU 有序扫描），在独立 Python 流程中使用 `python`（Numba CPU）。两种流程均可显式指定任一编辑方式，均不调用外部编辑程序。 |
 | `defects_backend` | 否 | `str` | `'native'` | torch完整缺陷投射；半球共享输出仍按左、右顺序 |
 | `sphere_normals_backend` | 否 | `str` | `'numba'` | torch仅迁移标准球面法向，要求CUDA |
 | `gca_inverse_backend` | 否 | `str` | `'cpu'` | torch批量求逆；非默认设置仅允许CUDA的Torch GCA；python配方固定torch。 |
@@ -238,7 +246,7 @@ python_reconstruction_report = run_recon_all_python(
 | `fill_backend` | 否 | `str` | `'python'` | numba为有序CPU堆；torch-numba另用CUDA初始边界，要求CUDA |
 | `backend` | 否 | `str` | `'native'` | native保留混合对照；python为完整独立固定配方，允许CPU核/数字拓扑，要求cuda:N与threads至少2，整体等效未判定 |
 
-`backend="python"`会覆盖配方内的逐阶段选项：`native_optimizations="torch"`、`n4_backend="simpleitk"`、`n4_execution="in-process"`、`wm_backend="torch-optimized"`、`gca_execution="isolated"`、`gca_inverse_backend="torch"`、`gca_candidate_chunk=1024`、`normalization_controls_backend="torch"`、`normalization_initial_bias_backend="torch"`、`sphere_finish_backend="torch"`、`mni_execution="parallel-late"`、`wm_execution="isolated"`、`wm_edit_backend="python"`、`defects_backend="torch"`、`inflate_backend="torch"`、`surface_placement_backend="python"`、`topology_backend="python"`、`annotation_gibbs_backend="numba"`、`remesh_scalar_storage="python"`、`fill_backend="numba"`、`hemisphere_workers=2`。两张表的默认列描述接口签名；其余选项按调用值保留并校验，实际后端写入运行报告。当前配方与已冻结整例结果分别按实际版本记录。
+`backend="python"`会覆盖配方内的逐阶段选项：`native_optimizations="torch"`、`n4_backend="simpleitk"`、`n4_execution="in-process"`、`wm_backend="torch-optimized"`、`gca_execution="isolated"`、`gca_inverse_backend="torch"`、`gca_candidate_chunk=1024`、`normalization_controls_backend="torch"`、`normalization_initial_bias_backend="torch"`、`sphere_finish_backend="torch"`、`mni_execution="parallel-late"`、`wm_execution="isolated"`、`defects_backend="torch"`、`inflate_backend="torch"`、`surface_placement_backend="python"`、`topology_backend="python"`、`annotation_gibbs_backend="numba"`、`remesh_scalar_storage="python"`、`fill_backend="numba"`、`hemisphere_workers=2`。白质编辑按 `wm_edit_backend` 解析。两张表的默认列描述接口签名；其余选项按调用值保留并校验，实际后端写入运行报告。当前配方与已冻结整例结果分别按实际版本记录。
 
 ### 输出
 
@@ -343,7 +351,7 @@ reconstruction_reports = run_recon_all_python_batch(
     annotation_gibbs_backend="python",  # numba原样传给每例CLI，有序反馈不改标签
     remesh_scalar_storage="numpy",  # python原样传入，每侧完整remesh保持原有堆顺序
     mni_execution="in-process",  # parallel-late要求全部cuda:N；完整MNI与末尾网格检查并行
-    wm_edit_backend="native",  # python为完整CPU有序编辑；torch-hybrid另迁移静态GPU规则
+    wm_edit_backend="auto",  # 每项任务按配方选择 FNIT 白质编辑实现
     defects_backend="native",  # torch保持完整缺陷标签投射；不等于拓扑GA
     sphere_normals_backend="numba",  # torch仅替换标准sphere法向
 )
@@ -416,7 +424,7 @@ fnit-recon-all subject_T1w.nii.gz subjects/sub01-python \
 | `--wm-backend` | `wm_backend` | native调用Conda mri_segment；torch为已有混合分割，torch-optimized另复用Torch直方图和缓存平面几何 |
 | `--wm-execution` | `wm_execution` | in-process保留父缓存；isolated为完整WM缓存worker，须配torch-optimized |
 | `--defects-backend` | `defects_backend` | native调用Conda mri_label2vol；torch使用完整PyTorch投射，不要求该原生程序 |
-| `--wm-edit-backend` | `wm_edit_backend` | native为原编辑对照；python为完整Numba CPU编辑；torch-hybrid为CUDA静态编辑加有序CPU核心；python配方固定python |
+| `--wm-edit-backend` | `wm_edit_backend` | 默认 `auto`。可显式选择 `python` 做 CPU 有序编辑，或 `torch-hybrid` 将静态标签处理放到 CUDA。 |
 | `--sphere-normals-backend` | `sphere_normals_backend` | numba保留已有标准sphere法向；torch用同设备有序Torch法向 |
 | `--gca-inverse-backend` | `gca_inverse_backend` | cpu为原求逆，torch为同公式批量求逆；仅CUDA Torch GCA；python配方固定torch。 |
 | `--gca-candidate-chunk` | `gca_candidate_chunk` | 完整候选的正整数分块；默认64；python配方固定1024。 |

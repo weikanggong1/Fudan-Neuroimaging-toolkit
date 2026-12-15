@@ -57,8 +57,14 @@ PYTHON
   trap - EXIT
 fi
 bash "$repo_root/tools/build_recon_all_fs_cpp_conda.sh" "$source_dir" "$build_dir"
-for source in "$build_dir"/bin/*; do
-  name=${source##*/}
+# Do not import retired programs from previous builds in the same directory.
+programs=(fnit_n4_itk mri_em_register mri_segment mris_fix_topology_fnit mris_remesh
+          mris_remove_intersection mris_inflate mris_place_surface mris_place_surface_white_fast
+          mrisp_paint mri_label2vol mris_expand)
+installed=()
+for name in "${programs[@]}"; do
+  source="$build_dir/bin/$name"
+  installed+=("$CONDA_PREFIX/bin/$name")
   install -m 755 "$source" "$CONDA_PREFIX/bin/$name"
   "$CONDA_PREFIX/bin/patchelf" --set-rpath '$ORIGIN/../lib' "$CONDA_PREFIX/bin/$name"
   if ldd "$CONDA_PREFIX/bin/$name" | grep -E 'not found|/Freesurfer/|/freesurfer/'; then
@@ -66,7 +72,7 @@ for source in "$build_dir"/bin/*; do
     exit 1
   fi
 done
-sha256sum "$CONDA_PREFIX"/bin/{fnit_n4_itk,mri_em_register,mri_segment,mri_edit_wm_with_aseg,mris_fix_topology_fnit,mris_remesh,mris_remove_intersection,mris_inflate,mris_place_surface,mris_place_surface_white_fast,mrisp_paint,mris_curvature_stats,mri_label2vol,mri_warp_convert,mri_ca_register,mri_convert,mris_expand} \
+sha256sum "${installed[@]}" \
   > "$build_dir/installed-bin.sha256"
 "$CONDA_PREFIX/bin/python" - "$build_dir" "$CONDA_PREFIX" <<'PYTHON'
 import hashlib, json, os, subprocess, sys

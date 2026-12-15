@@ -2,13 +2,13 @@
 import numpy as np
 import pytest
 
-from fnit.msm import _fastpd_native
+from fnit.msm import _fusion_native
 
 
 def rotations(prior, centre):
     prior = np.asarray(prior, np.float64).reshape(-1, 3)
     centre = np.asarray(centre, np.float64)
-    result = _fastpd_native.source_rotation_matrices(prior, centre, len(prior))
+    result = _fusion_native.source_rotation_matrices(prior, centre, len(prior))
     assert isinstance(result, bytes)
     return np.frombuffer(result, np.float64).reshape(-1, 3, 3)
 
@@ -50,8 +50,8 @@ def test_point_rotations_preserve_pinned_source_rodriques_rounding():
 def test_point_rotations_accept_unaligned_readonly_buffers():
     prior = np.array([[2, 1, -3], [1, 1e-4, 0]], np.float64)
     centre = np.array([7, -3, 2], np.float64)
-    expected = _fastpd_native.source_rotation_matrices(prior, centre, len(prior))
-    assert _fastpd_native.source_rotation_matrices(
+    expected = _fusion_native.source_rotation_matrices(prior, centre, len(prior))
+    assert _fusion_native.source_rotation_matrices(
         memoryview(b'x'+prior.tobytes())[1:],
         memoryview(b'x'+centre.tobytes())[1:], len(prior)) == expected
 
@@ -62,7 +62,7 @@ def test_point_rotations_accept_unaligned_readonly_buffers():
 ])
 def test_point_rotations_reject_inconsistent_buffer_contract(count, prior, centre):
     with pytest.raises(ValueError, match='float64 prior'):
-        _fastpd_native.source_rotation_matrices(prior, centre, count)
+        _fusion_native.source_rotation_matrices(prior, centre, count)
 
 
 @pytest.mark.parametrize('value', [np.nan, np.inf, -np.inf])
@@ -72,8 +72,8 @@ def test_point_rotations_reject_nonfinite_coordinates(field, value):
     centre = np.array([7, -3, 2], np.float64)
     (prior if field == 'prior' else centre).flat[0] = value
     with pytest.raises(ValueError, match='finite'):
-        _fastpd_native.source_rotation_matrices(prior, centre, 1)
+        _fusion_native.source_rotation_matrices(prior, centre, 1)
 
 
 def test_point_rotations_empty_point_set_returns_empty_bytes():
-    assert _fastpd_native.source_rotation_matrices(b'', np.ones(3), 0) == b''
+    assert _fusion_native.source_rotation_matrices(b'', np.ones(3), 0) == b''

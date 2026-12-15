@@ -1,5 +1,7 @@
 # FNIT 三模态配对基准
 
+[2026-12-15 · 独立求解器、白质编辑、曲率和网格重建](expanded/standalone/README.md)
+
 历史对照使用当时绑定的源码和参数。已退出主线的实验脚本、失败尝试和冻结源码可以在[清理前的只读版本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation)复查。当前基准入口及已发表的原始计时、评分记录均保留。
 
 **2026-12-15**　[十人独立连接组对照](expanded/connectome117/independent/README.md)　FNIT 用 PyTorch 完成 iFOD2/ACT，不调用 MRtrix3。校正 DWI 到四张矩阵的中位耗时为 109.69 秒，原版为 497.12 秒，逐人中位加速 4.82 倍。非自连接计数 r 为 0.7811，FBC r 为 0.6748，有效边 Dice 为 0.5983。原版换种子的对应值为 0.7799、0.6596 和 0.6001。

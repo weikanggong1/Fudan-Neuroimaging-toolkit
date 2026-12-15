@@ -10,7 +10,6 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
 
 
 _EDGE_SUFFIX = "_desc-BWASedges_relmat.tsv.gz"
@@ -335,6 +334,8 @@ def plot_bwas_connectivity(
             raise ValueError("BWAS edge endpoint lies outside the gray-matter mask grid")
         if not np.all(mask[tuple(coordinates.reshape(-1, 3).T)]):
             raise ValueError("BWAS edge endpoint lies outside the gray-matter mask")
+
+    from matplotlib.colors import LinearSegmentedColormap
 
     color_map = LinearSegmentedColormap.from_list("BWAS signed z", [
         (0.00, "#173b86"), (0.40, "#76b7df"), (0.499, "#edf6fb"),

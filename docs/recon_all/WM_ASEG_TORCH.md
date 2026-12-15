@@ -6,8 +6,9 @@
 PyTorch CUDA。原有 Numba/NumPy 函数保留作回归参考。有序核心扫描仍由 Numba CPU 执行。新增完整同输入混合诊断接口，将
 `-fill-seg-wm` 放在原生首遍 WM 分支，GPU 预计算静态候选、执行固定
 filled 的邻域传播及后编辑。`remove_paths_to_cortex` 复用完整有序
-NumPy/Numba 实现；快速几何证明仅省去确证无作用的扫描。默认生产后端
-保持原样，混合接口不表示完整通用命令或整例 recon-all 已迁移。
+NumPy/Numba 实现；快速几何证明仅省去确证无作用的扫描。2026-12-15 起，
+混合重建默认使用该编辑步骤。独立 Python 重建默认使用 CPU 版本，也可以
+通过 `--wm-edit-backend torch-hybrid` 指定混合编辑。阶段评估使用同网格输入。
 
 ```mermaid
 flowchart LR

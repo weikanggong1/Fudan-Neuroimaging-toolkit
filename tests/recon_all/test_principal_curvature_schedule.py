@@ -1,6 +1,6 @@
 """早期曲率写出及最终八图的调度契约；不代替真实影像 benchmark。
 
-只隔离昂贵的主曲率拟合及原生命令，真实使用 nibabel 读写表面和 morph。
+只隔离昂贵的主曲率拟合及最终离散统计，真实使用 nibabel 读写表面和 morph。
 native 路径可延迟 smoothwm 四图；Python 路径和其余表面的原行为保留。
 """
 
@@ -161,40 +161,40 @@ class PrincipalCurvatureScheduleTest(unittest.TestCase):
                 self.assertGreaterEqual(early["seconds_including_io"], 0)
                 self.assertEqual(early["smoothwm_final_stage"], "stats_lh_curv")
                 self.assertEqual(early["smoothwm_final_producer"],
-                    "fnit.recon_all.curvature_stats_python.write_curvature_stats"
-                    if placement == "python" else "conda-source-cpp:mris_curvature_stats")
+                    "fnit.recon_all.curvature_stats_python.write_curvature_stats")
 
-    def _native_stats(self, directory, *, omitted=None, empty=None):
+    def _final_stats(self, directory, *, omitted=None, empty=None):
         subject, _, _ = self._subject(directory)
-        output = subject / "stats/lh.curv.stats"
-        paths = {"stats": output,
+        paths = {"stats": subject / "stats/lh.curv.stats",
                  **{name: subject / "surf" / f"lh.smoothwm.{name}.crv" for name in DISCRETE_MAPS}}
-        def native(command, **kwargs):
-            self.assertEqual(command[1:], ["-m", "--writeCurvatureFiles", "-G", "-o",
-                str(output), "-F", "smoothwm", subject.name, "lh", "curv", "sulc"])
-            self.assertTrue(kwargs["check"])
+        def write(**kwargs):
+            self.assertEqual(kwargs, {"subject_dir": subject, "hemisphere": "lh", "device": "cpu",
+                "averages": 0, "overwrite": True, "angle_backend": "source_libm"})
             for name, path in paths.items():
                 if name != omitted:
-                    path.write_bytes(b"" if name == empty else b"complete native stage output")
-        with patch("fnit.recon_all.native_free.subprocess.run", side_effect=native):
-            return _run_curvature_stats(binary=Path("declared-native-stats"), subject=subject,
-                                        hemi="lh", assets=subject, device="cpu", python_only=False)
+                    path.write_bytes(b"" if name == empty else b"complete stage output")
+            return {"device": "cpu", "outputs": paths}
+        with patch("fnit.recon_all.curvature_stats_python.write_curvature_stats", side_effect=write), \
+             patch("fnit.recon_all.native_free.subprocess.run", side_effect=AssertionError("binary called")):
+            return _run_curvature_stats(subject, "lh", device="cpu")
 
-    def test_native_stats_requires_all_eight_maps_and_stats_file(self):
+    def test_final_stats_requires_all_eight_maps_and_stats_file(self):
         for missing in ("stats", *DISCRETE_MAPS):
             with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(FileNotFoundError):
-                    self._native_stats(directory, omitted=missing)
+                    self._final_stats(directory, omitted=missing)
 
-    def test_native_stats_rejects_empty_outputs(self):
+    def test_final_stats_rejects_empty_outputs(self):
         for empty in ("stats", *DISCRETE_MAPS):
             with self.subTest(empty=empty), tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(FileNotFoundError):
-                    self._native_stats(directory, empty=empty)
+                    self._final_stats(directory, empty=empty)
 
-    def test_native_stats_with_complete_outputs_preserves_return_contract(self):
+    def test_final_stats_returns_complete_report(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.assertIsNone(self._native_stats(directory))
+            report = self._final_stats(directory)
+            self.assertEqual(report["device"], "cpu")
+            self.assertEqual(set(report["outputs"]), {"stats", *DISCRETE_MAPS})
 
 
 if __name__ == "__main__":

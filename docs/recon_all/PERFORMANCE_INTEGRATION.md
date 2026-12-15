@@ -39,13 +39,11 @@ report = run_recon_all_python(
 真实 sub-07 同输入矩阵与 CPU 路径一致，速度收据需绑定当前硬件和共享负载。
 
 `wm_backend="torch"` 使用仓库已有 `mri_segment.py`：向量化分类可放在 CUDA，
-FreeSurfer 扫描顺序的直方图、连通组件和有序填充仍在 CPU，随后交给现有
-`mri_edit_wm_with_aseg`。该模式是显式混合迁移，默认仍为 `native`，在当前
-真实 T1 完成逐体素比较前不会静默替换生产默认。
-
-CUDA WM 两次后编辑调用成熟 `fix_ento_wm_gpu`，输入/输出仍为对应 conformed
-MRI 网格的MGH/MGZ，保存原强度dtype和几何；完整分割及aseg编辑核心保留
-Conda程序。此前多字节MGH上传的端序问题已经在子函数修复，不改变体素值。
+扫描顺序相关的直方图、连通组件和有序填充仍在 CPU。
+白质分割与编辑分别选择。混合重建默认使用 `wm_edit_backend="auto"`，
+将静态标签处理放在 CUDA 上，按源顺序更新的核心由 Numba CPU 执行。
+`wm_edit_backend="python"` 将编辑全部放在 CPU 上。
+后续两个修正步骤使用 `fix_ento_wm_gpu`，保留 MGH/MGZ 原强度类型和几何。
 表面保持surface RAS/mm和有序面的对应关系，面积mm²、体积mm³、厚度mm。
 
 返回字典和 `fnit-native-free-run.json` 提供输出路径、阶段墙钟、实际原生选择、
@@ -54,7 +52,7 @@ Conda程序。此前多字节MGH上传的端序问题已经在子函数修复，
 GPU后编辑没有静默CPU回退；显式CPU调用继续使用原有CPU后编辑。
 
 CUDA 的 MNI 非线性阶段继续使用已有 SynthMorph GPU 模型，转换、完整逆场和
-最近邻检查图接入自有 GPU 后处理；CPU 使用 Conda 路径。输出仍为 1 mm 网格、
+最近邻检查图接入自有 GPU 后处理，完整流程要求 CUDA。输出仍为 1 mm 网格、
 NIfTI world RAS 位移（mm），没有用负前向场替代求逆。报告记录实际后处理后端
 及外层模型调用的实际精度。内部保留变形网络的两次前向；逐前向 hook 的同输入验证另见任务5报告。模型保留已验证的 FP32 例外，其他阶段 TF32 不变。
 

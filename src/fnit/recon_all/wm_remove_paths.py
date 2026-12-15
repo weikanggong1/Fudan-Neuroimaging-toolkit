@@ -340,12 +340,16 @@ def remove_mtl_paths(*, wm: np.ndarray, brain: np.ndarray, aseg: np.ndarray,
     sides = []
     byte_max_x = (wm.shape[0] - 1) // 4
     for left, labels in ((True, (17, 18, 5)), (False, (53, 54, 44))):
-        seed = np.isin(aseg, labels)
-        dilated = binary_dilation(seed, structure=np.ones((3, 3, 3), dtype=bool), iterations=5)
-        if use_unreachable_proof and not np.any(dilated[:byte_max_x + 1]):
+        # A full 3x3x3 dilation moves at most one voxel along X per pass.
+        # The tested prefix spans every Y,Z, so moving straight along X
+        # reaches it in five passes iff a seed exists at x <= byte_max_x + 5.
+        # Keep the exact storage-dependent search for all reachable seeds.
+        if use_unreachable_proof and not np.isin(aseg[:byte_max_x + 6], labels).any():
             sides.append({"hemisphere": "lh" if left else "rh", "proof_unreachable": True,
                           "filled": 0, "outer_iterations": 0, "source_iteration_cap_reached": False})
             continue
+        seed = np.isin(aseg, labels)
+        dilated = binary_dilation(seed, structure=np.ones((3, 3, 3), dtype=bool), iterations=5)
         roi_bytes, roi_values = _row_views(wm.shape, dtype, dilated.astype(dtype) * 128)
         _clean_roi_bytes(roi_bytes, aseg, left)
         hippo_bytes, _ = _row_views(wm.shape, dtype)

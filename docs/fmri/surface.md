@@ -50,7 +50,7 @@ flowchart TD
     subgraph REG[球面注册，可按左右半球并行]
         E0{registered_spheres 已提供?}:::decision
         E1[复用并校验注册球面]:::fnit
-        E2[MSMSulc<br/>刚性初始化 + 三级 sulc 配准<br/>GPU 成本计算、CPU HOCR/FastPD]:::fnit
+        E2[MSMSulc<br/>刚性初始化 + 三级 sulc 配准<br/>GPU 成本计算、CPU HOCR 与 FNIT 二值原始对偶求解器]:::fnit
         E2Q[前置 native 球面 QC<br/>msmsulc_qc_policy]:::fnit
         E3{msmall_inputs 已提供?}:::decision
         E4[读取已准备的 C/CA/CAT 特征和权重<br/>MSMAll 多级 refine]:::fnit
@@ -129,8 +129,9 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 返回最终路径
 print(surface_result.dtseries)                        # 91k CIFTI文件
 ```
 
-已有重建必须含有效中层面；缺中层面时还须安装独立native `mris_expand`，
-入口在复制后的自产目录补面，保持原subject只读。
+选择 `recon_all_backend="provided"` 并传入完整重建目录时，FNIT 先核对 `mri/orig/001.mgz` 与源 T1w 的物理网格和体素，再检查两侧表面。每侧优先读 `surf/{lh,rh}.midthickness`，其次读同侧的 `graymid`。两侧均已具备中层面时，FNIT 直接复用原文件，不启动 `mris_expand`，也不需要为这一步配置 FreeSurfer 许可。完整目录的复用时间只含输入校验和读取。后续投影仍使用 Workbench。
+
+缺中层面时，现有补面路径仍需独立构建的 `mris_expand`。FNIT 只在工作目录内的副本上生成缺失面，原目录保持只读。[FreeSurfer 的球面配准](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_integrate.cpp#L2139-L2260)先调整白面和软脑膜面之间的顶点对应，再由[扩面算法](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/utils/mrisurf_timeStep.cpp#L2055-L2375)分阶段平滑梯度、限制移动距离并检查碰撞。直接取同编号顶点坐标的平均值会省略这些步骤。详见[中层面复用和顶点误差核对](../../validation/standard/expanded/mid_surface.md)。
 
 选择FNIT新重建前，按 [recon-all安装](../recon_all/README.md) 配置权重、图谱和native程序：
 

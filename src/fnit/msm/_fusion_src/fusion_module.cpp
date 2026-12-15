@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <vector>
 #include <thread>
-#include "FastPD.h"
+#include "binary_fusion.h"
 #include "ordered_face_octree.h"
 #include "source_unfold.h"
 
@@ -44,123 +44,135 @@ struct ReleasedGIL {
     ReleasedGIL& operator=(const ReleasedGIL&) = delete;
 };
 
-struct Face {
-    std::array<int, 3> ids;
-    std::array<double, 8> cost;
-};
+using fnit_binary::Term;
 
-struct Term {
-    int first, second;
+struct Product {
+    int first,second;
+    double coefficient;
+    int reduced=-1;
+};
+struct Triple {
+    int first,second,third;
     double coefficient;
 };
 
-struct Terms {
-    std::vector<Term> values;
-    std::unordered_map<std::uint64_t, std::size_t> index;
-
-    void add(int first, int second, double coefficient) {
-        if (first > second) std::swap(first, second);
-        const auto key = (std::uint64_t(std::uint32_t(first)) << 32) |
-                         std::uint32_t(second);
-        auto found = index.find(key);
-        if (found == index.end()) {
-            index[key] = values.size();
-            values.push_back({first, second, coefficient});
-        } else {
-            values[found->second].coefficient += coefficient;
+// Mesh product keys have integer components. Open addressing avoids a
+// separate allocation per pair and per face. The slots only locate terms:
+// arithmetic always visits the stable vector in first-occurrence order.
+class Products {
+    std::vector<int> pairs_, triples_;
+    std::vector<Product> quadratic;
+    std::vector<Triple> cubic;
+    std::vector<Term> linear, graph;
+    double offset=0;
+    int nodes;
+    static size_t slots(size_t count) {
+        size_t n=8;
+        while (n<count+count/2) n*=2;
+        return n;
+    }
+    static std::uint32_t key(int a,int b) {
+        return std::uint32_t(a)*0x9e3779b1U ^ std::uint32_t(b)*0x85ebca77U;
+    }
+    Product& find(int a,int b) {
+        size_t mask=pairs_.size()-1;
+        size_t i=key(a,b)&mask;
+        for (;;) {
+            const int found=pairs_[i];
+            if (found<0) {
+                pairs_[i]=int(quadratic.size());
+                quadratic.push_back({a,b,0.0});
+                return quadratic.back();
+            }
+            auto& t=quadratic[found];
+            if (t.first==a && t.second==b) return t;
+            i=(i+1)&mask;
         }
+    }
+    void product(int a,int b,double value) {
+        if (value!=0) find(a,b).coefficient+=value;
+    }
+    void triple(int a,int b,int c,double value) {
+        if (value==0) return;
+        size_t mask=triples_.size()-1;
+        size_t i=(key(a,b)^std::uint32_t(c)*0xc2b2ae3dU)&mask;
+        for (;;) {
+            int k=triples_[i];
+            if (k<0) {
+                triples_[i]=int(cubic.size());
+                cubic.push_back({a,b,c,value});
+                return;
+            }
+            auto& t=cubic[k];
+            if (t.first==a && t.second==b && t.third==c) {
+                t.coefficient+=value;
+                return;
+            }
+            i=(i+1)&mask;
+        }
+    }
+    void combine(Product& p,double amount) {
+        if (p.reduced<0) {
+            p.reduced=int(graph.size());
+            graph.push_back({p.first,p.second,amount});
+        } else graph[p.reduced].coefficient+=amount;
+    }
+
+public:
+    Products(int vertices, size_t face_count):
+        pairs_(slots(3*face_count),-1),triples_(slots(face_count),-1),nodes(vertices) {
+        quadratic.reserve(2*face_count);
+        cubic.reserve(face_count);
+        linear.reserve(vertices+face_count);
+        for (int i=0; i<vertices; ++i) linear.push_back({i,i,0});
+    }
+
+    void accumulate(int a,int b,int c,const double* w) {
+        // Ordered Moebius expansion of the 8 binary assignments. Do not
+        // regroup cancellations: energy ties feed later discrete moves.
+        offset+=w[0];
+        linear[c].coefficient+=-w[0]+w[1];
+        linear[b].coefficient+=-w[0]+w[2];
+        product(b,c,w[0]-w[1]-w[2]+w[3]);
+        linear[a].coefficient+=-w[0]+w[4];
+        product(a,c,w[0]-w[1]-w[4]+w[5]);
+        product(a,b,w[0]-w[2]-w[4]+w[6]);
+        triple(a,b,c,-w[0]+w[1]+w[2]-w[3]+w[4]-w[5]-w[6]+w[7]);
+    }
+
+    std::string solve(int vertices) {
+        const size_t original=quadratic.size();
+        graph.reserve(3*cubic.size()+2*triples_.size());
+        for (const Triple& f : cubic) {
+            const int extra=nodes++;
+            const double q=f.coefficient;
+            const double link=-std::abs(q);
+            for (int v : {f.first,f.second,f.third}) graph.push_back({v,extra,link});
+            linear.push_back({extra,extra,q<0 ? -2*q : q});
+            if (q>=0) {
+                combine(find(f.first,f.second),q);
+                combine(find(f.first,f.third),q);
+                combine(find(f.second,f.third),q);
+            }
+        }
+        for (size_t k=0; k<original; ++k) combine(quadratic[k],quadratic[k].coefficient);
+        fnit_binary::BinaryMove move(nodes,linear,graph,offset);
+        return move.solve(vertices);
     }
 };
 
-std::string fuse(const char* face_bytes, const char* cost_bytes,
-                 int vertices, int face_count) {
-    std::vector<Face> faces(face_count);
-    Terms unary, pair, reduced_unary, reduced_pair;
-    // The source creates zero unary terms before adding higher-order cliques.
-    // This also preserves unconnected original variables in the reduction.
-    for (int node = 0; node < vertices; ++node) unary.add(node, node, 0.0);
-    std::vector<std::pair<std::array<int, 3>, double>> cubic;
-    std::map<std::array<int, 3>, std::size_t> cubic_index;
-    double constant = 0.0;
-    for (int f = 0; f < face_count; ++f) {
-        Face& face = faces[f];
-        for (int j = 0; j < 3; ++j) {
-            std::int32_t value;
-            std::memcpy(&value, face_bytes + (3*f+j)*sizeof(value), sizeof(value));
-            face.ids[j] = value;
-        }
-        for (int j = 0; j < 8; ++j)
-            std::memcpy(&face.cost[j], cost_bytes + (8*f+j)*sizeof(double), sizeof(double));
-        // Moebius coefficients, in the reference's ascending energy-table
-        // summation order. Hand-written differences change rounding near ties.
-        for (int bits = 0; bits < 8; ++bits) {
-            double coefficient = 0.0;
-            for (int state = 0; state < 8; ++state) {
-                int sign = 0;
-                if ((~bits & state) == 0) {
-                    unsigned parity = static_cast<unsigned>(bits ^ state);
-                    int odd = 0;
-                    while (parity) { odd ^= parity & 1; parity >>= 1; }
-                    sign = odd ? -1 : 1;
-                }
-                coefficient += face.cost[state] * sign;
-            }
-            if (coefficient == 0.0) continue;
-            if (bits == 0) { constant += coefficient; continue; }
-            std::array<int, 3> variables{};
-            int degree = 0;
-            for (int j = 0; j < 3; ++j)
-                if (bits & (4 >> j)) variables[degree++] = face.ids[j];
-            if (degree == 1) unary.add(variables[0], variables[0], coefficient);
-            else if (degree == 2) pair.add(variables[0], variables[1], coefficient);
-            else {
-                auto found = cubic_index.find(variables);
-                if (found == cubic_index.end()) {
-                    cubic_index[variables] = cubic.size();
-                    cubic.push_back({variables, coefficient});
-                } else cubic[found->second].second += coefficient;
-            }
-        }
+std::string fuse(const char* face_bytes, const char* cost_bytes, int vertices, int face_count) {
+    if (face_count>std::numeric_limits<int>::max()/12)
+        throw std::length_error("binary fusion graph exceeds index range");
+    Products terms(vertices,size_t(face_count));
+    for (int i=0; i<face_count; ++i) {
+        std::int32_t corners[3];
+        double values[8];
+        std::memcpy(corners,face_bytes+size_t(i)*sizeof corners,sizeof corners);
+        std::memcpy(values,cost_bytes+size_t(i)*sizeof values,sizeof values);
+        terms.accumulate(corners[0],corners[1],corners[2],values);
     }
-
-    int nodes = vertices;
-    // Aggregate repeated cubic monomials before introducing their auxiliary
-    // variables, as HOCR does. One variable per input face is not equivalent
-    // to one variable per monomial under approximate FastPD optimization.
-    for (const auto& term : cubic) {
-        const double c = term.second;
-        const int extra = nodes++;
-        for (int id : term.first)
-            reduced_pair.add(id, extra, c < 0.0 ? c : -c);
-        reduced_unary.add(extra, extra, c < 0.0 ? -2*c : c);
-        if (c >= 0.0) {
-            const auto& ids = term.first;
-            reduced_pair.add(ids[0], ids[1], c);
-            reduced_pair.add(ids[0], ids[2], c);
-            reduced_pair.add(ids[1], ids[2], c);
-        }
-    }
-    for (const auto& term : pair.values)
-        reduced_pair.add(term.first, term.second, term.coefficient);
-    for (const auto& term : unary.values)
-        reduced_unary.add(term.first, term.second, term.coefficient);
-
-    auto model = std::make_shared<newmeshreg::DiscreteModel>();
-    model->AddNode(nodes);
-    for (const auto& term : reduced_pair.values)
-        model->AddPairwiseTerm(term.first, term.second, 0, 0, 0,
-                               term.coefficient);
-    for (const auto& term : reduced_unary.values)
-        model->AddUnaryTerm(term.first, 0, term.coefficient);
-    model->AddUnaryTerm(0, constant, constant);
-
-    FPD::FastPD optimizer(model, 5);
-    optimizer.run();
-    std::vector<int> labels(nodes);
-    optimizer.getLabeling(labels.data());
-    std::string result(vertices, '\0');
-    for (int i = 0; i < vertices; ++i) result[i] = static_cast<char>(labels[i]);
-    return result;
+    return terms.solve(vertices);
 }
 
 PyObject* optimize(PyObject*, PyObject* args) {
@@ -184,7 +196,7 @@ PyObject* optimize(PyObject*, PyObject* args) {
         face_count > std::numeric_limits<int>::max() - vertices) {
         PyBuffer_Release(&face_buffer);
         PyBuffer_Release(&cost_buffer);
-        PyErr_SetString(PyExc_ValueError, "too many faces or vertices for FastPD");
+        PyErr_SetString(PyExc_ValueError, "too many faces or vertices for binary fusion");
         return nullptr;
     }
     // Validate the immutable copies, so the checked bytes are exactly those
@@ -907,7 +919,7 @@ PyMethodDef methods[] = {
      "Build source-ordered octree node/leaf/direct-sibling buffers."},
     {"source_ordered_selection", source_ordered_selection, METH_VARARGS,
      "Strict scalar ordered leaf/direct-sibling sphere face selection."},
-    {"optimize", optimize, METH_VARARGS, "HOCR and FastPD fusion for triangle costs."},
+    {"optimize", optimize, METH_VARARGS, "HOCR and binary primal-dual fusion for triangle costs."},
     {"source_wls_cost", source_wls_cost, METH_VARARGS,
      "Ordered source WLS reduction: float64 distance/similarity/valid buffer, rows, width, sigma."},
     {"source_rotation_matrices", source_rotation_matrices, METH_VARARGS,
@@ -920,8 +932,8 @@ PyMethodDef methods[] = {
      "Closest original triangle corner: float64 vertices/queries, int64 faces/patches, V,F,Q -> int64 [Q]."},
     {nullptr, nullptr, 0, nullptr},
 };
-PyModuleDef module = {PyModuleDef_HEAD_INIT, "_fastpd_native", nullptr, -1, methods};
+PyModuleDef module = {PyModuleDef_HEAD_INIT, "_fusion_native", nullptr, -1, methods};
 
 }  // namespace
 
-PyMODINIT_FUNC PyInit__fastpd_native() { return PyModule_Create(&module); }
+PyMODINIT_FUNC PyInit__fusion_native() { return PyModule_Create(&module); }

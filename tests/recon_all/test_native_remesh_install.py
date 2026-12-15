@@ -37,8 +37,18 @@ class NativeRemeshInstallTest(unittest.TestCase):
 
         targets = build.split("targets=(", 1)[1].split(")", 1)[0].split()
         self.assertIn("mris_remesh", targets)
-        installed = setup.split('sha256sum "$CONDA_PREFIX"/bin/{', 1)[1].split("}", 1)[0]
-        self.assertIn("mris_remesh", installed.split(","))
+        installed = setup.split("programs=(", 1)[1].split(")", 1)[0].split()
+        self.assertIn("mris_remesh", installed)
+        self.assertEqual(set(installed), (set(targets) - {"mris_fix_topology"}) |
+                         {"mris_fix_topology_fnit", "mris_place_surface_white_fast", "fnit_n4_itk"})
+        self.assertNotIn('for source in "$build_dir"/bin/*', setup)
+        self.assertIn('sha256sum "${installed[@]}"', setup)
+        for retired in ("mri_warp_convert", "mri_ca_register", "mri_convert",
+                        "mri_edit_wm_with_aseg", "mris_curvature_stats"):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, targets)
+                self.assertNotIn(retired, installed)
+                self.assertNotIn(f"add_subdirectory({retired})", build)
 
 
 if __name__ == "__main__":

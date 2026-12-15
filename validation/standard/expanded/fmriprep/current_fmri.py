@@ -15,7 +15,6 @@ import numpy as np
 import torch
 import fnit
 from fnit.fmri import assets_setup, end_to_end
-from fnit.msm import _fastpd_native
 from validation.standard.prepare_data import SUBJECTS, verify_subject
 
 REVISION = "aea578c4ca101acc8b760c424dc2e8d07432b7c3"
@@ -45,7 +44,7 @@ def write(path, data):
         json.dump(data, stream, indent=2, allow_nan=False)
 
 
-def check_assets(pkg, hcp, template, mask, weights, wb):
+def check_assets(pkg, hcp, template, mask, weights, wb, extension_sha):
     result = {}
     items = read(pkg / "_release_asset_catalog.json")["assets"]
     for path in (template, mask, weights):
@@ -56,8 +55,14 @@ def check_assets(pkg, hcp, template, mask, weights, wb):
         path = hcp / name
         check(sha(path) == digest, name)
         result[name] = digest
+    if extension_sha is None:
+        # Only used with the pinned 2026-12-14 historical Python source.
+        from fnit.msm import _fastpd_native as extension
+        extension_sha = "001774eeaba415077e7b5f649a921bdfa631981063138e19140dc2057fc88616"
+    else:
+        from fnit.msm import _fusion_native as extension
     for p, digest in [(wb, "f32dd301318a9ae54fb7fdb2d9503250669f5ed26e53b34872bb32a8b8a02328"),
-                      (Path(_fastpd_native.__file__), "001774eeaba415077e7b5f649a921bdfa631981063138e19140dc2057fc88616")]:
+                      (Path(extension.__file__), extension_sha)]:
         check(sha(p) == digest, p.name)
         result[p.name] = digest
     return result
@@ -69,7 +74,14 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--subject", choices=SUBJECTS, required=True)
     ap.add_argument("--preflight-only", action="store_true")
+    ap.add_argument("--revision", help="Candidate Git revision")
+    ap.add_argument("--source-sha256", help="Expected Python runtime tree digest")
+    ap.add_argument("--extension-sha256", help="Expected FNIT fusion shared object digest")
     args = ap.parse_args()
+    frozen = (args.revision, args.source_sha256, args.extension_sha256)
+    if any(value is not None for value in frozen) and not all(frozen):
+        ap.error("Supply revision, source and extension identities together")
+    revision, source_sha = args.revision or REVISION, args.source_sha256 or SOURCE
     root = args.root.resolve()
     sub = args.subject
     data = root / "data/standard_v1"
@@ -84,8 +96,8 @@ def main():
     h = hashlib.sha256()
     for p in sorted(pkg.rglob("*.py")):
         h.update(str(p.relative_to(pkg)).encode()+b"\0"+sha(p).encode())
-    check(h.hexdigest() == SOURCE, "runtime tree mismatch")
-    assets = check_assets(pkg, hcp, template, mask, weights, wb)
+    check(h.hexdigest() == source_sha, "runtime tree mismatch")
+    assets = check_assets(pkg, hcp, template, mask, weights, wb, args.extension_sha256)
     verify_subject(data, sub)
     source = data / sub / "ses-test"
     bold, = (source / "func").glob("*_task-fingerfootlips_bold.nii.gz")
@@ -112,7 +124,7 @@ def main():
     check("H200" in props.name, "wrong GPU")
     torch.cuda.set_per_process_memory_fraction(min(1.0, 20e9 / props.total_memory), dev)
     torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
-    env = dict(revision=REVISION, source_sha256=SOURCE, driver_sha256=sha(__file__), subject=sub,
+    env = dict(revision=revision, source_sha256=source_sha, driver_sha256=sha(__file__), subject=sub,
                pid=os.getpid(), host=socket.gethostname(), gpu=props.name, uuid=str(props.uuid),
                torch=torch.__version__, tf32=True, memory_limit=20_000_000_000, inputs=inputs,
                geometry=geom, assets=assets, omp=os.environ["OMP_NUM_THREADS"], cpu_set=sorted(os.sched_getaffinity(0)))

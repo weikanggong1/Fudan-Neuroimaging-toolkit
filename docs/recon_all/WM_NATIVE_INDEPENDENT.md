@@ -2,6 +2,13 @@
 
 ## 1. 功能与范围
 
+2026-12-15 起，标准流程的 `wm_edit_backend="auto"` 在 CUDA 混合重建中使用
+[静态标签 GPU 编辑加有序 CPU 扫描](WM_ASEG_TORCH.md)，在独立 Python 配方中
+使用有序 CPU 编辑。可显式指定 `torch-hybrid` 或 `python`。两者均保留
+原始四字节标签读取顺序与 `fill_seg_wm=True`。完整 MNI 仍需 CUDA。
+`white_matter_chain.edit_backend` 和 `edit_device` 记录实际选择。
+`mri_edit_wm_with_aseg` 保留为计时阶段名和原版对照命令。
+
 标准单 T1 的 `mri_segment` 与 WM/aseg 编辑均已有自有 Python、Numba、PyTorch 实现。本次修复成熟 WM 子函数的算法错误，并补齐不依赖冻结被试哈希的完整 CPU 编辑文件接口。两个生产候选都不执行 FreeSurfer 程序；原生程序只出现在独立 benchmark。
 
 `remove_bright_nonwhite` 曾照旧注释使用 14。固定源代码的整数表达式 `(3*3*3-1)/2` 实际为 13。两例逐阶段定位表明，直到加厚结束都完全一致；第一次差异发生于此规则，随后对角填充扩大了差异。修复公共阈值后，两例完整 WM 分割全部 13 个检查点均无不同体素，没有被试条件或体素补丁。

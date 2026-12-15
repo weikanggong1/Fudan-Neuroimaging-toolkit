@@ -27,11 +27,10 @@ _FILES = ("mri/orig.mgz", "mri/orig/001.mgz") + tuple(
 _FNIT_OPTIONS = {"threads", "weights_dir", "assets_dir", "native_bin_dir", "profile_stages",
                  "cuda_allocator_cache", "hemisphere_workers", "native_optimizations"}
 _COMMON_OPTIONS = {"mris_expand_command", "native_bin_dir", "fs_license", "fsnative_to_t1w"}
-_FNIT_BIN_NAMES = ("fnit_n4_itk", "mri_em_register", "mri_segment", "mri_edit_wm_with_aseg",
+_FNIT_BIN_NAMES = ("fnit_n4_itk", "mri_em_register", "mri_segment",
                    "mris_fix_topology_fnit", "mris_remove_intersection", "mris_inflate",
                    "mris_place_surface", "mris_place_surface_white_fast", "mrisp_paint",
-                   "mris_curvature_stats", "mri_label2vol", "mri_warp_convert",
-                   "mri_ca_register", "mri_convert", "mris_expand")
+                   "mri_label2vol", "mris_expand")
 
 
 @dataclass(frozen=True)

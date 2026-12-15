@@ -38,7 +38,7 @@ flowchart LR
 | `--gca-candidate-chunk` | `64` | 完整候选分块的正整数，较大块增加显存 |
 | `--gca-execution` | `in-process` | isolated将已有Torch GCA放入缓存开启的新exec，父低显存策略保持 |
 | `--fill-backend` | `python` | numba为有序CPU堆；torch-numba另用CUDA初始边界 |
-| `--wm-edit-backend` | `native` | torch-hybrid选择静态GPU与Numba有序核心，要求CUDA |
+| `--wm-edit-backend` | `auto` | CUDA 混合配方用 `torch-hybrid`，独立 Python 配方用 `python`。可显式指定其中一种。 |
 | `--sphere-normals-backend` | `numba` | torch选择有序GPU法向；标准finish由独立选项控制 |
 | `--sphere-finish-backend` | `cpu` | torch复用完整dense GPU收尾；显式cuda:N与两个surface worker |
 | `--inflate-backend` | `native` | torch复用完整标准inflated/sulc，nofix保持native；仅surface worker启用缓存 |

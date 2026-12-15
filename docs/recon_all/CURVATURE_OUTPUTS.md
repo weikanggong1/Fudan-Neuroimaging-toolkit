@@ -2,7 +2,7 @@
 
 [返回阶段索引](CONDA_CPP_STAGES.md) · [单 T1 输出结构](README.md)
 
-标准流程先在每侧已配准球面上映射 folding atlas 的第 6 幅图，再对 `smoothwm` 计算曲率附图及统计。曲率统计已提供完整自有Python/Numba/PyTorch入口；显式原生表面配方使用固定源码在 Conda 内独立构建的程序，不调用系统安装的软件。
+标准流程先在每侧已配准球面上映射 folding atlas 的第 6 幅图，再对 `smoothwm` 计算曲率附图及统计。所有完整重建配方统一使用 FNIT 的 Python、Numba 和 PyTorch 曲率统计。原生表面配方仅在图谱曲率映射时使用独立构建的 `mrisp_paint`。
 
 ## 早期主曲率图：`_write_principal_curvature_maps(...)`
 
@@ -116,13 +116,11 @@ curvature_report = write_curvature_stats(
 
 返回路径清单、网格规模、全部统计及含检查/传输/读写的总墙钟。
 两例四侧完整同输入回归中，八图与完整统计文件均逐字节一致。
-全参数、单位、限制与失败行为见完整说明。显式原生表面配方由
-`_run_curvature_stats(binary=..., subject=..., hemi=..., assets=...,
-device="cpu", python_only=False)` 调用同一固定命令；binary 必须是已校验的
-独立 Conda 构建程序，assets 为声明资产目录。该路径返回 None，要求
-`stats/H.curv.stats` 及八张 smoothwm 图全部存在且非空，否则抛
-FileNotFoundError；失败不会由早期近似四图补齐。`python_only=True`
-则使用上面的完整自有入口并返回其报告，不执行程序。
+2026-12-15 起，`_run_curvature_stats(subject, hemi, device="cuda:0")`
+直接调用上述接口并返回报告。独立步骤也可指定 `device="cpu"`。重建按
+选定设备执行，`surface_placement_backend` 不再决定曲率统计后端。
+返回前检查 `stats/H.curv.stats` 及八张图。任一输出缺失或为空均抛出
+`FileNotFoundError`。每侧的 `stats_H_curv` 时间包含读写、计算和检查。
 
 ### 固定参考命令
 

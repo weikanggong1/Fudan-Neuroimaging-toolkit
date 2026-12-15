@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from fnit.msm import _fastpd_native
+from fnit.msm import _fusion_native
 from fnit.msm._sphere_map import RadialSphereMap
 from fnit.msm.msmsulc import _ico, _sphere_warp
 from fnit.msm.msmall import _nearest_weights
@@ -16,7 +16,7 @@ from fnit.msm.msmall import _nearest_weights
 def select(vertices, faces, query, candidates):
     arrays = [np.asarray(vertices, np.float64), np.asarray(faces, np.int64),
               np.asarray(query, np.float64), np.asarray(candidates, np.int64)]
-    raw = _fastpd_native.source_radial_selection(*(array.tobytes() for array in arrays),
+    raw = _fusion_native.source_radial_selection(*(array.tobytes() for array in arrays),
                                                 len(vertices), len(faces), len(query), arrays[3].shape[1])
     return np.frombuffer(raw, np.float64).reshape(-1, 4)
 
@@ -34,7 +34,7 @@ def test_scalar_projection_selects_containing_plane_and_retains_candidate_ties()
 
 def test_native_radial_buffers_and_indices_are_checked():
     with pytest.raises(ValueError, match="buffer dimensions"):
-        _fastpd_native.source_radial_selection(b"", b"", b"", b"", 1, 1, 1, 1)
+        _fusion_native.source_radial_selection(b"", b"", b"", b"", 1, 1, 1, 1)
     with pytest.raises(ValueError, match="outside the mesh"):
         select([[0, 0, 100], [10, 0, 100], [0, 10, 100]], [[0, 1, 2]],
                [[1, 1, 100]], [[4]])
@@ -45,13 +45,13 @@ def test_scalar_warp_reprojects_and_normalizes_in_vertex_id_order():
     faces = np.array([[2, 0, 1]], dtype=np.int64)
     target = vertices[:, [2, 0, 1]].copy()
     query = np.array([[2, 3, 90]], dtype=np.float64)
-    raw = _fastpd_native.source_sphere_warp(vertices.tobytes(), faces.tobytes(),
+    raw = _fusion_native.source_sphere_warp(vertices.tobytes(), faces.tobytes(),
             target.tobytes(), query.tobytes(), np.array([0], np.int64).tobytes(), 3, 1, 1)
     output = np.frombuffer(raw, np.float64).reshape(-1, 3)
     expected = query[:, [2, 0, 1]] / np.sqrt((query*query).sum(1))[:, None]*100
     np.testing.assert_allclose(output, expected, rtol=0, atol=3e-14)
     with pytest.raises(ValueError, match="buffer dimensions"):
-        _fastpd_native.source_sphere_warp(b"", b"", b"", b"", b"", 3, 1, 1)
+        _fusion_native.source_sphere_warp(b"", b"", b"", b"", b"", 3, 1, 1)
 
 
 def test_source_precision_warp_is_device_independent():
@@ -88,13 +88,13 @@ def test_source_precision_boundary_selection_is_batch_independent(device):
 def test_sulc_lookup_uses_shared_ordered_point_selection(monkeypatch):
     def forbidden(*args):
         raise AssertionError("ordered leaf lookup must not use the old incident-candidate selector")
-    monkeypatch.setattr(_fastpd_native, "source_radial_selection", forbidden)
-    native = _fastpd_native.source_ordered_selection
+    monkeypatch.setattr(_fusion_native, "source_radial_selection", forbidden)
+    native = _fusion_native.source_ordered_selection
     calls = []
     def capture(*args):
         calls.append(args[-2])
         return native(*args)
-    monkeypatch.setattr(_fastpd_native, "source_ordered_selection", capture)
+    monkeypatch.setattr(_fusion_native, "source_ordered_selection", capture)
     vertices, faces = _ico(1)
     result = RadialSphereMap(vertices, faces, "cpu").weights(torch.as_tensor(vertices))
     assert calls == [len(vertices)]
@@ -122,8 +122,8 @@ def test_triangle_nearest_ties_keep_original_corner_order():
     vertices = np.array([[0, 0, 100], [10, 0, 100], [0, 10, 100]], dtype=np.float64)
     faces = np.array([[1, 0, 2]], np.int64)
     query = np.array([[5, 0, 100]], np.float64)
-    raw = _fastpd_native.source_triangle_nearest(vertices.tobytes(), faces.tobytes(),
+    raw = _fusion_native.source_triangle_nearest(vertices.tobytes(), faces.tobytes(),
             query.tobytes(), np.array([0], np.int64).tobytes(), 3, 1, 1)
     assert np.frombuffer(raw, np.int64)[0] == 1
     with pytest.raises(ValueError, match="buffer dimensions"):
-        _fastpd_native.source_triangle_nearest(b"", b"", b"", b"", 3, 1, 1)
+        _fusion_native.source_triangle_nearest(b"", b"", b"", b"", 3, 1, 1)

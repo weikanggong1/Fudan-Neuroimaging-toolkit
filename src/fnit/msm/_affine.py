@@ -105,8 +105,8 @@ def _mean_neighbor_distance(vertices,faces):
 class _RigidCost:
     def __init__(self,vertices,faces,source,reference,device,simval=1):
         from .msmsulc import RadialSphereMap
-        from . import _fastpd_native
-        self.wls_cost=_fastpd_native.source_wls_cost
+        from . import _fusion_native
+        self.wls_cost=_fusion_native.source_wls_cost
         self.vertices=torch.as_tensor(vertices,dtype=torch.float64,device=device)
         self.faces=torch.as_tensor(faces,dtype=torch.long,device=device)
         self.source=torch.as_tensor(source,dtype=torch.float64,device=device)

@@ -62,7 +62,7 @@ def main():
     parser.add_argument("--hemisphere-workers", type=int, choices=(1, 2), default=2)
     parser.add_argument("--hemisphere-execution", choices=("groups", "persistent"), default="groups")
     parser.add_argument("--defects-backend", choices=("native", "torch"), default="torch")
-    parser.add_argument("--wm-edit-backend", choices=("native", "python", "torch-hybrid"), default="native")
+    parser.add_argument("--wm-edit-backend", choices=("auto", "python", "torch-hybrid"), default="auto")
     parser.add_argument("--wm-backend", choices=("native", "torch", "torch-optimized"), default="native")
     parser.add_argument("--wm-execution", choices=("in-process", "isolated"), default="in-process")
     parser.add_argument("--gca-inverse-backend", choices=("cpu", "torch"), default="cpu")
@@ -76,11 +76,15 @@ def main():
     parser.add_argument("--native-optimizations", choices=("auto", "original", "torch"), default="auto")
     parser.add_argument("--code-version", required=True)
     args = parser.parse_args()
+    from fnit.recon_all.python_profile import resolve_wm_edit_backend
+    args.wm_edit_backend = resolve_wm_edit_backend(
+        args.wm_edit_backend, device=args.device, backend=args.backend)
     if args.gca_candidate_chunk is None:
         args.gca_candidate_chunk = 1024 if args.backend == "python" else 64
     if args.backend == "python":
         from fnit.recon_all.python_profile import python_profile_options
         for key, value in python_profile_options(device=args.device, threads=args.threads,
+                wm_edit_backend=args.wm_edit_backend,
                 n4_backend="simpleitk" if args.n4_backend == "native" else args.n4_backend,
                 n4_execution=args.n4_execution,
                 input_execution=args.input_execution,

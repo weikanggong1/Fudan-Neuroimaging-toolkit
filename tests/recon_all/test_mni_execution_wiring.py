@@ -76,6 +76,7 @@ class MNIExecutionWiringTest(unittest.TestCase):
                 self.assertEqual(nonlinear.call_count, int(not deferred))
                 if not deferred:
                     self.assertEqual(nonlinear.call_args.kwargs["postprocess_backend"], "gpu")
+                    self.assertTrue({"warp_convert", "ca_register", "mri_convert"}.isdisjoint(nonlinear.call_args.kwargs))
                 self.assertEqual(value, {"actual_precision": "FP32"})
 
     def test_complete_output_checks_run_after_late_worker_join(self):

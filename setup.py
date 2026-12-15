@@ -6,9 +6,9 @@ from setuptools import Extension, setup
 setup(
     ext_modules=[
         Extension(
-            "fnit.msm._fastpd_native",
-            sources=["src/fnit/msm/_fastpd_src/fastpd_module.cpp"],
-            include_dirs=["src/fnit/msm/_fastpd_src"],
+            "fnit.msm._fusion_native",
+            sources=["src/fnit/msm/_fusion_src/fusion_module.cpp"],
+            include_dirs=["src/fnit/msm/_fusion_src"],
             language="c++",
             # Source WLS and HOCR require separately rounded products/sums.
             extra_compile_args=["/O2", "/std:c++17", "/fp:strict"] if os.name == "nt"

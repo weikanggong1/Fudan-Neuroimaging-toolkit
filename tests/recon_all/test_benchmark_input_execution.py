@@ -59,6 +59,7 @@ class BenchmarkInputExecutionTest(unittest.TestCase):
                     self.assertEqual(module.main(), 7)
                 command = launch.call_args.args[0]
                 self.assertEqual(command[command.index("--input-execution") + 1], execution)
+                self.assertEqual(command[command.index("--wm-edit-backend") + 1], "python")
                 report = json.loads((root / "new-run/benchmark.json").read_text())
                 self.assertEqual(report["input_execution"], execution)
                 self.assertEqual(report["execution"], "failed")

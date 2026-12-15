@@ -90,7 +90,7 @@ def execution_report(device, *, parallel, cpu_threads):
     budget = resolve_cpu_threads(cpu_threads)
     return {"parallel_requested": parallel, "hemispheres_parallel": bool(parallel and budget > 1),
             "cpu_threads": budget, "cuda_streams": (2 if parallel and budget > 1 else 1) if selected.type == "cuda" else 0,
-            "native_graph_execution": "independent ordered CPU HOCR/FastPD",
+            "native_graph_execution": "independent ordered CPU HOCR/binary primal-dual",
             "peak_allocated_gb": torch.cuda.max_memory_allocated(selected)/1e9
             if selected.type == "cuda" else None,
             "peak_scope": "caller CUDA allocator since its last external reset; shared by both hemispheres"}

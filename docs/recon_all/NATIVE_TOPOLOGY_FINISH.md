@@ -112,7 +112,7 @@ python tools/run_recon_native_end_to_end_cases.py \
 | `wm_backend=torch-optimized`、`wm_execution=isolated`、`wm_edit_backend=python` | 优化后的自有 Torch/CPU 混合 WM 分割在独立 exec 运行，aseg 核心编辑保持完整 Python/Numba |
 | `fill_backend=numba`、`defects_backend=torch` | filled 使用自有 Numba；缺陷体积使用完整 PyTorch 投射，父进程按 LH→RH 累积共享文件 |
 | `inflate_backend=torch`、`sphere_finish_backend=torch` | **标准** inflated/sulc 和球面 dense 收尾使用自有 GPU；native placement 的 **nofix inflation** 仍调用 Conda C++ `mris_inflate`。quick sphere、球面优化和配准继续使用自有 Python/Numba 与 GPU averaging；法向沿用默认 Numba |
-| `surface_placement_backend=native` | preaparc/final white/pial 使用 Conda C++；white 可选择通过能力校验的 white_fast，pial 使用标准 `mris_place_surface`；avg_curv 和 curv.stats 也使用 Conda C++ |
+| `surface_placement_backend=native` | preaparc/final white/pial 使用 Conda C++；white 可选择通过能力校验的 white_fast，pial 使用标准 `mris_place_surface`；原测试包含 Conda C++ 的 avg_curv 和 curv.stats。当前 curv.stats 统一使用 [FNIT 自有统计](CURVATURE_OUTPUTS.md) |
 | CUDA 顶点指标及脑区统计 | thickness、area/area.pial、curv/curv.pial、area.mid 和顶点体积继续使用自有 PyTorch；六套图谱统计共享表面版本缓存，脑区体积保持 `-no-th3` 定义 |
 | `annotation_gibbs_backend=numba`、`hemisphere_execution=groups` | 注释使用 Torch 几何与有序 Numba Gibbs；双侧按 surface→register→annotation→finish_surface 屏障推进，单侧最终 white 后接 pial；最终 GPU 指标串行 |
 | `mni_execution=parallel-late` | 完整自有 MNI GPU 非线性阶段延后，与 CPU 最终网格检查并行；join 后检查 138 项输出 |

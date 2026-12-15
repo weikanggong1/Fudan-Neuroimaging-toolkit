@@ -25,7 +25,7 @@ def run_recon_all_python_batch(
     normalization_initial_bias_backend: str = "cpu",
     wm_backend: str = "native",
     wm_execution: str = "in-process",
-    wm_edit_backend: str = "native",
+    wm_edit_backend: str = "auto",
     defects_backend: str = "native",
     sphere_normals_backend: str = "numba",
     inflate_backend: str = "native",
@@ -99,7 +99,8 @@ def run_recon_all_python_batch(
     defects_backend 默认 native；torch 将缺陷投射交给同设备 PyTorch，
     保持左清零/右合并顺序和标签含义，调色板采用确定性颜色。
     wm_backend 默认 native；torch 选择已有完整混合 WM segmentation。
-    wm_edit_backend 默认 native；python选择完整CPU编辑，torch-hybrid选择
+    wm_edit_backend 默认 auto，CUDA 混合配方使用 torch-hybrid，Python 配方使用
+    python。显式 python 选择完整 CPU 编辑，torch-hybrid 选择
     静态CUDA子步骤与有序Numba核心。路径不可达证明失败时执行完整搜索，
     保留原4字节存储typed/byte语义；不支持的输入仍失败。两例完整同输入
     解码0差、十例无active触发见WM_REMOVE_PATHS.md，未评价新MRI batch整例。
@@ -128,6 +129,7 @@ def run_recon_all_python_batch(
         options = None
         for target in devices:
             options = python_profile_options(device=target, threads=threads,
+                wm_edit_backend=wm_edit_backend,
                 n4_backend="simpleitk" if n4_backend == "native" else n4_backend,
                 n4_execution=n4_execution,
                 topology_backend="python" if topology_backend == "native" else topology_backend,
@@ -218,10 +220,9 @@ def run_recon_all_python_batch(
         raise ValueError("fill_backend must be python, numba or torch-numba")
     if fill_backend == "torch-numba" and any(device == "cpu" for device in devices):
         raise ValueError("fill_backend='torch-numba' requires CUDA devices")
-    if wm_edit_backend not in {"native", "python", "torch-hybrid"}:
-        raise ValueError("wm_edit_backend must be native, python or torch-hybrid")
-    if wm_edit_backend == "torch-hybrid" and any(device == "cpu" for device in devices):
-        raise ValueError("wm_edit_backend='torch-hybrid' requires CUDA devices")
+    from .python_profile import resolve_wm_edit_backend
+    for target in devices:
+        resolve_wm_edit_backend(wm_edit_backend, device=target, backend=backend)
     if defects_backend not in {"native", "torch"}:
         raise ValueError("defects_backend must be native or torch")
     if sphere_normals_backend not in {"numba", "torch"}:
@@ -287,8 +288,8 @@ def run_recon_all_python_batch(
                 command += ["--wm-backend", wm_backend]
             if wm_execution != "in-process":
                 command += ["--wm-execution", wm_execution]
-            if wm_edit_backend != "native":
-                command += ["--wm-edit-backend", wm_edit_backend]
+            command += ["--wm-edit-backend",
+                        resolve_wm_edit_backend(wm_edit_backend, device=device, backend=backend)]
             if defects_backend != "native":
                 command += ["--defects-backend", defects_backend]
             if sphere_normals_backend != "numba":

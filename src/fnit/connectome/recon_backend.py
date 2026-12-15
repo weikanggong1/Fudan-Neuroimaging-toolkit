@@ -28,9 +28,7 @@ FNIT_OPTIONS = {
 NATIVE_PROGRAMS = (
     "fnit_n4_itk", "mri_em_register", "mris_fix_topology_fnit",
     "mris_place_surface", "mris_place_surface_white_fast", "mris_inflate",
-    "mris_remove_intersection", "mrisp_paint", "mris_curvature_stats",
-    "mri_label2vol", "mri_warp_convert", "mri_ca_register", "mri_convert",
-    "mri_segment", "mri_edit_wm_with_aseg",
+    "mris_remove_intersection", "mrisp_paint", "mri_label2vol", "mri_segment",
 )
 
 

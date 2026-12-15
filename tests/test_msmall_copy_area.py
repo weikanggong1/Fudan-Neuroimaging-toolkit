@@ -11,7 +11,7 @@ from fnit.msm.msmsulc import _adaptive_resample, _vertex_area
 
 @pytest.fixture(scope="module")
 def copy_area_fixture():
-    pytest.importorskip("fnit.msm._fastpd_native")
+    pytest.importorskip("fnit.msm._fusion_native")
     path = Path(__file__).parent / "data" / "msm_multivariate_copy_area.json"
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["official_source_commit"] == "260718953547743c028a45f8c885d163441df87a"

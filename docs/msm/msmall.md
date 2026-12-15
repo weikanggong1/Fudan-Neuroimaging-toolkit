@@ -1,5 +1,7 @@
 # FNIT MSMAll 多模态球面配准
 
+[2026-12-15 · 共用二值求解器与 MSMSulc 实测范围](../../validation/standard/expanded/standalone/README.md)
+
 | 项目 | 内容 |
 |---|---|
 | 输入 | 左右同网格的多列 C/CA/CAT 特征、可选权重与初始球面。 |
@@ -10,7 +12,7 @@
 
 ## 1. 功能
 
-`run_msmall` 在已有球面配准基础上，以每个顶点的多列特征做加权 Pearson 匹配，结合三角形应变、HOCR 和 FastPD 求解位移。它复现 HCP 的一级 coarse 与三级 refine 配置，复用 [MSMSulc](README.md) 已验证的网格变形、标签提案、展开和联合优化。计算使用 PyTorch 与包内 C++ 扩展，运行时不调用官方 newMSM、FSL、FreeSurfer 或 MATLAB。
+`run_msmall` 在已有球面配准基础上，以每个顶点的多列特征做加权 Pearson 匹配，结合三角形应变、HOCR 和 FNIT 二值原始对偶算法 求解位移。它复现 HCP 的一级 coarse 与三级 refine 配置，复用 [MSMSulc](README.md) 已验证的网格变形、标签提案、展开和联合优化。计算使用 PyTorch 与包内 C++ 扩展，运行时不调用官方 newMSM、FSL、FreeSurfer 或 MATLAB。
 
 MSMAll 的输入是准备好的个体和参考特征。`C` 使用静息态连接特征；`CA` 增加个体髓鞘图；`CAT` 再加入功能拓扑。没有个体 MyelinMap 时须明确选择 `C`。HCP 默认的 `CA_CAT` 外层流程、UKB 专用 DeDrift 和 FIX 不由本函数执行。本次真实数据对照采用 `C`，不将它称为标准 HCP/UKB 最终 MSMAll。
 
@@ -27,7 +29,7 @@ flowchart LR
     A[HCP RSN 参考图与权重] --> R
     R --> F[准备 C / CA / CAT 特征与权重]
     M[可选个体髓鞘图和功能拓扑] --> F
-    F --> S[FNIT MSMAll：HOCR / FastPD]
+    F --> S[FNIT MSMAll：HOCR / 二值原始对偶]
     S --> W[solver 球面与独立几何 QC]
     W --> N[合成到原生 MSMSulc 球面]
     N --> Q[实际保存球面的 FinalNative QC]
@@ -415,7 +417,7 @@ python tools/plot_msmall_reference.py \
 
 ## 7. 参考文献与源码
 
-- 原顺序查面来源：[固定 newMSM node.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/node.cpp)、[octree.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/octree.cpp)。子目录 MIT 声明为 ©2022 King's College London、MeTrICS Lab、Renato Besenczi，并注明获 Tim Coalson 许可使用 Washington University 的搜索；根目录 ©2023 声明分别保留。FNIT 的[独立构树器](../../src/fnit/msm/_fastpd_src/ordered_face_octree.h)保留完整许可和来源，运行时不链接原版库。HOCR/FastPD 的许可另见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
+- 原顺序查面来源：[固定 newMSM node.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/node.cpp)、[octree.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/octree.cpp)。子目录 MIT 声明为 ©2022 King's College London、MeTrICS Lab、Renato Besenczi，并注明获 Tim Coalson 许可使用 Washington University 的搜索；根目录 ©2023 声明分别保留。FNIT 的[独立构树器](../../src/fnit/msm/_fusion_src/ordered_face_octree.h)保留完整许可和来源，运行时不链接原版库。HOCR 与 FNIT 二值原始对偶求解器 的许可另见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 - Robinson 等，*Multimodal surface matching with higher-order smoothness constraints*，NeuroImage，2018，[DOI](https://doi.org/10.1016/j.neuroimage.2017.10.037)。
 - Glasser 等，*The Minimal Preprocessing Pipelines for the Human Connectome Project*，NeuroImage，2013，[DOI](https://doi.org/10.1016/j.neuroimage.2013.04.127)。
 - [newMSM 固定源码](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a)、[HCP MSMAll v4.7.0](https://github.com/Washington-University/HCPpipelines/tree/f8cac6892f88bdf889d644711ff038198eb81533/MSMAll)、[HCP 许可](https://github.com/Washington-University/HCPpipelines/blob/f8cac6892f88bdf889d644711ff038198eb81533/LICENSE.md)。

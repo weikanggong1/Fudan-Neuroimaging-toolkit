@@ -46,6 +46,8 @@ python -B -P current_fmri.py --root "$ROOT" --subject sub-01 \
 bash run_candidate.sh "$ROOT" sequence2 sub-01 "$GPU_INDEX" "$CPU_PAIR"
 ```
 
+新版 FNIT 使用自有二值求解器。复测新版时，向 `current_fmri.py` 同时传入 `--revision`、`--source-sha256` 和 `--extension-sha256`，分别指定被测提交、按文件名排序的运行时 Python 源码树摘要和当前环境编译的 FNIT 融合扩展摘要。未指定三项时仅接受本页记录的历史版本。
+
 本次记录的首例在 `sequence2`，其余九例在 `sequence3`。两批的 Python 驱动和参数完全一致。调度在等待空闲卡时切换，未重跑已完成的正式样本。更早的 `sequence1` 因计时脚本读取了错误的 QC 字段而退出，保留失败记录，排除在配对之外。公开单人脚本复现同一计时边界。
 
 ## 官方对照

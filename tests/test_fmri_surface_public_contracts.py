@@ -225,8 +225,8 @@ def test_msmall_outputs_coexist_with_default_registration(public_case, monkeypat
     assert all(f"_desc-MSMAll{signal}Reg_sphere" in sphere.name
                for sphere in refined.registered_spheres)
     details = json.loads(refined.metadata.read_text())["FNIT"]
-    assert details["Signal"] == signal and details["Registration"] == "MSMAll-HOCR-FastPD"
-    assert details["RegistrationDetails"]["InitialRegistration"]["Method"] == "FNIT MSMSulc-HOCR-FastPD"
+    assert details["Signal"] == signal and details["Registration"] == "MSMAll-HOCR-BinaryPrimalDual"
+    assert details["RegistrationDetails"]["InitialRegistration"]["Method"] == "FNIT MSMSulc-HOCR-BinaryPrimalDual"
     assert details["RegistrationDetails"]["FeatureTopology"] == {"L": "fsLR32k", "R": "fsLR32k"}
     assert details["RegistrationDetails"]["QCPolicy"] == "report"
     assert "msmall_registration_and_native_composition" in details["TimingSeconds"]

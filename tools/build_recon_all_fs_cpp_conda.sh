@@ -59,7 +59,7 @@ if [[ "$source_commit" != "$expected_commit" ]]; then
   echo "FreeSurfer source commit must be $expected_commit; found $source_commit" >&2
   exit 2
 fi
-for file in LICENSE.txt CMakeLists.txt utils/CMakeLists.txt mri_em_register/CMakeLists.txt mris_fix_topology/CMakeLists.txt mris_remesh/CMakeLists.txt mris_remesh/mris_remesh.cpp mris_make_surfaces/CMakeLists.txt mris_inflate/CMakeLists.txt mri_segment/CMakeLists.txt mri_edit_wm_with_aseg/CMakeLists.txt mri_warp_convert/CMakeLists.txt mris_expand/CMakeLists.txt resurf/Code/mris_multimodal_refinement.h; do
+for file in LICENSE.txt CMakeLists.txt utils/CMakeLists.txt mri_em_register/CMakeLists.txt mris_fix_topology/CMakeLists.txt mris_remesh/CMakeLists.txt mris_remesh/mris_remesh.cpp mris_make_surfaces/CMakeLists.txt mris_inflate/CMakeLists.txt mri_segment/CMakeLists.txt mris_expand/CMakeLists.txt resurf/Code/mris_multimodal_refinement.h; do
   test -s "$source_dir/$file" || { echo "missing source: $file" >&2; exit 2; }
 done
 itk_config=$(find "$CONDA_PREFIX/lib/cmake" -maxdepth 3 -name ITKConfig.cmake -print -quit)
@@ -89,16 +89,6 @@ assert text.count(old) == 1
 path.write_text(text.replace(old, new))
 PYTHON
   printf 'Conda Python override only; upstream commit %s\n' "$source_commit" > "$build_source/.fnit-conda-cmake-patched"
-fi
-# mri_warp_convert is excluded by FreeSurfer's MINIMAL target list.
-if ! grep -q FNIT_RECON_WARP_TARGET "$build_source/CMakeLists.txt"; then
-  cat >> "$build_source/CMakeLists.txt" <<'CMAKE'
-
-# FNIT_RECON_WARP_TARGET
-if(MINIMAL)
-  add_subdirectory(mri_warp_convert)
-endif()
-CMAKE
 fi
 # The thickness-constrained middle surface is also excluded by MINIMAL.
 if ! grep -q FNIT_RECON_EXPAND_TARGET "$build_source/CMakeLists.txt"; then
@@ -158,7 +148,7 @@ cmake -S "$build_source" -B "$build_dir" -G Ninja \
   -DDISABLE_LINEPROF=ON -DINFANT_MODULE=OFF -DQATOOLS_MODULE=OFF \
   -DDISTRIBUTE_FSPYTHON=OFF -DINSTALL_PYTHON_DEPENDENCIES=OFF \
   2>&1 | tee "$output_dir/configure.log"
-targets=(mri_em_register mri_segment mri_edit_wm_with_aseg mris_fix_topology mris_remesh mris_remove_intersection mris_inflate mris_place_surface mrisp_paint mris_curvature_stats mri_label2vol mri_warp_convert mri_ca_register mri_convert mris_expand)
+targets=(mri_em_register mri_segment mris_fix_topology mris_remesh mris_remove_intersection mris_inflate mris_place_surface mrisp_paint mri_label2vol mris_expand)
 cmake --build "$build_dir" --parallel 4 --target "${targets[@]}" 2>&1 | tee "$output_dir/build.log"
 for target in "${targets[@]}"; do
   binary=$(find "$build_dir" -type f -name "$target" -perm /111 -print -quit)
@@ -242,7 +232,12 @@ if grep -E '/opt/reference/Freesurfer|/tmp/fs_itk_build' "$output_dir/mris_fix_t
   exit 1
 fi
 bash "$(dirname "$0")/build_n4_itk_conda.sh" "$output_dir"
-sha256sum "$output_dir"/bin/* > "$output_dir/bin.sha256"
+# Hash only this build. Older builds in the same directory may have retired targets.
+built=()
+for name in "${targets[@]}" mris_place_surface_white_fast mris_fix_topology_fnit fnit_n4_itk; do
+  built+=("$output_dir/bin/$name")
+done
+sha256sum "${built[@]}" > "$output_dir/bin.sha256"
 conda list --explicit > "$output_dir/conda-explicit.txt"
 printf 'SOURCE_COMMIT=%s\nSOURCE_VALIDATION=%s\nCONDA_PREFIX=%s\n' "$source_commit" "$source_validation" "$CONDA_PREFIX" > "$output_dir/build-provenance.txt"
 "$CONDA_PREFIX/bin/python" - "$output_dir" "$source_commit" "$source_validation" "$repo_root" <<'PYTHON'

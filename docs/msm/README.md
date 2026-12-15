@@ -1,5 +1,7 @@
 # FNIT_newmsm
 
+[2026-12-15 · 自主二值求解器及整例实测](../../validation/standard/expanded/standalone/README.md)
+
 > 统一 Python 入口：[`FNIT_newmsm`](../API_REFERENCE.md)，从 `fnit` 导入。下文配置、结果类型和细分算子保留高级兼容接口。
 
 | 项目 | 内容 |
@@ -16,7 +18,7 @@ MSMSulc依据脑沟特征把个体原生球面注册到HCP参考球面，保留�
 
 当前算法参照是固定版 `fsl-newmsm 1.0 h442c261_5`。它与 fMRIPrep 25.2.4 容器内的 2019 版 MSM 在刚性初始化的相似度语义上不同：配置中的 `simval=3` 在前者转为 Pearson，在后者使用 NMI。因此本页对固定 newMSM 的严格配对结果，不能延伸为 fMRIPrep 25.2.4 的严格等价结论；两个原版分别比较。
 
-准备阶段使用Connectome Workbench，配准复用包内HOCR/FastPD算子，几何与代价FP64、GIFTI坐标FP32。MSMAll和特征准备分别见[MSMAll](msmall.md)、[特征页](features.md)。pipeline曾暴露首次CUDA峰值重置、双侧统计和空标签shape问题；修复及真实回归见版本表和完整档案。
+准备阶段使用 Connectome Workbench。配准通过 HOCR 归约和 FNIT 二值原始对偶求解器完成，几何与代价采用 FP64，GIFTI 坐标采用 FP32。MSMAll和特征准备分别见[MSMAll](msmall.md)、[特征页](features.md)。pipeline曾暴露首次CUDA峰值重置、双侧统计和空标签shape问题；修复及真实回归见版本表和完整档案。
 
 2026-12-13 更新了输入球面的四点球心计算。MSMSulc 和 MSMAll 现在各用一套执行路径。调用者选择配准方法、线程与质量控制策略即可。旧脚本若曾传入 `execution` 或 `msm_execution`，请移除该参数。
 
@@ -432,9 +434,9 @@ MSMSulc FNIT 双侧冷/热 **201.99/198.08 s**，固定 newMSM 单线程/8线程
 
 ## 7. 参考文献、原软件和资源
 
-当前 FNIT 刚性初始化匹配固定 newMSM 的 Pearson 语义；不复现 fMRIPrep 25.2.4 所带 2019 MSM 的 NMI 初始化。源码位置：[newMSM 固定提交 2607189](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a)；[原 FastPD 目录](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/include/FastPD)；[FNIT MSMSulc](../../src/fnit/msm/msmsulc.py)。newMSM 的 MIT 许可与 FastPD 的研究/非商业限制分别适用，见[第三方声明](../../THIRD_PARTY_NOTICES.md)和[FastPD 许可](../../licenses/FastPD-research-only.txt)。
+当前 FNIT 刚性初始化匹配固定 newMSM 的 Pearson 语义；不复现 fMRIPrep 25.2.4 所带 2019 MSM 的 NMI 初始化。源码位置：[newMSM 固定提交 2607189](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a)；[原 FastPD 目录](https://github.com/rbesenczi/newMSM/tree/260718953547743c028a45f8c885d163441df87a/libraries/msm-newmeshreg/include/FastPD)；[FNIT MSMSulc](../../src/fnit/msm/msmsulc.py)。现用[二值求解器](../../src/fnit/msm/_fusion_src/binary_fusion.h)与历史对照的来源见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 
-原顺序查面的相关来源为固定 newMSM 的 [node.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/node.cpp) 与 [octree.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/octree.cpp)。该子目录 MIT 声明为 ©2022 King's College London、MeTrICS Lab、Renato Besenczi，并注明获 Tim Coalson 许可使用 Washington University 的 Octree 搜索；它与根目录的 ©2023 声明分别保留。FNIT 的[独立原生构树器](../../src/fnit/msm/_fastpd_src/ordered_face_octree.h)保留完整许可与来源；[PyTorch 球面映射](../../src/fnit/msm/_sphere_map.py)和原生标量回退属于现有 FNIT 扩展，运行时不加载原版 newMSM 库。
+原顺序查面的相关来源为固定 newMSM 的 [node.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/node.cpp) 与 [octree.cpp](https://github.com/rbesenczi/newMSM/blob/260718953547743c028a45f8c885d163441df87a/libraries/msm-newresampler/src/octree.cpp)。该子目录 MIT 声明为 ©2022 King's College London、MeTrICS Lab、Renato Besenczi，并注明获 Tim Coalson 许可使用 Washington University 的 Octree 搜索；它与根目录的 ©2023 声明分别保留。FNIT 的[独立原生构树器](../../src/fnit/msm/_fusion_src/ordered_face_octree.h)保留完整许可与来源；[PyTorch 球面映射](../../src/fnit/msm/_sphere_map.py)和原生标量回退属于现有 FNIT 扩展，运行时不加载原版 newMSM 库。
 
 - Robinson 等，*Multimodal surface matching with higher-order smoothness constraints*，NeuroImage，2018，[DOI](https://doi.org/10.1016/j.neuroimage.2017.10.037)。
 - Ishikawa，*Transformation of General Binary MRF Minimization to the First-Order Case*，IEEE TPAMI，2011，[DOI](https://doi.org/10.1109/TPAMI.2010.91)。

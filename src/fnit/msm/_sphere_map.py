@@ -86,7 +86,7 @@ class RadialSphereMap:
     """
 
     def __init__(self, vertices, faces, device):
-        from . import _fastpd_native
+        from . import _fusion_native
 
         self.device = torch.device(device)
         # Native bytes, the Octree and tensor geometry must describe the same
@@ -98,7 +98,7 @@ class RadialSphereMap:
         self.cpu_threads = cpu_workers()
         self.vertices = torch.as_tensor(vertex_array, dtype=torch.float64, device=self.device)
         self.faces = torch.as_tensor(face_array, dtype=torch.long, device=self.device)
-        tree = _fastpd_native.build_ordered_face_octree(
+        tree = _fusion_native.build_ordered_face_octree(
             self.vertex_bytes, np.asarray(face_array, np.int32).tobytes(), len(vertices), len(faces))
         self.tree_buffers = tree
         count = tree['n_nodes']
@@ -149,11 +149,11 @@ class RadialSphereMap:
         return node
 
     def _native_selection(self, points, node_ids):
-        from . import _fastpd_native
+        from . import _fusion_native
         tree = self.tree_buffers
         query = points.detach().cpu().numpy()
         node_array = node_ids.detach().cpu().numpy().astype(np.int32, copy=False)
-        raw = _fastpd_native.source_ordered_selection(
+        raw = _fusion_native.source_ordered_selection(
             self.vertex_bytes, self.face_bytes, query.tobytes(), node_array.tobytes(),
             tree['leaf_offsets'], tree['leaf_faces'], tree['fallback_offsets'], tree['fallback_faces'],
             len(self.vertices), len(self.faces), len(points), self.cpu_threads)

@@ -84,9 +84,17 @@ class PythonSurfacePlacementIntegrationTest(unittest.TestCase):
                 _validate_surface_placement_backend(value)
 
     def test_complete_curvature_uses_source_discrete_profile_without_program(self):
-        with patch("fnit.recon_all.curvature_stats_python.write_curvature_stats", return_value={"outputs": {}}) as run, \
+        from fnit.recon_all.curvature_stats_python import MAP_ORDER
+        with tempfile.TemporaryDirectory() as folder, \
+             patch("fnit.recon_all.curvature_stats_python.write_curvature_stats") as run, \
              patch("fnit.recon_all.native_free.subprocess.run", side_effect=AssertionError("original program called")):
-            _run_curvature_stats(None, Path("subject"), "lh", Path("assets"), device="cuda:1", python_only=True)
+            subject = Path(folder)
+            (subject / "surf").mkdir()
+            (subject / "stats").mkdir()
+            (subject / "stats/lh.curv.stats").write_text("stats")
+            for name in MAP_ORDER:
+                (subject / "surf" / f"lh.smoothwm.{name}.crv").write_bytes(b"map")
+            _run_curvature_stats(subject, "lh", device="cuda:1")
         self.assertEqual(run.call_args.kwargs["angle_backend"], "source_libm")
         self.assertEqual(run.call_args.kwargs["averages"], 0)
         self.assertEqual(run.call_args.kwargs["device"], "cuda:1")
