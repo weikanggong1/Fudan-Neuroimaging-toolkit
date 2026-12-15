@@ -42,4 +42,4 @@
 
 名义采样0.5秒；CPU实际最大间隔4.933216秒、零查询失败；GPU最大间隔8.411019秒、两次3秒查询超时完整保留。采样不保证连续峰值；这里没有物理无预装软件的整例隔离验收。
 
-公开包含收据与质控图，不含MRI、surface/NPZ、模板、权重、许可证或凭据。全部参数和复现例见[七节说明](../../../../../../docs/recon_all/SPHERE_FINISH_TORCH_20261009.md)，[实际链脚本](../../benchmark_sphere_finish_group.py)。原始T1空目录新整例由协调者使用新冻结源另测。
+公开包含收据与质控图，不含MRI、surface/NPZ、模板、权重、许可证或凭据。全部参数和复现例见[七节说明](../../../../../../docs/recon_all/SPHERE_FINISH_TORCH_20261009.md)，[实际链脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_inflate_torch/benchmark_sphere_finish_group.py)。原始T1空目录新整例由协调者使用新冻结源另测。

@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
 import stat
 import subprocess
@@ -70,13 +69,9 @@ def native(tmp_path, monkeypatch):
     def run(argv, *, cwd, env, log):
         calls.append({"argv": argv, "cwd": cwd, "env": dict(env)})
         log.write_text("mock native contract check\n")
-        if "-thickness" in argv:
-            # Fixture output checks argv/topology plumbing only, not the native algorithm.
-            vertices, faces = fsio.read_geometry(argv[2])
-            fsio.write_geometry(argv[-1], vertices + [0, 0, 0.5], faces)
-        else:
-            _subject(Path(argv[argv.index("-sd") + 1]) / argv[argv.index("-s") + 1],
-                     argv[argv.index("-i") + 1])
+        assert "-thickness" in argv
+        vertices, faces = fsio.read_geometry(argv[2])
+        fsio.write_geometry(argv[-1], vertices + [0, 0, 0.5], faces)
 
     monkeypatch.setattr(adapter, "_run_command", run)
     return executable, calls
@@ -216,63 +211,36 @@ def test_options_cannot_override_locked_inputs(tmp_path, key):
         adapter.prepare_surface_reconstruction(source, tmp_path, options={key: "/other"})
 
 
-@pytest.mark.parametrize("prior_home", [None, "/other/freesurfer/version"])
-def test_explicit_freesurfer_uses_safe_argv_and_selected_license(tmp_path, native, monkeypatch, prior_home):
+def test_official_reconstruction_is_rejected_before_output(tmp_path, native):
     source = _source(tmp_path)
-    command = _binary(tmp_path, "recon-all")
-    license_path = tmp_path / "personal-license.txt"
-    license_path.write_text("fixture only")
-    for name in ("FREESURFER", "FREESURFER_HOME"):
-        if prior_home is None:
-            monkeypatch.delenv(name, raising=False)
-        else:
-            monkeypatch.setenv(name, prior_home)
-    result = adapter.prepare_surface_reconstruction(
-        source, tmp_path / "work", backend="freesurfer",
-        options={"command": command, "threads": 2, "fs_license": license_path})
-    calls = native[1]
-    assert calls[0]["argv"] == [str(command), "-all", "-i", str(source), "-s", "subject", "-sd",
-                                 str(tmp_path / "work/reconstruction"), "-parallel", "-openmp", "2"]
-    assert calls[0]["env"]["FS_LICENSE"] == str(license_path)
-    assert calls[0]["env"]["OMP_NUM_THREADS"] == "2"
-    # Real recon-all 8.2 reads $FREESURFER/etc/global-expert-options.v8.txt
-    # before importing T1w. Both names must follow the explicitly selected installation.
-    assert calls[0]["env"]["FREESURFER"] == str(command.parent.parent)
-    assert calls[0]["env"]["FREESURFER_HOME"] == str(command.parent.parent)
-    assert calls[0]["env"]["SUBJECTS_DIR"] == str(result.subject_dir.parent)
-    assert calls[0]["env"]["PATH"].split(":")[0] == str(command.parent)
-    assert str(command.parent.parent / "mni/bin") in calls[0]["env"]["PATH"].split(":")
-    assert os.environ.get("FREESURFER") == prior_home
-    assert os.environ.get("FREESURFER_HOME") == prior_home
-    assert len(calls) == 3 and result.backend == "freesurfer"
-    assert "fixture only" not in json.dumps(result.metadata)
+    with pytest.raises(ValueError, match="backend"):
+        adapter.prepare_surface_reconstruction(source, tmp_path / "work", backend="freesurfer")
+    assert not native[1] and not (tmp_path / "work").exists()
 
 
-def test_official_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, native, monkeypatch):
+def test_pial_internal_links_reuse_the_complete_adapter_cache(tmp_path, native, monkeypatch):
     source = _source(tmp_path)
     source_sha = adapter._sha256(source)
-    command = _binary(tmp_path, "recon-all")
-    original_run = adapter._run_command
 
-    def run(argv, **kwargs):
-        original_run(argv, **kwargs)
-        if "-all" in argv:
-            subject = Path(argv[argv.index("-sd") + 1]) / argv[argv.index("-s") + 1]
-            # recon-all 8.2 uses this exact link layout after T1 pial placement.
-            for hemi in ("lh", "rh"):
-                pial = subject / "surf" / f"{hemi}.pial"
-                target = pial.with_name(f"{hemi}.pial.T1")
-                pial.rename(target)
-                pial.symlink_to(target.name)
+    def run(**kwargs):
+        subject = kwargs["subject_dir"]
+        _subject(subject, source)
+        for hemi in ("lh", "rh"):
+            pial = subject / "surf" / f"{hemi}.pial"
+            target = pial.with_name(f"{hemi}.pial.T1")
+            pial.rename(target)
+            pial.symlink_to(target.name)
+        return {"status": "complete", "stages": [], "outputs": {}}
 
-    monkeypatch.setattr(adapter, "_run_command", run)
-    kwargs = {"backend": "freesurfer", "options": {"command": command, "threads": 2}}
+    monkeypatch.setattr(adapter, "_run_fnit", run)
+    monkeypatch.setattr(adapter, "_fnit_resource_fingerprint", lambda *args: {})
+    kwargs = {"backend": "fnit", "options": {"weights_dir": tmp_path, "assets_dir": tmp_path}}
     first = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     before = _tree_hash(first.subject_dir)
     calls_before = len(native[1])
     second = adapter.prepare_surface_reconstruction(source, tmp_path / "work", **kwargs)
     assert not first.reused and second.reused
-    assert len(native[1]) == calls_before == 3
+    assert len(native[1]) == calls_before == 2
     assert _tree_hash(first.subject_dir) == before and adapter._sha256(source) == source_sha
     for hemi in ("lh", "rh"):
         pial = second.subject_dir / "surf" / f"{hemi}.pial"

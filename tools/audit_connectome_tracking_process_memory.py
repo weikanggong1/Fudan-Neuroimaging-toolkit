@@ -14,7 +14,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import os
 from pathlib import Path
 import platform
 import sys
@@ -24,9 +23,9 @@ import time
 
 OUTPUT_FIELDS = ("accepted_streamlines", "total_path_points", "seeds_attempted",
                  "field_sha256", "output_sha256", "streamlines", "digest_format")
-REQUIRED_OPTIONS = {"n_seeds", "lmax", "seed", "batch_size", "arc_proposals",
+REQUIRED_OPTIONS = {"n_seeds", "lmax", "seed",
                     "max_length_mm", "min_length_mm", "step_mm", "max_angle_degrees",
-                    "cutoff", "power", "compile_arc", "five_tissue_spacing_mm"}
+                    "cutoff", "power", "five_tissue_spacing_mm"}
 
 
 def file_sha256(path):

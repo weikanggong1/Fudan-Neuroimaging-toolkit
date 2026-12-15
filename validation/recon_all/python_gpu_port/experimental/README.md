@@ -16,7 +16,7 @@ aseg labels 2/41, estimates a bias field, then runs gentle normalization and
 two 3D passes. These paths are in the pinned [program source](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/mri_normalize/mri_normalize.cpp)
 and `utils/mrinorm.cpp` at the same commit.
 
-[`normalize_gpu.py`](normalize_gpu.py) implements a deliberately limited Torch
+[`normalize_gpu.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/normalize_gpu.py) implements a deliberately limited Torch
 baseline. Pass 1 scales the global 90–140 intensity mode to 110. Pass 2 uses
 26-neighbor morphological depth maxima of aseg white matter, rejects controls
 below the white-matter mode minus 10, then estimates one field with 4× pooled
@@ -35,6 +35,6 @@ native rerun on that host. The wall times cannot establish speedup, and the
 large voxel errors reject both replacements. No H100 timing was run after the
 accuracy failure. Detailed counts, hashes, and error quantiles are in
 [`normalize_cpu_report.json`](normalize_cpu_report.json). The replay command
-is in [`benchmark_normalize.py`](benchmark_normalize.py); the three synthetic
+is in [`benchmark_normalize.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/benchmark_normalize.py); the three synthetic
 tests passed on control-host. Future work should translate and validate each native
 intermediate control map and bias field before attempting a full pass.

@@ -28,7 +28,7 @@ read and MGZ write without clearing the OS cache: FreeSurfer median
 **1.925 s**, Python median **0.594 s**. Every
 trial matched the header, voxels and scan parameters. See
 [`nifti_import_control-host_report.json`](nifti_import_control-host_report.json) for
-per-trial measurements and [`benchmark_nifti_import.py`](benchmark_nifti_import.py)
+per-trial measurements and [`benchmark_nifti_import.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_nifti_import.py)
 for the method. Two focused unit tests passed on the same host.
 
 This covers the tested 3D float32 NIfTI-1 T1 path with sform, millimeter

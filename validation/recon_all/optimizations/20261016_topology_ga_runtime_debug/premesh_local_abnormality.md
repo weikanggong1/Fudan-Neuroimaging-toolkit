@@ -26,4 +26,4 @@ C++→Python 的最大值位于 C++ 顶点 99,505，surface RAS 坐标约 `[29.0
 3. 先确认 white/pial 同半球有序面一致，再用 `proper_pairs(first_vertices=pial_xyz, second_vertices=white_xyz, faces=faces)` 检查严格相互穿越。现有 [`audit_recon_white_pial_outputs.py`](../../../../tools/audit_recon_white_pial_outputs.py) 展示了阶段输出的调用方式，但其 CLI 需要专门的候选/参考目录布局；普通整例可直接调用上述函数。只数自相交无法替代跨表面检查。
 4. 对同一 T1 的 C++ 与 Python 运行，比较最终表面和双向三角面距离、局部异常、分区 Dice 及厚度/面积/体积指标。仍然禁止在面数或顶点顺序不同的网格上做同索引差值；不得用本次 premesh 平均值单独宣布最终指标等效。
 
-距离计算复用 [`premesh_bidirectional_distance.py`](premesh_bidirectional_distance.py) 和既有 [`_point_to_mesh`](../../accuracy_20261003/task_04/reference_surface_distance.py)；本页的额外极值、一环、连通簇及边长统计仅从已保存距离数组与两份表面做轻量只读汇总，未修改生产表面，也未在进行中的 GPU 整例上重算距离。
+距离计算复用 [`premesh_bidirectional_distance.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/premesh_bidirectional_distance.py) 和既有 [`_point_to_mesh`](../../accuracy_20261003/task_04/reference_surface_distance.py)；本页的额外极值、一环、连通簇及边长统计仅从已保存距离数组与两份表面做轻量只读汇总，未修改生产表面，也未在进行中的 GPU 整例上重算距离。

@@ -10,7 +10,7 @@
 
 ## 2. Python接口、输入和输出
 
-[smoothing_adapter.py](source/smoothing_adapter.py)是validation私有adapter，不导出到FNIT公共API：
+[smoothing_adapter.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_smoothing_bridge_20261006/source/smoothing_adapter.py)是validation私有adapter，不导出到FNIT公共API：
 
 ```python
 # moving_tensor: CPU Float32 [N,C,X,Y,Z]，本例[1,1,224,288,288]，requires_grad=False。
@@ -40,7 +40,7 @@ adapted_moving_tensor = smooth_original_storage(
 
 ## 3. 实际CLI与资源门
 
-[run_smoothing.sh](source/run_smoothing.sh)保存实际命令；[worker](source/smoothing_bridge.py)、[IO](source/smoothing_io.py)及[preflight](source/preflight_smoothing.py)固定到freeze `6efcc5d5…`。实际统一W/R leaf为 `smri_cpu_20261004/remaining_20261006/fnirt-cpu-smoothing-bridge-v1`。[完整PLAN](source/PLAN.md)、[单次派发receipt](run/launch.public.json)。
+[run_smoothing.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_smoothing_bridge_20261006/source/run_smoothing.sh)保存实际命令；[worker](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_smoothing_bridge_20261006/source/smoothing_bridge.py)、[IO](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_smoothing_bridge_20261006/source/smoothing_io.py)及[preflight](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_smoothing_bridge_20261006/source/preflight_smoothing.py)固定到freeze `6efcc5d5…`。实际统一W/R leaf为 `smri_cpu_20261004/remaining_20261006/fnirt-cpu-smoothing-bridge-v1`。[完整PLAN](source/PLAN.md)、[单次派发receipt](run/launch.public.json)。
 
 ```bash
 # 原已批准的单次派发；此leaf已有输出，脚本拒绝重复enqueue。

@@ -84,10 +84,10 @@ CON01 分析开始于 `2026-10-03T07:41:13.894563+00:00`，结束于 `07:41:21.8
 
 | 项目 | 实际记录 |
 | --- | --- |
-| v1 控制器 | SHA `24dca0c719a72f9479fffce2ba65646311844d0ea9e15309b0df644f354e834b`，[原脚本](v1_failure/run_cpu_matrix_analysis.py) |
+| v1 控制器 | SHA `24dca0c719a72f9479fffce2ba65646311844d0ea9e15309b0df644f354e834b`，[原脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/cpu_matrix_deployment_v2/v1_failure/run_cpu_matrix_analysis.py) |
 | v1 失败 | [原 report](v1_failure/report.json)、[原 log](v1_failure/sub-CON01.log)、[原 status](v1_failure/status.json)，缺失 matplotlib |
 | 仅停止 v1 PID 163744 | [精确命令、SIGTERM 与文件哈希收据](cpu_matrix_controller_v1_stop_receipt.json) |
-| v2 控制器 | SHA `b23cb86c4570f9c4587cf42f30f4025ca732386ed89b897414db803d8620a814`，[实测源码](run_cpu_matrix_analysis_v2.py) |
+| v2 控制器 | SHA `b23cb86c4570f9c4587cf42f30f4025ca732386ed89b897414db803d8620a814`，[实测源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/cpu_matrix_deployment_v2/run_cpu_matrix_analysis_v2.py) |
 | 原科学工具 | SHA `02f5e22f91f423f17d8d0ee429e0a702c0ac6a64baa8e76b06238e3c297cf446` |
 | 原冻结配置 | SHA `f8eba1cbf3eab2baa549172b32be2c9d3b1014ad478f6e3702d7987378f52f8c` |
 

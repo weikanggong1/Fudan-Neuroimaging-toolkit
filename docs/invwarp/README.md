@@ -325,7 +325,7 @@ CPU prepared FP64 系数取样使用 fresh-base 两步加法，停止检查减�
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `fnirt-2203.0/invwarp.cc`](../../src/fnit/_vendor_fsl/sources/fnirt-2203.0/invwarp.cc)；[FNIT `invwarp/core.py`](../../src/fnit/invwarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `fnirt-2203.0/invwarp.cc`](https://git.fmrib.ox.ac.uk/fsl/fnirt/-/blob/27f514a182b5972094e30d8ea79f4fad89cbf03d/invwarp.cc)；[FNIT `invwarp/core.py`](../../src/fnit/invwarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

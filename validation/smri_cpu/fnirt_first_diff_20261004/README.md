@@ -52,7 +52,7 @@
 
 ## 5. 复现
 
-Python：[fnit_probe.py](fnit_probe.py) 保存首轮状态；[compare_states.py](compare_states.py) 比较 native/stock/FNIT 及归约顺序；[compare_zoom.py](compare_zoom.py) 比较一次共享系数转换。输入和参考数组只在服务器保存，不随报告发布。
+Python：[fnit_probe.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_first_diff_20261004/fnit_probe.py) 保存首轮状态；[compare_states.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_first_diff_20261004/compare_states.py) 比较 native/stock/FNIT 及归约顺序；[compare_zoom.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_first_diff_20261004/compare_zoom.py) 比较一次共享系数转换。输入和参考数组只在服务器保存，不随报告发布。
 
 ```bash
 # 以下环境变量均指向已校验文件；使用新输出目录，保留冻结旧结果。
@@ -75,7 +75,7 @@ fnirt --in="$OFFICIAL_GM" --ref="$GM_TEMPLATE" --aff="$OFFICIAL_FLIRT" \
   --logout="$NEW_RUN/official.log" --verbose
 ```
 
-[official_probe.cpp](official_probe.cpp) 调用已安装的 FNIRT cost、image derivative、Hessian 和 optimizer；[official_zoom.cpp](official_zoom.cpp) 仅调用官方 `splinefield::ZoomField`。control-host 使用 `g++ -std=c++17 -O0`，installed include/source/libs，显式链接 `lapack/blas/pthread`，两个最终程序退出 0。最大迭代停止是有意设置，不代表优化收敛。此次不报告速度收益。
+[official_probe.cpp](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_first_diff_20261004/official_probe.cpp) 调用已安装的 FNIRT cost、image derivative、Hessian 和 optimizer；[official_zoom.cpp](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_first_diff_20261004/official_zoom.cpp) 仅调用官方 `splinefield::ZoomField`。control-host 使用 `g++ -std=c++17 -O0`，installed include/source/libs，显式链接 `lapack/blas/pthread`，两个最终程序退出 0。最大迭代停止是有意设置，不代表优化收敛。此次不报告速度收益。
 
 ## 6. 失败与后续
 

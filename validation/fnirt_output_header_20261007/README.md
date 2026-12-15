@@ -76,4 +76,4 @@ fnirt --in=moving.nii.gz --ref=reference.nii.gz \
 - [FSL warpfns](https://git.fmrib.ox.ac.uk/fsl/warpfns)：`fnirt_file_writer.cpp`，仓库固定参考版本 2203.0。
 - [FSL newimage](https://git.fmrib.ox.ac.uk/fsl/newimage)：`newimageio.h`，固定参考版本 2203.11；单位逻辑在 NIfTI writer 中。
 - Andersson, Jenkinson & Smith, *Non-linear registration, aka spatial normalisation*, FMRIB Technical Report TR07JA2 (2007)。
-- 原源码版本与许可见 [固定参考清单](../../src/fnit/_vendor_fsl/README.md)。项目运行时使用 nibabel 写出，不调用上述原程序。
+- 原源码版本与许可见 [固定参考清单](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/src/fnit/_vendor_fsl/README.md)。项目运行时使用 nibabel 写出，不调用上述原程序。

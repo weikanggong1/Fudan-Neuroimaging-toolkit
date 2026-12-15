@@ -77,6 +77,8 @@ def _write_volumes_csv(volumes_mm3, segmentation_path, csv_path):
 class WMHSynthSeg:
     def __init__(self, weights=None, device='cpu', threads=None, *,
                  full_view_blocks=True, cudnn_tf32=True):
+        if full_view_blocks is not True:
+            raise ValueError("full_view_blocks must be True. Unblocked full-view CUDA inference was removed.")
         validate_cudnn_tf32(cudnn_tf32)
         self.cudnn_tf32 = cudnn_tf32
         self.device = configure_device(device, configure_precision=False)
@@ -100,8 +102,12 @@ class WMHSynthSeg:
         del checkpoint
         self.model.to(self.device, dtype=torch.float32 if cuda else None)
         self.model.eval()
-        self.full_view_blocks = full_view_blocks
         self.labels = torch.tensor(LABEL_IDS, device=self.device)
+
+    @property
+    def full_view_blocks(self):
+        """Compatibility flag for the fixed full-view CUDA schedule."""
+        return True
 
     def _release_cuda_cache(self):
         """Release unreferenced stage buffers on the explicitly chosen device."""
@@ -111,19 +117,13 @@ class WMHSynthSeg:
 
     @torch.no_grad()
     def __call__(self, image, crop=False, save_lesion_probabilities=False):
-        # The larger CUDA full-view convolution needs its original workspace
-        # to reproduce the existing result. Crop inference uses the verified
-        # bounded schedule; restore the dispatch mode even when inference fails.
-        previous = self.model._memory_efficient_inference
+        # The crop locator and cropped pass use the normal decoder schedule.
         previous_blocks = getattr(self.model, '_block_full_view', False)
-        blocks = self.device.type == 'cuda' and not crop and getattr(self, 'full_view_blocks', False)
-        self.model._block_full_view = blocks
-        self.model._memory_efficient_inference = self.device.type != 'cuda' or crop or blocks
+        self.model._block_full_view = self.device.type == 'cuda' and not crop
         try:
             with cuda_tf32_scope(self.device, getattr(self, 'cudnn_tf32', True)):
                 return self._predict(image, crop, save_lesion_probabilities)
         finally:
-            self.model._memory_efficient_inference = previous
             self.model._block_full_view = previous_blocks
 
     def _predict(self, image, crop, save_lesion_probabilities):
@@ -153,33 +153,26 @@ class WMHSynthSeg:
         padded_shape = tuple((np.ceil(np.array(shape) / 32) * 32).astype(int))
         padded = torch.zeros(padded_shape, device=self.device, dtype=next(self.model.parameters()).dtype)
         padded[:shape[0], :shape[1], :shape[2]] = upscaled
-        legacy_cuda = self.device.type == 'cuda' and not self.model._memory_efficient_inference
         probabilities = None
-        if self.device.type == 'cuda' and not legacy_cuda:
+        if self.device.type == 'cuda':
             # Allocate the retained probability buffer before the large CNN
             # blocks exist. Otherwise a small probability tensor can split
             # a multi-GB cached GroupNorm block and prevent its release.
             probabilities = torch.empty((33, *shape), dtype=padded.dtype, device=self.device)
         pred1 = self.model(padded[None, None])[0, :33, :shape[0], :shape[1], :shape[2]]
         flip_channels = list(range(7)) + list(range(20, 33)) + list(range(7, 20))
-        if legacy_cuda:
-            pred2 = torch.flip(self.model(torch.flip(padded, [0])[None, None]), [2])
-            pred2 = pred2[0, :33, :shape[0], :shape[1], :shape[2]]
+        if probabilities is None:
             probabilities = 0.5 * torch.softmax(pred1, dim=0)
-            probabilities += 0.5 * torch.softmax(pred2[flip_channels], dim=0)
         else:
-            if probabilities is None:
-                probabilities = 0.5 * torch.softmax(pred1, dim=0)
-            else:
-                torch.softmax(pred1, dim=0, out=probabilities)
-                probabilities.mul_(0.5)
-            del pred1
-            self._release_cuda_cache()
-            flipped = self.model(torch.flip(padded, [0])[None, None])
-            pred2 = _restore_mirror(flipped, flip_channels, shape)
-            del flipped
-            probabilities += 0.5 * torch.softmax(pred2, dim=0)
-            del pred2
+            torch.softmax(pred1, dim=0, out=probabilities)
+            probabilities.mul_(0.5)
+        del pred1
+        self._release_cuda_cache()
+        flipped = self.model(torch.flip(padded, [0])[None, None])
+        pred2 = _restore_mirror(flipped, flip_channels, shape)
+        del flipped
+        probabilities += 0.5 * torch.softmax(pred2, dim=0)
+        del pred2
         segmentation = self.labels[torch.argmax(probabilities, dim=0)].cpu().numpy()
         volumes = probabilities.sum(dim=(1, 2, 3)).cpu().numpy()
         # FreeSurfer MRIwrite uses a default NIfTI header, yielding float32 labels.

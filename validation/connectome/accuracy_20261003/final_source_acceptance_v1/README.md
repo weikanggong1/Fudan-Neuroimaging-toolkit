@@ -18,7 +18,7 @@ flowchart LR
 
 ## 2. Python 调用、输入与输出
 
-[verify_source_acceptance.py](verify_source_acceptance.py) 只使用 Python 标准库，可通过 `subprocess.run` 调用。输入为 `--source` 候选源目录、`--configuration` 原冻结配置；可选 `--repository` 增加 Git 来源字节/AST核对，`--test-directory` 核对现存测试 checkout。`--check-producers` 只读取配置 `run_root` 下实际 GPU 报告；`--require-complete` 要求计划 12 次 producer 均完成且 phase 状态为原 driver 的 `execution_completed`。
+[verify_source_acceptance.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/final_source_acceptance_v1/verify_source_acceptance.py) 只使用 Python 标准库，可通过 `subprocess.run` 调用。输入为 `--source` 候选源目录、`--configuration` 原冻结配置；可选 `--repository` 增加 Git 来源字节/AST核对，`--test-directory` 核对现存测试 checkout。`--check-producers` 只读取配置 `run_root` 下实际 GPU 报告；`--require-complete` 要求计划 12 次 producer 均完成且 phase 状态为原 driver 的 `execution_completed`。
 
 输出 `--output` 是全新 JSON 收据，已有文件会拒绝替换。它包含实际文件数量、指纹、五文件 SHA/AST、producer 原报告路径与 SHA、完整清单 before/after 逐项匹配标记及覆盖范围。它不计算精度、运行时间或显存判定。
 
@@ -91,5 +91,5 @@ accuracy_root=/data/workspaces/fnit_connectome_accuracy_20261003_v1
 ## 7. 代码与依据
 
 - [源码清单算法](../../../../tools/benchmark_connectome_raw_cohort.py)、[正式 phase driver](../../../../tools/benchmark_connectome_accuracy_cohort.py)：脚本复用相同清单定义与实际 terminal 状态。
-- [原 CPU retry2 launcher](run_cpu_regression_retry2.py)、[原 CUDA/raw retry2 launcher](run_formal_phase_retry2.py)：原源码保留，CPU launcher SHA 与原 status 记录一致。
+- [原 CPU retry2 launcher](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/final_source_acceptance_v1/run_cpu_regression_retry2.py)、[原 CUDA/raw retry2 launcher](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/final_source_acceptance_v1/run_formal_phase_retry2.py)：原源码保留，CPU launcher SHA 与原 status 记录一致。
 - [已保存的冻结配置与原回归日志](../root/execution_v1/README.md)、[总精度说明](../../../../docs/connectome/ACCURACY_OPTIMIZATION_20261003.md)：最终科学/速度/显存验收由 root 汇总。

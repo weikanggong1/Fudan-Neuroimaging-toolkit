@@ -12,10 +12,10 @@
 
 文件用途：
 
-- [solver_boundary_probe.py](solver_boundary_probe.py)：在固定求解器的数学 AST 中插入观测点，保留原中位数、求和、QR 和 IRLS 调用。
-- [source/cpu_linpack_qr_candidate.py](source/cpu_linpack_qr_candidate.py)：自有 CPU Float QR 候选；实现无 pivot 的 SQRDC 与 JOB=100 的 SQRSL 所需步骤。
-- [source/cpu_ordered_residual_candidate.py](source/cpu_ordered_residual_candidate.py)：CPU Float 按列累计残差。
-- [source/cpu_weighted_error_candidate.py](source/cpu_weighted_error_candidate.py)：CPU Float 按行累计加权误差。
+- [solver_boundary_probe.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/same_ab_irls_cpu_20261007/solver_boundary_probe.py)：在固定求解器的数学 AST 中插入观测点，保留原中位数、求和、QR 和 IRLS 调用。
+- [source/cpu_linpack_qr_candidate.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/same_ab_irls_cpu_20261007/source/cpu_linpack_qr_candidate.py)：自有 CPU Float QR 候选；实现无 pivot 的 SQRDC 与 JOB=100 的 SQRSL 所需步骤。
+- [source/cpu_ordered_residual_candidate.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/same_ab_irls_cpu_20261007/source/cpu_ordered_residual_candidate.py)：CPU Float 按列累计残差。
+- [source/cpu_weighted_error_candidate.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/same_ab_irls_cpu_20261007/source/cpu_weighted_error_candidate.py)：CPU Float 按行累计加权误差。
 - [benchmark_summary.json](benchmark_summary.json)：真实同输入原语和完整 IRLS 的差异、分层时钟、失败历史与范围。
 
 NumPy、PyTorch、Numba 均已列入项目现有 Conda 环境，不新增运行依赖。候选计算使用 Float 工作数组，显式保留 f2c 标量返回、除法和平方根的 Double 边界。

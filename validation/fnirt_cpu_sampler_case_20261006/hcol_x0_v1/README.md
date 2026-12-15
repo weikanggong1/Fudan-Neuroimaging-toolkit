@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Python 调用、输入和输出
 
-这是独立诊断记录。正式 FNIRT 默认入口、GPU 路径和当前源码均未因此修改。附带的 [normal_source_control.py](normal_source_control.py)只提取成熟源码的 AST 和函数定义；它不是完整配准入口。
+这是独立诊断记录。正式 FNIRT 默认入口、GPU 路径和当前源码均未因此修改。附带的 [normal_source_control.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_sampler_case_20261006/hcol_x0_v1/normal_source_control.py)只提取成熟源码的 AST 和函数定义；它不是完整配准入口。
 
 | 输入 | 格式和结构 | 含义 |
 |---|---|---|

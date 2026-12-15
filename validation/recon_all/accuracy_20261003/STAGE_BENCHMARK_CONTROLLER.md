@@ -132,4 +132,4 @@ with config_output_path.open("x") as stream:
 
 本包装器没有独立原软件等价命令。annotation对应算法、固定原软件版本/命令链接、六套语义向量及本轮阶段评估范围见[annotation阶段重放](ANNOTATION_STAGE_REPLAY.md)。真实脑图、同输入精度及分步/端到端耗时应随实际stage回执更新，单阶段结果不推广为整例性能。
 
-相关代码：[既有监测](../python_gpu_port/run_monitored.py)、[既有资源与清理](resource_admission.py)、[成熟 annotation 记录](../python_gpu_port/MRIS_CA_LABEL_STATUS.md)。原算法出处为[FreeSurfer mris_ca_label](https://surfer.nmr.mgh.harvard.edu/fswiki/mris_ca_label)，参考 Fischl et al., *Cerebral Cortex* 14, 11–22 (2004)。
+相关代码：[既有监测](../python_gpu_port/run_monitored.py)、[既有资源与清理](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/accuracy_20261003/resource_admission.py)、[成熟 annotation 记录](../python_gpu_port/MRIS_CA_LABEL_STATUS.md)。原算法出处为[FreeSurfer mris_ca_label](https://surfer.nmr.mgh.harvard.edu/fswiki/mris_ca_label)，参考 Fischl et al., *Cerebral Cortex* 14, 11–22 (2004)。

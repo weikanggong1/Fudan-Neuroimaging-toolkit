@@ -14,7 +14,7 @@
 | Python / CLI | `from fnit import FNIT_UKBconnectomePipeline` / `FNIT_UKBconnectomePipeline --help`。 |
 | CPU / GPU | `device="cuda:0"` 在 GPU 上执行 PyTorch 建模、iFOD2/ACT 追踪和矩阵计算，默认允许 TF32。亦可指定 `cpu`。 |
 
-[追踪算子](TRACKING_OPERATORS.md) · [本版端到端实测](../../validation/standard/expanded/connectome117/independent/README.md) · [模板配对](template_pairs.md) · [三种重建来源](recon_backends.md)
+[追踪算子](TRACKING_OPERATORS.md) · [本版端到端实测](../../validation/standard/expanded/connectome117/independent/README.md) · [模板配对](template_pairs.md) · [两种重建来源](recon_backends.md)
 
 ## 1. 功能简介
 
@@ -31,7 +31,7 @@ FNIT重建的native节点和部分atlas的Workbench需求见各模块，不将�
 ```mermaid
 flowchart TD
     A[原始 BIDS DWI] --> B[FNIT TOPUP/EDDY<br/>已有校正结果则复用]
-    T[T1w 或完成的 subject] --> R[provided / 官方 recon-all / FNIT recon-all]
+    T[T1w 或完成的 subject] --> R[provided / FNIT recon-all]
     B --> C[FNIT PyTorch：response / CSD / mtnormalise / FA]
     B --> REG[FNIT DWI–T1 配准]
     R --> REG
@@ -155,7 +155,7 @@ template_pair = TemplatePair(                         # 第一模板为行、第
 | `corrected_dwi` | 否 | 路径/None | `None` | 已校正DWI，须同时给rotated_bvecs。 |
 | `rotated_bvecs` | 否 | 路径/None | `None` | 同一次校正的旋转bvec。 |
 | `eddy_gp_seed` | 否 | int/None | `None` | EDDY GP体素采样种子，与追踪seed独立；None沿用时间种子。 |
-| `recon_backend` | 否 | str | `'auto'` | auto有subject用provided，否则fnit；也可显式freesurfer。 |
+| `recon_backend` | 否 | str | `'auto'` | auto有subject用provided，否则fnit。 |
 | `recon_options` | 否 | Mapping/None | `None` | FNIT重建weights_dir/assets_dir/native程序与线程等。 |
 | `checkpoint_dir` | 否 | 路径/None | `None` | run_bids默认输出下checkpoints；直接调用None关闭core缓存。 |
 | `overwrite` | 否 | bool | `False` | 强制新generation重算，不用于请求模板复用。 |
@@ -283,7 +283,7 @@ JSON和节点表实际格式见 [模板说明](template_pairs.md)。
 | `--corrected-dwi` | `corrected_dwi` | 已校正DWI，须同时给rotated_bvecs。 |
 | `--rotated-bvecs` | `rotated_bvecs` | 同一次校正的旋转bvec。 |
 | `--eddy-gp-seed` | `eddy_gp_seed` | EDDY GP体素采样种子，与追踪seed独立；None沿用时间种子。 |
-| `--recon-backend` | `recon_backend` | auto有subject用provided，否则fnit；也可显式freesurfer。 |
+| `--recon-backend` | `recon_backend` | auto有subject用provided，否则fnit。 |
 | `--recon-options` | `recon_options` | FNIT重建weights_dir/assets_dir/native程序与线程等。 |
 | `--checkpoint-dir` | `checkpoint_dir` | run_bids默认输出下checkpoints；直接调用None关闭core缓存。 |
 | `--overwrite` | `overwrite` | 强制新generation重算，不用于请求模板复用。 |
@@ -393,7 +393,7 @@ tck2connectome tracks.tck atlas_dwi.nii.gz connectome.csv -assignment_radial_sea
 - [UKB-connectomics原流程](https://github.com/sina-mansour/UKB-connectomics)。
 - [MRtrix3源码](https://github.com/MRtrix3/mrtrix3)、[tckgen](https://mrtrix.readthedocs.io/en/latest/reference/commands/tckgen.html)、[tck2connectome](https://mrtrix.readthedocs.io/en/latest/reference/commands/tck2connectome.html)。
 - [ACT论文](https://doi.org/10.1016/j.neuroimage.2012.06.005)、[SIFT2论文](https://doi.org/10.1016/j.neuroimage.2015.06.092)、[MRtrix3论文](https://doi.org/10.1016/j.neuroimage.2019.116137)。
-- [FreeSurfer官方重建说明](https://surfer.nmr.mgh.harvard.edu/fswiki/recon-all)，用于显式选择的官方重建来源。
+- [FreeSurfer官方重建说明](https://surfer.nmr.mgh.harvard.edu/fswiki/recon-all)，用于独立原版对照。
 
 | 资源 | 用途 | 官方来源 | 大小 | SHA-256 | 是否允许 FNIT 再分发 |
 |---|---|---|---|---|---|

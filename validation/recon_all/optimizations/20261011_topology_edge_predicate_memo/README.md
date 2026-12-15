@@ -12,4 +12,4 @@
 
 本次没有提速：冷CLI130.129983→131.456263秒，warm完整候选API8.434330→9.535094秒。每轮351,038次谓词、命中0、缓存250,000项、cap外求值101,038次；完整独特键数未知。峰CPU RSS1,796,235,264→1,836,576,768字节。共享环境单配对只能作为本次观测，完整495次搜索、真实跨候选复用、最终GA、网格质量与原始T1整例均未验收。未运行新官方对照，本实验不使用CUDA，显存指标为`null`。
 
-复现入口为[launch_first_identity_pair.sh](launch_first_identity_pair.sh)、[诊断工具](../../../../tools/benchmark_recon_topology_edge_predicate_cache.py)和[独立导出器](export_metrics.py)。冻结协议和SOURCE_MANIFEST保持测试前字节，协议中的准备状态不代表当前完成状态；完成状态以机器结果和收据为准。
+复现入口为[launch_first_identity_pair.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_topology_edge_predicate_memo/launch_first_identity_pair.sh)、[诊断工具](../../../../tools/benchmark_recon_topology_edge_predicate_cache.py)和[独立导出器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_topology_edge_predicate_memo/export_metrics.py)。冻结协议和SOURCE_MANIFEST保持测试前字节，协议中的准备状态不代表当前完成状态；完成状态以机器结果和收据为准。

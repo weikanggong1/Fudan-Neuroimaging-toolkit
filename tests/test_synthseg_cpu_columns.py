@@ -1,5 +1,4 @@
 """Guard/cache contracts only; no C++ compiler, SGEMM or MRI benchmark."""
-import ast
 import hashlib
 import json
 import os
@@ -36,23 +35,14 @@ def eligible_state(monkeypatch):
 
 
 def test_cpp_bytes_and_numerical_body_preserved():
+    # The original 75e0d53b prototype and the checked-in forward math matched
+    # byte for byte. Pin the accepted sources without shipping a second kernel.
     repository = Path(__file__).resolve().parents[1]
     source = repository / "src/fnit/synthseg_parc/_columns_reuse.cpp"
-    original = repository / "validation/smri_cpu/seg_columns_reuse_20261006/columns_reuse.cpp"
-    assert source.read_bytes() == original.read_bytes()
-    assert len(source.read_bytes()) == 4385
-    assert hashlib.sha256(source.read_bytes()).hexdigest() == builds._SOURCE_SHA
-
-    def tail(path, class_name):
-        tree = ast.parse(path.read_text())
-        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name)
-        fun = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == "forward")
-        first = next(index for index, node in enumerate(fun.body)
-                     if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
-                     and isinstance(node.value.func, ast.Attribute) and node.value.func.attr == "_provider_still_matches")
-        return ast.dump(ast.Module(body=fun.body[first:], type_ignores=[]), include_attributes=False)
-    assert tail(Path(columns.__file__), "_Columns") == tail(
-        repository / "validation/smri_cpu/seg_columns_reuse_v2_20261006/prototype.py", "ColumnsReuse")
+    expected_cpp = "2440abe802f1da2c14bd192f8b0f84c46b6f1f518de1dc9f0dca8429b05a2527"
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == builds._SOURCE_SHA == expected_cpp
+    expected_python = "9cc29bc05600b0115d2ac559da362d03b72042156dd2747e6a0237f836ffedff"
+    assert hashlib.sha256(Path(columns.__file__).read_bytes()).hexdigest() == expected_python
 
 
 @pytest.mark.parametrize("change", [

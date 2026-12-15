@@ -141,7 +141,7 @@ mris_fix_topology -ga -seed 1234 -threads 4 reference_subject lh
 
 [机器可读报告](../../validation/recon_all/optimizations/20261010_topology_ga_ordering/local_contracts.json)
 绑定实际测试的 HEAD 和八个实现／测试／工具文件 SHA。
-[复现脚本](../../validation/recon_all/optimizations/20261010_topology_ga_ordering/run_local_contracts.py)
+[复现脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_topology_ga_ordering/run_local_contracts.py)
 记录合同耗时；源码锚点检查只读固定源，不编译或上传它。
 
 固定 d932 源的透明插桩锚点已通过本地只读核对，8 个源随机调用位置

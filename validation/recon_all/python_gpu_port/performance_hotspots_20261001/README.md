@@ -61,7 +61,7 @@ GPU 测试显式指定 UUID，保留 4 线程、现有 allocator 策略和 TF32 
 
 [`tools/n4_itk/n4_itk.cpp`](../../../../tools/n4_itk/n4_itk.cpp) 第47行固定 ITK 为1线程，外层 `threads=4` 不会覆盖它。第69、80、104行分别执行 N4 拟合、全分辨率 B-spline 场计算和指数/除法输出，目前没有这三部分的同次计时。Python 封装还读写两份临时 float32 raw 图，256³时每份约64 MiB；这证明有读写步骤，尚不能证明它们是主要瓶颈。
 
-[`n4_gpu.py`](../../../../src/fnit/recon_all/n4_gpu.py) 第1–4行已明确采用组织强度残差的平滑乘性场，**不是 ITK N4 的移植**。将它设为默认会改变算法。最小的下一步是给上述三个 `Update` 增加诊断计时，在相同 ITK 构建、输入、拟合参数和硬件下比较1/4线程，保留 float32 输出、uint8 转换及后续 `nu/norm/WM` 回归。没有实测前不更改默认线程或宣称提速。
+[`n4_gpu.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/src/fnit/recon_all/n4_gpu.py) 第1–4行已明确采用组织强度残差的平滑乘性场，**不是 ITK N4 的移植**。将它设为默认会改变算法。最小的下一步是给上述三个 `Update` 增加诊断计时，在相同 ITK 构建、输入、拟合参数和硬件下比较1/4线程，保留 float32 输出、uint8 转换及后续 `nu/norm/WM` 回归。没有实测前不更改默认线程或宣称提速。
 
 已有 [同主机 N4 重放](../n4_same_host_replay_20260930.json)区分了 FNIT/官方实现差异与跨主机差异；它不是本次线程或 GPU 替换实验。N4 参数不能通过减少迭代、拟合层级或提高收敛阈值来换取时间。
 
@@ -141,7 +141,7 @@ GPU 测试显式指定 UUID，保留 4 线程、现有 allocator 策略和 TF32 
 
 生产代码提交为 `c24852054f3321c1142b1ae88fa3d2bf68329bb3`，工作分支为 `recon-all-hotspots-20261001`。最后 CPU/GPU 共用 [快照](final_candidate_source_snapshot.json)归档 SHA-256 为 `098ccb63a3931a4f749710fb76dd9beb4751f7b8b14c0f130fa922f9698b708e`；18 个源码、测试及脚本文件与提交的 SHA 核对一致，见 [绑定](tested_commit_binding.json)。最后 CSR 接入后的 LH 完整配准重放为 [150.171 s](register_final_csr_sub01_lh.json)，输出与保存轨迹一致；这不是与前一轮 168.824 s 配对的性能比较。
 
-第一次空目录整例因启动器未传已声明的 FS_LICENSE 路径，在 mri_em_register 许可检查失败。保留两例失败报告；补齐启动环境后，从原始 T1 和新的空目录重启 `retry1`，没有复制失败目录中的中间结果。sub-01 为 accelerator-a-1/H100 已初始化 CUDA 的 Python API，sub-02 为 compute-a-10 CPU CLI；两者均4线程。配置见 [sub-01](sub01_whole_retry1_config.json)、[sub-02](sub02_whole_retry1_config.json)，使用 [启动器](../run_full_hotspots_launcher.py)及 [只读比较器](../collect_hotspot_whole_comparison.py)。两例均已完成66阶段、138项输出。[当前整例结果](WHOLE_RESULTS.md)采用包含导入、校验、加载、传输及读写的完整命令墙钟：GPU4972.667→4242.884 s（减少14.676%），CPU5295.422→5274.884 s（减少0.388%）。相对优化前GPU严格137/138、CPU138/138；分割与主要脑区统计零差异，唯一GPU统计表头差异见面积累加诊断。GPU同次父子进程采样峰值14.508 GB；整体等效未判定。
+第一次空目录整例因启动器未传已声明的 FS_LICENSE 路径，在 mri_em_register 许可检查失败。保留两例失败报告；补齐启动环境后，从原始 T1 和新的空目录重启 `retry1`，没有复制失败目录中的中间结果。sub-01 为 accelerator-a-1/H100 已初始化 CUDA 的 Python API，sub-02 为 compute-a-10 CPU CLI；两者均4线程。配置见 [sub-01](sub01_whole_retry1_config.json)、[sub-02](sub02_whole_retry1_config.json)，使用 [启动器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/run_full_hotspots_launcher.py)及 [只读比较器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/collect_hotspot_whole_comparison.py)。两例均已完成66阶段、138项输出。[当前整例结果](WHOLE_RESULTS.md)采用包含导入、校验、加载、传输及读写的完整命令墙钟：GPU4972.667→4242.884 s（减少14.676%），CPU5295.422→5274.884 s（减少0.388%）。相对优化前GPU严格137/138、CPU138/138；分割与主要脑区统计零差异，唯一GPU统计表头差异见面积累加诊断。GPU同次父子进程采样峰值14.508 GB；整体等效未判定。
 
 [热点来源与自有替代审计](../../../../docs/recon_all/HOTSPOT_ACCELERATION_AUDIT.md)明确区分原生 Conda 程序、自有 CPU/GPU 计算、成熟替代与待补连续验证的实现。输入、11个权重、102个资产和14个候选程序的大小与 SHA 当前复核差异为0；未读取许可证内容、未下载新数据。参考程序哈希沿用已完成记录，本轮未重新运行官方程序；干净隔离环境验收仍未完成。
 

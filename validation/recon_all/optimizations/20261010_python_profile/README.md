@@ -124,7 +124,7 @@ Python 最终放置后续拆为 `final_white` / `pial_surface` 双侧 exec 组�
 
 这些是**失败运行时间**，没有完成整例的提速倍数。sub07 左侧明确因残余相交拒绝写出，`cuda_oom=false`，右侧 worker 计算完成；半球组未发布完整结果。旧 v4 white/pial 继承关闭缓存，最终组墙钟9350.684秒，不将其当作后续已开缓存 white 子阶段的耗时。原始源码、脚本、输入和资源哈希及52份完整公开收据见 [最终收据](reports/completed_v4/PUBLIC_EXPORT_MANIFEST.json)，机器摘要见 [COMPLETED_V4_SUMMARY.json](COMPLETED_V4_SUMMARY.json)，逐项父阶段墙钟见 [CSV](completed_v4_stage_metrics.csv)。旧运行中检查点和失败产物均保留。
 
-终态pial另外复用已有独立cKDTree/F64三角面几何谓词重新检查：95045顶点、190086面，有**32相交面、35顶点**；两次既有原生参考的同序面和全部坐标均与Python终态相同。具名参数版本的读入/哈希0.128秒、几何计算26.133秒，见[终态复检收据](reports/completed_v4/pial_geometry_recheck.json)。故该输入未通过几何质量门，并非仅因Python源有向标记产生不同计数；没有重跑或复制原生结果进生产。[具名参数诊断器](diagnose_pial_geometry.py)只读冻结终态，与原始T1完整运行分开。
+终态pial另外复用已有独立cKDTree/F64三角面几何谓词重新检查：95045顶点、190086面，有**32相交面、35顶点**；两次既有原生参考的同序面和全部坐标均与Python终态相同。具名参数版本的读入/哈希0.128秒、几何计算26.133秒，见[终态复检收据](reports/completed_v4/pial_geometry_recheck.json)。故该输入未通过几何质量门，并非仅因Python源有向标记产生不同计数；没有重跑或复制原生结果进生产。[具名参数诊断器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_python_profile/diagnose_pial_geometry.py)只读冻结终态，与原始T1完整运行分开。
 
 显存同期进程树归属均未知，峰值保留`null`；采样请求0.5秒，实际最大间隔11.925/11.523秒，失败查询6/11次。共享整卡峰44.141/45.084GB包括其他进程，不能判为候选峰值，也没有20,000,000,000字节整例通过证据。原版程序清单为空和Python启动审计通过只覆盖实际执行到失败的部分；后续未运行阶段仍只有源码审核，干净环境及系统文件/库审计未验证。
 

@@ -45,9 +45,9 @@ corrected_result = TorchEDDY(
 
 输入和输出保持 [EDDY 功能说明](../../../../docs/eddy/README.md) 的完整公开结构：校正 NIfTI shape 与原 DWI 相同；`data.eddy_rotated_bvecs` 为 3×N；`data.eddy_parameters` 每帧 16 列，为六个运动参数（mm/rad）和十个二次 EC 参数；`data.eddy_outlier_map` 为 N×Z，b0 行为零；另含离群强度、报告、相对/绝对运动 RMS 和 QC。缺少必需文件、网格/帧数不匹配或非法参考帧会报错。
 
-内部 `fsl_rotation_matrix(angles)` 的唯一参数 `angles` 为 `(...,3)` PyTorch tensor，三列按 x/y/z 弧度排序；返回同设备、同 dtype 的 `(...,3,3)`，采用 FSL 的 `Rx Ry Rz` 顺序。拒绝的候选采用局部精度例外，默认全局 TF32 保留。实验 patch 见 [candidate_rotation_v1.patch](candidate_rotation_v1.patch) 和 [candidate_fused_v2.patch](candidate_fused_v2.patch)。
+内部 `fsl_rotation_matrix(angles)` 的唯一参数 `angles` 为 `(...,3)` PyTorch tensor，三列按 x/y/z 弧度排序；返回同设备、同 dtype 的 `(...,3,3)`，采用 FSL 的 `Rx Ry Rz` 顺序。拒绝的候选采用局部精度例外，默认全局 TF32 保留。实验 patch 见 [candidate_rotation_v1.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/candidate_rotation_v1.patch) 和 [candidate_fused_v2.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/candidate_fused_v2.patch)。
 
-候选曾给 EDDY stage 指纹加入 `numerical_revision`，使 EDDY 重算而复用同输入 TOPUP/已完成解剖结果；该修改随候选撤回。[候选阶段回归](experiment_cache_candidate_v2.py) 与已有 BIDS 回归共 13 项通过。所有候选测试位于本实验目录，只能对下述冻结候选源运行，未加入产品测试；实验文件名不进入默认 pytest 自动搜集，显式指定冻结源和文件才运行。
+候选曾给 EDDY stage 指纹加入 `numerical_revision`，使 EDDY 重算而复用同输入 TOPUP/已完成解剖结果；该修改随候选撤回。[候选阶段回归](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/experiment_cache_candidate_v2.py) 与已有 BIDS 回归共 13 项通过。所有候选测试位于本实验目录，只能对下述冻结候选源运行，未加入产品测试；实验文件名不进入默认 pytest 自动搜集，显式指定冻结源和文件才运行。
 
 十例当前审计见 [raw_contract_audit_v1.json](raw_contract_audit_v1.json)：实际重读 110 个冻结 raw 文件 SHA-256，全部匹配。两侧 TOPUP 打包数组/affine、acqparams、EDDY index 一致；每例 DWI/bval/bvec 均为 102 帧，参考帧属于 b<100 的 b0，掩膜保留 AP 网格。AP/PA 打包继续按已披露的 AP-first header 直接保留 voxel；本次原 JSON 的 `.0266003` 与 legacy stage `.0266` 单列，不通过改 metadata 提高当前 oracle 指标。
 
@@ -116,7 +116,7 @@ CON03 将参考帧设为 0。内部旋转构造对应 `TOPUP::MovePar2Matrix` / 
 
 ### 固定官方参数的隔离 oracle
 
-[fixed_render_v3.json](fixed_render_v3.json) 固定官方 TOPUP coefficients、EDDY parameters、outlier-free 输入帧、acqparams 与 mask，对六个真实 b0 渲染；不运行优化器。实际执行脚本为 [frozen_probe_v3.py](frozen_probe_v3.py)，源 SHA 见 [source_snapshots.json](source_snapshots.json)。结果由 FSL CPU 输出约束。
+[fixed_render_v3.json](fixed_render_v3.json) 固定官方 TOPUP coefficients、EDDY parameters、outlier-free 输入帧、acqparams 与 mask，对六个真实 b0 渲染；不运行优化器。实际执行脚本为 [frozen_probe_v3.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/frozen_probe_v3.py)，源 SHA 见 [source_snapshots.json](source_snapshots.json)。结果由 FSL CPU 输出约束。
 
 | 对照 | CON01 脑内 b0 RMSE | CON03 脑内 b0 RMSE |
 |---|---:|---:|
@@ -210,7 +210,7 @@ CON03 v1 的退化不限于 outlier 不同切片：[只读隔离](outlier_isolat
 - `fixed_render_v3`：确认 Euler matrix TF32 的固定参数渲染误差；局部 render 和暖 ABBA 证据保留，未替代完整优化验收。
 - `rotation_candidate_v1`：两例完整 EDDY pair；CON01 改善、CON03 退化，拒绝生产。
 - `rotation_candidate_v2`：成熟 periodic fused sampler + rotation，两例各补一臂；CON01 改善、CON03 进一步退化，拒绝生产。最后控制器 49253 exit0、数据比较完成，无剩余 GPU 作业。
-- 候选回归：[CPU 58 passed/16 CUDA skipped](CPU_regression_v2.log)；[CUDA EDDY+旋转 61 passed](GPU_regression_v2.log)；[CUDA B=2/padding/短轴/SciPy/coeff-gradient 回退 4 passed](GPU_sampler_regression_v1.log)；[CPU BIDS/cache 13 passed](CPU_cache_regression_v2.log)。这些回归验证候选兼容性，未代替真实精度门槛。测试分别为 [rotation](experiment_rotation_candidate_v1.py)、[cache](experiment_cache_candidate_v2.py)、[sampler](experiment_sampler_cuda_v1.py)，限定对应冻结候选源。
+- 候选回归：[CPU 58 passed/16 CUDA skipped](CPU_regression_v2.log)；[CUDA EDDY+旋转 61 passed](GPU_regression_v2.log)；[CUDA B=2/padding/短轴/SciPy/coeff-gradient 回退 4 passed](GPU_sampler_regression_v1.log)；[CPU BIDS/cache 13 passed](CPU_cache_regression_v2.log)。这些回归验证候选兼容性，未代替真实精度门槛。测试分别为 [rotation](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/experiment_rotation_candidate_v1.py)、[cache](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/experiment_cache_candidate_v2.py)、[sampler](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_01/experiment_sampler_cuda_v1.py)，限定对应冻结候选源。
 - 最终只提交本目录的诊断、反证、复现工具和图；`bids.py`、`geometry.py`、`spline.py` 均恢复起点科学版本，EDDY 缓存 revision 没有进入生产。源快照、失败启动及成功重试 lineage 均保留于 [source_snapshots.json](source_snapshots.json) 和对应报告。
 
 所有新增科学输出位于服务器新根 `/data/workspaces/fnit_connectome_accuracy_20261003_v1/task_01`；源快照运行时冻结。原始 NIfTI、权重、许可证及旧结果没有改写；本仓库只收聚合 JSON、复现工具与脑图。

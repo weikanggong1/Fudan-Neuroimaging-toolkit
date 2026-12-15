@@ -31,7 +31,7 @@ different text and length, so the whole files differ. Native
 `mris_extract_main_component` loaded both Python outputs and found one
 component in each. A single-voxel synthetic case also matched a fresh native
 surface exactly and is retained as
-[`test_tessellate_gpu.py`](test_tessellate_gpu.py).
+[`test_tessellate_gpu.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/test_tessellate_gpu.py).
 
 The CUDA path was then replayed in three paired trials on `accelerator-a-1` H100 GPU 1
 (`CUDA_VISIBLE_DEVICES=1`, logical `cuda:0`). Both hemispheres again had

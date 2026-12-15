@@ -63,7 +63,7 @@ python -m fnit.recon_all.segstats_wmparc_python \
 
 三个位置参数对应 `subject`、LUT、`output`。CLI 使用默认 `brainvol_stats` 和 `stiv`；自定义这两个输入时使用 Python API。
 
-独立完整回归的重现入口为 [verify_single_voxel_stats_real.py](../../validation/fmri/public_ten_20261003/verify_single_voxel_stats_real.py)。它绑定本轮 CON04 与上述固定新/旧模块 SHA；实际测量的 v1 源码保留在 [producer 归档](../../validation/fmri/public_ten_20261003/frozen_harnesses/verify_single_voxel_stats_real_v1.py)，当前 CLI 另加强了警告、失败退出码与受保护目录检查。
+独立完整回归的重现入口为 [verify_single_voxel_stats_real.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/verify_single_voxel_stats_real.py)。它绑定本轮 CON04 与上述固定新/旧模块 SHA；实际测量的 v1 源码保留在 [producer 归档](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/frozen_harnesses/verify_single_voxel_stats_real_v1.py)，当前 CLI 另加强了警告、失败退出码与受保护目录检查。
 
 ```bash
 frozen_source_directory=/data/fnit/frozen_source_1128

@@ -19,8 +19,8 @@
 已有完整结果时核验并复用，随后输出双侧32,492顶点时序与91,282灰坐标CIFTI。
 默认使用 `preproc`，也可明确选择经过ICA-AROMA的 `clean`。
 
-重建来源支持FNIT新重建、用户已有subject目录/ZIP，以及显式官方FreeSurfer参考。
-生产示例采用 `fnit` 或 `provided`；兼容的 `freesurfer` 分支实际执行官方recon-all，只用于独立benchmark。
+解剖来源支持由 FNIT 新建重建结果，或读取已有的 subject 目录或 ZIP。
+已有结果使用 `provided`，没有结果时使用 `fnit`。如需与原版重建比较，请先在独立参考环境中运行，再将产物提供给 FNIT。
 FNIT重建使用PyTorch/Numba和Conda中独立编译的native节点；皮层采样使用Workbench，
 所以本流程仍有CPU/C++阶段，不能称为全GPU或全部纯PyTorch。
 
@@ -41,12 +41,10 @@ flowchart TD
     A1 --> C0{recon_all 来源}:::decision
     C0 -->|provided| C1[只读已有 subject/ZIP<br/>检查 orig、white、pial、mid、sphere]:::fnit
     C0 -->|fnit| C2[FNIT 重建<br/>左右解剖与表面阶段缓存]:::fnit
-    C0 -->|freesurfer 参考| C3[仅独立 benchmark<br/>不作为 FNIT 运行时依赖]:::fnit
 
     B0 --> D0[体表几何准备<br/>white/pial/midthickness/thickness/sulc]:::fnit
     C1 --> D0
     C2 --> D0
-    C3 --> D0
     D0 --> D1[建立 native sphere 与 sphere.reg<br/>核验顶点/三角拓扑]:::fnit
 
     subgraph REG[球面注册，可按左右半球并行]
@@ -213,7 +211,7 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
 | `fsnative_to_t1w` | 否 | 4×4数组/路径/None | `None` | 正向fsnative scanner-RAS→源T1w scanner-RAS，单位mm。 |
 | `parallel` | 否 | bool | `True` | 左右半球独立准备、注册和投影可并行。 |
 | `cpu_threads` | 否 | int/None | `None` | 总CPU线程预算；None读取OMP_NUM_THREADS或Torch当前预算。 |
-| `recon_all_backend` | 否 | str/None | `None` | 省略时有recon_all即provided，否则fnit；freesurfer仅独立参考实验。 |
+| `recon_all_backend` | 否 | str/None | `None` | 仅接受 `fnit` 或 `provided`。省略时有 recon_all 则选 provided，否则选 fnit。 |
 | `recon_all_output_dir` | 否 | 路径/None | `None` | 生成/复制并补面的持久目录，与只读输入分开。 |
 | `recon_all_options` | 否 | dict/None | `None` | 所选重建backend公开选项，见下表。 |
 | `t1w_image` | 否 | 路径/None | `None` | 明确同源T1w；已有volume时须匹配其SourceT1w。 |
@@ -225,16 +223,15 @@ surface_result = FNIT_fMRISurface_pipeline(                 # 从原始MRI完成
 | `recon_all_options` 键 | 适用来源 | 含义 |
 |---|---|---|
 | weights_dir / assets_dir | fnit | 已核验的模型与图谱目录。 |
-| native_bin_dir | 三者 | 独立native程序目录。 |
-| threads | fnit / freesurfer | 重建CPU预算，默认4。 |
+| native_bin_dir | fnit / provided | 独立native程序目录。 |
+| threads | fnit | 重建 CPU 线程预算，默认 4。 |
 | hemisphere_workers | fnit | 左右重建工作数。 |
 | cuda_allocator_cache | fnit | 是否保留CUDA allocator缓存。 |
 | native_optimizations | fnit | 原生节点优化策略。 |
 | profile_stages | fnit | 是否保存阶段profiling。 |
-| mris_expand_command | 三者 | 缺中层面时使用的独立扩面程序路径。 |
+| mris_expand_command | fnit / provided | 缺中层面时使用的独立扩面程序路径。 |
 | fsnative_to_t1w | provided | 与入口相同的正向世界变换；两处同时给出须一致。 |
-| fs_license | 三者 | 作者许可文件路径；仅记录路径，不读取内容展示。 |
-| command / recon_all_command | freesurfer参考 | 官方recon-all命令，仅独立参考环境。 |
+| fs_license | fnit / provided | 作者许可文件路径；仅记录路径，不读取内容展示。 |
 
 自动volume仅在该run所有volume影像、变换及sidecar均不存在时运行。
 残缺结果为 `partial`、来源或几何不符为 `invalid`，保留文件并报告原因。
@@ -346,7 +343,7 @@ Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型�
 | `--reconstruction` | `reconstruction` | rec筛选。 |
 | `--echo` | `echo` | echo筛选。 |
 | `--recon-all` | `recon_all` | provided输入：已有subject目录或ZIP，保持只读。 |
-| `--recon-all-backend` | `recon_all_backend` | 省略时有recon_all即provided，否则fnit；freesurfer仅独立参考实验。 |
+| `--recon-all-backend` | `recon_all_backend` | 有 `--recon-all` 时默认为 `provided`，否则默认为 `fnit`。 |
 | `--recon-all-output-dir` | `recon_all_output_dir` | 生成/复制并补面的持久目录，与只读输入分开。 |
 | `--recon-all-options-json` | `recon_all_options` | 所选重建backend公开选项，见下表。 |
 | `--surface-assets-dir` | `hcp_assets_dir` | 安装器准备的HCP/fsLR与TemplateFlow资源根目录。 |
@@ -370,7 +367,7 @@ Python及CLI的volume后端默认仍为SynthMorph；该默认需要额外模型�
 | `--mni-template`, `--mni-brain-mask` | volume_options | 自动volume的模板/脑mask。 |
 | `--recon-all-weights-dir`, `--recon-all-assets-dir`, `--recon-all-native-bin-dir` | recon_all_options | FNIT重建资源。 |
 | `--recon-all-threads`, `--mris-expand-command` | recon_all_options | 重建预算/补面程序。 |
-| `--freesurfer-recon-all-command`, `--fs-license` | recon_all_options | 官方参考命令/个人许可路径。 |
+| `--fs-license` | recon_all_options | 所选重建或中层表面程序所需的许可路径。 |
 
 CLI默认与Python一致：preproc、CUDA0、自动volume、左右并行。
 `--threads` 为总CPU预算；`--serial-hemispheres` 将parallel设为False。
@@ -409,7 +406,7 @@ wb_command -metric-mask atlas.func.gii atlas_roi.shape.gii final.func.gii
 | fsLR32k目标与中层面 | 目标球面及 `-area-surfs` 面积校正。 |
 | individual/atlas ROI | 原生及atlas的 `-metric-mask`。 |
 | CIFTI组装 | NiWorkflows1.14.4 `_create_cifti_image`，独立参考源码见详细报告。 |
-| `recon_all_backend="freesurfer"` | 官方 `recon-all -i T1w.nii.gz -sd subjects -s sub-01 -all`；仅参考环境。 |
+| 独立重建对照 | 仅在原版参考环境中执行 `recon-all -i T1w.nii.gz -sd subjects -s sub-01 -all`。 |
 
 已实现原生投影、填补、ROI、面积重采样和CIFTI组装。
 本轮同输入控制复用FNIT自身重建/MSM；它只验证采样，不能验证重建或球面配准质量。
@@ -569,6 +566,7 @@ NRMSE使用全部91,282灰坐标，恒定时序仍保留；不筛零值或拟合
 |---|---|---|---|
 | 2026-10-04 | `140c3739` | 参考来源/输入覆盖保护。 | 原冻结MRI保持；77项相关合同通过。 |
 | 2026-10-04 | `cc940273`＋source_v1 | 稳健参考连续链和同输入皮层采样控制。 | [两例报告](../../validation/fmri/reference_alignment_20261004/surface/SURFACE_ALIGNMENT.md)。 |
+| 2026-12-15 | 当前 | 移除显式官方重建启动分支，已有重建仍可通过 provided 读取。 | [十人实测](../../validation/standard/expanded/fmriprep/README.md) |
 | 2026-10-03 | `1128bc52` | 自动volume与三种重建来源接通。 | [十例正式报告](../../validation/fmri/threeway_20261004/final10/REPORT.md)。 |
 | 2026-10-02 | `81f1bb3` | 公共采样接口接入连续链。 | [历史连续链](../../validation/fmri/e2e_latest/README.md)。 |
 

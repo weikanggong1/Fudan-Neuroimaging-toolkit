@@ -4,7 +4,7 @@
 
 修正 CPU 三线性采样的运算顺序：不取导数时按原 plain 的差值混合顺序计算；取导数时保留原 partial 中三个左项的 Double 提升及 Float32 存储。在同一真实体积和16,128个坐标上，两模式的值、有效性及三个导数均与原生结果逐位一致。
 
-本目录提供已验证的独立候选 [candidate_cpu_sampler.py](candidate_cpu_sampler.py)。FNIRT 默认注册链尚未接入，GPU代码未修改。实际执行源码与公开源码仅模块说明不同，剩余完整 AST 相同；两个 SHA 分列于 [manifest](manifest.public.json)。
+本目录提供已验证的独立候选 [candidate_cpu_sampler.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_sampler_case_20261006/candidate_cpu_sampler.py)。FNIRT 默认注册链尚未接入，GPU代码未修改。实际执行源码与公开源码仅模块说明不同，剩余完整 AST 相同；两个 SHA 分列于 [manifest](manifest.public.json)。
 
 ## 2. Python 调用、输入与输出
 

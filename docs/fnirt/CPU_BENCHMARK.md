@@ -310,6 +310,6 @@ python tools/plot_fnirt_invwarp_cpu_public.py \
 ## 原软件、许可与参考
 
 - 官方 [FNIRT 参数与算法说明](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/fnirt/user_guide.html)。
-- 原实现 [FSL FNIRT](https://git.fmrib.ox.ac.uk/fsl/fnirt)；相关原始源码及哈希见 [`_vendor_fsl`](../../src/fnit/_vendor_fsl/README.md)。
+- 原实现 [FSL FNIRT](https://git.fmrib.ox.ac.uk/fsl/fnirt)；相关原始源码及哈希见 [`licenses/fsl`](../../licenses/fsl/README.md)。
 - Andersson, Jenkinson & Smith, *Non-linear registration, aka spatial normalisation*, TR07JA2 (2007)。
 - 派生实现和隔离参考受 [FSL Software Licence 6.0](../../licenses/FSL-6.0.txt) 约束；本轮不复制发布参考影像或官方二进制。

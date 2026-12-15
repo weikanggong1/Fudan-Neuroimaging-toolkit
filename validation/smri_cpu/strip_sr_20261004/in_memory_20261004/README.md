@@ -91,9 +91,9 @@ runner 采样的驻留进程树线程峰值分别为 17、51，包含运行库�
 
 ## 复现脚本及参数
 
-- [prepare_jobs.py](prepare_jobs.py)：`--server-root` 为现场 FNIT 统一入口，`--output` 为新的私密 plan 文件；预置已验收的冻结来源、输入、权重和参考 SHA，生成两个 CPU job，不加载体素或运行网络。
-- [worker.py](worker.py)：`--config` 为该 feature 的私密配置，`--output` 为必须尚不存在的产物目录；按独立阶段执行一次默认物化 API、保存同次全部输出、复用保存参考比较并检查前后来源。原始路径只写私密报告。
-- [collect_public.py](collect_public.py)：`--server-root` 与上述一致；仅汇出完成的两项 scalar/hash 白名单到 stdout，不读取影像数组或再推理。
+- [prepare_jobs.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/strip_sr_20261004/in_memory_20261004/prepare_jobs.py)：`--server-root` 为现场 FNIT 统一入口，`--output` 为新的私密 plan 文件；预置已验收的冻结来源、输入、权重和参考 SHA，生成两个 CPU job，不加载体素或运行网络。
+- [worker.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/strip_sr_20261004/in_memory_20261004/worker.py)：`--config` 为该 feature 的私密配置，`--output` 为必须尚不存在的产物目录；按独立阶段执行一次默认物化 API、保存同次全部输出、复用保存参考比较并检查前后来源。原始路径只写私密报告。
+- [collect_public.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/strip_sr_20261004/in_memory_20261004/collect_public.py)：`--server-root` 与上述一致；仅汇出完成的两项 scalar/hash 白名单到 stdout，不读取影像数组或再推理。
 
 执行仍使用既有 `queue_runner_v3.py` 的共享 `compute-a-10.cpu8.lock`、8 线程和相同 affinity。它排除等锁时间，记录 GNU time、进程树采样和输出存在性；保留已经完成的 receipt，不自动重复 API。新服务器工作区和产物的索引别名分别为 `W/task1_memory_v1`、`R/task1_memory_v1`。公共报告没有命令、绝对服务器路径、凭据、原被试 ID、影像或模型。
 

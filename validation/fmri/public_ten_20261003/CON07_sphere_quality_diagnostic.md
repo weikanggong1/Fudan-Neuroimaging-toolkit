@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Python 调用、输入与输出
 
-独立脚本为 [`diagnose_sphere_overlap_real.py`](diagnose_sphere_overlap_real.py)。它使用 nibabel 读取已有 FreeSurfer 三角表面与 GIFTI，调用实际冻结 `face_area_normals(..., signed_sphere=True)` 的 CPU 判据，并以相同保存坐标在 NumPy float64 中计算 `cross(b-a,c-a)·a`。前者保留原函数精度，后者只用于独立检查，不改变原网格。
+独立脚本为 [`diagnose_sphere_overlap_real.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/diagnose_sphere_overlap_real.py)。它使用 nibabel 读取已有 FreeSurfer 三角表面与 GIFTI，调用实际冻结 `face_area_normals(..., signed_sphere=True)` 的 CPU 判据，并以相同保存坐标在 NumPy float64 中计算 `cross(b-a,c-a)·a`。前者保留原函数精度，后者只用于独立检查，不改变原网格。
 
 ```python
 import json

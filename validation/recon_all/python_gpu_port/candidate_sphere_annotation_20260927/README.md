@@ -17,7 +17,7 @@ python -m fnit.recon_all.sphere_standard_run \
 mris_sphere -threads 4 -seed 1234 CANDIDATE/surf/lh.inflated CANDIDATE/surf/lh.sphere
 ```
 
-Python 使用该 scratch 目录中的源码快照，`OMP_NUM_THREADS`、`MKL_NUM_THREADS`、`NUMBA_NUM_THREADS` 均为 4。实际运行的 `sphere_standard_run.py` 与 `sphere_standard_line_search.py` SHA-256 分别为 `7544ccb77153a7ac242b88d1c9752bdd08ce5765ba483cd644a4075e94e90405` 和 `8777cb96ca93ad0584d34e3f2d2f13827b1302dbaf600fc9454fdd39cd323296`，与此仓库文件一致。[audit.py](audit.py) 接受 `候选被试 官方被试 输出JSON` 三个参数，只读比较文件哈希、同索引坐标与面、`sulc`，若注释存在还比较逐顶点标签。
+Python 使用该 scratch 目录中的源码快照，`OMP_NUM_THREADS`、`MKL_NUM_THREADS`、`NUMBA_NUM_THREADS` 均为 4。实际运行的 `sphere_standard_run.py` 与 `sphere_standard_line_search.py` SHA-256 分别为 `7544ccb77153a7ac242b88d1c9752bdd08ce5765ba483cd644a4075e94e90405` 和 `8777cb96ca93ad0584d34e3f2d2f13827b1302dbaf600fc9454fdd39cd323296`，与此仓库文件一致。[audit.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/candidate_sphere_annotation_20260927/audit.py) 接受 `候选被试 官方被试 输出JSON` 三个参数，只读比较文件哈希、同索引坐标与面、`sulc`，若注释存在还比较逐顶点标签。
 
 ## 逐顶点结果
 

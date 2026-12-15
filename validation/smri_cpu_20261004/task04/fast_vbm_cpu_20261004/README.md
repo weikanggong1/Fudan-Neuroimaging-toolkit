@@ -115,7 +115,7 @@ taskset -c 3,7,11,15,19,23,27,31 python -m fnit.cli fast-vbm \
 
 ## 3. 官方参考与独立评分
 
-FNIRT 参考入口 [vbm_reference.py](../vbm_reference.py) 的参数是 `--image`（原始 T1）、`--template`（GM 模板）、`--reference-mask`（模板 mask）、`--synthstrip-weights`（checkpoint）、`--threads`（默认 8）、`--output-dir`（新输出目录）。它在独立、已配置许可的原软件环境中依次执行下面的命令：
+FNIRT 参考入口 [vbm_reference.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_reference.py) 的参数是 `--image`（原始 T1）、`--template`（GM 模板）、`--reference-mask`（模板 mask）、`--synthstrip-weights`（checkpoint）、`--threads`（默认 8）、`--output-dir`（新输出目录）。它在独立、已配置许可的原软件环境中依次执行下面的命令：
 
 ```bash
 mri_synthstrip -i subject01_T1w.nii.gz -o T1_brain.nii.gz \
@@ -132,7 +132,7 @@ fslmaths T1_GM_to_template_GM.nii.gz -mul T1_GM_JAC_nl.nii.gz \
   T1_GM_to_template_GM_mod.nii.gz -odt float
 ```
 
-SynthMorph 参考入口 [vbm_synthmorph_reference.py](../vbm_synthmorph_reference.py) 的 `--upstream` 是完成上述 SynthStrip/FAST/FLIRT 的官方目录，`--template` 和 `--weights` 是模板/deform 权重，`--threads` 默认 8，`--output-dir` 必须为新目录。可选 `--reuse-native-field` 只重放原版场的后处理，不能作为神经网络推理时间。脚本独立将 FLIRT forward matrix 转为 world LTA，检查斜切源网格八角点与 LTA 回读，再执行：
+SynthMorph 参考入口 [vbm_synthmorph_reference.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_synthmorph_reference.py) 的 `--upstream` 是完成上述 SynthStrip/FAST/FLIRT 的官方目录，`--template` 和 `--weights` 是模板/deform 权重，`--threads` 默认 8，`--output-dir` 必须为新目录。可选 `--reuse-native-field` 只重放原版场的后处理，不能作为神经网络推理时间。脚本独立将 FLIRT forward matrix 转为 world LTA，检查斜切源网格八角点与 LTA 回读，再执行：
 
 ```bash
 mri_synthmorph register -m deform -e 256 -r 0.5 -n 7 -j 8 \
@@ -146,7 +146,7 @@ fslmaths T1_GM_to_template_GM.nii.gz -mul T1_GM_JAC_nl.nii.gz \
   T1_GM_to_template_GM_mod.nii.gz -odt float
 ```
 
-[vbm_compare.py](../vbm_compare.py) 从已完成产物评分，不重跑模型。`--candidate` 指向 FNIT 13 图目录，`--reference` 是官方目录；Morph 仅有三幅标准空间图时，`--reference-native` 指向官方原空间 10 图目录。`--template`、`--reference-mask` 定义独立评分区域，`--scope` 明确是否同算法，`--output` 是 JSON 路径。
+[vbm_compare.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_compare.py) 从已完成产物评分，不重跑模型。`--candidate` 指向 FNIT 13 图目录，`--reference` 是官方目录；Morph 仅有三幅标准空间图时，`--reference-native` 指向官方原空间 10 图目录。`--template`、`--reference-mask` 定义独立评分区域，`--scope` 明确是否同算法，`--output` 是 JSON 路径。
 
 ```bash
 python validation/smri_cpu_20261004/task04/vbm_compare.py \
@@ -224,7 +224,7 @@ FNIRT warped/mod GM 脑内积分体积差分别为 **+0.009263% / −0.003708%**
 
 原版保存的 Morph warp extension 对 source geometry 有舍入，解析后的 affine 最大元素误差为 **0.000761012 mm**。第一次参考后处理使用这段舍入 geometry；最终重放**同一个原版 RAS 场**，改用实际 moving/fixed NIfTI geometry，没有重跑网络或使用候选输出。上表使用修正后的参考。
 
-[vbm_validate_conversion.py](../vbm_validate_conversion.py) 在全部 **902,629** 目标体素、真实斜切源网格上，将独立 FSL relative field 回转为源坐标，与官方 Surfa `disp_crs` oracle 比较：世界分量最大差 **2.26×10⁻⁵ mm**、RMSE **5.33×10⁻⁶ mm**，向量最大差 **2.66×10⁻⁵ mm**。通过预先固定的分量 max≤10⁻³ mm、RMSE≤10⁻⁴ mm 门槛。参数分别是 `--moving`（实际源 GM）、`--fixed`（模板）、`--original-ras-field`（原版场）、`--fsl-relative-field`（独立适配器的场）、`--output`（JSON）。
+[vbm_validate_conversion.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_validate_conversion.py) 在全部 **902,629** 目标体素、真实斜切源网格上，将独立 FSL relative field 回转为源坐标，与官方 Surfa `disp_crs` oracle 比较：世界分量最大差 **2.26×10⁻⁵ mm**、RMSE **5.33×10⁻⁶ mm**，向量最大差 **2.66×10⁻⁵ mm**。通过预先固定的分量 max≤10⁻³ mm、RMSE≤10⁻⁴ mm 门槛。参数分别是 `--moving`（实际源 GM）、`--fixed`（模板）、`--original-ras-field`（原版场）、`--fsl-relative-field`（独立适配器的场）、`--output`（JSON）。
 
 ## 6. 差异原因与下一步
 
@@ -234,7 +234,7 @@ FNIRT warped/mod GM 脑内积分体积差分别为 **+0.009263% / −0.003708%**
 
 **Jacobian**：FNIT 共同后处理采用 `det(I + d residual_fsl/d target_fsl)`，其中残差剥离 FLIRT 仿射；内点中心差分，边界单侧差分。原版 FNIRT `--jout` 使用 spline 导数，原版 `fnirtfileutils --withaff` 才追加 affine 的 Jacobian。[FNIRT 官方文档](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/fnirt/user_guide.html)
 
-[vbm_jacobian_diagnostic.py](../vbm_jacobian_diagnostic.py) 用**同一原版 FNIRT 系数场**导出不含 affine 的密集残差，不重跑配准，再单独比较导数定义：
+[vbm_jacobian_diagnostic.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_jacobian_diagnostic.py) 用**同一原版 FNIRT 系数场**导出不含 affine 的密集残差，不重跑配准，再单独比较导数定义：
 
 | 脑内比较 | MAE | RMSE | max |
 |---|---:|---:|---:|
@@ -255,7 +255,7 @@ FNIRT warped/mod GM 脑内积分体积差分别为 **+0.009263% / −0.003708%**
 
 ![标准空间 warped GM、Jacobian、modulated GM 与差值](figures/standard_vbm.png)
 
-[vbm_figure.py](../vbm_figure.py) 接收 `--candidate-fnirt`、`--candidate-morph`、`--reference-fnirt`、`--reference-morph` 四个产物目录，以及 `--template`、`--reference-mask`、`--output-dir`，输出两幅 PNG 和色条/切片说明 JSON。绘图使用已有 Matplotlib；没有增加运行时依赖。
+[vbm_figure.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu_20261004/task04/vbm_figure.py) 接收 `--candidate-fnirt`、`--candidate-morph`、`--reference-fnirt`、`--reference-morph` 四个产物目录，以及 `--template`、`--reference-mask`、`--output-dir`，输出两幅 PNG 和色条/切片说明 JSON。绘图使用已有 Matplotlib；没有增加运行时依赖。
 
 `build_public_report.py --collected PRIVATE.json --output report.public.json` 从已收集的私密运行记录生成公开 JSON；只保留指标、相对源码 SHA、配置和命令的文件名。不会调用推理或读取 MRI。
 

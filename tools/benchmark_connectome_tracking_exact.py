@@ -15,10 +15,10 @@
       --fod /path/to/real/fod.nii.gz \\
       --five-tissue /path/to/real/5tt.nii.gz \\
       --gmwmi /path/to/real/gmwmi.nii.gz \\
-      --n-seeds 1000 --batch-size 1000 --seed 0 --device cuda:0 \\
+      --n-seeds 1000 --seed 0 --device cuda:0 \\
       --repeats 3 --output /path/to/run/tracking_exact.json --profile
 
---compile-arc 对两版一同生效；比较未编译实现时省略此参数。
+使用当前追踪实现的自动批量和拒绝采样策略。
 --cold 单列每版首次调用，不能消除共享 FOD、CUDA 和编译缓存的顺序影响。
 --save-tck 保存每次实际输出；TCK 转换不计入 tracking 或 D2H。
 """
@@ -453,7 +453,6 @@ def parse_args(argv: list[str] | None = None):
     parser.add_argument("--baseline-commit", help="可选：调用者已核对的基线 commit 标签")
     parser.add_argument("--candidate-commit", help="可选：调用者已核对的候选 commit 标签")
     parser.add_argument("--n-seeds", type=int, default=1000, help="真实 GMWMI 播种次数")
-    parser.add_argument("--batch-size", type=int, default=8192, help="两版相同的并行播种批量")
     parser.add_argument("--seed", type=int, default=0, help="两版相同的 PyTorch 随机种子")
     parser.add_argument("--device", default="cuda:0", help="显式 CPU 或 CUDA 设备")
     parser.add_argument("--repeats", type=int, default=3,
@@ -462,7 +461,6 @@ def parse_args(argv: list[str] | None = None):
     parser.add_argument("--warmup-seeds", type=int, default=128,
                         help="小规模预热播种数；0禁用预热；不计入全量计时")
     parser.add_argument("--cold", action="store_true", help="在预热前单列每版首次调用")
-    parser.add_argument("--compile-arc", action="store_true", help="两版统一编译 arc 概率核")
     parser.add_argument("--memory-budget-gb", type=float, default=20.,
                         help="十进制 GB；Torch allocator 使用预算的90%%，其余留给上下文")
     parser.add_argument("--save-tck", type=Path, help="可选：逐次 TCK 输出目录")
@@ -477,7 +475,7 @@ def parse_args(argv: list[str] | None = None):
             parser.error("--baseline-fod-module and --candidate-fod-module must be supplied together")
         if args.fod_module is not None:
             parser.error("--fod-module cannot be combined with paired FOD modules")
-    for name in ("n_seeds", "batch_size", "repeats", "profile_seeds"):
+    for name in ("n_seeds", "repeats", "profile_seeds"):
         if getattr(args, name) < 1:
             parser.error("--" + name.replace("_", "-") + " must be positive")
     if args.warmup < 0 or args.warmup_seeds < 0 or not 0 < args.memory_budget_gb <= 20:
@@ -502,8 +500,6 @@ def main() -> int:
     device = torch.device(args.device)
     if device.type not in ("cpu", "cuda"):
         raise ValueError("this benchmark supports CPU and CUDA devices")
-    if args.compile_arc and device.type != "cuda":
-        raise ValueError("--compile-arc requires CUDA")
     modules, fods = load_source_pairs(
         args.baseline_tracking, args.candidate_tracking, args.fod_module,
         baseline_fod_path=args.baseline_fod_module,
@@ -540,10 +536,9 @@ def main() -> int:
               "five_tissue_affine": device_affines["five_tissue"],
               "gmwmi": device_tensors["gmwmi"]}
     options = {"n_seeds": args.n_seeds, "lmax": 8, "five_tissue_spacing_mm": spacing,
-               "seed": args.seed, "batch_size": args.batch_size, "arc_proposals": 16,
+               "seed": args.seed,
                "max_length_mm": 250., "min_length_mm": None, "step_mm": None,
-               "max_angle_degrees": 45., "cutoff": .1, "power": .5,
-               "compile_arc": args.compile_arc}
+               "max_angle_degrees": 45., "cutoff": .1, "power": .5}
     source_paths = {"baseline_tracking": args.baseline_tracking,
                     "candidate_tracking": args.candidate_tracking,
                     "baseline_fod": Path(fods["baseline"].__file__).resolve(),

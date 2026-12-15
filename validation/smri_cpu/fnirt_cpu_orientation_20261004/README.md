@@ -4,7 +4,7 @@
 
 **候选未采纳，默认生产源码保持基点。** NEWIMAGE 对正 affine determinant 的 NIfTI 先在内部翻转 X；FNIT CPU 原方向平滑存在 FP32 累计顺序差。隔离候选补上这一步，使既有真实 `224×288×288` GM 平滑图与官方逐值相同，但本轮完整 GM-FNIRT 配对的最终官方误差扩大。完整 nonlinear estimation 仍未达到官方等价。
 
-候选代码与测试保存在 [rejected_candidate.patch](rejected_candidate.patch)，不进入默认运行路径。CUDA 保留原分支；本地实际 RTX 3060 测试证明未调用 CPU helper。父任务在完整 CPU 退化后明确取消候选的完整 GPU 回归，故没有完整 GPU 回归或速度结论。
+候选代码与测试保存在 [rejected_candidate.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/rejected_candidate.patch)，不进入默认运行路径。CUDA 保留原分支；本地实际 RTX 3060 测试证明未调用 CPU helper。父任务在完整 CPU 退化后明确取消候选的完整 GPU 回归，故没有完整 GPU 回归或速度结论。
 
 ## 固定输入、源码与运行
 
@@ -46,7 +46,7 @@
 
 ## 复现及完整性测试
 
-[run_cpu_pair.sh](run_cpu_pair.sh) 保留实际运行命令；[run_stage.py](run_stage.py) 保存系数、warped GM、pull、nonlinear Jacobian、full pull Jacobian 五类 NIfTI 和完整 QC。[compare_stage.py](compare_stage.py) 比较全部图；[extract_slices.py](extract_slices.py) 提取显示切片与全 mask 色限；[plot_stage.py](plot_stage.py) 本地绘图。
+[run_cpu_pair.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/run_cpu_pair.sh) 保留实际运行命令；[run_stage.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/run_stage.py) 保存系数、warped GM、pull、nonlinear Jacobian、full pull Jacobian 五类 NIfTI 和完整 QC。[compare_stage.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/compare_stage.py) 比较全部图；[extract_slices.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/extract_slices.py) 提取显示切片与全 mask 色限；[plot_stage.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_cpu_orientation_20261004/plot_stage.py) 本地绘图。
 
 ```bash
 # 只在独立诊断 checkout 上应用已拒绝候选；默认生产保留原路径。

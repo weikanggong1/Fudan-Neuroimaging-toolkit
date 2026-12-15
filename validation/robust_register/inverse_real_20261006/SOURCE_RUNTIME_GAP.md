@@ -36,7 +36,7 @@
 
 本次只把现有输出交给原冻结 scorer；原控制器没有改标为成功。仿射内部 API 时钟、counter 数值、flags receipt 和 RSS 均 **NA**，不从 source 预期或进程时钟重建。成功持久化的刚性 counter=26、flags 门通过，score 的 flags 和 19+518 前后源/输出门通过；仍不能宣称原全部 runtime 门已经验证。
 
-[metadata_shape_fix.patch](metadata_shape_fix.patch) 只展示后续报告字段的一行显式 `int` 适配，未作用于原冻结源码。局部 JSON 对象合同复现该类型错误并验证值/类型/roundtrip；没有重新运行任何 MRI。
+[metadata_shape_fix.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/inverse_real_20261006/metadata_shape_fix.patch) 只展示后续报告字段的一行显式 `int` 适配，未作用于原冻结源码。局部 JSON 对象合同复现该类型错误并验证值/类型/roundtrip；没有重新运行任何 MRI。
 
 ## 最小后续定位建议（本次未进行）
 

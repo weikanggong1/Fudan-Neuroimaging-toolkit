@@ -447,7 +447,7 @@ intensity model 或通用 `--inwarp`。TBSS 预设在直接配准时可选，dMR
 2203.11 和 warpfns 2203.0，受
 [`FSL Software Licence, Release 6.0`](../../licenses/FSL-6.0.txt) 约束，仅用于该许可
 允许的非商业用途。本项目不是官方 FSL 发布。上游版本、commit 和文件哈希见
-[`_vendor_fsl`](../../src/fnit/_vendor_fsl/README.md)。
+[`_vendor_fsl`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/src/fnit/_vendor_fsl/README.md)。
 
 ### 参考文献
 

@@ -190,12 +190,9 @@ def test_lambda_gamma_update_matches_expected_gaussian_squared_errors(noise):
     np.testing.assert_allclose(np.asarray(actual['lambda_log'][0]).ravel(), digamma(shape) - np.log(rate), rtol=1e-12)
 
 
-def test_explicit_legacy_pca_preserves_previous_initialization_scale():
-    data, options = _data(), _options('PCA_legacy')
-    _, posterior, constants = flica_vb.flica_init_params(data, options)
-    gram = sum(dd * (y.T @ y) for dd, y in zip(constants['DD'], data))
-    eigenvalues = np.linalg.eigvalsh(gram)[::-1][:2]
-    np.testing.assert_allclose(np.linalg.norm(posterior['H'], axis=1), eigenvalues, rtol=1e-12)
+def test_retired_pca_scale_is_rejected():
+    with pytest.raises(ValueError, match="initH"):
+        flica_vb.flica_init_params(_data(), _options("PCA_legacy"))
 
 
 @pytest.mark.parametrize('variance', [[1., 2.], [1., 0., 2.], [np.inf], [np.nan], [-1.]])

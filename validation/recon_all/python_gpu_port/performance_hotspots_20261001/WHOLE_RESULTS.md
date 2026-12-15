@@ -55,7 +55,7 @@ GPU父子进程同时NVML采样峰值14,508,097,536字节（14.508 GB），旧�
 
 ## 复现与更新记录
 
-使用 [GPU配置](sub01_whole_retry1_config.json)、[CPU配置](sub02_whole_retry1_config.json)和 [启动器](../run_full_hotspots_launcher.py)：
+使用 [GPU配置](sub01_whole_retry1_config.json)、[CPU配置](sub02_whole_retry1_config.json)和 [启动器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/run_full_hotspots_launcher.py)：
 
 ```bash
 # 配置中的input是原始T1；output与diagnostic_root须为新目录。

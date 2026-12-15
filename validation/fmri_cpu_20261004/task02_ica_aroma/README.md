@@ -18,7 +18,7 @@ PICA 当前公开接口读取 NIfTI 路径，非线性固定为 `pow3`；这两�
 
 现场确认 FSL 6.0.7.22、MELODIC 2601.1 的 `h46763b2_0` 包及 `fsl_regfilt/fslroi/fslmaths/fslstats` 可读。原作者文件从已有独立 benchmark 外部目录读取。Python 3 兼容文件只删除 `future` 导入，并将 `past.utils.old_div` 替换为 `operator.truediv`；原文件和兼容文件均单独记录 SHA。三张掩膜已记录大小和 SHA。该外部目录没有许可文件，本任务不复制发布原源码或资源。
 
-新测量使用 [benchmark.py](benchmark.py)。私有 manifest 留在仓库外，包含匿名 dataset alias 和实际输入路径；公开报告只有输入、源码和适配器 SHA、形状、核组、线程和聚合数值。调用示例：
+新测量使用 [benchmark.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri_cpu_20261004/task02_ica_aroma/benchmark.py)。私有 manifest 留在仓库外，包含匿名 dataset alias 和实际输入路径；公开报告只有输入、源码和适配器 SHA、形状、核组、线程和聚合数值。调用示例：
 
 ```bash
 # 协调者给出 FNIT_ENV_PREFIX、FNIT_WORKSPACE、PRIVATE_MANIFEST、CPU_SET。

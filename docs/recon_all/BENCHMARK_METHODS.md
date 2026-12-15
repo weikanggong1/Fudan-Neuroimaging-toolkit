@@ -12,7 +12,7 @@
 
 本轮前后均设置 PyTorch 与支持该选项的原生程序为 4 线程；没有全局限制 Numba、BLAS 或 OpenMP。Numba 默认可用线程在 accelerator-a-1 为 128、compute-a-10 为 192，不能将这两例描述成整个进程仅使用四线程。硬件、库版本及运行进程的线程环境保存在逐主机 JSON 中。
 
-[GPU 启动器](../../validation/recon_all/python_gpu_port/performance_20260930/launch_full_recon_gpu.sh)使用九个路径/资源参数和一个汇总路径：`python_bin` 为主页 Conda Python，`code_root` 为固定源码的 `src/`，`input_t1` 为原始 T1，`subject` 为不存在的输出目录，`weights`/`assets` 为已校验资源，`gpu_index` 为 NVML 物理 GPU 编号，`sample_csv` 为采样表，`run_log` 为 stdout/stderr，`run_summary` 为退出码、采样最大值、次数和外层时间。启动器查询该编号的 UUID，同时用于 CUDA 可见设备和显存采样；逻辑设备为 `cuda:0`。`FS_LICENSE` 只传许可证路径。每一行分别记录父进程、当时的子进程和两者合计字节数；不同时间的峰值不相加。采样循环睡眠 2 秒，查询耗时使实际间隔略长，连续峰值未获保证。
+[GPU 启动器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20260930/launch_full_recon_gpu.sh)使用九个路径/资源参数和一个汇总路径：`python_bin` 为主页 Conda Python，`code_root` 为固定源码的 `src/`，`input_t1` 为原始 T1，`subject` 为不存在的输出目录，`weights`/`assets` 为已校验资源，`gpu_index` 为 NVML 物理 GPU 编号，`sample_csv` 为采样表，`run_log` 为 stdout/stderr，`run_summary` 为退出码、采样最大值、次数和外层时间。启动器查询该编号的 UUID，同时用于 CUDA 可见设备和显存采样；逻辑设备为 `cuda:0`。`FS_LICENSE` 只传许可证路径。每一行分别记录父进程、当时的子进程和两者合计字节数；不同时间的峰值不相加。采样循环睡眠 2 秒，查询耗时使实际间隔略长，连续峰值未获保证。
 
 ```bash
 python_bin=/data/conda/envs/fnit/bin/python  # 已安装 FNIT 的 Conda Python
@@ -31,9 +31,9 @@ bash validation/recon_all/python_gpu_port/performance_20260930/launch_full_recon
   "$gpu_index" "$sample_csv" "$run_log" "$run_summary"
 ```
 
-[CPU 启动器](../../validation/recon_all/python_gpu_port/performance_20260930/launch_full_recon_cpu.sh)使用同样的路径参数，省去 `gpu_index` 和 `sample_csv`。两个启动器都在被试目录已存在时失败；重建失败仍保存外层退出码，成功不表示官方数值复现通过。运行期间不改写启动器或源码快照。
+[CPU 启动器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20260930/launch_full_recon_cpu.sh)使用同样的路径参数，省去 `gpu_index` 和 `sample_csv`。两个启动器都在被试目录已存在时失败；重建失败仍保存外层退出码，成功不表示官方数值复现通过。运行期间不改写启动器或源码快照。
 
-[已初始化 CUDA API 脚本](../../validation/recon_all/python_gpu_port/run_initialized_cuda_api.py)先设置 `--threads`，再在 `--device`（默认 `cuda:0`）保留一个 float32 元素并调用真实 API。两个位置参数为原始 T1 与空输出目录；`--weights-dir`、`--assets-dir` 必填，`--threads` 默认 4。完成后另存 `run-api-invocation.json`，含调用方式、计时、CUDA 预初始化状态、启动线程预算、四字节保留张量与脚本哈希；失败时抛异常，侧车仅在成功后写出。已有 CUDA 缓存的调用方保留可用 allocated/reserved 统计；关闭缓存的运行不能把统计接口返回的 0 写成零显存。非默认逻辑 `cuda:1` 的错误路径探针只验证指定设备统计，不代表整例重建。
+[已初始化 CUDA API 脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/run_initialized_cuda_api.py)先设置 `--threads`，再在 `--device`（默认 `cuda:0`）保留一个 float32 元素并调用真实 API。两个位置参数为原始 T1 与空输出目录；`--weights-dir`、`--assets-dir` 必填，`--threads` 默认 4。完成后另存 `run-api-invocation.json`，含调用方式、计时、CUDA 预初始化状态、启动线程预算、四字节保留张量与脚本哈希；失败时抛异常，侧车仅在成功后写出。已有 CUDA 缓存的调用方保留可用 allocated/reserved 统计；关闭缓存的运行不能把统计接口返回的 0 写成零显存。非默认逻辑 `cuda:1` 的错误路径探针只验证指定设备统计，不代表整例重建。
 
 `279e09f` 已完成的整例包装器在首次小张量后、进入 FNIT 时才设置四线程。`e036f57` 的第三次 GPU 尝试将设置提前，但 Talairach 子进程仍启动失败；随后从另一新空目录完成了显式 UUID 的整例。缓存、模块加载及小张量对照记录在[启动诊断](../../validation/recon_all/python_gpu_port/performance_20260930/startup_e036f57/README.md)。不能将失败尝试的秒数计为提速，或仅凭线程设置后的某次成功认定 CUDA OOM 已修复。
 

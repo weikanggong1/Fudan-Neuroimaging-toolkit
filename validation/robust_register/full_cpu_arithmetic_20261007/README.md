@@ -6,7 +6,7 @@
 
 **公开适配器的冷启动和同实例热启动，在这个真实案例上各通过原有 20/20 项检查。** 本次重新运行的两条官方命令与此前官方输出比较，也通过 20/20 项检查。 两阶段的 133 点位移、共享采样器 warp 差异、非零支持集差异均为 0；两份 mapped MGH 的 13 个头字段均相同。LTA 增量矩阵还有约 `1e-14` 的文本解析尾数差。
 
-这是独立 CPU 验收候选。生产 `fnit.robust_register` 仍提供准备态函数；GEMS 默认与 GPU 分支没有替换。[CPU 适配器](cpu_experiment_adapter.py)和[命令行包装](run_cpu_experiment.py)随本报告提供；它们从完整 FNIT checkout 加载已验收的实验源码，不是已安装 wheel 中的生产注册 API。其它输入与 GPU 回归仍待完成。
+这是独立 CPU 验收候选。生产 `fnit.robust_register` 仍提供准备态函数；GEMS 默认与 GPU 分支没有替换。[CPU 适配器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/full_cpu_arithmetic_20261007/cpu_experiment_adapter.py)和[命令行包装](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/full_cpu_arithmetic_20261007/run_cpu_experiment.py)随本报告提供；它们从完整 FNIT checkout 加载已验收的实验源码，不是已安装 wheel 中的生产注册 API。其它输入与 GPU 回归仍待完成。
 
 ```mermaid
 flowchart TD
@@ -200,7 +200,7 @@ mri_robust_register --mov official/rigid.header.mgz --dst fixed_target_mask.mgz 
 
 ### 之前观测版的记录
 
-此前插入内核观测与运行库身份检查的完整 pair 为 14.851893 秒，独立恢复评分为 0.193140 秒；这些不是本次正常 API 时钟。原评分读取把 MGH 大端 Float32 直接交给 `torch.from_numpy`，恢复评分精确复用[成熟字节序修复](../rigid_affine_20261006/score_byteorder_recovery.py)的 `dtype=np.float32`。原失败保留，单独评分通过 20/20。
+此前插入内核观测与运行库身份检查的完整 pair 为 14.851893 秒，独立恢复评分为 0.193140 秒；这些不是本次正常 API 时钟。原评分读取把 MGH 大端 Float32 直接交给 `torch.from_numpy`，恢复评分精确复用[成熟字节序修复](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/rigid_affine_20261006/score_byteorder_recovery.py)的 `dtype=np.float32`。原失败保留，单独评分通过 20/20。
 
 正常 API 的冷、热输出已经一次生成并保存。随后 benchmark 包装先后出现自有监督模块的显式导入遗漏、惰性质心模块库存为 `None`，以及关闭 reader 实例后才评分导致相对导入失效。这些是 benchmark 入口错误，公开适配器的数学和生命周期没有改动；官方两条命令的成功输出也保留。最终评分使用仍存活的 reader 实例，只读取已经保存的 12 个输出文件，完成三组评分；没有重新配准、重跑官方或重新 JIT。
 

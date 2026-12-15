@@ -12,7 +12,7 @@ On frozen `fs_sub01` inputs, all **88/88 lines** matched native text exactly
 across bilateral aparc, aparc.a2009s and aparc.DKTatlas white tables and
 bilateral aparc pial tables. See the
 [report](anatomical_stats_global_cpu_report.json) and
-[probe](experimental/anatomical_stats_global_probe.py).
+[probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/anatomical_stats_global_probe.py).
 
 The four bilateral BA/exvivo calls have no `-cortex` option. Their all-vertex
 area uses the total surface area and their headers omit mean thickness. With

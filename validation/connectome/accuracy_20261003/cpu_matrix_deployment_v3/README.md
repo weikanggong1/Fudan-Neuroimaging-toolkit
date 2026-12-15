@@ -97,5 +97,5 @@ CON03 新 [case report](sub-CON03/report.json) SHA 为 `ca9b7b68bb28a091b62679a2
 ## 7. 代码与参考入口
 
 - [公共分析工具](../../../../tools/analyze_connectome_accuracy_cohort.py)、[新增 focused tests](../../../../tests/connectome/test_accuracy_optional_baseline_timing.py)、[原严格绑定 tests](../../../../tests/connectome/test_accuracy_cohort_bindings.py)。
-- [实测 v3 控制器源码](run_cpu_matrix_analysis_v3.py)、[本轮总精度说明](../../../../docs/connectome/ACCURACY_OPTIMIZATION_20261003.md)。
+- [实测 v3 控制器源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/cpu_matrix_deployment_v3/run_cpu_matrix_analysis_v3.py)、[本轮总精度说明](../../../../docs/connectome/ACCURACY_OPTIMIZATION_20261003.md)。
 - 矩阵与轨迹定义继续来自 [原矩阵工具](../../../../tools/benchmark_connectome_raw_cohort_envelope.py) 和 [原轨迹工具](../../../../tools/benchmark_connectome_tracking_population.py)；本修复没有新的科学方法或原软件代码复制。

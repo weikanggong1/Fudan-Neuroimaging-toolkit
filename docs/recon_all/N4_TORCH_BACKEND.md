@@ -59,7 +59,7 @@ python -m fnit.recon_all.input_n4_chain \
 
 ## 6．近期更新与旧接口
 
-2026-10-09修复入口复用bug：以前输入链仍指向 `n4_gpu.run()` 的平滑残差算法；现指向完整 `n4_itk_torch_experimental.correct_volume()`。旧近似仅保留独立实验函数和直接结构测试，不能称为ITK N4或用于recon-all输出。旧近似的历史误差/耗时不再作为本版结果，Git历史可查。
+2026-10-09，输入链改用 `n4_itk_torch_experimental.correct_volume()` 完成 N4 校正。后续清理移除了已被替代的组织残差平滑近似。
 
 ## 7．参考
 

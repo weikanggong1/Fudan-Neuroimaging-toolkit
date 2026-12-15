@@ -6,7 +6,7 @@
 
 **同输入阶段与CPU/GPU整例验收通过；整合源码绑定及发布记录见 [ROOT_REVIEW.json](ROOT_REVIEW.json) 和 [总表](../README.md)。** 新独立Conda环境安装尚未执行；不能把已有Conda/GCC编译通过写成全新环境安装通过。完整官方CPU速度目标仍未通过。
 
-实际源码是 `70ad6537`；准备worker是 `41ede608`。原预声明 [PLAN](PLAN.json) SHA `6daa84b1…` 和35项 [准备清单](MANIFEST.json) 保留为执行前记录，不用新结果覆盖旧声明。最新结果由 [build_summary.py](build_summary.py) 机械重算 [RESULTS.json](RESULTS.json)，不导入模型/影像软件，不运行新科学计算。09facd3e的原88项清单保留为 `RESULTS_MANIFEST_09facd3e.json`；当前清单见 `RESULTS_MANIFEST.json`。本次收尾只更新三份说明文字，计算17源、PLAN与原科学报告保持原字节；范围见 `DOCUMENTATION_FINALIZATION.json`。
+实际源码是 `70ad6537`；准备worker是 `41ede608`。原预声明 [PLAN](PLAN.json) SHA `6daa84b1…` 和35项 [准备清单](MANIFEST.json) 保留为执行前记录，不用新结果覆盖旧声明。最新结果由 [build_summary.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_integration_20261006/build_summary.py) 机械重算 [RESULTS.json](RESULTS.json)，不导入模型/影像软件，不运行新科学计算。09facd3e的原88项清单保留为 `RESULTS_MANIFEST_09facd3e.json`；当前清单见 `RESULTS_MANIFEST.json`。本次收尾只更新三份说明文字，计算17源、PLAN与原科学报告保持原字节；范围见 `DOCUMENTATION_FINALIZATION.json`。
 
 ## 2. 输入、输出、调用与参数
 

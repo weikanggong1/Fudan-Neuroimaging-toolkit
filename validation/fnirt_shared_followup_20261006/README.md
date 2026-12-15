@@ -15,7 +15,7 @@
 
 ## 2. Python 调用、输入和输出
 
-成功算术入口为 [pcg_arithmetic_cli.py](source/pcg_arithmetic_cli.py)。第二点入口为 [assembly_shared_v2.py](source/assembly_shared_v2.py)。两者均使用已有公开 GM/FLIRT/template/mask 和前序有限共享状态，输入数据未重新生成。
+成功算术入口为 [pcg_arithmetic_cli.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_shared_followup_20261006/source/pcg_arithmetic_cli.py)。第二点入口为 [assembly_shared_v2.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_shared_followup_20261006/source/assembly_shared_v2.py)。两者均使用已有公开 GM/FLIRT/template/mask 和前序有限共享状态，输入数据未重新生成。
 
 | 入口/参数 | 输入意义与格式 | 输出 |
 |---|---|---|
@@ -35,7 +35,7 @@
 
 ## 3. 命令行复现与所有控制
 
-完整已执行调度见 [run_arithmetic_cli.sh](source/run_arithmetic_cli.sh)、[run_probe_v3.sh](source/run_probe_v3.sh)。服务器固定目录、环境 prefix 和已有冻结目录保持原位。重新运行必须另取新目录；代码中的历史 runner 保存原命令，不应覆盖已有测量。
+完整已执行调度见 [run_arithmetic_cli.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_shared_followup_20261006/source/run_arithmetic_cli.sh)、[run_probe_v3.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_shared_followup_20261006/source/run_probe_v3.sh)。服务器固定目录、环境 prefix 和已有冻结目录保持原位。重新运行必须另取新目录；代码中的历史 runner 保存原命令，不应覆盖已有测量。
 
 ```bash
 # 下面变量分别指向已绑定的当前源码、原共享状态和独立原生算术程序。
@@ -68,7 +68,7 @@ PCG 保留零初值、FP64、未预条件 `norm(r)/norm(b) <= 1e−3`、上限 5
 
 原软件为已绑定的 FSL 6.0.7.4 / FNIRT 2203。复用 [前序共享探针](../fnirt_pcg_shared_state_20261004/README.md) 的 A/RHS/diag、真实向量及观察器；**本轮未重新调用 FNIRT 配准或原生 cost function**。DotProduct/NormFrobenius 是内部算术，没有独立官方 CLI。
 
-[build_arithmetic_cli.py](source/build_arithmetic_cli.py) 生成自有 C++ 转发/stdio 协议，包含原 observer 的现场 headers，并链接同四个冻结对象与 FSL 库。原生进程不导入 NumPy/Torch；父进程只传 FP64 向量并接收标量。生产不得依赖该程序或安装 FSL。
+[build_arithmetic_cli.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_shared_followup_20261006/source/build_arithmetic_cli.py) 生成自有 C++ 转发/stdio 协议，包含原 observer 的现场 headers，并链接同四个冻结对象与 FSL 库。原生进程不导入 NumPy/Torch；父进程只传 FP64 向量并接收标量。生产不得依赖该程序或安装 FSL。
 
 | 实际记录 | 普通 LOCAL shared bridge | 成功独立 C++ observer context |
 |---|---|---|

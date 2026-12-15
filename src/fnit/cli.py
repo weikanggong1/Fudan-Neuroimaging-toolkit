@@ -659,8 +659,8 @@ def main(argv=None):
     wmh.add_argument('--threads', type=int, default=1)
     wmh.add_argument('--crop', action='store_true')
     wmh.add_argument('--no-cudnn-tf32', action='store_true', help='Use FP32 CUDA convolutions')
-    wmh.add_argument('--full-view-blocks', action=argparse.BooleanOptionalAction, default=True,
-                     help='Process the full CUDA decoder in spatial slabs without cropping')
+    wmh.add_argument('--full-view-blocks', action='store_true', default=True,
+                     help='Accepted for compatibility. Full-view CUDA inference always uses slabs.')
     wmh.add_argument('--save_lesion_probabilities', '--save-lesion-probabilities', action='store_true')
     wmh.add_argument('--weights', help='official checkpoint file or containing directory')
     synthseg = commands.add_parser('synthseg', help='33-class T1 segmentation and soft volumes')
@@ -851,8 +851,8 @@ def main(argv=None):
     connectome.add_argument('--atlas-dwi',
                             help='integer atlas in DWI RAS world coordinates')
     connectome.add_argument('--freesurfer-subject-dir', help='completed recon-all subject directory')
-    connectome.add_argument('--recon-backend', choices=('auto', 'provided', 'freesurfer', 'fnit'),
-                            default='auto', help='anatomy source: supplied subject or explicit reconstruction backend')
+    connectome.add_argument('--recon-backend', choices=('auto', 'provided', 'fnit'),
+                            default='auto', help='use a completed subject or run FNIT reconstruction')
     connectome.add_argument('--recon-options', help='JSON object with backend resources and thread options')
     connectome.add_argument('--template-pairs', help='JSON list of user-provided first/second surface or volume templates')
     connectome.add_argument('--assignment-radius', type=float, default=4.0,

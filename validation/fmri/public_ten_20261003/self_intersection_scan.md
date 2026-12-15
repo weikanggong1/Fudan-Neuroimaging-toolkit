@@ -60,7 +60,7 @@ quality_report = run(
 
 `maximum_pairs_per_block` 控制单块候选规模。若一个面片本身就超过该设置，仍查询该组的完整面片集合；报告记录实际最大块。完整遍历没有全局候选预算截断。时间预算在各查询块及判定间检查，正在执行的单次 SciPy 查询完成后才能响应；未完成扫描不发布零相交结论。
 
-[run_complete_self_scan_cohort.py](run_complete_self_scan_cohort.py) 为同一十例逐一等待已保存的重建比较，再串行调用上述工具。它读取具名目录，不启动或改动 MRI 流程；执行前只读检查原重建比较 worker，存在该 worker 时继续等待。每个扫描 worker 设置四线程；其他服务器任务仍可能同时运行，因此这不是整台服务器的总线程上限。
+[run_complete_self_scan_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/run_complete_self_scan_cohort.py) 为同一十例逐一等待已保存的重建比较，再串行调用上述工具。它读取具名目录，不启动或改动 MRI 流程；执行前只读检查原重建比较 worker，存在该 worker 时继续等待。每个扫描 worker 设置四线程；其他服务器任务仍可能同时运行，因此这不是整台服务器的总线程上限。
 
 | cohort 配置字段 | 输入与含义 |
 |---|---|

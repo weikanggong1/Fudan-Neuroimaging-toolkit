@@ -46,7 +46,7 @@
 
 [过程监测](context_v13_monitor.json) / [采样 CSV](context_v13_gpu_samples.csv)记录 443.640291 s，含整命令验证而非一次阶段；1,169 样本、失败 0、最大间隔 2.318978 s。进程树采样峰值仍为 13,103,005,696 字节；Torch 全命令累计 allocated / reserved 峰值仍为 9,268,777,984 / 12,272,533,504 字节。采样不证明连续峰值上界。[单次初始化](context_bootstrap_v13.json)通过，没有模型自动重试；此前失败日志保留，原因未确认。
 
-真实最终三平面图已从 v13 新 GPU 与新 Conda 输出生成，采用 canonical RAS 的矢状/冠状/轴位，展示两条检查图、不同体素及全域 RAS 误差，不使用掩膜。影像只存于用户私有输出目录，不进入 Git；生成脚本为 [visualize.py](visualize.py)，`--reference-label` / `--candidate-label` 只改变图注。旧 v4 脑图属于旧版本，最终脑图用于最新连续链。
+真实最终三平面图已从 v13 新 GPU 与新 Conda 输出生成，采用 canonical RAS 的矢状/冠状/轴位，展示两条检查图、不同体素及全域 RAS 误差，不使用掩膜。影像只存于用户私有输出目录，不进入 Git；生成脚本为 [visualize.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261002_parallel/task_05/visualize.py)，`--reference-label` / `--candidate-label` 只改变图注。旧 v4 脑图属于旧版本，最终脑图用于最新连续链。
 
 ## 历史已执行证据：v4
 
@@ -107,13 +107,13 @@ CUDA 完整中心/边缘控制点单元回归与成熟 CPU 参考逐元素一致
 
 ## 复现
 
-[benchmark.py](benchmark.py)接受 JSON：`cases`（各含 `id`,`subject`）、`assets`,`native_bin`,`official_bin`,`output`,`code_commit`，mode 为 operators / inverse / reference / all。[context_validation.py](context_validation.py)将单次分阶段 CUDA 初始化、14 项测试、两例算子、完整阶段 AB/BA 置于同一进程；初始化失败立即停止，完整模型逐次重建，sub01 GPU→Conda、sub02 Conda→GPU。整个命令外层持锁和监测。
+[benchmark.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261002_parallel/task_05/benchmark.py)接受 JSON：`cases`（各含 `id`,`subject`）、`assets`,`native_bin`,`official_bin`,`output`,`code_commit`，mode 为 operators / inverse / reference / all。[context_validation.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261002_parallel/task_05/context_validation.py)将单次分阶段 CUDA 初始化、14 项测试、两例算子、完整阶段 AB/BA 置于同一进程；初始化失败立即停止，完整模型逐次重建，sub01 GPU→Conda、sub02 Conda→GPU。整个命令外层持锁和监测。
 
-[stage_benchmark.py](stage_benchmark.py)另需 `weights`，mode 为 stage / stage-conda / baseline，output 必须是新目录。`stage` 与 `stage-conda` 都只复制 orig/crop/aff，重新运行完整两次网络前向和各自完整后处理，可做完整阶段对照；`baseline` 是冻结 deform/LTA 的隔离原生后处理计时，范围不同。完整阶段还记录自产 deform 与冻结 deform 数值差、资源 SHA、实际 Torch/interop 线程和 CPU affinity。文件系统与 JIT 缓存没有清空，不宣称无缓存冷启动。
+[stage_benchmark.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261002_parallel/task_05/stage_benchmark.py)另需 `weights`，mode 为 stage / stage-conda / baseline，output 必须是新目录。`stage` 与 `stage-conda` 都只复制 orig/crop/aff，重新运行完整两次网络前向和各自完整后处理，可做完整阶段对照；`baseline` 是冻结 deform/LTA 的隔离原生后处理计时，范围不同。完整阶段还记录自产 deform 与冻结 deform 数值差、资源 SHA、实际 Torch/interop 线程和 CPU affinity。文件系统与 JIT 缓存没有清空，不宣称无缓存冷启动。
 
 所有性能命令须在同一共用本地文件锁内顺序执行，进程启动前绑定物理 GPU UUID，OMP/BLAS/Numba/Torch 总线程预算 4。用项目已有 [run_monitored.py](../../../python_gpu_port/run_monitored.py) 包装记录过程树显存。环境为 Torch 2.5.1 / CUDA 11.8 / Triton 3.1.0；冷启动诊断先建立同设备单元素 CUDA 上下文，不隐藏失败、自动重试或改变精度。[bootstrap.json](bootstrap.json)保留实际诊断结果；[早期 CPU JIT 后首次 CUDA 分配失败原始日志](unit_cold_failure.log)保留 2 failed / 3 passed，失败发生在首次 GPU 张量建立处；原因未确认，未计入速度测量。原 GPFS 锁返回 ENOLCK 的尝试未执行被测命令；后续统一使用共用本地文件锁。
 
-[visualize.py](visualize.py)提供三平面检查图与全域位移误差图，固定中间切片、误差色限 1e-4 mm；只输出用户指定私有目录，影像不进入公开仓库。真实最终脑图已从 v13 连续链结果产生并保存在用户私有输出目录。
+[visualize.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261002_parallel/task_05/visualize.py)提供三平面检查图与全域位移误差图，固定中间切片、误差色限 1e-4 mm；只输出用户指定私有目录，影像不进入公开仓库。真实最终脑图已从 v13 连续链结果产生并保存在用户私有输出目录。
 
 ## 版本记录
 

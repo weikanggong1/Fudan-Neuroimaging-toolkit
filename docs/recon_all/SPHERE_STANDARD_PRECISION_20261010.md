@@ -167,7 +167,7 @@ v6两组写出坐标均与本轮原参考的两个重复完全相同。原文件
 
 ![标准球面修复前后与参考残余翻折](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/standard_precision_v6/sub07-sse-float-full-v6/sphere_error.png)
 
-图将完整同索引球面距离映射到自产inflated的surface RAS Y/Z；显示每8个顶点中的1个，所有误差与翻折计数使用完整网格。红色为原参考与修复候选共同的全部2932个负面，不是新增差异。显示色标截断在10 mm，实际最大值仍保存在完整报告；[图像与输入SHA](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/standard_precision_v6/sub07-sse-float-full-v6/sphere_error.json)及[复现绘图程序](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/plot_standard_sphere_error.py)可核对。
+图将完整同索引球面距离映射到自产inflated的surface RAS Y/Z；显示每8个顶点中的1个，所有误差与翻折计数使用完整网格。红色为原参考与修复候选共同的全部2932个负面，不是新增差异。显示色标截断在10 mm，实际最大值仍保存在完整报告；[图像与输入SHA](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/standard_precision_v6/sub07-sse-float-full-v6/sphere_error.json)及[复现绘图程序](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/plot_standard_sphere_error.py)可核对。
 
 旧GPU观察器曾把缓存环境写成`0`，实际是cacheoff：758.009秒完整观察墙钟、591.837秒末段不能标作常规GPU耗时。新freeze彻底unset该变量。观察器含逐步SHA/JSON/检查点写入，其墙钟不用于宣布整例提速；本页不是原始T1整例，也未判整体指标等效。局部翻折图见[末态质量页](SPHERE_OVERLAP_FULL_STOP_20261010.md)。
 

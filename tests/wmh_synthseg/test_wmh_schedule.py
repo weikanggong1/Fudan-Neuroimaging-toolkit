@@ -65,6 +65,28 @@ def test_vectorized_zoom_keeps_first_double_step_and_axis_rounding(device):
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
+def test_unblocked_full_view_rejected_before_loading_weights(monkeypatch):
+    monkeypatch.setattr(pipeline, "resolve_weights", lambda *a, **kw: pytest.fail("unexpected weights"))
+    with pytest.raises(ValueError, match="full_view_blocks must be True"):
+        WMHSynthSeg(full_view_blocks=False)
+
+
+def test_cli_has_one_full_view_mode(monkeypatch, capsys):
+    from fnit import cli
+
+    calls = []
+    monkeypatch.setattr(cli, "_run_wmh", lambda args: calls.append((args.full_view_blocks, args.crop)))
+    base = ["wmh-synthseg", "-i", "input.nii", "-o", "output.nii"]
+    cli.main(base)
+    cli.main(base + ["--full-view-blocks"])
+    cli.main(base + ["--crop"])
+    with pytest.raises(SystemExit) as error:
+        cli.main(base + ["--no-full-view-blocks"])
+    assert error.value.code == 2
+    assert "--no-full-view-blocks" in capsys.readouterr().err
+    assert calls == [(True, False), (True, False), (True, True)]
+
+
 def test_default_full_view_and_packed_size():
     assert inspect.signature(WMHSynthSeg).parameters["full_view_blocks"].default is True
     skip = torch.empty(1, 64, 256, 224, 256, device='meta')
@@ -112,7 +134,6 @@ def test_predict_uses_parameter_dtype_with_nonstandard_global_default():
     segmenter = WMHSynthSeg.__new__(WMHSynthSeg)
     segmenter.device = torch.device("cpu")
     segmenter.model = torch.nn.Conv3d(1, 39, 1, dtype=torch.float32)
-    segmenter.model._memory_efficient_inference = True
     segmenter.labels = torch.tensor(pipeline.LABEL_IDS)
     image = pipeline.nib.Nifti1Image(np.ones((4, 5, 6), dtype=np.float32), np.eye(4))
     before = torch.get_default_dtype()

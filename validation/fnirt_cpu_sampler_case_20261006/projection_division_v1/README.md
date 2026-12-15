@@ -19,7 +19,7 @@ flowchart LR
 
 ## 2. Python调用、输入与输出
 
-本叶的[自有Torch helper](projection_source_control.py)仅用于这个固定保存状态，函数数学体与私密冻结版本AST相同，只有docstring不同。下面示例使用使用者自己已核验的保存导数，不生成模拟数据：
+本叶的[自有Torch helper](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_sampler_case_20261006/projection_division_v1/projection_source_control.py)仅用于这个固定保存状态，函数数学体与私密冻结版本AST相同，只有docstring不同。下面示例使用使用者自己已核验的保存导数，不生成模拟数据：
 
 ```python
 from pathlib import Path

@@ -200,7 +200,7 @@ def test_public_feature_sources_do_not_import_banned_packages():
         project_root / "pyproject.toml", expand=False
     )["tool"]["setuptools"]["packages"]["find"].get("exclude", [])
     assert not (root / "gems" / "native_samseg").exists()
-    excluded = {"recon_all", "connectome", "fmri", "_vendor_fsl"}
+    excluded = {"recon_all", "connectome", "fmri"}
     banned = {
         "surfa", "dipy", "trx", "nipype", "fmriprep", "smriprep",
         "qsiprep", "qsirecon", "mriqc", "cpac",
@@ -228,14 +228,14 @@ def test_public_feature_sources_do_not_import_banned_packages():
     assert not violations, "\n".join(violations)
 
 
-def test_surfa_is_confined_to_excluded_feature_extras():
+def test_surfa_is_not_an_install_dependency():
     root = Path(__file__).resolve().parents[1]
     project = (root / "pyproject.toml").read_text()
     default_dependencies = project.split("dependencies = [", 1)[1].split("]", 1)[0]
     assert "surfa" not in default_dependencies
     assert 'recon-all-python-stages = [' in project
-    assert '"surfa==0.6.3"]' in project
-    assert 'connectome-legacy = ["surfa==0.6.3"]' in project
+    assert "surfa==" not in project
+    assert "connectome-legacy" not in project
 
     default_environment = (root / "environment.yml").read_text()
     recon_environment = (root / "environment-recon-all-cpp.yml").read_text()

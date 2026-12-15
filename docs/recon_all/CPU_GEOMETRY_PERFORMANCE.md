@@ -238,7 +238,7 @@ remesh 的阶段墙钟减少 9.48%–15.23%，quick sphere 减少 8.10%–11.48%
 
 ## 真实输入回归 CLI
 
-[`benchmark_cpu_geometry_pair.py`](../../validation/recon_all/python_gpu_port/benchmark_cpu_geometry_pair.py)
+[`benchmark_cpu_geometry_pair.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_cpu_geometry_pair.py)
 用独立 CPU 进程对同一冻结网格比较旧/新代码，固定线程预算；第二轮颠倒
 顺序。分别记录包含导入的进程墙钟和包含读写/JIT 的阶段墙钟、RSS、输入/
 源码/输出 SHA；各实现 Numba 缓存隔离，首轮包括编译，后轮可复用缓存。

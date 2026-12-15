@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-while test ! -s /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/sub01/sphere_profile_e036f57/report.json; do sleep 15; done
-/data/workspaces/freesurfer_synth/work/recon_standard_20260929/fnit_main_env/bin/python -c 'import json; j=json.load(open('"'"'/data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/sub01/sphere_profile_e036f57/report.json'"'"')); assert j["code_commit"] == "e036f57b62b99d2af4cd8853ab2f1e6d2a9f8c68"; assert j["ordered_faces_equal"] and j["different_coordinate_elements"] == 0'
-
-ssh -S /tmp/common30-accelerator-a-1-20260909.sock -o BatchMode=yes accelerator-a-1 'set -euo pipefail
-export FS_LICENSE=/data/user/.config/freesurfer-codex/license.txt
-bash /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/launch_api_gpu_e036f57.sh /data/workspaces/freesurfer_synth/work/recon_standard_20260929/fnit_main_env/bin/python /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/performance_e036f57_code/src /data/workspaces/freesurfer_synth/examples/data/sub-01_T1w.nii.gz /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/full_sub01_e036f57 /data/workspaces/freesurfer_synth/work/recon_standard_20260929/weights /data/workspaces/freesurfer_synth/work/recon_standard_20260929/assets 1 /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/full_sub01_e036f57_gpu_samples.csv /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/full_sub01_e036f57.log /data/workspaces/freesurfer_synth/work/recon_standard_20260929/volume_parity_20260930/full_sub01_e036f57_gpu_summary.txt'

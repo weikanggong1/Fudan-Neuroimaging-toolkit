@@ -41,7 +41,7 @@ Python 3.11.16、NumPy 1.26.4、Numba 0.67.0、Torch 2.5.1，同 CPU 节点四�
 - [实际匹配均值回归](reports/prior_means_v1.json)、[环境](reports/environment.json)、[交付摘要](reports/delivery_summary.json)
 - [契约版本绑定](reports/contracts_v3.json)、[JUnit](reports/contracts_v3.junit.xml)
 - [公开真实脑图/PDF](figures/global_priors_brain_and_pdf.png)、[脑图收据](figures/figure_receipt.json)
-- [绘图复现](scripts/plot_global_priors.py)、[均值检查复现](scripts/verify_global_prior_means.py)
+- [绘图复现](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_topology_global_priors_producer/scripts/plot_global_priors.py)、[均值检查复现](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_topology_global_priors_producer/scripts/verify_global_prior_means.py)
 - [发布文件 SHA 清单](PUBLIC_EXPORT_MANIFEST.json)
 
 复现工具 `tools/benchmark_recon_topology_global_priors_producer.py` 只消费同输入 nofix/qsphere，所有参数通过显式长选项给出；完整示例、参数、空间和失败行为见专页。生产评分仅接 `global_topology_priors()` 的自产结果，不使用 benchmark 参考。

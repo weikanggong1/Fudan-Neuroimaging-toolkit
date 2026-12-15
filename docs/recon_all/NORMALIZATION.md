@@ -127,7 +127,7 @@ nib.save(
 )
 ```
 
-同输入回归使用 [配对脚本](../../validation/recon_all/python_gpu_port/benchmark_normalize_ordered_outliers.py)。
+同输入回归使用 [配对脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_normalize_ordered_outliers.py)。
 它同时加载冻结旧版的 `normalize_gentle_source.py`、`normalize_3d_controls.py`，
 只替换这两个算子，其余阶段使用候选源码，报告明确记录这一范围。两轮性能运行
 按旧/新、新/旧次序执行，默认不预热，记录首次编译或缓存加载前后的 signatures；

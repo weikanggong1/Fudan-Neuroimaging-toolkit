@@ -123,23 +123,29 @@ def test_unet_autograd_preserves_container_dispatch(training):
     assert torch.isfinite(image.grad).all()
 
 
+@pytest.mark.parametrize('device', ('cpu', 'cuda:0'))
 @pytest.mark.parametrize('previous', (False, True))
-def test_public_mode_is_restored_across_crop_full_and_failure(previous):
+def test_public_mode_is_restored_across_crop_full_and_failure(device, previous):
+    # A mock forward exercises dispatch only. No device allocation or checkpoint.
     model = WMHSynthSeg.__new__(WMHSynthSeg)
-    model.device = torch.device('cuda:0')
+    model.device = torch.device(device)
     model.model = _small_network()
-    model.model._memory_efficient_inference = previous
-    model._predict = lambda *args: model.model._memory_efficient_inference
+    model.model._block_full_view = previous
+    model._predict = lambda *args: model.model._block_full_view
+    cuda = model.device.type == 'cuda'
+    assert model.full_view_blocks is True
     for crop in (False, True, False, True):
-        assert model('unused', crop=crop) == crop
-        assert model.model._memory_efficient_inference == previous
+        assert model('unused', crop=crop) == (cuda and not crop)
+        assert model.model._block_full_view == previous
+
     def fail(*args):
-        assert not model.model._memory_efficient_inference
+        assert model.model._block_full_view == cuda
         raise ValueError('inference failed')
+
     model._predict = fail
     with pytest.raises(ValueError, match='inference failed'):
         model('unused', crop=False)
-    assert model.model._memory_efficient_inference == previous
+    assert model.model._block_full_view == previous
 
 
 @pytest.mark.parametrize("channels", [(4, 8), (8, 4)])
@@ -165,23 +171,57 @@ def test_full_view_group_norm_and_slab_boundaries(channels, device):
             _blocked_decoder_first(skip, lower, layer, block_depth=3)
 
 
-def test_full_view_is_opt_in_and_context_is_restored():
-    model = WMHSynthSeg.__new__(WMHSynthSeg)
-    model.device = torch.device('cuda:0')
-    model.model = _small_network()
-    model.model._memory_efficient_inference = True
-    model.full_view_blocks = True
-    model._predict = lambda *args: model.model._block_full_view
-    assert model('unused')
-    assert not model('unused', crop=True)
-    assert not model.model._block_full_view
+def test_full_decoder_uses_slabs_only_in_unobserved_inference(monkeypatch):
+    from fnit.wmh_synthseg import model as module
+
+    network = _small_network()
+    x = torch.randn(1, 1, 8, 8, 8)
+    calls = []
+    original = module._blocked_decoder_first
+
+    def track(skip, value, layer, depth):
+        calls.append(depth)
+        return original(skip, value, layer, depth)
+
+    monkeypatch.setattr(module, "_blocked_decoder_first", track)
+    with torch.no_grad():
+        expected = network(x)
+        assert not calls
+        network._block_full_view = True
+        actual = network(x)
+        assert calls == [32]
+        handle = network.decoders[0].register_forward_hook(lambda *args: None)
+        try:
+            observed = network(x)
+        finally:
+            handle.remove()
+    assert calls == [32]
+    torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+    assert torch.equal(observed, expected)
+
+
+def test_blocked_schedule_honors_decoder_hooks_and_gradients():
+    model = _small_network()
+    model._block_full_view = True
+    calls = []
+    handle = model.decoders[0].register_forward_hook(lambda *args: calls.append("decoder"))
+    # Odd spatial lengths are incompatible with the 2:1 slab kernel, but
+    # valid for normal module dispatch with hooks or enabled gradients.
+    x = torch.randn(1, 1, 7, 9, 11, requires_grad=True)
+    with torch.no_grad():
+        expected = model(x)
+    assert calls == ["decoder"]
+    handle.remove()
+    out = model(x)
+    torch.testing.assert_close(out, expected, rtol=0, atol=0)
+    out.sum().backward()
+    assert torch.isfinite(x.grad).all()
+
 
 def test_wmh_precision_scope_restores_caller_flags():
     model = WMHSynthSeg.__new__(WMHSynthSeg)
     model.device = torch.device('cuda:0')
     model.model = _small_network()
-    model.model._memory_efficient_inference = False
-    model.full_view_blocks = True
     model.cudnn_tf32 = False
     prev = torch.backends.cudnn.allow_tf32
     def expect_policy(*args):
@@ -191,5 +231,4 @@ def test_wmh_precision_scope_restores_caller_flags():
     with pytest.raises(RuntimeError, match="stop"):
         model("unused")
     assert torch.backends.cudnn.allow_tf32 == prev
-    assert not model.model._memory_efficient_inference
     assert not model.model._block_full_view

@@ -78,7 +78,7 @@ result = run_input_n4_chain(
 # result["nu0"] 和 result["nu"] 是写入磁盘的图像路径。
 ```
 
-`run_input_brainmask_chain(...)` 接受相同的七个输入，在上述字典中再返回 `T1`、`brainmask`、归一化和掩膜阶段耗时；`run_input_ca_normalize_chain(...)` 也接受相同输入，继续返回 `talairach_lta`、`norm`、`ctrl_pts` 和 GCA 阶段报告。两条扩展链本次没有重跑；当前数值验收只覆盖固定输入的 N4 和 `nu` 后处理。完整整例使用[主入口](README.md)的 `native_bin_dir`，无须单独传 `n4_binary`。
+此处的数值验收覆盖固定输入的 N4 和 `nu` 后处理。后续 T1 归一化、脑掩膜、GCA 配准与 `norm.mgz` 校正由[完整重建入口](README.md)统一调度。原生配方通过 `native_bin_dir` 指定程序目录，无须单独传入 `n4_binary`。
 
 ## 真实 T1 比较
 

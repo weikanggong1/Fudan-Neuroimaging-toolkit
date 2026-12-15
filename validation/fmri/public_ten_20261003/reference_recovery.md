@@ -31,7 +31,7 @@ flowchart LR
 重建绑定固定为本 fresh attempt 的 `derivatives/sourcedata/freesurfer/sub-CONxx_ses-preop`，核对 `orig.mgz` 和 `recon-all.done`；不能将早期可选 `recon_all` 字段缺失 session 的路径作为有效 subject。球面折翻、自交和解剖质量由另外的[重建比较](reconstruction_comparison.md)逐例评估，文件形状校验不代替这些质量结果。
 
 
-后续元数据入口 [collect_reference_stages.py](collect_reference_stages.py) 的 `--reference-root` 为本参考根、`--output` 为新匿名阶段报告、`--report-name` 默认 `report.corrected.public.json`、`--expected-cases` 默认本轮十例（单例控制须显式 CON01）。[wait_reference_final_stages.py](wait_reference_final_stages.py) 的 `--reference-root` 为相同参考根、`--collector` 为固定 SHA 的 collector 文件、`--output-root` 为新的独立收集目录、`--poll-seconds` 默认 60。它们只处理已保存报告与节点监控，输出阶段 JSON 和额外的输入/helper SHA 守卫。
+后续元数据入口 [collect_reference_stages.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/collect_reference_stages.py) 的 `--reference-root` 为本参考根、`--output` 为新匿名阶段报告、`--report-name` 默认 `report.corrected.public.json`、`--expected-cases` 默认本轮十例（单例控制须显式 CON01）。[wait_reference_final_stages.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/wait_reference_final_stages.py) 的 `--reference-root` 为相同参考根、`--collector` 为固定 SHA 的 collector 文件、`--output-root` 为新的独立收集目录、`--poll-seconds` 默认 60。它们只处理已保存报告与节点监控，输出阶段 JSON 和额外的输入/helper SHA 守卫。
 
 将示例目录改为本次 fresh 数据、运行和固定 helper 的实际目录。已存在 corrected 时读取原报告，helper 会拒绝覆盖。
 
@@ -134,7 +134,7 @@ fmriprep /data /case/derivatives participant \
 
 阶段 collector v2 的 SHA 为 `703a27edbd6c29fc897228b6056f36233873dac004e37d05ded03090826a4026`。[五项真实元数据合同检查](reference_stages_v2_metadata_contract.public.json)确认四例缺六例的状态、单例控制的明确完成集合、额外/重复病例拒绝，以及所有原步骤数值与 v1 完全相同。此前四例和单例汇总继续绑定原 v1 SHA；这些状态整理检查没有重新运行 MRI，也没有新增性能测量。
 
-[wait_reference_final_stages.py](wait_reference_final_stages.py) 只等待这十份 exact attempt 的真实 corrected 完成合同，再调用上述冻结 v2 collector。`--reference-root` 为本参考根，`--collector` 为 SHA 固定的该 collector 文件，`--output-root` 是与原参考和 helper 源互不包含的新目录，`--poll-seconds` 默认 60。CON01 固定 attempt-02，其余固定 attempt-01；每例必须 complete/exit0、180 帧、原 input/source 守卫和额外保存文件守卫为 true。输出 `reference_stages_all10.public.json` 和独立 `final_collection_guard.public.json`，逐行再次绑定原报告与节点 SHA；尚未齐十例时只写 waiting 状态。等待及汇总活动时间不加入生产时钟。
+[wait_reference_final_stages.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/wait_reference_final_stages.py) 只等待这十份 exact attempt 的真实 corrected 完成合同，再调用上述冻结 v2 collector。`--reference-root` 为本参考根，`--collector` 为 SHA 固定的该 collector 文件，`--output-root` 是与原参考和 helper 源互不包含的新目录，`--poll-seconds` 默认 60。CON01 固定 attempt-02，其余固定 attempt-01；每例必须 complete/exit0、180 帧、原 input/source 守卫和额外保存文件守卫为 true。输出 `reference_stages_all10.public.json` 和独立 `final_collection_guard.public.json`，逐行再次绑定原报告与节点 SHA；尚未齐十例时只写 waiting 状态。等待及汇总活动时间不加入生产时钟。
 
 
 

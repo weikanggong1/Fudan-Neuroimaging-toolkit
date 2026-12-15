@@ -10,7 +10,7 @@
 
 ## 2. Python、输入和输出
 
-这是独立验证 harness，没有新增公共 FNIRT 参数。成熟函数来自 [registration.py](../../src/fnit/fnirt/registration.py) 与 [spline.py](../../src/fnit/fnirt/spline.py)；[gradient_body.py](source/gradient_body.py) 从原源码摘取 g-only 语句，在 normal 系统构造前截断，没有调用 evaluate/linearize/solver。
+这是独立验证 harness，没有新增公共 FNIRT 参数。成熟函数来自 [registration.py](../../src/fnit/fnirt/registration.py) 与 [spline.py](../../src/fnit/fnirt/spline.py)；[gradient_body.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_moving_control_20261006/source/gradient_body.py) 从原源码摘取 g-only 语句，在 normal 系统构造前截断，没有调用 evaluate/linearize/solver。
 
 | 输入 | 格式、意义与使用范围 |
 | --- | --- |
@@ -43,7 +43,7 @@ FNIT_OUTPUT="$FNIT_ROOT/runs/smri_cpu_20261004/remaining_20261006/fnirt-rhs-movi
   --approved-moving-control
 ```
 
-`--root`定义已有canonical仓库/输入；`--workspace`保存15项已审冻结payload；`--output`新建700目录，只写原summary；`--approved-moving-control`是本独立科学范围的执行门。实际调用由 [run_moving.sh](source/run_moving.sh) 设置CPU8、common outer锁/inner锁、环境和180s child。
+`--root`定义已有canonical仓库/输入；`--workspace`保存15项已审冻结payload；`--output`新建700目录，只写原summary；`--approved-moving-control`是本独立科学范围的执行门。实际调用由 [run_moving.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_moving_control_20261006/source/run_moving.sh) 设置CPU8、common outer锁/inner锁、环境和180s child。
 
 实际 compute-a-7 亲和性32,36,40,44,48,52,56,60；Torch8/interop1，OMP/MKL/OpenBLAS/Numba8。Python3.11.16、Torch2.5.1、NumPy1.26.4、nibabel5.4.2、Numba0.61.2；真实prefix匹配canonical env/default，解释器SHA已记录。RLIMIT_AS20e9B是address space上限；maxRSS567760KiB另列。CUDA未初始化、TF32/default dtype/grad状态前后相同。DSO仅前后身份快照，不是全程syscall审计。
 

@@ -29,8 +29,8 @@ shared load; it is not a paired native speed estimate. The full stats file is
 not byte-identical because the eTIV and posterior volumes differ slightly.
 
 The [machine-readable report](connected_entowm_cpu_20260926.json),
-[comparator](experimental/compare_connected_entowm.py), and
-[bounded runner](experimental/run_connected_entowm_cpu.sh) record this fixed
+[comparator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/compare_connected_entowm.py), and
+[bounded runner](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/run_connected_entowm_cpu.sh) record this fixed
 case. Other subjects, CUDA EntoWM inference, and final end-to-end recon-all
 remain untested. No installed FreeSurfer executable was called by the
 candidate stage.

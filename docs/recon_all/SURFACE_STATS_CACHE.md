@@ -90,7 +90,7 @@ FreeSurfer 皮层表面方法背景：Dale, Fischl & Sereno, *NeuroImage* 9, 179
 
 `tests/recon_all/test_surface_stats_cache.py` 检查缓存身份、覆盖失效、no-th3/TH3 区别、原有顺序归约、曲率复用和设备检查。人工小网格仅用于单元测试，不是性能 benchmark。
 
-真实数据配对脚本为 [`benchmark_surface_stats_cache.py`](../../validation/recon_all/python_gpu_port/benchmark_surface_stats_cache.py)。它从冻结原有源目录加载旧实现，以完全相同的已生成真实 white/pial/thickness/annotation 输入生成双侧各六份统计；重复时交换旧/新执行顺序。计时包含网格/图谱读取、加载到目标设备、计算、回传和完整输出写入，并在计时边界同步明确的目标 GPU。
+真实数据配对脚本为 [`benchmark_surface_stats_cache.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_surface_stats_cache.py)。它从冻结原有源目录加载旧实现，以完全相同的已生成真实 white/pial/thickness/annotation 输入生成双侧各六份统计；重复时交换旧/新执行顺序。计时包含网格/图谱读取、加载到目标设备、计算、回传和完整输出写入，并在计时边界同步明确的目标 GPU。
 
 回归门槛预先固定为全部 .stats 文本相同。逐列数值差异同时保留，不能用它们替代此门槛。可选官方对照只报告现有差异，整体指标等效状态仍为未判定。报告绑定候选/基线代码版本、实际模块哈希和输入哈希，并记录硬件、线程、精度、计算复用次数和分配器峰值。分配缓存关闭时 allocated/reserved 写 null；父子进程同时占用须由外层 NVML 监测。
 

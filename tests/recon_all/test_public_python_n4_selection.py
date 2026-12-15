@@ -75,9 +75,31 @@ def test_batch_torch_isolated_selection_reaches_actual_cli(monkeypatch, tmp_path
 def test_batch_rejects_parallel_torch_before_paths_or_worker(monkeypatch, tmp_path):
     child = Mock(side_effect=AssertionError("invalid request launched a child"))
     monkeypatch.setattr("fnit.recon_all.batch.subprocess.run", child)
-    with pytest.raises(ValueError, match="parallel input requires simpleitk"):
+    with pytest.raises(ValueError, match="parallel Python input requires SimpleITK"):
         run_recon_all_python_batch(jobs=[], weights_dir=tmp_path / "missing-weights",
             assets_dir=tmp_path / "missing-assets", devices=["cuda:2"], threads=4,
             backend="python", n4_backend="torch", n4_execution="isolated",
             input_execution="parallel")
     child.assert_not_called()
+
+
+def test_unknown_reconstruction_backend_is_rejected_before_setup(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("unsupported backend entered execution")
+
+    monkeypatch.setattr("fnit.recon_all.thread_budget.thread_budget", unexpected)
+    monkeypatch.setattr("fnit.recon_all.batch.subprocess.run", unexpected)
+    subject = tmp_path / "subject"
+    options = dict(weights_dir=tmp_path, assets_dir=tmp_path, backend="unknown")
+    with pytest.raises(ValueError, match="backend must be native, python or mesh"):
+        native_free.run_recon_all_python(t1="unused", subject_dir=subject, **options)
+    with pytest.raises(ValueError, match="backend must be native or python"):
+        run_recon_all_python_batch(jobs=[], **options)
+    assert not subject.exists()
+
+
+def test_cli_advertises_only_supported_reconstruction_backends(capsys):
+    with pytest.raises(SystemExit) as caught:
+        native_free.main(["--help"])
+    assert caught.value.code == 0
+    assert "--backend {native,python,mesh}" in capsys.readouterr().out

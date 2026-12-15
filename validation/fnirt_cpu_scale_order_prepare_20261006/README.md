@@ -43,7 +43,7 @@ print(expected_checkpoint["baseline_count"])  # 同点有效体素数14341
 python validation/fnirt_cpu_scale_order_prepare_20261006/verify_prepare.py
 ```
 
-[scalar_control.py](scalar_control.py) 与 [controller.py](controller.py) 已准备，但**未执行**。controller由协调者完成新叶登记、逐文件审核后用 `--mode enqueue --approved-scale-control` 唯一派发；等待共同CPU8锁最长120秒，child最长60秒、outer最长300秒。root登记INDEX时需六锁共同25秒deadline；本controller不修改INDEX。无上传、排队或新的服务器运行叶。
+[scalar_control.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_scale_order_prepare_20261006/scalar_control.py) 与 [controller.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_scale_order_prepare_20261006/controller.py) 已准备，但**未执行**。controller由协调者完成新叶登记、逐文件审核后用 `--mode enqueue --approved-scale-control` 唯一派发；等待共同CPU8锁最长120秒，child最长60秒、outer最长300秒。root登记INDEX时需六锁共同25秒deadline；本controller不修改INDEX。无上传、排队或新的服务器运行叶。
 
 ## 4. 原软件调用与源码定义
 

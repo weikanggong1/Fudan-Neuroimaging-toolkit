@@ -2,7 +2,7 @@
 
 ## 1. 功能简介
 
-本页核对当前 `backend="python"` 的实际条件调用链，重点检查是否仍间接执行原版 FreeSurfer 阶段程序或加载其专用计算库。复用 [426c68ec 的清单采集器](../20261010_batch_python_profile_prevalidation/collect_prevalidation.py)，没有再实现一套迁移清单。当前 24 组步骤和 76 条函数引用逐项重新读取源码、行号和 SHA-256；历史报告只复用结构。
+本页核对当前 `backend="python"` 的实际条件调用链，重点检查是否仍间接执行原版 FreeSurfer 阶段程序或加载其专用计算库。复用 [426c68ec 的清单采集器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_batch_python_profile_prevalidation/collect_prevalidation.py)，没有再实现一套迁移清单。当前 24 组步骤和 76 条函数引用逐项重新读取源码、行号和 SHA-256；历史报告只复用结构。
 
 审核提交为 `bee263f93d1842b44ede5ecf3c791af11613f8ce`，实际采集时 HEAD 为 `f18c43e97409299cd0ef5ba03aa75c6aea393839`。本轮只更正 `native_free.py`、`batch.py` 中过时的 WM 路径搜索说明：不可达证明失败时已执行完整搜索，不能继续写成无条件拒绝。两文件去掉说明字符串后的运行 AST 与审核提交完全相同，未改变算法、默认值或运行分支。
 

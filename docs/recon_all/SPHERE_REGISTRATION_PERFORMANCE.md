@@ -396,7 +396,7 @@ python -m fnit.recon_all.mris_register_run \
 
 ## 完整配准的同输入验证
 
-使用 [benchmark_register_pair.py](../../validation/recon_all/python_gpu_port/benchmark_register_pair.py)
+使用 [benchmark_register_pair.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_register_pair.py)
 分别加载旧/新源码到独立进程，固定 4 线程。默认一轮，`--repetitions 2`
 执行 AB/BA；各实现的 Numba/Triton 缓存隔离，首轮编译计入时间，第二轮
 可复用该实现缓存。候选可选 CPU 或显式 CUDA averaging，overlap 均为 CPU。
@@ -481,7 +481,7 @@ SHA 为 `0aee5e878f9a77ea9a2920febf9f158a6bbce45810ad2d2a3edf6f3ea23dbd55`。
 四侧整数/法向回归和旧 GPU 归档的四侧完整回归分开保留。
 
 其余三个半球使用
-[benchmark_register_saved_pair.py](../../validation/recon_all/python_gpu_port/benchmark_register_saved_pair.py)
+[benchmark_register_saved_pair.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_register_saved_pair.py)
 执行一次当前 API，并比较已完成 1b 整例中的 `sphere.reg` 和
 `fnit-native-free-run.json` 的 `sphere_registration.reports[hemi]`。计算前后
 均核对 sphere/smoothwm/sulc/atlas 四个 SHA 和保存输出 SHA；源码、参考或

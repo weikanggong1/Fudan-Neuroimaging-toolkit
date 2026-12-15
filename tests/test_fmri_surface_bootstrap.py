@@ -8,7 +8,7 @@ import pytest
 
 from fnit.fmri import cli, end_to_end, surface_pipeline as pipeline
 from fnit.fmri.surface_volume import SurfaceVolumeStatus
-from test_fmri_surface_public_contracts import public_case
+from test_fmri_surface_public_contracts import public_case as public_case
 
 
 def _spy_volume(monkeypatch, call):
@@ -87,7 +87,7 @@ def test_volume_options_cannot_change_run_identity(public_case, key):
         pipeline.fMRISurface_pipeline(**public_case.arguments, volume_options={key: "other"})
 
 
-@pytest.mark.parametrize("backend", ["fnit", "freesurfer", "provided"])
+@pytest.mark.parametrize("backend", ["fnit", "provided"])
 def test_surface_routes_three_backends_and_persists_adapter_output(public_case, monkeypatch, backend):
     calls = []
     def prepare(*args, **kwargs):

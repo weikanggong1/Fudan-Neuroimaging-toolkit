@@ -149,7 +149,7 @@ near-degenerate-face regression passes (`1 passed`).
 
 ## Continuous state propagation from original input
 
-The [continuous probe](experimental/probe_standard_sphere_continuous.py)
+The [continuous probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/probe_standard_sphere_continuous.py)
 starts from the copied original `inflated` and `smoothwm` files, samples the
 original metric once, and carries its own coordinates through each update.
 Native snapshots are read only for comparison; no native state is injected.
@@ -424,7 +424,7 @@ sum in `sphere_standard_line_search.py`; no dt or vertex value is hardcoded.
 The [native memory audit](standard_sphere_full_default_rh_update5_trial_memory.json)
 records input and checkpoint hashes, captured binary-array hashes, all
 entry counts, and the first differing values. Its
-[GDB probe](experimental/capture_standard_sphere_trial_memory.py) runs on a
+[GDB probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/capture_standard_sphere_trial_memory.py) runs on a
 copy of the surfaces and stops before the full command finishes.
 
 With the correction, the Python gradient at RH update 5 matches all

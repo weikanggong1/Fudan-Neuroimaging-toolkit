@@ -72,7 +72,7 @@ annotation does not by itself establish that every internal edge assignment
 matches native.
 
 The machine-readable [report](independent_segments_control-host_report.json) and
-[validator](validate_topology_independent_segments.py) reproduce these checks.
+[validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_independent_segments.py) reproduce these checks.
 The earlier [preflight](../topology_preflight_control-host_report.json),
 [edge-score probe](TOPOLOGY_EDGE_SCORE.md), and
 [first-candidate patch probe](TOPOLOGY_FIRST_PATCH.md) describe adjacent

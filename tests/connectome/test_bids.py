@@ -120,7 +120,8 @@ def test_python_bids_entry_passes_selected_corrected_inputs_once(monkeypatch):
 
 
 def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeypatch):
-    import fnit.connectome.recon_backend as backend
+    from fnit.recon_all import batch
+    from test_recon_backends import fnit_options, subject_fixture
 
     image, _ = _inputs(tmp_path / "bids")
     anatomy = image.parents[1] / "anat"
@@ -129,23 +130,15 @@ def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeyp
     nib.save(nib.Nifti1Image(np.ones((6, 6, 6), np.float32), np.eye(4)), t1)
     rotated = tmp_path / "rotated.bvec"
     rotated.write_text("0 1\n0 0\n0 0\n")
-    (tmp_path / "SetUpFreeSurfer.sh").write_text('. "$FREESURFER_HOME/FreeSurferEnv.sh"\n')
-    (tmp_path / "FreeSurferEnv.sh").write_text('export FREESURFER="$FREESURFER_HOME"\n')
-    executable = tmp_path / "recon-all"
-    executable.write_text("#!/bin/sh\nexit 0\n")
-    executable.chmod(0o755)
-    commands = []
+    calls = []
 
-    def run(command, *, check, env):
-        commands.append(command)
-        subject = _subject(backend.Path(command[command.index("-sd") + 1]) /
-                           command[command.index("-s") + 1])
-        (subject / "scripts").mkdir(exist_ok=True)
-        (subject / "scripts/recon-all.done").write_text("done")
+    def run(*, jobs, **kwargs):
+        calls.append((jobs, kwargs))
+        subject_fixture(jobs[0]["subject_dir"], full_fnit=True)
 
-    monkeypatch.setattr(backend.subprocess, "run", run)
+    monkeypatch.setattr(batch, "run_recon_all_python_batch", run)
     options = dict(subject="01", corrected_dwi=image, rotated_bvecs=rotated,
-                   recon_backend="freesurfer", recon_options={"executable": executable, "freesurfer_home": tmp_path})
+                   recon_backend="fnit", recon_options=fnit_options(tmp_path))
     first = prepare_bids_connectome(image.parents[2], tmp_path / "output", **options)
     second = prepare_bids_connectome(image.parents[2], tmp_path / "output", **options)
     assert first.stages["recon_all"] == "completed"
@@ -153,9 +146,8 @@ def test_bids_recon_all_runs_once_then_skips_completed_subject(tmp_path, monkeyp
     t1.touch()  # Metadata changes alone do not invalidate content-addressed reuse.
     third = prepare_bids_connectome(image.parents[2], tmp_path / "output", **options)
     assert third.stages["recon_all"] == "skipped"
-    assert len(commands) == 1
-    assert commands[0][-4:] == ["-all", "-parallel", "-openmp", "4"]
-    assert commands[0][commands[0].index("-i") + 1] == str(t1)
+    assert len(calls) == 1 and calls[0][1]["threads"] == 4
+    assert calls[0][0][0]["t1"] == t1
 
 
 @pytest.mark.parametrize("seed", [True, 0, -1, 2**32, 1.5])
@@ -214,30 +206,29 @@ def test_topup_selected_b0_is_reused_by_eddy(tmp_path, monkeypatch):
 
 
 def test_recon_partial_failure_is_never_cached_as_complete(tmp_path, monkeypatch):
-    import fnit.connectome.recon_backend as backend
+    from fnit.recon_all import batch
+    from test_recon_backends import fnit_options, subject_fixture
     image, _ = _inputs(tmp_path / "bids")
     anatomy = image.parents[1] / "anat"; anatomy.mkdir()
     t1 = anatomy / "sub-01_T1w.nii.gz"
     nib.save(nib.Nifti1Image(np.ones((6, 6, 6), np.float32), np.eye(4)), t1)
     rotated = tmp_path / "rotated.bvec"; rotated.write_text("0 1\n0 0\n0 0\n")
-    (tmp_path / "SetUpFreeSurfer.sh").write_text('. "$FREESURFER_HOME/FreeSurferEnv.sh"\n')
-    (tmp_path / "FreeSurferEnv.sh").write_text('export FREESURFER="$FREESURFER_HOME"\n')
-    executable = tmp_path / "recon-all"
-    executable.write_text("#!/bin/sh\nexit 0\n"); executable.chmod(0o755)
     subjects = []
-    def run(command, *, check, env):
-        subject = backend.Path(command[command.index("-sd") + 1]) / command[command.index("-s") + 1]
+
+    def run(*, jobs, **kwargs):
+        subject = jobs[0]["subject_dir"]
         subjects.append(subject)
-        (subject / "scripts").mkdir(parents=True)
         if len(subjects) == 1:
-            raise backend.subprocess.CalledProcessError(1, command)
-        _subject(subject); (subject / "scripts/recon-all.done").write_text("done")
-    monkeypatch.setattr(backend.subprocess, "run", run)
+            subject.mkdir(parents=True)
+            raise RuntimeError("interrupted reconstruction")
+        subject_fixture(subject, full_fnit=True)
+
+    monkeypatch.setattr(batch, "run_recon_all_python_batch", run)
     options = dict(subject="01", corrected_dwi=image, rotated_bvecs=rotated,
-                   recon_backend="freesurfer", recon_options={"executable": executable, "freesurfer_home": tmp_path})
-    with pytest.raises(backend.subprocess.CalledProcessError):
+                   recon_backend="fnit", recon_options=fnit_options(tmp_path))
+    with pytest.raises(RuntimeError, match="interrupted reconstruction"):
         prepare_bids_connectome(image.parents[2], tmp_path / "out", **options)
-    assert not list((tmp_path / "out").rglob("state/*freesurfer*.json"))
+    assert not list((tmp_path / "out").rglob("state/*fnit*.json"))
     result = prepare_bids_connectome(image.parents[2], tmp_path / "out", **options)
     assert result.stages["recon_all"] == "completed"
     assert subjects[0] != subjects[1] and subjects[0].exists()

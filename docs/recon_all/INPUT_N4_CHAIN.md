@@ -17,7 +17,7 @@ flowchart LR
 
 图表示数据依赖；当前代码依次完成前段后运行 N4，没有声称这些分支已经并行。单 T1 的 `001.mgz → rawavg.mgz` 复制符合当前流程语义。多 T1、T2/FLAIR、纵向和完整 recon-all 不在本接口范围。
 
-本轮发现并修复成熟实现复用问题：完整 `n4_itk_torch_experimental.correct_volume()` 已存在，但原 Torch 分支仍调用旧 `n4_gpu.run()` 的平滑残差近似，且旧页误将其 float32 输出描述为当前流程。现在只替换该分支的绑定。独立旧近似 API 仍有直接调用和结构测试，不删其接口，也不将其输出用于 recon-all。
+Torch 分支统一调用 `n4_itk_torch_experimental.correct_volume()`，实现完整的 N4 校正。早期平滑残差近似及其独立测试已移除。
 
 ## 2．Python 调用、输入输出与空间
 

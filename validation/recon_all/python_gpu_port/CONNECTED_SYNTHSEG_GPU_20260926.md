@@ -34,7 +34,7 @@ printed difference to **0.04 mm³**, with 27/33 columns within 0.005 mm³.
 The two `float32` values match bitwise for 19/33 columns; the maximum genuine
 `float32` difference is 0.03125 mm³ (CSF). This deterministic serialization
 check is in the [CSV representation report](synthseg_csv_repr_20260926.json)
-and its [replay script](experimental/audit_synthseg_csv_repr.py); the writer
+and its [replay script](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/audit_synthseg_csv_repr.py); the writer
 code now uses that format, with a focused API regression test. GPU inference
 was not repeated for a formatting-only change. **Six CSV columns still fail
 the 0.005 mm³ gate.** The threshold margin is an empirical same-input FP32
@@ -63,6 +63,6 @@ speed ratio. No whole reconstruction was rerun. The [TF32 report](connected_synt
 [pre-adjustment FP32 report](connected_synthseg_gpu_fp32_official_20260926.json),
 [adjusted FP32 report](connected_synthseg_gpu_fp32_tie_20260926.json),
 [reduction diagnostic](synthseg_reduction_diagnostic_fp32_20260926.json),
-[candidate replay script](experimental/run_connected_synthseg_gpu_official.sh),
-and [official replay script](experimental/run_official_synthseg_posterior.sh)
+[candidate replay script](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/run_connected_synthseg_gpu_official.sh),
+and [official replay script](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/run_official_synthseg_posterior.sh)
 preserve the comparisons. Other subjects remain untested.

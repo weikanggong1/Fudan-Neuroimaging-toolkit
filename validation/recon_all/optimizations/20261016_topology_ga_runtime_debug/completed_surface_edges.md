@@ -1,6 +1,6 @@
 # 完成整例后的表面长边复查
 
-[只读脚本](audit_completed_surface_edges.py)用于追踪同输入 C++ premesh 在 sub-07 右半球约 [29.023, 45.086, 2.920] mm（surface RAS）附近的局部尖刺。它只接收**已完成**的 subject；两份 FNIT 输入必须具有 fnit-native-free-run.json 中的 complete、138/138 输出检查通过和生产网格检查通过，且各自双侧四种表面均存在。可选的独立官方参考只用于相同的独立网格统计，官方运行完成性由调用者预先核对。整例运行期间不要调用。
+[只读脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/audit_completed_surface_edges.py)用于追踪同输入 C++ premesh 在 sub-07 右半球约 [29.023, 45.086, 2.920] mm（surface RAS）附近的局部尖刺。它只接收**已完成**的 subject；两份 FNIT 输入必须具有 fnit-native-free-run.json 中的 complete、138/138 输出检查通过和生产网格检查通过，且各自双侧四种表面均存在。可选的独立官方参考只用于相同的独立网格统计，官方运行完成性由调用者预先核对。整例运行期间不要调用。
 
 Python 接口 audit 的全部输入为 baseline_subject（纯 Python GA 完整 subject 目录）、candidate_subject（混合 C++ 拓扑完整 subject 目录）、可选 reference_subject（已完成的官方 subject 目录）、focus_ras_mm（surface RAS 三元组，单位 mm，默认上述位置）、focus_radius_mm（以边中点到焦点的距离选取局部边，默认 20 mm，必须为正）、output_report（不存在的新 JSON 路径）。输出是同一个 JSON 字典；每份表面记录文件 SHA-256、顶点数、面数、唯一边长最大/P99.9/>5 mm 数量、面面积最大值、零面积面数、焦点附近的边长摘要及局部最长边端点。无法读取文件、FNIT 报告未完成、网格索引错误、非有限坐标、输出已存在时抛异常。脚本只写新报告，不改输入文件。
 

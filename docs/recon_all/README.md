@@ -34,13 +34,13 @@
 | 输出 | 138项体积/表面/顶点图/标注/统计及JSON |
 | 对应原软件 | FreeSurfer8.2 recon-all单T1默认路径 |
 | Python / CLI | fnit.recon_all.native_free.run_recon_all_python；fnit-recon-all |
-| CPU / GPU | `backend="python"`为完整独立候选，结合PyTorch GPU、Python/Numba CPU及SimpleITK；默认`native`保留混合对照，严格`python-gpu`尚未开放 |
+| CPU / GPU | `backend="python"`为完整独立候选，结合PyTorch GPU、Python/Numba CPU及SimpleITK；默认`native`保留混合对照。`backend="mesh"` 仅用于单例实验性网格重建 |
 
 <a id="流程策略"></a>
 
 
 当前十分钟目标的热点和五个优化任务见 [2026-10-07 性能热点与任务](HOTSPOT_ACCELERATION_20261007.md)。
-当前纯 Python GPU 迁移矩阵和阻断项见 [2026-10-08 迁移状态](PYTHON_GPU_STATUS_20261008.md)。
+单例可选择 [GPU 网格重建](MESH_EXTENDED.md)。批处理仅支持 `native` 和 `python`，两种模式的安装与使用条件见下文。
 2026-10-10起以脱离原版阶段程序为目标，允许Python/Numba等CPU计算；`backend="python"`完整独立候选、阶段误差和原始整例结果见[自有Python流程](PYTHON_SURFACE_PIPELINE.md)。数字拓扑与原GA不同，整体指标等效未判定。显式 `topology_backend="python-ga"` 复用[安装包内的完整自有 GA](PYTHON_GENETIC_PROFILE.md)；cbaffa 两例已完成执行、138 项输出和生产网格门，严格逐文件复现未通过，整体指标等效未判定，见[现版整例报告](../../validation/recon_all/optimizations/20261016_accelerator-a-1_cbaffa_two_case/README.md)。
 2026-10-10 的独立Python v4两例已退出并失败，当时球面配准和pial相交质量未通过；[该版最终整例收据](../../validation/recon_all/optimizations/20261010_python_profile/README.md)与后续阶段优化分开。
 2026-10-11的完整GA有序扫描已接入自有Numba并通过同输入回归，本地与服务器的[该版 wheel 安装](../../validation/recon_all/optimizations/20261011_python_ga_blocker_route/README.md)核对十二模块及依赖；[该版原始T1前段](../../validation/recon_all/optimizations/20261011_python_ga_volume_prefix/README.md)对旧Python前段无新增数组或几何误差。该安装产物的整例、最终质量与整体等效当时尚未验证；后续 cbaffa 源码整例单独报告。
@@ -77,7 +77,7 @@ GCA候选评分及新批量求逆见 [GCA说明](MRI_EM_TORCH_BACKEND.md)。
 
 `backend="python"`选择完整独立候选：SimpleITK N4、自有WM分割与CPU有序编辑、数字拓扑或显式自有GA、完整white/pial及后续球面、指标和统计。它允许Python/Numba CPU核，当前仍要求显式`cuda:N`和总线程至少2；不读取`native_bin_dir`或执行原版阶段程序。数字拓扑采用不同于FreeSurfer GA的算法；`topology_backend="python-ga"` 将完整有序GA文件接口接入相同配方，并在最终orig质量和SHA检查后发布。两条路径的严格复现和整体指标等效分别验收，整例验证见[自有Python流程](PYTHON_SURFACE_PIPELINE.md)，新接线见[完整GA配方](PYTHON_GENETIC_PROFILE.md)。
 
-函数签名默认`backend="native"`保留既有混合对照，其中部分阶段使用固定FreeSurfer源码在Conda内构建的程序，需要核验程序和个人许可证。它不使用系统预装FreeSurfer。`python-gpu`是历史严格纯Python/CUDA配方，缺少必要替代时提前失败；与允许CPU计算的`python`配方不同。所有配方都检查必要步骤、真实输出和网格质量，缺依赖或阶段失败会报错。
+函数签名默认`backend="native"`保留既有混合对照，其中部分阶段使用固定FreeSurfer源码在Conda内构建的程序，需要核验程序和个人许可证。它不使用系统预装FreeSurfer。所有配方都检查必要步骤、真实输出和网格质量，缺依赖或阶段失败会报错。
 
 CUDA默认TF32，SynthStrip/SynthSeg/辅助网络及Talairach/MNI相关阶段保留同输入验证的FP32例外，不启用FP16/BF16。CPU入口不改调用方CUDA策略。执行完成、输出完整性、网格质量和数值等价是分别记录的状态。
 
@@ -198,7 +198,7 @@ python_reconstruction_report = run_recon_all_python(
 | `gca_candidate_chunk` | 否 | `int` | `64` | 正整数完整候选分块，不删候选；非默认仅用于CUDA Torch GCA；python配方固定1024。 |
 | `gca_execution` | 否 | `str` | `'in-process'` | isolated为新exec中的局部CUDA缓存，父策略保持；仅Torch GCA；python配方固定isolated。 |
 | `fill_backend` | 否 | `str` | `'python'` | numba为有序CPU堆；torch-numba另用CUDA初始边界，要求CUDA |
-| `backend` | 否 | `str` | `'native'` | native保留混合对照；python为完整独立固定配方，允许CPU核/数字拓扑，要求cuda:N与threads至少2，整体等效未判定；python-gpu缺阶段提前失败 |
+| `backend` | 否 | `str` | `'native'` | native保留混合对照；python为完整独立固定配方，允许CPU核/数字拓扑，要求cuda:N与threads至少2，整体等效未判定，单例还支持实验性 mesh |
 
 ### 批量公开入口
 
@@ -236,7 +236,7 @@ python_reconstruction_report = run_recon_all_python(
 | `gca_candidate_chunk` | 否 | `int` | `64` | 正整数完整候选分块，不删候选；非默认仅用于CUDA Torch GCA；python配方固定1024。 |
 | `gca_execution` | 否 | `str` | `'in-process'` | isolated为新exec中的局部CUDA缓存，父策略保持；仅Torch GCA；python配方固定isolated。 |
 | `fill_backend` | 否 | `str` | `'python'` | numba为有序CPU堆；torch-numba另用CUDA初始边界，要求CUDA |
-| `backend` | 否 | `str` | `'native'` | native保留混合对照；python为完整独立固定配方，允许CPU核/数字拓扑，要求cuda:N与threads至少2，整体等效未判定；python-gpu缺阶段提前失败 |
+| `backend` | 否 | `str` | `'native'` | native保留混合对照；python为完整独立固定配方，允许CPU核/数字拓扑，要求cuda:N与threads至少2，整体等效未判定 |
 
 `backend="python"`会覆盖配方内的逐阶段选项：`native_optimizations="torch"`、`n4_backend="simpleitk"`、`n4_execution="in-process"`、`wm_backend="torch-optimized"`、`gca_execution="isolated"`、`gca_inverse_backend="torch"`、`gca_candidate_chunk=1024`、`normalization_controls_backend="torch"`、`normalization_initial_bias_backend="torch"`、`sphere_finish_backend="torch"`、`mni_execution="parallel-late"`、`wm_execution="isolated"`、`wm_edit_backend="python"`、`defects_backend="torch"`、`inflate_backend="torch"`、`surface_placement_backend="python"`、`topology_backend="python"`、`annotation_gibbs_backend="numba"`、`remesh_scalar_storage="python"`、`fill_backend="numba"`、`hemisphere_workers=2`。两张表的默认列描述接口签名；其余选项按调用值保留并校验，实际后端写入运行报告。当前配方与已冻结整例结果分别按实际版本记录。
 
@@ -422,7 +422,7 @@ fnit-recon-all subject_T1w.nii.gz subjects/sub01-python \
 | `--gca-candidate-chunk` | `gca_candidate_chunk` | 完整候选的正整数分块；默认64；python配方固定1024。 |
 | `--gca-execution` | `gca_execution` | in-process保留父缓存；isolated使用新exec局部缓存；python配方固定isolated。 |
 | `--fill-backend` | `fill_backend` | python、numba、torch-numba；保留有序距离场和标签规则 |
-| `--backend` | `backend` | native为混合对照；python为完整独立候选，允许CPU核/数字拓扑，整体等效未判定；python-gpu缺阶段提前失败 |
+| `--backend` | `backend` | native为混合对照；python为完整独立候选，允许CPU核/数字拓扑，整体等效未判定，单例还支持实验性 mesh |
 | `--profile-stages` | `profile_stages` | 记录阶段 CUDA 同步等待；生产默认不增加同步 |
 | `--cuda-allocator-cache` | `cuda_allocator_cache` | auto、enabled 或 disabled；首次 CUDA 前选择，auto 保留已初始化 API 策略 |
 

@@ -192,7 +192,7 @@ H100同设备TF32、20GB上限，默认系数v5/v7完整API为0.0575/0.0661s，p
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `fugue-2201.3/convertwarp.cc`](../../src/fnit/_vendor_fsl/sources/fugue-2201.3/convertwarp.cc)；[FNIT `convertwarp/core.py`](../../src/fnit/convertwarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `fugue-2201.3/convertwarp.cc`](https://git.fmrib.ox.ac.uk/fsl/fugue/-/blob/9d815181a19c4fe1aebac74e9fa6601cde4e1ded/convertwarp.cc)；[FNIT `convertwarp/core.py`](../../src/fnit/convertwarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

@@ -13,7 +13,7 @@
 
 ## 同输入工具和清单
 
-[`benchmark_early_curvature.py`](benchmark_early_curvature.py) 使用两份已完成
+[`benchmark_early_curvature.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261017_curvature_schedule/benchmark_early_curvature.py) 使用两份已完成
 的 FNIT 生产 `benchmark.json`，读取各自同级 `subject/`。要求 benchmark
 执行完成、退出 0，且 `fnit-native-free-run.json` 的状态也是 complete。
 每侧只复制五个自产输入到每次新建的被试目录：
@@ -162,7 +162,7 @@ JIT、CUDA 初始化及同步。它们是单次阶段观察，不是整例提速
 ### 共享平均器的 inflation 覆盖
 
 `RegistrationGradientAverager` 也由标准 inflation 复用。参数化工具
-[benchmark_inflate_shared_average.py](benchmark_inflate_shared_average.py)
+[benchmark_inflate_shared_average.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261017_curvature_schedule/benchmark_inflate_shared_average.py)
 复用已有完整 `run_standard_inflate`、源码清单校验和 inflation 比较器；
 没有另写积分器。准备清单已核对两例四侧的实际生产配方：同序 smoothwm
 输入、Torch CUDA 后端、`save_sulc=True`、`profile=False`、每侧两线程，

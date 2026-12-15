@@ -38,7 +38,7 @@
 
 05:37 UTC的阶段快照中，后台序列PID `78930` 在LH完整Python pial等待共享锁、RH尚未开始；该旧快照保留用于过程追踪。08:42 UTC复查时现有14项队列全部完成、receipt为finished/exit0，最新结果见下节。Python pial已有完整四轮实现，会保存所有接受/拒绝试步及轮末表面；Python white只有前缀，明确不参与完整第三方对照。官方固定CLI没有每轮完整坐标快照，其日志仅作标量定位。无需重启现有队列或在原输出目录重跑。
 
-[placement_probe.py](../../validation/recon_all/accuracy_20261003/task_05/placement_probe.py) 全部参数：`--subject` 为冻结自产目录；`--output` 为必须不存在的隔离输出目录；`--kind` 为 `prewhite/white/pial`；`--backend` 为 `official/conda/python`（Python只接受pial）；`--hemi` 为lh/rh；`--binary` 为原生程序路径；`--assets` 为对应程序的资源目录；`--device` 默认cuda:0、供已有Python GPU采样。缺文件、设备失败或程序失败抛异常/非零退出，完整原生报告保留失败码。主pipeline和功能调用仍见[white](FINAL_SURFS_CHAIN.md)、[原生pial](NATIVE_PIAL_PLACEMENT.md)、[Python pial](PYTHON_PIAL_PLACEMENT.md)。内部优化迭代没有独立原软件CLI；原生命令和所有具名参数已完整保存在各阶段JSON的 `command`。
+[placement_probe.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/accuracy_20261003/task_05/placement_probe.py) 全部参数：`--subject` 为冻结自产目录；`--output` 为必须不存在的隔离输出目录；`--kind` 为 `prewhite/white/pial`；`--backend` 为 `official/conda/python`（Python只接受pial）；`--hemi` 为lh/rh；`--binary` 为原生程序路径；`--assets` 为对应程序的资源目录；`--device` 默认cuda:0、供已有Python GPU采样。缺文件、设备失败或程序失败抛异常/非零退出，完整原生报告保留失败码。主pipeline和功能调用仍见[white](FINAL_SURFS_CHAIN.md)、[原生pial](NATIVE_PIAL_PLACEMENT.md)、[Python pial](PYTHON_PIAL_PLACEMENT.md)。内部优化迭代没有独立原软件CLI；原生命令和所有具名参数已完整保存在各阶段JSON的 `command`。
 
 ```bash
 # 只读比较既有输出，不运行放置；路径按实际服务器目录填写。

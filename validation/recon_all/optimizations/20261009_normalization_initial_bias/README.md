@@ -25,6 +25,6 @@
 
 `initial_bias_memory_v8`是一份缓存启用的追加诊断，只用来读取有效PyTorch统计；输出/初始/轮间结果同样严格一致。allocated754,974,720字节、reserved773,849,088字节；其91.922秒单次API不用于宣称缓存提速。缓存关闭计数不可用，不填0。NVML宿主PID归属不明，进程树峰值null；整卡记录包含其他任务，采样不保证连续峰值。
 
-本目录没有新的官方程序重复性结果、原始T1整例或整体指标等效结论。中文输入/输出、每项参数、具名示例、官方命令与脑图见[功能页](../../../../docs/recon_all/NORMALIZATION_ASEG_INITIAL_GPU.md)。运行 [reproduce.sh](reproduce.sh) 复现同输入完整API，不下载或更改检查点。
+本目录没有新的官方程序重复性结果、原始T1整例或整体指标等效结论。中文输入/输出、每项参数、具名示例、官方命令与脑图见[功能页](../../../../docs/recon_all/NORMALIZATION_ASEG_INITIAL_GPU.md)。运行 [reproduce.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_normalization_initial_bias/reproduce.sh) 复现同输入完整API，不下载或更改检查点。
 
 数据来源：[OpenNeuro ds000114](https://openneuro.org/datasets/ds000114)，CC0。公开PNG为该公开输入的自产brain原网格切片；没有发布MRI、许可证、凭据或服务器地址。私有前缀去为 `$FNIT`，主机去为 `A100_BENCHMARK_HOST`，原件与发布件SHA同时保留。

@@ -18,9 +18,9 @@ import torch
 from fnit import cli
 import fnit.connectome.pipeline as pipeline
 from fnit.connectome.assignment import build_connectomes
-from fnit.connectome.paired_cli import load_template_pairs, load_recon_options
+from fnit.connectome.paired_cli import load_recon_options
 from fnit.connectome.template_inputs import (
-    TemplatePair, TemplateSpec, preflight_template, preflight_template_pairs,
+    TemplatePair, TemplateSpec,
 )
 
 
@@ -301,27 +301,23 @@ def test_recon_options_file_resources_resolve_against_json_directory(tmp_path, m
 
 def test_recon_options_inline_resources_resolve_against_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    options = load_recon_options(json.dumps({"weights_dir": "weights", "assets_dir": "assets", "executable": "./bin/recon-all"}))
+    options = load_recon_options(json.dumps({"weights_dir": "weights", "assets_dir": "assets", "native_bin_dir": "./bin"}))
     assert options["weights_dir"] == str(tmp_path / "weights")
     assert options["assets_dir"] == str(tmp_path / "assets")
-    assert options["executable"] == str(tmp_path / "bin/recon-all")
+    assert options["native_bin_dir"] == str(tmp_path / "bin")
 
 
 @pytest.mark.parametrize("as_file", [False, True])
-def test_explicit_official_command_resolves_on_path(tmp_path, monkeypatch, as_file):
+def test_official_launcher_not_a_production_backend(tmp_path, as_file):
     from fnit.connectome.recon_backend import validate_recon_configuration
-    directory = tmp_path / "official-bin"; directory.mkdir()
-    executable = directory / "recon-all"
-    executable.write_text("#!/bin/sh\nexit 0\n"); executable.chmod(0o755)
-    (tmp_path / "SetUpFreeSurfer.sh").write_text('. "$FREESURFER_HOME/FreeSurferEnv.sh"\n')
-    (tmp_path / "FreeSurferEnv.sh").write_text('export FREESURFER="$FREESURFER_HOME"\n')
-    monkeypatch.setenv("FREESURFER_HOME", str(tmp_path))
-    monkeypatch.setenv("PATH", str(directory))
-    inline = json.dumps({"executable": "recon-all", "threads": 4})
-    value = inline
+
+    value = json.dumps({"executable": "recon-all"})
     if as_file:
-        value = tmp_path / "options.json"; value.write_text(inline)
+        file = tmp_path / "options.json"
+        file.write_text(value)
+        value = file
     options = load_recon_options(value)
-    assert options["executable"] == "recon-all"
-    backend, validated = validate_recon_configuration("freesurfer", recon_options=options)
-    assert backend == "freesurfer" and validated["executable"] == str(executable)
+    with pytest.raises(ValueError, match="recon_backend"):
+        validate_recon_configuration("freesurfer", recon_options=options)
+    with pytest.raises(ValueError, match="unsupported fnit"):
+        validate_recon_configuration("auto", recon_options=options)

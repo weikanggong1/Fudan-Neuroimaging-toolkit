@@ -26,7 +26,7 @@
 
 ## 复现与来源
 
-运行 [reproduce.sh](reproduce.sh) 前配置已授权的自产检查点、旧/新冻结源码、环境Python和新输出目录。脚本不下载数据、不运行参考软件、不写入原检查点。功能、全部参数、具名示例和公开脑图见[中文说明](../../../../docs/recon_all/NORMALIZATION_GPU_NEIGHBORS.md)。
+运行 [reproduce.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_normalization_neighbors/reproduce.sh) 前配置已授权的自产检查点、旧/新冻结源码、环境Python和新输出目录。脚本不下载数据、不运行参考软件、不写入原检查点。功能、全部参数、具名示例和公开脑图见[中文说明](../../../../docs/recon_all/NORMALIZATION_GPU_NEIGHBORS.md)。
 
 `public_export_manifest.json` 记录私有原件和去路径发布件的SHA；`$FNIT`是统一私有工作根的占位符，主机名替换为 `A100_BENCHMARK_HOST`，数值、输入/输出、源码SHA均保留。未发布MRI文件、许可证、凭据或服务器地址。
 

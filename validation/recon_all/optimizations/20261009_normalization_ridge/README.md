@@ -29,5 +29,5 @@
 NVML采样与整卡共享上界见完整报告；缓存关闭的统计不可用，不填0。
 
 [七节中文功能页](../../../../docs/recon_all/NORMALIZATION_RIDGE_LOCAL.md)列全部输入输出、参数、证明和原命令。
-[reproduce.sh](reproduce.sh)使用自行准备的已授权冻结源码/输入，结果目录必须尚不存在。
+[reproduce.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_normalization_ridge/reproduce.sh)使用自行准备的已授权冻结源码/输入，结果目录必须尚不存在。
 数据：[OpenNeuro ds000114](https://openneuro.org/datasets/ds000114)，CC0；路径和主机已去敏感。

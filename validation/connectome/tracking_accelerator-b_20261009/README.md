@@ -178,7 +178,7 @@ python "$MEMORY_AUDIT_TOOL" \
 
 FNIT最终eager和本机MRtrix seed0实际TCK，各独立抽样最多2000条；每个软件都重置同一绘图seed20261009。真实保存折线平均长度39.379/40.058mm、中位数24.437/25.375mm，KS=0.011389。[图和统计SHA](real100k_qc.public.json)。不是逐条配对轨迹，也未测SC矩阵一致性。
 
-复用原有[离线绘图工具](../tracking_exact_20261009/plot_real_tracking_qc.py)，无需复制另一版。5TT仅在显示时重采样为1.5mm RAS；真实路径和折线长度不重采样。
+复用原有[离线绘图工具](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/tracking_exact_20261009/plot_real_tracking_qc.py)，无需复制另一版。5TT仅在显示时重采样为1.5mm RAS；真实路径和折线长度不重采样。
 
 ~~~bash
 FNIT_TCK=/data/results/paired_tracks/hot_000_candidate.tck

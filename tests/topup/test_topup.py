@@ -18,7 +18,8 @@ from fnit.topup.core import (
     _cubic_spline_coefficients,
     _gaussian_blur,
     _grid,
-    _sample,
+    _matrix_coordinates,
+    _rigid_pull_matrix,
     _sample_cubic_with_derivatives,
 )
 
@@ -114,21 +115,33 @@ def test_topup_cuda_flag_is_checked(monkeypatch):
 
 def test_identity_grid_sampling_preserves_xyz_array():
     volume = torch.arange(5 * 6 * 7, dtype=torch.float32).reshape(5, 6, 7)
-    sampled, valid = _sample(
-        volume, _grid(volume.shape, device=volume.device, dtype=volume.dtype)
-    )
+    grid = _grid(volume.shape, device=volume.device, dtype=volume.dtype)
+    matrix = _rigid_pull_matrix(torch.zeros(6, dtype=torch.float64), volume.shape, (1., 2., 3.))
+    coordinates = _matrix_coordinates(grid, matrix.float())
+    torch.testing.assert_close(coordinates, grid)
+    sampled = volume[tuple(coordinates.long())]
     torch.testing.assert_close(sampled, volume)
-    assert bool(valid.all())
 
 
 def test_fsl_rigid_pull_uses_translation_then_rotation_order():
-    from fnit.topup.core import _rigid_coordinates
-
     grid = _grid((5, 6, 7), device="cpu", dtype=torch.float32)
-    parameters = torch.tensor([2.0, 0, 0, 0, 0, 0])
-    pulled = _rigid_coordinates(grid, parameters, (2.0, 2.0, 2.0))
+    parameters = torch.tensor([2.0, 0, 0, 0, 0, 0], dtype=torch.float64)
+    matrix = _rigid_pull_matrix(parameters, grid.shape[1:], (2.0, 2.0, 2.0))
+    pulled = _matrix_coordinates(grid, matrix.float())
     torch.testing.assert_close(pulled[0], grid[0] - 1)
     torch.testing.assert_close(pulled[1:], grid[1:])
+
+
+def test_rotation_pulls_back_after_translation_on_anisotropic_grid():
+    # A positive z rotation has a clockwise forward matrix in scaled mm.
+    # The target point one x-voxel beyond the centre must first undo the
+    # 2 mm shift, then rotate in physical space before returning to voxels.
+    grid = _grid((7, 7, 7), device="cpu", dtype=torch.float32)
+    parameters = torch.tensor([2., 0., 0., 0., 0., np.pi / 2], dtype=torch.float64)
+    matrix = _rigid_pull_matrix(parameters, grid.shape[1:], (2., 1., 3.))
+    pulled = _matrix_coordinates(grid, matrix.float())
+    torch.testing.assert_close(pulled[:, 4, 3, 3], torch.tensor([3., 3., 3.]))
+    torch.testing.assert_close(pulled[:, 5, 3, 3], torch.tensor([3., 5., 3.]))
 
 
 def test_gaussian_blur_preserves_non_cubic_shape():

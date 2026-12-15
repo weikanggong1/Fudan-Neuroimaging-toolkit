@@ -23,22 +23,10 @@ def template_readonly_paths(pairs, subject_dir=None) -> tuple[Path, ...]:
 
 
 def recon_resource_paths(options) -> tuple[Path, ...]:
-    """Protect immutable execution resources, allowing ordinary FS subjects.
-
-    FreeSurfer installations also contain writable subjects directories; the
-    entire home must not be treated as a read-only weight/resource directory.
-    Protect the startup files, installation resources and fsaverage inputs.
-    """
+    """Protect FNIT weights, atlases and native tools from output overwrites."""
     paths = [Path(options[name]) for name in
-             ("weights_dir", "assets_dir", "native_bin_dir", "executable")
+             ("weights_dir", "assets_dir", "native_bin_dir")
              if options.get(name) is not None]
-    if options.get("freesurfer_home") is not None:
-        home = Path(options["freesurfer_home"])
-        paths.extend(home / name for name in (
-            "SetUpFreeSurfer.sh", "FreeSurferEnv.sh", "build-stamp.txt", "bin",
-            "average", "lib", "etc", "python", "models", "mni", "trctrain")
-            if (home / name).exists())
-        paths.extend((home / "subjects").glob("fsaverage*"))
     return tuple(dict.fromkeys(paths))
 
 

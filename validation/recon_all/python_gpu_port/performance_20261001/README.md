@@ -94,8 +94,8 @@ Torch 两侧均为 4；Numba 初始容量/掩码 192，测试退出恢复 192。
 
 | 原始输入/主机 | 新版 | 同策略旧版 | 整例速度比 |
 |---|---|---|---|
-| sub-01 / accelerator-a-1 | [冻结1b GPU重试](run_gpu_retry1_1b8c36d.sh)：完整命令 4972.667 s，API 4968.545 s | [e036受控完整命令](gpu_control_pair_summary.json)：5173.887 s；[复现入口](run_gpu_control_direct_20261001.sh) | 本次降时 3.889%，速度比 1.0405× |
-| sub-02 / compute-a-10 | [冻结1b CPU](run_cpu_final_1b8c36d.sh)：完整命令 5295.422 s，API 5292.995 s | [e036受控结果](cpu_control_pair_summary.json)：wrapper 入口全程 5374.315 s，校验后流水线 5367.985 s | 完整命令边界不同，不计算该比值；共同校验后范围本次降时 1.495% |
+| sub-01 / accelerator-a-1 | [冻结1b GPU重试](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20261001/run_gpu_retry1_1b8c36d.sh)：完整命令 4972.667 s，API 4968.545 s | [e036受控完整命令](gpu_control_pair_summary.json)：5173.887 s；[复现入口](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20261001/run_gpu_control_direct_20261001.sh) | 本次降时 3.889%，速度比 1.0405× |
+| sub-02 / compute-a-10 | [冻结1b CPU](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20261001/run_cpu_final_1b8c36d.sh)：完整命令 5295.422 s，API 5292.995 s | [e036受控结果](cpu_control_pair_summary.json)：wrapper 入口全程 5374.315 s，校验后流水线 5367.985 s | 完整命令边界不同，不计算该比值；共同校验后范围本次降时 1.495% |
 
 两例候选的版本、完整原始 JSON、每阶段及子步骤时间均在[整例剖析](candidate_whole_profile.json)。GPU 以初始化 CUDA 的 Python API 调用，CPU 以 CLI 调用；两者输入和主机不同，不能互作速度对照。GPU 主要耗时为双侧表面链 1531.251 s、球面配准 937.128 s、最终 white/pial 与指标链 777.542 s；CPU 对应为 1588.205、898.174、1124.751 s。GPU 66 阶段前后同步合计 0.009036 s，不能将同步当作本次主要瓶颈。
 
@@ -154,7 +154,7 @@ GPU [完整受控配对](gpu_control_pair_summary.json)的 20 项可比条件全
 
 [官方重复性审计](official_repeatability_audit.json)优先复核已有同输入 white、sphere 和 pial 记录，其解析坐标重跑差为 0；部分历史记录缺少完整程序/硬件哈希绑定。本轮没有将旧参考重跑或跨环境差异解释成随机性，SynthSeg 的 148 标签变化来自已核实的 TF32/FP32 设置不同。当前官方整例重复性尚未补测。整体指标等效阈值仍待正式确认，已有局部异常和严格失败完整保留。
 
-本次另修复比较器的 `filled.mgz` 标签名称：默认 255 为左半球、127 为右半球，不使用通用分割 LUT 的同值名称。[metadata-only 修复脚本](../correct_dice_label_metadata.py)生成 sub-01/sub-02 的新 `paired/dice_vs_*_semantics_corrected.json`，原始报告保留；脚本回填名称后断言数值、Dice、dtype、图像路径和原始哈希全部不变。仅修复说明字段，不重算或提高通过率。
+本次另修复比较器的 `filled.mgz` 标签名称：默认 255 为左半球、127 为右半球，不使用通用分割 LUT 的同值名称。[metadata-only 修复脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/correct_dice_label_metadata.py)生成 sub-01/sub-02 的新 `paired/dice_vs_*_semantics_corrected.json`，原始报告保留；脚本回填名称后断言数值、Dice、dtype、图像路径和原始哈希全部不变。仅修复说明字段，不重算或提高通过率。
 
 ## 复现命令与输入输出
 
@@ -190,12 +190,12 @@ subprocess.run([str(python_executable),
 
 其他入口沿用同一环境，参数均为显式具名选项：
 
-- [厚度配对脚本](../benchmark_thickness_indexed.py)：`--white`、`--pial`（同有序网格，mm），`--baseline-source-file`（旧实现文件）、`--reference-map`（独立同输入 Conda 顶点图，仅诊断）、`--output`、`--code-commit`、`--device cuda:0`、`--threads 4`、`--repeats 2`；输出逐顶点厚度图、比较 JSON 和同步读写耗时。
-- [SynthSeg脚本](../benchmark_synthseg_precision.py)：`--input`（conformed MRI）、`--weights`（已声明并校验权重）、`--baseline-seg`（同FP32诊断参考）、`--output`、`--cudnn-tf32 false`、`--allocator disabled`、`--initialized-api`、`--threads 4`、`--device cuda:0`、`--code-version`；输出分割、脑区CSV和两次真实前向设置。
-- [线程脚本](../benchmark_thread_budget.py)：`--subject`（冻结FNIT目录）、`--assets`（GCA资产）、`--output`、`--stage ca` 或 `--stage sphere --hemi lh`、`--masks 128 4`、`--torch-threads 4`、`--code-commit`；输出两套 norm/ctrl 或 sphere 和严格比较 JSON。
-- [当前整例GPU命令](run_gpu_retry1_1b8c36d.sh)、[CPU命令](run_cpu_final_1b8c36d.sh)及[受控旧版wrapper](../run_controlled_legacy.py)包含原始输入、权重、资产、设备、线程和输出路径。[监测器](../run_monitored.py)显式 `--gpu-uuid`、`--interval 2` 和 `--query-timeout 5`，以同次查询合计父子占用，不将不同时刻峰值相加。
+- [厚度配对脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_thickness_indexed.py)：`--white`、`--pial`（同有序网格，mm），`--baseline-source-file`（旧实现文件）、`--reference-map`（独立同输入 Conda 顶点图，仅诊断）、`--output`、`--code-commit`、`--device cuda:0`、`--threads 4`、`--repeats 2`；输出逐顶点厚度图、比较 JSON 和同步读写耗时。
+- [SynthSeg脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_synthseg_precision.py)：`--input`（conformed MRI）、`--weights`（已声明并校验权重）、`--baseline-seg`（同FP32诊断参考）、`--output`、`--cudnn-tf32 false`、`--allocator disabled`、`--initialized-api`、`--threads 4`、`--device cuda:0`、`--code-version`；输出分割、脑区CSV和两次真实前向设置。
+- [线程脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_thread_budget.py)：`--subject`（冻结FNIT目录）、`--assets`（GCA资产）、`--output`、`--stage ca` 或 `--stage sphere --hemi lh`、`--masks 128 4`、`--torch-threads 4`、`--code-commit`；输出两套 norm/ctrl 或 sphere 和严格比较 JSON。
+- [当前整例GPU命令](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20261001/run_gpu_retry1_1b8c36d.sh)、[CPU命令](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20261001/run_cpu_final_1b8c36d.sh)及[受控旧版wrapper](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/run_controlled_legacy.py)包含原始输入、权重、资产、设备、线程和输出路径。[监测器](../run_monitored.py)显式 `--gpu-uuid`、`--interval 2` 和 `--query-timeout 5`，以同次查询合计父子占用，不将不同时刻峰值相加。
 
-[索引整理脚本](../finalize_performance_summary.py)只读取本目录原始 JSON 并核验旧 SHA，更新 `stage_summary.json` 的完成状态、时间和新证据绑定；不处理影像，也不修改原始报告或门槛。`--summary-repository-head` 是整理前的提交，实际计算版本仍分别为 e036、阶段1快照、1b 或独立 worker，不将整理提交冒充计算版本。实际执行示例：
+[索引整理脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/finalize_performance_summary.py)只读取本目录原始 JSON 并核验旧 SHA，更新 `stage_summary.json` 的完成状态、时间和新证据绑定；不处理影像，也不修改原始报告或门槛。`--summary-repository-head` 是整理前的提交，实际计算版本仍分别为 e036、阶段1快照、1b 或独立 worker，不将整理提交冒充计算版本。实际执行示例：
 
 ```python
 subprocess.run(

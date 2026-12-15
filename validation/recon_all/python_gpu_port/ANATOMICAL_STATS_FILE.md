@@ -12,7 +12,7 @@ file. Nine of ten numeric global fields were exact at the displayed precision;
 `CortexVol` differed by **0.000295 mm³** because the surface volume integral
 uses a slightly different floating-point accumulation. See the
 [report](anatomical_stats_file_cpu_report.json) and
-[probe](experimental/anatomical_stats_file_probe.py).
+[probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/anatomical_stats_file_probe.py).
 
 The same writer now handles the four bilateral BA/exvivo white tables without
 a cortex-label restriction. With the official brain-volume cache as input,

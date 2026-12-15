@@ -27,7 +27,7 @@
 
 ![CON01 真实 native T1 与两张原始体积模板](real_template_inputs.png)
 
-图示为实际 CON01 recon-all T1 与体积模板中的皮层标签，在原生同一网格显示。这里展示输入空间；DWI 端点分配及 paired SC 结果由全管线评测记录。图由 [plot_real_template_inputs.py](plot_real_template_inputs.py) 读取真实文件生成，使用项目现有 Pillow。
+图示为实际 CON01 recon-all T1 与体积模板中的皮层标签，在原生同一网格显示。这里展示输入空间；DWI 端点分配及 paired SC 结果由全管线评测记录。图由 [plot_real_template_inputs.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/template_pairs_20261003/task_02/plot_real_template_inputs.py) 读取真实文件生成，使用项目现有 Pillow。
 
 ## 可重运行的命令
 

@@ -96,8 +96,8 @@ cuda:5，`threads` 默认 4。采用新目录，报告包含失败异常，不�
 第二版脚本增加 `checkpoint-function=corner|face`（默认 corner），分别比较
 角点的 `d>0` 规则和面的 FZERO 域；完整调用接口保持相同。
 
-[`diagnose_first_nonfinite.py`](diagnose_first_nonfinite.py) 与
-[`diagnose_second_nonfinite.py`](diagnose_second_nonfinite.py) 是本次实际观察脚本，
+[`diagnose_first_nonfinite.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_registration_zero_corner/diagnose_first_nonfinite.py) 与
+[`diagnose_second_nonfinite.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_registration_zero_corner/diagnose_second_nonfinite.py) 是本次实际观察脚本，
 原脚本 SHA 见[收据](diagnostic_script_sources.json)。观察包装器读回中间数组，
 其耗时包含诊断开销，不能用来报告整例或原优化器速度。
 

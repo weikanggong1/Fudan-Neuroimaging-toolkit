@@ -11,7 +11,6 @@ import time
 import nibabel as nib
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 from ..fnirt.spline import (
     BendingOperator,
@@ -195,52 +194,6 @@ def _grid(shape, *, device, dtype):
     return torch.stack(torch.meshgrid(*axes, indexing="ij"))
 
 
-def _rigid_coordinates(grid, parameters, voxel_sizes):
-    """Apply FSL TOPUP's inverse rigid pull in scaled-mm coordinates."""
-    sizes = torch.as_tensor(
-        voxel_sizes, device=grid.device, dtype=grid.dtype
-    )
-    translation = parameters[:3]
-    rx, ry, rz = parameters[3:]
-    one = torch.ones((), device=grid.device, dtype=grid.dtype)
-    zero = torch.zeros((), device=grid.device, dtype=grid.dtype)
-    cx, sx = torch.cos(rx), torch.sin(rx)
-    cy, sy = torch.cos(ry), torch.sin(ry)
-    cz, sz = torch.cos(rz), torch.sin(rz)
-    mx = torch.stack((one, zero, zero, zero, cx, sx, zero, -sx, cx)).reshape(3, 3)
-    my = torch.stack((cy, zero, -sy, zero, one, zero, sy, zero, cy)).reshape(3, 3)
-    mz = torch.stack((cz, sz, zero, -sz, cz, zero, zero, zero, one)).reshape(3, 3)
-    rotation = mx @ my @ mz
-    centre = (
-        torch.as_tensor(grid.shape[1:], device=grid.device, dtype=grid.dtype) - 1
-    ) * sizes / 2
-    offset = centre - rotation @ centre + translation
-    target_mm = grid.reshape(3, -1) * sizes[:, None]
-    source_mm = rotation.T @ (target_mm - offset[:, None])
-    return (source_mm / sizes[:, None]).reshape_as(grid)
-
-
-def _sample(volume, coordinates):
-    shape = coordinates.shape[1:]
-    valid = torch.ones(shape, dtype=torch.bool, device=volume.device)
-    normalized = []
-    for coordinate, size in zip(coordinates, volume.shape):
-        valid &= (coordinate >= 0) & (coordinate <= size - 1)
-        normalized.append(2 * coordinate / max(size - 1, 1) - 1)
-    sampling_grid = torch.stack(
-        (normalized[0], normalized[1], normalized[2]), dim=-1
-    )[None]
-    source = volume.permute(2, 1, 0)[None, None]
-    sampled = F.grid_sample(
-        source,
-        sampling_grid,
-        mode="bilinear",
-        padding_mode="zeros",
-        align_corners=True,
-    )[0, 0]
-    return sampled, valid
-
-
 def _cubic_spline_coefficients(images):
     """Periodic cubic prefilter with FSL's 1e-8 initialization and rounding.
 
@@ -375,8 +328,7 @@ def _regrid_images(images, voxel_sizes, maximum_subsampling, phase_encode_axis):
 
 def _rigid_pull_matrix(parameters, shape, voxel_sizes, *, target_voxel_sizes=None):
     """Double inverse rigid matrix in voxel coordinates, centred on this level."""
-    # Unlike the legacy helper, this explicitly forms the level's matrix
-    # before the image sampler casts its entries to float.
+    # Build the matrix in double before casting it for image sampling.
     sizes = parameters.new_tensor(voxel_sizes)
     target_sizes = sizes if target_voxel_sizes is None else parameters.new_tensor(target_voxel_sizes)
     rx, ry, rz = parameters[3:]

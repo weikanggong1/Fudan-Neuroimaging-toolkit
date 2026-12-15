@@ -60,12 +60,12 @@ native-raw conditional trial. The selected `dt` is
 105,541 ordered vertices exactly**, maximum error 0 mm. This is an
 independent-input first-update result; no native raw H was injected.
 
-Reproduction uses the [native fit capture](capture_mris_register_rh_smoothwm_fit.gdb),
-[stage comparison](probe_mris_register_rh_smoothwm_fit.py),
-[source-order inverse comparison](probe_mris_register_rh_smoothwm_vnl_inverse.py),
-[all-vertex raw H diagnostic](probe_mris_register_rh_smoothwm_full_vnl.py),
-existing [production raw H comparator](probe_mris_register_smoothwm_curvature.py)
-and existing [single-epoch comparator](probe_mris_register_sno2_epoch.py).
+Reproduction uses the [native fit capture](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/capture_mris_register_rh_smoothwm_fit.gdb),
+[stage comparison](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_rh_smoothwm_fit.py),
+[source-order inverse comparison](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_rh_smoothwm_vnl_inverse.py),
+[all-vertex raw H diagnostic](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_rh_smoothwm_full_vnl.py),
+existing [production raw H comparator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_smoothwm_curvature.py)
+and existing [single-epoch comparator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_sno2_epoch.py).
 The full-array production and epoch reports, rather than the two selected
 vertices alone, are the acceptance evidence.
 

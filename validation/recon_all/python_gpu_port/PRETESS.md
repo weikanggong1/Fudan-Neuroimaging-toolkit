@@ -21,7 +21,7 @@ their SHA-256 values. The decompressed MGH header and all voxel bytes match
 for every paired run, with identical affines. The complete files differ in
 FreeSurfer command-history metadata; the Python output preserves the input
 tags and does not forge a native command string. The two small
-[behavior tests](test_pretess_python.py) check brightness selection, equal
+[behavior tests](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/test_pretess_python.py) check brightness selection, equal
 intensity tie behavior, and the white-matter fill value.
 
 The two Python-produced `filled-pretess` volumes were fed directly to

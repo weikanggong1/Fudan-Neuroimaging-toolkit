@@ -1,5 +1,3 @@
-import hashlib
-import json
 from pathlib import Path
 from types import SimpleNamespace
 import nibabel as nib
@@ -295,33 +293,6 @@ def test_mmorf_cli_pairs_repeated_scalars_and_auto_affines(monkeypatch, tmp_path
     assert captured["kwargs"]["moving_scalar_affine"] == ["t1.mat", None]
     assert captured["kwargs"]["scalar_weights"] == [0.5, 0.5]
     assert captured["kwargs"]["auto_linear"] is True
-
-
-def test_vendored_fsl_snapshots_match_manifest():
-    package = Path(__file__).parents[2] / "src" / "fnit" / "_vendor_fsl"
-    manifest = json.loads((package / "manifest.json").read_text())
-    assert not (package / "sources" / "mmorf-0.3.2").exists()
-    assert all(entry["directory"] != "sources/mmorf-0.3.2" for entry in manifest["components"])
-    for entry in manifest["components"]:
-        root = package / entry["directory"]
-        distributed = {
-            str(path.relative_to(root)): path
-            for path in root.rglob("*")
-            if path.is_file()
-            and "__pycache__" not in path.parts
-            and path.suffix != ".pyc"
-        }
-        assert set(distributed) == set(entry["files"]), entry["directory"]
-        assert len(distributed) == entry["file_count"]
-        assert (
-            sum(path.stat().st_size for path in distributed.values())
-            == entry["content_bytes"]
-        )
-        for name, metadata in entry["files"].items():
-            data = distributed[name].read_bytes()
-            assert len(data) == metadata["bytes"]
-            assert hashlib.sha256(data).hexdigest() == metadata["sha256"]
-
 
 
 def test_mmorf_control_lattice_and_cubic_partition_match_source():

@@ -141,7 +141,7 @@ subprocess.run(
 
 结果 **失败**：1,971相交面，位移mean/P99/max为0.111854/2.264250/4.829220mm；不能进入生产。采样/直方图9.215s、完整40轮拟合1.682s、独立QC53.631s、文件API64.564s（含I/O及JIT）。显式失败诊断保存命令退出0，但报告为 `failed_quality`；完整代价求解及指标等效没有通过。
 
-[完整初次失败收据](../../validation/recon_all/optimizations/20261010_topology_tissue_patch/initial_failed_v2/sub07_rh.report.json)保留实际模块、输入和输出SHA、数值与计时。原冻结源码保留在服务器独立workspace；[重建补丁](../../validation/recon_all/optimizations/20261010_topology_tissue_patch/initial_failed_v2/reconstruct_initial_source.patch)将当前候选模块恢复为该初版，可检查SHA。不覆盖失败版本或改标为当前回归。
+[完整初次失败收据](../../validation/recon_all/optimizations/20261010_topology_tissue_patch/initial_failed_v2/sub07_rh.report.json)保留实际模块、输入和输出SHA、数值与计时。原冻结源码保留在服务器独立workspace；[重建补丁](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_topology_tissue_patch/initial_failed_v2/reconstruct_initial_source.patch)将当前候选模块恢复为该初版，可检查SHA。不覆盖失败版本或改标为当前回归。
 
 默认40轮接口的真实同输入兼容已完成：旧源码 `27ebaa65…`、新默认 `64cfcb38…`、40次identity回调及旧重复四组坐标SHA全为 `ebf1d660…`，所有不同坐标数、mean/P99/max均0。冷旧/新1.814563/1.773708s，热回调/旧重复0.761005/0.681518s；读取、选择、四次完整拟合及JIT合计15.259556s。这只是兼容与重复性，不由冷热差宣布加速，也不是完整GA的官方重复性证明。CPU8–11、单线程、CUDA隐藏；[完整兼容收据](../../validation/recon_all/optimizations/20261010_topology_tissue_patch/completed_stage_receipts_v1/default_real_compatibility.json)。
 

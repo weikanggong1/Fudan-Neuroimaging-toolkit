@@ -76,6 +76,6 @@ FNIT 本身已有解析 `nonlinear_jacobian`，FastVBM 当前仅记录与 dense 
 
 - [完整逐区/网格指标及输入输出 SHA](fnirt_posthoc_stage_isolation.public.json)
 - [冻结 source SHA、实际配置、level 摘要与既有 Jacobian 分解](fnirt_posthoc_context.public.json)
-- [只读脚本](fnirt_posthoc_probe.py)：`--candidate`、`--reference` 分别为既有 v4/官方输出目录；`--template`、`--reference-mask` 指向原资源；`--output` 为新 JSON，拒绝覆盖。只用既有 Nibabel、NumPy、SciPy、PyTorch/FNIT，不调用原软件。
+- [只读脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/fnirt_posthoc_probe.py)：`--candidate`、`--reference` 分别为既有 v4/官方输出目录；`--template`、`--reference-mask` 指向原资源；`--output` 为新 JSON，拒绝覆盖。只用既有 Nibabel、NumPy、SciPy、PyTorch/FNIT，不调用原软件。
 - 服务器冻结探针：`FNIT/workspaces/smri_cpu_20261004/remaining_20261004/gems/fnirt-posthoc-v3`；输出同名 `runs/.../gems/fnirt-posthoc-v3/report.public.json`。
 - [既有完整 FastVBM v4 报告](../../smri_cpu_20261004/task04/fast_vbm_cpu_20261004/final_v4/README.md)、[FNIRT 文档](../../../docs/fnirt/README.md)、[FSL FNIRT 原实现](https://git.fmrib.ox.ac.uk/fsl/fnirt)。

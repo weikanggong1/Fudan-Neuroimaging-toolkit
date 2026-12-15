@@ -6,7 +6,7 @@
 
 CUDA 的计算路径保持原样，仍缺少这个 epsilon。保持旧 CUDA 行为只表示本次 CPU 分支隔离，不能证明 GPU 与官方等价。本轮也没有使用首次 closure 时长作提速结论。
 
-本记录提交仅保存诊断、完成的阶段指标和未采纳的[冻结候选补丁](candidate_v1.patch)，不修改生产源文件。补丁 SHA 与 `source.public.json` 的实际 v1 绑定一致；完整结果及所有改善、退步均已保存；生产修改保持未提交候选。后续本地 dense guard 的差异单独记录，不能将 v1 结果改标为另一份源码。
+本记录提交仅保存诊断、完成的阶段指标和未采纳的[冻结候选补丁](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/candidate_v1.patch)，不修改生产源文件。补丁 SHA 与 `source.public.json` 的实际 v1 绑定一致；完整结果及所有改善、退步均已保存；生产修改保持未提交候选。后续本地 dense guard 的差异单独记录，不能将 v1 结果改标为另一份源码。
 
 ## 冻结候选的输入、输出与公式
 
@@ -52,7 +52,7 @@ compute-a-7、固定 8 个物理核 `32,36,40,44,48,52,56,60`，公共同组锁 
 
 每项保存全部后验、vertices、Gaussian 均值／协方差、objective 轨迹、solver 统计、最小 Jacobian、标签与体积表，以及实际 dtype、线程、API 时间、冷进程 wall 和 RSS。官方细标签只在拟合完成后评分。沿用预先固定的 scanner-RAS 评价网格、逐区 Dice ≥ 0.95 和硬体积相对官方误差 ≤ 5%；每个非空区都报告 ΔDice、体积误差 Δ 及极值。CPU 共享负载和旧官方不同节点时长不能作为稳定提速比。
 
-[后处理收集器](collect_completed_recipes.py)只在双方 frozen recipe 完成后调用评分与状态比较，每个家族一次，不启动拟合、不修改已存在结果。[软体积推导](derive_recipe_report.py)从已保存的原始评分补充所有区域相对官方的绝对／相对误差变化和极值；原区域字段逐值保留，输入及程序 SHA 单独绑定。新旧轨迹改变时不强求 CPU 逐值相同。
+[后处理收集器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/collect_completed_recipes.py)只在双方 frozen recipe 完成后调用评分与状态比较，每个家族一次，不启动拟合、不修改已存在结果。[软体积推导](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/derive_recipe_report.py)从已保存的原始评分补充所有区域相对官方的绝对／相对误差变化和极值；原区域字段逐值保留，输入及程序 SHA 单独绑定。新旧轨迹改变时不强求 CPU 逐值相同。
 
 运行源码 `cpu-epsilon-v1/source/src` 已冻结；后续本地仅补上显式 dense 模式 guard，实际上述 recipe 均使用 compact，因此这一额外 guard 不改变已运行分支。原 freeze、失败输出与时长均保留，版本不混写。
 
@@ -130,7 +130,7 @@ native 合计为 37/105 → 43/105，HR 为 41/107 → 45/107。通过数增加�
 
 ### 首态接近官方后，完整轨迹在哪里分叉
 
-以下仅分析已取回的 score／state 和源码，没有使用 TTY、重评目标或新增拟合。[可复现分析](analyze_saved_trajectories.py)与[计算记录](saved_trajectory_analysis.public.json)保留原文件及程序 SHA。
+以下仅分析已取回的 score／state 和源码，没有使用 TTY、重评目标或新增拟合。[可复现分析](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/analyze_saved_trajectories.py)与[计算记录](saved_trajectory_analysis.public.json)保留原文件及程序 SHA。
 
 已保存的三个 first capture **都属于 synthetic stage1**：捕获器拦截 recipe 第一次 `TorchGEMS` 调用，读取 `fixed_gaussians`，再替换 `CachedArmijoLBFGS.step`，只执行首次 closure、保存 cost／完整 gradient 后退出。这确实覆盖首个合成状态，但没有执行方向构造、首个 trial、Armijo 判断或 accepted 更新。初始梯度接近官方与后续更新相同是两项不同的验证。
 
@@ -203,10 +203,10 @@ HA 的 LCC 后处理只把不保留的 foreground 置零，不创造标签或改
 
 当前候选保留 `log(prior.clamp_min(tiny))`。当某类 prior 恰为零时，它屏蔽该类 prior 的导数；参考 C++ 在四面体任一顶点的该类 alpha 非零时仍累计空间导数。局部数学检查中，候选与线性 mixture+epsilon 的 cost 完全相同，但一项 prior 导数分别为 0 和 −14.7781，见[边界记录](zero_prior_edge.public.json)。这没有改变已保存的三处真实完整梯度结果，也没有证明实际 recipe 受到影响。
 
-[限定统计脚本](count_shared_zero_prior.py)先用原 FP32 owner 和 FP64 插值逐值重建已保存 capture 的 priors／coverage，再区分全零 alpha、负 raw prior 已被 raster 裁零、raw prior 恰零且四面体 alpha 有变化三类。最后一类才需进一步核验 loss clamp 的梯度影响。脚本只读已保存数组，不调用 optimizer；小型临时夹具已验证重建和分类，真实统计尚未执行，不将夹具作为 benchmark。
+[限定统计脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/count_shared_zero_prior.py)先用原 FP32 owner 和 FP64 插值逐值重建已保存 capture 的 priors／coverage，再区分全零 alpha、负 raw prior 已被 raster 裁零、raw prior 恰零且四面体 alpha 有变化三类。最后一类才需进一步核验 loss clamp 的梯度影响。脚本只读已保存数组，不调用 optimizer；小型临时夹具已验证重建和分类，真实统计尚未执行，不将夹具作为 benchmark。
 
 ## 代码与参考
 
 - [官方网格目标源码](https://github.com/freesurfer/samseg/blob/2ce2b6be69f2954ea704e593a5be79c284a3a8c3/gems/kvlAtlasMeshToIntensityImageCostAndGradientCalculator.cxx)：先累计类别密度，再加 `1e-15`，梯度使用同一分母。源码 Git 参考与实际安装二进制分别绑定。
 - [FreeSurfer 亚区说明](https://surfer.nmr.mgh.harvard.edu/fswiki/SubregionSegmentation)、现有 `licenses/FreeSurfer.txt`。官方扩展只用于隔离 benchmark；生产 FNIT 不加载它。未复制发布官方库、源码或 atlas。
-- [捕获与比较](compare_first_capture.py)、[完整源码与输入计划](prepare_recipe_plan.py)、[逐区评价](score_recipe.py)。没有新增运行时依赖，原 Conda prefix 保持原位置。
+- [捕获与比较](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/compare_first_capture.py)、[完整源码与输入计划](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/prepare_recipe_plan.py)、[逐区评价](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_cpu_epsilon_20261004/score_recipe.py)。没有新增运行时依赖，原 Conda prefix 保持原位置。

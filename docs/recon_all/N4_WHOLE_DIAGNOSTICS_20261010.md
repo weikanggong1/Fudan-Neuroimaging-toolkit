@@ -134,7 +134,7 @@ python validation/recon_all/optimizations/20261010_n4_whole_diagnostics/complete
 
 摘要脚本可用`--sub07-control-report`和`--sub07-official-report`显式指定两组已完成恢复目录；省略时仍读取原目录。原目录保持失败，本轮实际摘要明确指定恢复目录。公开副本仅用于阅读；恢复核验使用服务器保留的原始未脱敏收据和路径，公开文件的对应关系由导出清单给出。
 
-原始收据留服务器。复用 [publish_reports.py](../../validation/recon_all/optimizations/20261009_n4_torch_substages/publish_reports.py) 在服务器生成仅替换私有路径/主机字符串的公开副本，再下载报告。源码、程序及输入SHA和全部数值/类型保持；PNG字节不变。公开清单区分原始与公开文件SHA。依赖仍来自主页Conda，测试用标准库unittest，不要求额外安装pytest。
+原始收据留服务器。复用 [publish_reports.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_n4_torch_substages/publish_reports.py) 在服务器生成仅替换私有路径/主机字符串的公开副本，再下载报告。源码、程序及输入SHA和全部数值/类型保持；PNG字节不变。公开清单区分原始与公开文件SHA。依赖仍来自主页Conda，测试用标准库unittest，不要求额外安装pytest。
 
 ## 4．原软件调用与算法边界
 

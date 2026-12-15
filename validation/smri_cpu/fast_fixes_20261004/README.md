@@ -67,9 +67,9 @@ fnit fast -i T1_brain.nii.gz --mask brain_mask.nii.gz \
 fast -t 1 -n 3 -b -B -o original/T1_brain T1_brain.nii.gz
 ```
 
-[标量数学桥](../../../src/fnit/fast/_fsl_math.py)与[组织分割](../../../src/fnit/fast/algorithm.py)的实际 SHA 绑定在记录中。[诊断脚本](scalar_math_diagnostic.py)在冻结 `f1cbdab1` 源码的独立进程内比较 Torch/libm；它不用于产品运行，也不全局修改已安装 FNIT。[GPU 回归脚本](gpu_regression.py)的 `--size 0` 保留完整输入，`--size 64` 明确使用真实空间子区域。
+[标量数学桥](../../../src/fnit/fast/_fsl_math.py)与[组织分割](../../../src/fnit/fast/algorithm.py)的实际 SHA 绑定在记录中。[诊断脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fast_fixes_20261004/scalar_math_diagnostic.py)在冻结 `f1cbdab1` 源码的独立进程内比较 Torch/libm；它不用于产品运行，也不全局修改已安装 FNIT。[GPU 回归脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fast_fixes_20261004/gpu_regression.py)的 `--size 0` 保留完整输入，`--size 64` 明确使用真实空间子区域。
 
-[评分脚本](collect_results.py)接收完整运行目录；`--skip-figure` 可仅收集数值记录。最终代码的 FAST 单元测试共 38 项通过。
+[评分脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fast_fixes_20261004/collect_results.py)接收完整运行目录；`--skip-figure` 可仅收集数值记录。最终代码的 FAST 单元测试共 38 项通过。
 
 ## 最近版本与参考
 

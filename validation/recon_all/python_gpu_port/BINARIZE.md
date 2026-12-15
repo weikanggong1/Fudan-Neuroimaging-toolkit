@@ -37,4 +37,4 @@ is slower as a standalone Python command; no resident-process or end-to-end
 speedup is claimed. The input hash and individual trial times are in
 [`binarize_cpu_report.json`](binarize_cpu_report.json) and
 [`binarize_cuda1_report.json`](binarize_cuda1_report.json). Reproduce with
-[`benchmark_binarize.py`](benchmark_binarize.py).
+[`benchmark_binarize.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_binarize.py).

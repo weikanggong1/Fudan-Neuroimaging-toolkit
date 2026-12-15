@@ -9,7 +9,7 @@ import torch
 
 from fnit.fmri import normalization
 from fnit.fnirt import T1FNIRTConfig
-from fnit.fnirt.registration import _JointT1System, _LevelSystem, _pack_t1, _unpack_t1
+from fnit.fnirt.registration import _JointT1System, _LevelSystem, _pack, _unpack_t1
 from fnit.fnirt.spline import BendingOperator, fsl_control_shape, spline_bases
 
 
@@ -51,7 +51,7 @@ def test_t1_joint_gradient_includes_deformation_polynomial_and_bias():
     bias = torch.ones((1, *fsl_control_shape(shape, bias_spacing)), dtype=dtype)
     polynomial = torch.tensor([0.0, 1.0, 0.0, 0.0, 0.0], dtype=dtype)
     _, gradient, _, _ = system.linearize(coefficients, polynomial, bias, fit_intensity=True)
-    initial = _pack_t1(coefficients, bias, polynomial)
+    initial = torch.cat((_pack(coefficients), _pack(bias), polynomial))
     for index in (0, coefficients.numel(), initial.numel() - 2):
         perturbation = torch.zeros_like(initial)
         perturbation[index] = 1.0

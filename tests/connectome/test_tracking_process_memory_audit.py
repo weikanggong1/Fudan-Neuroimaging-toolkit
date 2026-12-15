@@ -28,9 +28,9 @@ def _control(mode="paired"):
               "field_sha256": {key: "2" * 64 for key in
                                ("point_counts", "packed_points", "accepted_seeds", "lengths_mm", "endpoints")},
               "streamlines": [{"point_count": 2, "sha256": "3" * 64}]}
-    options = {"n_seeds": 100000, "lmax": 8, "seed": 0, "batch_size": 8192,
-               "arc_proposals": 16, "max_length_mm": 250., "min_length_mm": None, "step_mm": None,
-               "max_angle_degrees": 45., "cutoff": .1, "power": .5, "compile_arc": False,
+    options = {"n_seeds": 100000, "lmax": 8, "seed": 0,
+               "max_length_mm": 250., "min_length_mm": None, "step_mm": None,
+               "max_angle_degrees": 45., "cutoff": .1, "power": .5,
                "five_tissue_spacing_mm": [1., 1., 1.]}
     reference = {"status": "passed", "all_strict_equal": True, "fod_mode": mode,
                  "fixed_fod_function_identity_equal": mode == "shared",

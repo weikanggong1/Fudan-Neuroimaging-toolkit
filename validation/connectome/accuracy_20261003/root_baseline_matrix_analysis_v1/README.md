@@ -60,7 +60,7 @@ CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 \
 
 `--configuration`、`--frozen-tools`、`--output-dir` 均必填，含义如上一节。`--poll-seconds` 默认30，允许1–60秒；`--timeout-hours` 默认24，允许大于0且不超过48小时。两例固定为 CON01/03，不增加其他 baseline。正式 config SHA 必须为 `f8eba1cbf3eab2baa549172b32be2c9d3b1014ad478f6e3702d7987378f52f8c`，科学 baseline fingerprint 必须为 `328c398496c5b90f459381ca462ba6597cbbe5f2e9700f0b1a273f1408962bac`；100k seeds、seed0 保持。等待时没有 GPU 作业或 SSH channel 长期占用。
 
-完成后另执行 [CON03 来源复核脚本](verify_CON03_same_phase_receipts.py)，没有命令行参数，固定读取本轮两臂已完成报告、原冻结 helper 与既有输出，仅在私有 controller 目录新增收据。实际 CPU 命令为：
+完成后另执行 [CON03 来源复核脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/root_baseline_matrix_analysis_v1/verify_CON03_same_phase_receipts.py)，没有命令行参数，固定读取本轮两臂已完成报告、原冻结 helper 与既有输出，仅在私有 controller 目录新增收据。实际 CPU 命令为：
 
 ```bash
 CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 \

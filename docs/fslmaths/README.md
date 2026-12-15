@@ -189,7 +189,7 @@ fslmaths -dt float /data/sub-01/T1w_brain.nii.gz -thr 100 -bin /data/sub-01/T1w_
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `avwutils-2209.8/fslmaths.cc`](../../src/fnit/_vendor_fsl/sources/avwutils-2209.8/fslmaths.cc)；[FNIT `fslmaths/core.py`](../../src/fnit/fslmaths/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `avwutils-2209.8/fslmaths.cc`](https://git.fmrib.ox.ac.uk/fsl/avwutils/-/blob/fcc335218284a2b04d5d7eb17dd4cfba264d0295/fslmaths.cc)；[FNIT `fslmaths/core.py`](../../src/fnit/fslmaths/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

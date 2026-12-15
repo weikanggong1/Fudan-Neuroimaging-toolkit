@@ -17,7 +17,7 @@ flowchart LR
 
 ## 2. Python 调用、输入和输出
 
-复用 [compare_actual_prefix.py](../20261011_python_ga_volume_prefix/compare_actual_prefix.py) 的 `compare_actual_prefix`，全部参数均具名。
+复用 [compare_actual_prefix.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_ga_volume_prefix/compare_actual_prefix.py) 的 `compare_actual_prefix`，全部参数均具名。
 
 | 参数 | 格式与意义 |
 | --- | --- |
@@ -55,7 +55,7 @@ receipt = compare_actual_prefix(
 
 ### MGZ 字节差异定位
 
-[inspect_encoding.py](encoding/inspect_encoding.py) 只读相同两份实际前段。`compare(baseline_subject=..., candidate_subject=...)` 的两个参数为 `Path` 被试目录，均须包含上述 14 张 MRI；没有缺省路径。单文件 `inspect(subject_directory=..., filename=...)` 另接受相对 `mri/` 的文件名。输入为 3D MGZ，须含完整 20 字节扫描参数，支持普通长度标签及 FNIT 已有的旧 CTAB version 2；其他格式、截断标签或读取中变化明确报错，不改写影像。
+[inspect_encoding.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_ga_raw_v3_prefix/encoding/inspect_encoding.py) 只读相同两份实际前段。`compare(baseline_subject=..., candidate_subject=...)` 的两个参数为 `Path` 被试目录，均须包含上述 14 张 MRI；没有缺省路径。单文件 `inspect(subject_directory=..., filename=...)` 另接受相对 `mri/` 的文件名。输入为 3D MGZ，须含完整 20 字节扫描参数，支持普通长度标签及 FNIT 已有的旧 CTAB version 2；其他格式、截断标签或读取中变化明确报错，不改写影像。
 
 ```python
 from pathlib import Path
@@ -164,11 +164,11 @@ taskset -c 96-99 python encoding/inspect_encoding.py \
 - 实际候选基于 `c2293890…` 加六个明确源码覆盖，完整 1,465 文件清单 SHA `47090ab…`、wheel SHA `ef654b…`。有序扫描接入随后提交为 `c668f4c2…`；没有把之后工作分支 HEAD 写成已经运行的整例版本。
 - 比较器、runner、timer 和 exporter 完整 SHA 见 [SOURCE_BINDINGS.json](SOURCE_BINDINGS.json)，原数据/生产收据 SHA 见 metrics。公共文件保持服务器导出原字节，见 [完成收据](COMPLETE.public.json)。
 - 第一次发布脚本仅复制主模块，因缺少同版本 `export_recon_gca_receipts` 导入失败（EXIT 1）。[失败收据](EXPORT_FAILURE.public.json) 保留实际类型、行号和哈希。补齐已有冻结辅助模块后导出 EXIT 0，未重跑或改写比较数据。
-- 编码诊断 v1 将旧 CTAB 当普通长度标签，退出 1；保留[失败收据](encoding/FAILURE.public.json)和[原脚本](encoding/frozen/inspect_encoding_v1.py)。v2 按项目现有 writer 的完整 version 2 格式解析后从新目录退出 0，不改变生产文件或省略 CTAB。小格式手动断言另见 [LOCAL_CHECKS.json](encoding/LOCAL_CHECKS.json)，不替代实际影像诊断。
+- 编码诊断 v1 将旧 CTAB 当普通长度标签，退出 1；保留[失败收据](encoding/FAILURE.public.json)和[原脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_ga_raw_v3_prefix/encoding/frozen/inspect_encoding_v1.py)。v2 按项目现有 writer 的完整 version 2 格式解析后从新目录退出 0，不改变生产文件或省略 CTAB。小格式手动断言另见 [LOCAL_CHECKS.json](encoding/LOCAL_CHECKS.json)，不替代实际影像诊断。
 - 严格前段回归：通过；优化新增前段退化：本次未见；输出完整性、网格质量、white/pial、最终脑区指标及整体等效：待整例完成。10 分钟目标尚未达到。
 
 ## 7. 来源与参考
 
 - [Python 配方及安装边界](../../../../docs/recon_all/PYTHON_GENETIC_PROFILE.md)；[有序扫描与实际安装](../20261011_python_ga_blocker_route/README.md)。
-- [真实前段比较器](../../../../tools/evaluate_recon_volume_prefix.py)、[类型化发布器](../../../../tools/export_recon_genetic_prefix.py)、[同输入 runner](../20261011_python_ga_volume_prefix/compare_actual_prefix.py)。原软件来源与文献沿用各计算阶段说明，不编造验证工具的等价 CLI。
+- [真实前段比较器](../../../../tools/evaluate_recon_volume_prefix.py)、[类型化发布器](../../../../tools/export_recon_genetic_prefix.py)、[同输入 runner](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_ga_volume_prefix/compare_actual_prefix.py)。原软件来源与文献沿用各计算阶段说明，不编造验证工具的等价 CLI。
 - [NVML 查询与 PID 归属](../20261011_gpu_pid_namespace_nvml/README.md)。本次只读对照、冻结同输入阶段、自产整例和官方比较分别报告。

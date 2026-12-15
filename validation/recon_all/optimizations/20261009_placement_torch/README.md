@@ -81,9 +81,9 @@ SSE/RMS、dt、接受/拒绝以及四轮边界。完整报告将检查输出文�
 
 ## 复现入口
 
-- [内核脚本](../../python_gpu_port/benchmark_placement_regularization.py)
-- [完整 pial 配对](../../python_gpu_port/benchmark_placement_full_pial.py)
-- [隔离原生参考及重复性](../../python_gpu_port/benchmark_placement_reference.py)
+- [内核脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_placement_regularization.py)
+- [完整 pial 配对](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_placement_full_pial.py)
+- [隔离原生参考及重复性](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_placement_reference.py)
 - [中文接口说明](../../../../docs/recon_all/PYTORCH_PLACEMENT_REGULARIZATION.md)
 
 首次脚本因旧服务器法向模块缺少 `CoordinateNormalCache` 在 CUDA 之前

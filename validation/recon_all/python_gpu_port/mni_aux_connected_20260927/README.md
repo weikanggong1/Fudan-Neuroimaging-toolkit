@@ -52,7 +52,7 @@ Reproduce on a host with the archived reference and inputs:
 
 The saved raw report includes source and output SHA-256, 284-byte MGH
 header checks, LTA distances, label counts and times. The linked
-[probe.py](probe.py) calls the same production component functions that the
+[probe.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/mni_aux_connected_20260927/probe.py) calls the same production component functions that the
 new wrapper uses. [compare_inputs.py](compare_inputs.py) generated the
 upstream comparison. The one process used four CPU threads and finished
 with exit code 0. A separate direct call of the module CLI on a fresh

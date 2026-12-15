@@ -106,7 +106,7 @@ python validation/recon_all/optimizations/20261009_inflate_torch/run_remesh_scal
 源码和驱动 SHA 另存于各条收据。新公开入口不改标为当时私有脚本的 SHA。
 
 四网格配对结束后通过
-[`summarize_remesh_scalar.py`](../../validation/recon_all/optimizations/20261009_inflate_torch/summarize_remesh_scalar.py)
+[`summarize_remesh_scalar.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_inflate_torch/summarize_remesh_scalar.py)
 汇总，同索引误差仅在顶点数及有序面一致时计算。汇总读取冻结真实结果，
 不补跑、不修改原报告：
 

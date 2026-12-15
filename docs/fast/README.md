@@ -197,6 +197,7 @@ fast -t 1 -n 3 -I 4 -W 15 -O 4 -f 0.02 -l 20 -H 0.1 -R 0.3 \
 
 | 日期 | commit / version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-15 | 邻域计算 | 删除未调用的邻域索引函数，保留现有 CPU 和 CUDA 的有序更新。 | [邻域顺序单元测试](../../tests/fast/test_fsl_scan.py) |
 | 2026-12-13 | 初始化与校正精度 | 对齐单精度标量运算、精确强度计数及合并回传 | [80 张图逐体素相同](../../validation/fast_precision_1213/README.md) |
 | 2026-12-13 | 紧凑顺序 CUDA | 自动选择有序更新、融合积分和连续写盘 | [10 人配对复测](../../validation/fast_invwarp_20261213/README.md) |
 | 2026-10-08 | 原序 CPU | 统一测试 | [历史基准](../BENCHMARK_INDEX.md) |

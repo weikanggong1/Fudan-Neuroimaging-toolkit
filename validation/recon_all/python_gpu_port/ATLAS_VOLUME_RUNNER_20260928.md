@@ -31,7 +31,7 @@ label_wm_volume(
 
 ## 冻结真实输入结果
 
-输入为真实 T1 已完成的 FreeSurfer 8.2 被试 `a_official`。测试脚本只软链接其上述输入到新的隔离被试目录，调用当前 runner 的两个体积投影包装函数；官方输出仅用于结果比较，未传入推理。输入 SHA-256、路径和四张输出的文件 SHA-256 见[机器报告](atlas_projection_runner_20260928.json)，复现入口见[脚本](validate_project_atlas_chain.py)。
+输入为真实 T1 已完成的 FreeSurfer 8.2 被试 `a_official`。测试脚本只软链接其上述输入到新的隔离被试目录，调用当前 runner 的两个体积投影包装函数；官方输出仅用于结果比较，未传入推理。输入 SHA-256、路径和四张输出的文件 SHA-256 见[机器报告](atlas_projection_runner_20260928.json)，复现入口见[脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/validate_project_atlas_chain.py)。
 
 | 输出 | 与官方不同的体素 / 总体素 | 仿射最大差 |
 | --- | ---: | ---: |

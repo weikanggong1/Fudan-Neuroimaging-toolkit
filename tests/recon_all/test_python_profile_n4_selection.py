@@ -15,7 +15,17 @@ class PythonProfileN4SelectionTest(unittest.TestCase):
         explicit = python_profile_options(device="cuda:1", threads=4,
                                           n4_backend="simpleitk", n4_execution="in-process")
         self.assertEqual(default, explicit)
-        self.assertEqual(len(default), 22)
+        self.assertEqual(set(default), {
+            "hemisphere_execution", "gca_reuse_atlas_context", "topology_distance_backend",
+            "topology_state_backend", "input_execution", "native_optimizations",
+            "n4_backend", "n4_execution", "wm_backend",
+            "gca_execution", "gca_inverse_backend", "gca_candidate_chunk",
+            "normalization_controls_backend", "normalization_initial_bias_backend", "sphere_finish_backend",
+            "mni_execution", "wm_execution", "wm_edit_backend",
+            "defects_backend", "inflate_backend", "surface_placement_backend",
+            "topology_backend", "annotation_gibbs_backend", "remesh_scalar_storage",
+            "fill_backend", "hemisphere_workers",
+        })
         self.assertEqual(default['input_execution'], 'serial')
         self.assertEqual(default["n4_backend"], "simpleitk")
         self.assertEqual(default["n4_execution"], "in-process")

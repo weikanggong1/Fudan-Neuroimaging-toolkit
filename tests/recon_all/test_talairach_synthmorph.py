@@ -1,21 +1,11 @@
 """Focused Talairach affine conversion and standalone-stage tests."""
 
-import importlib.util
-import os
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from fnit.synthmorph.affine_no_surfa import AffineGeometry, AffineTransform
-
-
-MODULE = Path(os.environ.get(
-    "TALAIRACH_MODULE_PATH",
-    Path(__file__).resolve().parents[2] / "src/fnit/recon_all/talairach_synthmorph.py"))
-spec = importlib.util.spec_from_file_location("talairach_synthmorph", MODULE)
-talairach = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(talairach)
+from fnit._transforms import AffineTransform, ImageGeometry
+from fnit.recon_all import talairach_synthmorph as talairach
 
 
 def _affine():
@@ -25,10 +15,8 @@ def _affine():
     target = np.eye(4)
     target[:3, :3] = [[-1, 0, 0], [0, 0, -1], [0, 1, 0]]
     shape = (16, 18, 20)
-    moving = AffineGeometry(shape, source, np.ones(3), source[:3, :3],
-                            (source @ np.array([8, 9, 10, 1]))[:3])
-    fixed = AffineGeometry(shape, target, np.ones(3), target[:3, :3],
-                           (target @ np.array([8, 9, 10, 1]))[:3])
+    moving = ImageGeometry(shape, source)
+    fixed = ImageGeometry(shape, target)
     matrix = np.array([[1.1, 0.03, 0.01, 3.5],
                        [-0.02, 0.95, 0.04, -5.25],
                        [0.01, -0.01, 1.2, 2.75],

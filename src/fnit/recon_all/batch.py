@@ -59,7 +59,7 @@ def run_recon_all_python_batch(
     RuntimeError。每设备仅执行一个被试；hemisphere_workers 默认1，设2时被试内部
     独立进程并行双侧，threads 在双侧之间分配（总预算不翻倍）。
     backend=python在每个CLI选择完整独立Python候选配方，允许CPU核、
-    先复用单例22键配方再校验与构造CLI，固定双侧worker2和总threads>=2。
+    先复用单例配方再校验与构造CLI，固定双侧worker2和总threads>=2。
     配方覆盖的阶段选项与单例一致，显式N4选择及input_execution保留；
     显式topology_backend=python-ga保留自有完整有序GA；不被配方解析
     覆盖，也不启动原拓扑程序。双侧各使用threads//2，最终orig必须通过
@@ -67,8 +67,7 @@ def run_recon_all_python_batch(
     数字拓扑与FS GA不同；不读取原版
     程序目录，整例指标/严格复现另测。topology_backend默认native；
     python只替换完整修复算法，仍需自产pretess并产生真实缺陷标签。
-    backend=python-gpu使用历史严格纯Python/CUDA profile；只要仍有未完成阶段就
-    在创建被试目录前失败，不回退到原生程序。完整MNI只支持自有GPU后处理，
+    完整MNI只支持自有GPU后处理，
     CPU设备在创建输出或启动被试前拒绝；通用CPU核仍可独立调用。
     native_optimizations=auto在CUDA选择已有Torch GCA；
     white使用专用快速程序，pial保持原生；
@@ -115,6 +114,8 @@ def run_recon_all_python_batch(
     不改变已初始化父CUDA或精度，仅可CUDA Torch后端。
     numba使用同顺序CPU堆，torch-numba另使用CUDA初始边界。原样传入CLI。
     """
+    if backend not in ("native", "python"):
+        raise ValueError("backend must be native or python")
     from .native_free import (_normalization_controls_options, _normalization_initial_bias_options,
                               _validate_inflate_backend, _validate_mni_execution,
                               _validate_sphere_finish_backend, _validate_annotation_gibbs_backend,
@@ -227,8 +228,6 @@ def run_recon_all_python_batch(
         raise ValueError("sphere_normals_backend must be numba or torch")
     if sphere_normals_backend == "torch" and any(device == "cpu" for device in devices):
         raise ValueError("sphere_normals_backend='torch' requires CUDA devices")
-    if backend not in {"native", "python", "python-gpu"}:
-        raise ValueError("backend must be native, python or python-gpu")
     if topology_backend not in {"native", "python", "python-ga"}:
         raise ValueError("topology_backend must be native, python or python-ga")
     weights, assets = Path(weights_dir).resolve(), Path(assets_dir).resolve()

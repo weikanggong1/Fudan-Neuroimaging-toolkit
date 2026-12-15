@@ -93,7 +93,7 @@ fnit-recon-all "$raw_t1w_image" "$new_subject_directory" \
 
 `--hemisphere-workers` 默认 1、允许 1/2，选择 2 时总 `--threads` 必须至少为 2。`--cuda-allocator-cache` 默认 auto、另接受 enabled/disabled；后两者要求 CUDA 未初始化。`--profile-stages` 可增加阶段剖析，`--native-bin-dir` 可指定核验过的 Conda 源码构建目录。cache helper 不代替 allocator 的初始化选择，也不改变 CLI 的默认参数。
 
-真实同输入阶段控制由[独立驱动](../../validation/fmri/public_ten_20261003/benchmark_parent_cache.py)执行：
+真实同输入阶段控制由[独立驱动](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/benchmark_parent_cache.py)执行：
 
 ```bash
 frozen_fnit_source=/data/fnit-control/source_after  # 该遍实际冻结源码；before 使用对应旧源码
@@ -143,7 +143,7 @@ recon-all -i "$raw_t1w_image" -s "$official_subject_id" \
 
 四份最终科学输出 `lh/rh.sphere.reg` 与 `lh/rh.avg_curv` 的文件 SHA 两遍相同；解码后全部坐标、曲率和有序面也逐 bit 相同，最大坐标/曲率差均为 0。左/右球面为 124,092/124,462 顶点、248,180/248,920 面。两遍真实 SynthSeg 分割数组 SHA 相同，网络输入、权重及输出均为 FP32，实际 `matmul_tf32=True`、`cudnn_tf32=False`、autocast 关闭；这保留成熟 SynthSeg 的精度例外。1024 元素 FP32 活张量也保持不变，它只检验 allocator 合同。
 
-报告绑定 272 个输入/资源/程序 SHA，并确认两遍输入、源码、driver 和活张量守卫均通过。旧模块 SHA 为 `74ae787046ef068a9943a75c50e6972f540d523bb848e0b22cf8bcee1ed4806c`，新模块为 `a2305d820661cc87a30086399a8960f89461ee1b755f12fc3bc4c852e4525b82`，实际[阶段驱动](../../validation/fmri/public_ten_20261003/benchmark_parent_cache.py)为 `59399e5759458b262a4f6d1b11b72b3398283e1eb6989ff923636f61bd3039c1`；新模块与 `96859a4f`、旧模块与 `19c8e0a3` 独立核对一致。缓存控制 v2 曾因 launcher 缺少已有合法 `FS_LICENSE`，在 register 后的源码构建 `mrisp_paint` 失败；保留该 attempt，fresh 控制 v3 使用正确许可环境和增强的实际导入/driver 守卫。此控制 v3 与正式整链 candidate_v3 是不同记录，许可内容不读取或哈希。
+报告绑定 272 个输入/资源/程序 SHA，并确认两遍输入、源码、driver 和活张量守卫均通过。旧模块 SHA 为 `74ae787046ef068a9943a75c50e6972f540d523bb848e0b22cf8bcee1ed4806c`，新模块为 `a2305d820661cc87a30086399a8960f89461ee1b755f12fc3bc4c852e4525b82`，实际[阶段驱动](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/benchmark_parent_cache.py)为 `59399e5759458b262a4f6d1b11b72b3398283e1eb6989ff923636f61bd3039c1`；新模块与 `96859a4f`、旧模块与 `19c8e0a3` 独立核对一致。缓存控制 v2 曾因 launcher 缺少已有合法 `FS_LICENSE`，在 register 后的源码构建 `mrisp_paint` 失败；保留该 attempt，fresh 控制 v3 使用正确许可环境和增强的实际导入/driver 守卫。此控制 v3 与正式整链 candidate_v3 是不同记录，许可内容不读取或哈希。
 
 缓存函数没有脑影像输出，注册球面也不作为皮层脑图几何。十例 fMRI 图仍由修复后正式批次的真实完整结果生成。
 

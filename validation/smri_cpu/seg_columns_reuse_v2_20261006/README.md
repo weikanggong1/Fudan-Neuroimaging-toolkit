@@ -58,7 +58,7 @@ copy oracle从同一含深度halo的chunk做H/W padding、`unfold`/`permute`和�
 
 ## 5. 预声明合同及停止规则
 
-下表为冻结PLAN预声明门，已由唯一worker验证。原始标量记录保留在[CONTRACTS.json](CONTRACTS.json)；[build_summary.py](build_summary.py)仅用标准库机械重算，不导入Torch或执行卷积。
+下表为冻结PLAN预声明门，已由唯一worker验证。原始标量记录保留在[CONTRACTS.json](CONTRACTS.json)；[build_summary.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_reuse_v2_20261006/build_summary.py)仅用标准库机械重算，不导入Torch或执行卷积。
 
 | 合同 | 范围与门 |
 | --- | --- |

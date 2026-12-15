@@ -12,7 +12,7 @@ aparc.DKTatlas white tables and bilateral aparc pial tables. All **346/346**
 lines matched exactly, including ROI order, names, whitespace and all ten
 columns. The [report](anatomical_stats_rows_cpu_report.json) records every
 table and elapsed Python computation time. The
-[probe](experimental/anatomical_stats_rows_probe.py) reproduces this check.
+[probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/anatomical_stats_rows_probe.py) reproduces this check.
 
 The four bilateral `BA_exvivo` and `BA_exvivo.thresh` white tables were also
 checked from the Python-generated, byte-exact annotation files. Their **56/56

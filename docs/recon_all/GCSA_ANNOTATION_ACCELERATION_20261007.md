@@ -103,7 +103,7 @@ python -m fnit.recon_all.gcsa_label_python \
 ```
 
 单次CLI建立自己的缓存；三图谱共享通过Python同一cache对象实现。
-真实复现用[完整三图谱benchmark](../../validation/recon_all/optimizations/20261009_gcsa_profile/benchmark_annotation.py)，
+真实复现用[完整三图谱benchmark](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_gcsa_profile/benchmark_annotation.py)，
 所有数据、资产、源码和输出目录显式指定；mode control/guard分开，
 候选源码用明确overlay文件及SHA绑定，不修改任何已冻结旧源码。
 

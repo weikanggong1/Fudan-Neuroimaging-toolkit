@@ -10,13 +10,13 @@
 | 输出 | 脑结构/WMH标签、可选WMH概率和软体积 |
 | 对应原软件 | FreeSurfer mri_WMHsynthseg |
 | Python / CLI | fnit.WMHSynthSeg；fnit wmh-synthseg |
-| CPU / GPU | CPU 或 CUDA。全视野限显存调用使用 `full_view_blocks=True` |
+| CPU / GPU | CPU 或 CUDA。CUDA 全视野推理固定分块 |
 
 ## 1. 功能简介
 
 WMH-SynthSeg 同时分割脑结构和白质高信号（WMH，FreeSurfer 标签 **77**），支持 T1w、FLAIR 等对比度。**FreeSurfer 原版已使用 PyTorch**。本包基于已验证的源码与官方 `WMH-SynthSeg_v10_231110.pth`，提供独立安装、单被试 Python 和单被试命令行调用；推理不调用 FreeSurfer 程序。
 
-输入重排RAS并重采样1mm，crop=True先定位再裁脑周有限视野；裁剪可能移除视野边缘。输出使用处理后网格，通常不是输入shape。默认 `crop=False` 保留完整视野。H200 复测在模型构造时启用 `full_view_blocks=True`，保持全视野。CUDA 全视野现默认分块，设为 False 时完整张量可能超过 20 GB。
+输入按 RAS 方向重排并重采样至 1 mm。默认 `crop=False` 保留完整视野，CUDA 推理按组归一化并分块执行末级卷积。`crop=True` 会先定位再裁剪，可能移除视野边缘。输出使用处理后的网格，形状可能与输入不同。
 
 <a id="原版源码流程与输出几何"></a>
 
@@ -29,7 +29,7 @@ wmh_segmentation_model = FNIT_WMHSynthSeg(
     weights=None,  # 权重：按 FNIT 配置顺序查找官方 checkpoint
     device="cuda:0",  # 设备：第一张可见 CUDA GPU
     threads=4,  # CPU 线程数
-    full_view_blocks=True,  # CUDA 全视野默认按整组归一化并对最后一级分块
+    full_view_blocks=True,  # 旧脚本可保留此参数，省略时行为相同
     cudnn_tf32=False,  # 本次与原版对齐，使用 FP32 卷积。默认 True 允许 TF32
 )
 wmh_segmentation_result = wmh_segmentation_model(
@@ -54,7 +54,7 @@ print(wmh_segmentation_result.volumes_mm3)
 |---|---|---|---|---|
 | `weights` | 否 | `str 或 Path 或 None` | `None` | 官方 checkpoint 文件或目录；省略时按显式配置、FNIT_WEIGHTS 和缓存查找 |
 | `device` | 否 | `str` | `'cpu'` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
-| `full_view_blocks` | 否 | `bool` | `True` | CUDA 全视野默认开启。最后一级按组归一化并分块卷积，每组的统计仍覆盖全部空间。False 显式请求未分块计算，可能超出 20 GB。CPU 和 crop 模式不使用此选项。 |
+| `full_view_blocks` | 否 | `bool` | `True` | 兼容参数，仅接受 `True`。传入 `False` 时构造函数在加载权重前报错。CUDA 全视野推理的每组统计覆盖全部空间，CPU 和裁剪流程保持原有调度。 |
 | `cudnn_tf32` | 否 | `bool 或 None` | `True` | True 允许 TF32，False 使用 FP32 卷积，None 继承当前 cuDNN 设置。执行后恢复。不同精度策略应串行调用。 |
 | `threads` | 否 | `int 或 None` | `None` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
 
@@ -119,7 +119,7 @@ fnit wmh-synthseg --i case_FLAIR.nii.gz --o case_seg.nii.gz \
 | `--csv_vols` / `--csv-vols` | `CLI CSV写出` | 写出软体积 CSV，mm³ |
 | `--device` | `device` | 计算设备，cpu 或 cuda:N；编号遵循 CUDA_VISIBLE_DEVICES |
 | `--threads` | `threads` | PyTorch CPU 线程预算；None 保留当前值，CLI 默认另见下节 |
-| `--full-view-blocks` / `--no-full-view-blocks` | `full_view_blocks` | 默认启用 CUDA 全视野末级分块，可显式关闭 |
+| `--full-view-blocks` | `full_view_blocks` | 兼容旧命令，可省略。已移除关闭分块的选项。 |
 | `--no-cudnn-tf32` | `cudnn_tf32=False` | 关闭卷积 TF32 |
 | `--crop` | `crop` | 两遍定位并限制正式推理视野，默认关闭 |
 | `--save_lesion_probabilities` / `--save-lesion-probabilities` | `save_lesion_probabilities` | 另返回/保存 WMH 标签77的后验概率图 |
@@ -197,6 +197,8 @@ mri_WMHsynthseg --i case_FLAIR.nii.gz --o reference/case_seg.nii.gz \
 
 ### 历史真实数据与脑图
 
+下表的 37.997 GB 来自已移除的未分块实现。现行全视野分块路径的十人记录见本节前半部分。
+
 历史 2026-10-04 生命周期修复基于f1cbdab1，最终冻结source_v10，model/pipeline源码SHA见[完整报告](../../validation/smri_cpu/synth_fixes_20261004/README.md)。输入为公开CC0 ds003138 v1.0.1一例原始T1，原224×288×288，crop输出179×224×178。原版FreeSurfer8.2.0-1；CPU评测节点 Xeon Gold6418H同8物理核/8线程、CPUfloat32。H100 GPU为float32、原TF32策略、无autocast。
 
 ### 端到端 benchmark
@@ -226,6 +228,7 @@ CPU时钟属于冻结v5算术路径；最终v10修改GPU缓存/模式调度，�
 
 | 日期 | commit / version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-15 | CUDA 全视野 | 移除未分块推理，保留整组归一化和分块卷积 | [CPU 调度与状态测试](../../tests/wmh_synthseg/test_memory_lifetime.py)，未重跑影像基准 |
 | 2026-12-14 | H200 全视野 | 整组并行归一化、重采样与加载优化 | 同轮 1.952×，十人硬标签逐体素一致 |
 | 2026-12-13 | H200 | 全视野末级分块及可控卷积精度 | 10/10 人全视野完成 |
 | 2026-10-04 | source_v10 | GPU crop缓冲生命周期与full原路径分派 | 20GB crop三文件SHA及实际kernel同，full超预算 |

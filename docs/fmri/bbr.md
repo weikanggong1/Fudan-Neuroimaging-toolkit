@@ -226,6 +226,6 @@ profile 独立运行，插桩时间不进入上面的速度表。
 
 ## 参考文献与原实现
 
-- FSL FLIRT 源码：[`flirt`](https://git.fmrib.ox.ac.uk/fsl/flirt)，重点为 `costfns.cc`、`flirt.cc` 与 `flirtsch/bbr.sch`；核验版本见 [vendor 清单](../../src/fnit/_vendor_fsl/README.md)。
+- FSL FLIRT 源码：[`flirt`](https://git.fmrib.ox.ac.uk/fsl/flirt)，重点为 `costfns.cc`、`flirt.cc` 与 `flirtsch/bbr.sch`；核验版本见 [vendor 清单](../../licenses/fsl/README.md)。
 - 优化器：[FSL MISCMATHS](https://git.fmrib.ox.ac.uk/fsl/miscmaths) 的 `optimise.cc`；边界平滑/梯度：[FSL NEWIMAGE](https://git.fmrib.ox.ac.uk/fsl/newimage)。
 - Greve DN, Fischl B. *Accurate and robust brain image alignment using boundary-based registration*. NeuroImage 48(1):63–72, 2009. [doi:10.1016/j.neuroimage.2009.06.060](https://pubmed.ncbi.nlm.nih.gov/19573611/)。

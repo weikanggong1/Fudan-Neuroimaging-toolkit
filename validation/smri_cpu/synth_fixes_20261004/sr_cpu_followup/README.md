@@ -121,19 +121,19 @@ output = input * scale + offset
 
 ### 正常 CPU CLI：同机官方对照与冷JIT
 
-[`cpu_cli_abba.sh`](cpu_cli_abba.sh)运行真实公开CLI，仅保存正常NIfTI；每次新进程，候选每次独立空NumBa缓存。无网络wrapper、CNN数组复制、NPZ保存或运行内哈希。GNUwall从flock内启动，含正常导入/模型加载/JIT/推理/写盘，排队不计入；[`collect_normal_cli.py`](collect_normal_cli.py)的后续全图/header/SHA比较不计入。
+[`cpu_cli_abba.sh`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/cpu_cli_abba.sh)运行真实公开CLI，仅保存正常NIfTI；每次新进程，候选每次独立空NumBa缓存。无网络wrapper、CNN数组复制、NPZ保存或运行内哈希。GNUwall从flock内启动，含正常导入/模型加载/JIT/推理/写盘，排队不计入；[`collect_normal_cli.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/collect_normal_cli.py)的后续全图/header/SHA比较不计入。
 
 [完整正常CLI报告](reports/sr_normal_cli_node7_v1.public.json)：官方1/旧1/新1/新2/旧2/官方2为148.68/28.24/29.91/26.77/29.08/75.17 s。中位官方111.925、旧28.660、新28.340 s；GNU峰值RSS分别最大8.780/10.222/7.496 GB。候选与官方连NIfTI文件及header SHA全同。官方GPFS冷导入/缓存波动明显，节点load约24–28；不据此断言稳定4倍加速。旧新正常CLI基本持平，候选RSS约降低26.7%。旧compute-a-10时钟仅属历史，不与本次除比。
 
 ### CPU 参数分支
 
-[`cpu_function_gate.py`](cpu_function_gate.py)只运行候选，复用原官方保存数组：v1、lowfield、disable_flipping、disable_sharpening各9,072,000个uint8值均全同，保存affine/header以及NIfTI文件SHA同官方；原量化exact≥99.99%、max≤1、MAE≤1e-4门均通过。旧差异分别520/628/668/397点。没有这些模式的原浮点oracle，故不声明其浮点逐值验收。
+[`cpu_function_gate.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/cpu_function_gate.py)只运行候选，复用原官方保存数组：v1、lowfield、disable_flipping、disable_sharpening各9,072,000个uint8值均全同，保存affine/header以及NIfTI文件SHA同官方；原量化exact≥99.99%、max≤1、MAE≤1e-4门均通过。旧差异分别520/628/668/397点。没有这些模式的原浮点oracle，故不声明其浮点逐值验收。
 
-[参数分支结果](reports/sr_functions_node7_v2.public.json)明确保留评分修正：v1 harness将写盘前float64 affine与官方保存后float32 NIfTI sform直接比，四例raw affine flag为False；[`rescore_function_gate.py`](rescore_function_gate.py)在同一保存边界重新评分，未运行任何CNN。原报告SHA和raw flag仍保留，这不是生产空间错误，也没有放宽数值门。
+[参数分支结果](reports/sr_functions_node7_v2.public.json)明确保留评分修正：v1 harness将写盘前float64 affine与官方保存后float32 NIfTI sform直接比，四例raw affine flag为False；[`rescore_function_gate.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/rescore_function_gate.py)在同一保存边界重新评分，未运行任何CNN。原报告SHA和raw flag仍保留，这不是生产空间错误，也没有放宽数值门。
 
 ### 不同真实输入与尺寸的最小扩展
 
-[`cpu_domain_gate.py`](cpu_domain_gate.py)只运行冻结候选，复用既有官方保存结果；同compute-a-7核组/8线程/锁。没有重跑原软件，也没有将格式/目录等同输入组合重复重建。[唯一域结果](reports/sr_domains_node7_v1.public.json)保留原gate、参考SHA和最新输出：
+[`cpu_domain_gate.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/cpu_domain_gate.py)只运行冻结候选，复用既有官方保存结果；同compute-a-7核组/8线程/锁。没有重跑原软件，也没有将格式/目录等同输入组合重复重建。[唯一域结果](reports/sr_domains_node7_v1.public.json)保留原gate、参考SHA和最新输出：
 
 | 唯一真实场景 | 完整值数 | 本次结果 | 旧结果 |
 |---|---:|---|---|
@@ -161,7 +161,7 @@ GPU旧1对官方CPU另有TF32差异（122,005个uint8体素，max3），只作�
 | 诊断GNUwall，含私有数组保存和评分 | 19.43 / 16.05 / 15.59 / 17.79 |
 | 正常CLI冷bootstrap+NIfTI，无追踪/额外保存/评分 | 12.14 / 11.36 / 11.29 / 11.25 |
 
-正常CLI由[`gpu_cli_abba.sh`](gpu_cli_abba.sh)与[`gpu_normal_cli.py`](gpu_normal_cli.py)调用实际public CLI；小bootstrap仅设置20GB cap、明确初始化及12元素probe，计入GNUwall，不改生产初始化。后续[`collect_gpu_cli.py`](collect_gpu_cli.py)评分不计入正常CLI时钟。[正常CLI报告](reports/sr_normal_gpu_cli_v1.public.json)的NIfTI/header/SHA及显存也全同。外部GPU利用97–100%，因此这些时钟只作配对观察，不能据此保证独占环境性能或稳定加速；数值、原forward与显存不退化证据独立成立。
+正常CLI由[`gpu_cli_abba.sh`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/gpu_cli_abba.sh)与[`gpu_normal_cli.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/gpu_normal_cli.py)调用实际public CLI；小bootstrap仅设置20GB cap、明确初始化及12元素probe，计入GNUwall，不改生产初始化。后续[`collect_gpu_cli.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/synth_fixes_20261004/sr_cpu_followup/collect_gpu_cli.py)评分不计入正常CLI时钟。[正常CLI报告](reports/sr_normal_gpu_cli_v1.public.json)的NIfTI/header/SHA及显存也全同。外部GPU利用97–100%，因此这些时钟只作配对观察，不能据此保证独占环境性能或稳定加速；数值、原forward与显存不退化证据独立成立。
 
 ### 统一路径与复现
 

@@ -402,6 +402,7 @@ GPU为共享H100、TF32、20GB上限，完整TBSS保存16次，与FNIT基线1d31
 
 | 日期 | 更新与验收 |
 |---|---|
+| 2026-12-15 | 去掉仅供测试使用的 T1 参数拼接函数。[梯度单元测试](../../tests/fnirt/test_t1w.py)复用现有系数排列规则。 |
 | 2026-12-13，第二轮 | 修正倾斜网格、BOLD 边界和空间导数。GM/T1 合并两种舍入顺序的估计。新增批量清单命令、启动并行和 41 组配对核查。[耗时与误差](../../validation/nonlinear_registration/README.md) |
 | 2026-12-13，第一轮 | 统一样条方向、偏置场、PCG 判停与 CUDA 加速。补齐统一命令行的 `--execution` 透传。用解析 Jacobian 做 GPU GM 调制。[当时的 13 组配对](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/760d6eea8b92750520e550832e6e720bbfbde445/validation/nonlinear_registration) |
 | 2026-10-07，系数文件单位 | 修复 `make_fsl_coefficient_image` 未写空间／时间单位的问题，按 NEWIMAGE 写出 mm／sec（`xyzt_units=10`）；两项已有 I/O 测试通过。既有真实系数文件核对确认原候选为 0、官方为 10；没有重跑配准或新增速度结论。另明确完整 GM 对照的 moved／调制参考来自后续 `applywarp`／`fslmaths`，不是 FNIRT `--iout`。[保存合同与对照范围](../../validation/fnirt_output_header_20261007/README.md)。 |
@@ -423,7 +424,7 @@ GPU为共享H100、TF32、20GB上限，完整TBSS保存16次，与FNIT基线1d31
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `fnirt-2203.0/fnirt.cpp`](../../src/fnit/_vendor_fsl/sources/fnirt-2203.0/fnirt.cpp)；[FNIT `fnirt/registration.py`](../../src/fnit/fnirt/registration.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `fnirt-2203.0/fnirt.cpp`](https://git.fmrib.ox.ac.uk/fsl/fnirt/-/blob/27f514a182b5972094e30d8ea79f4fad89cbf03d/fnirt.cpp)；[FNIT `fnirt/registration.py`](../../src/fnit/fnirt/registration.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 
@@ -439,7 +440,7 @@ intensity model 或通用 `--inwarp`。TBSS 预设在直接配准时可选，dMR
 2203.11 和 warpfns 2203.0，受
 [`FSL Software Licence, Release 6.0`](../../licenses/FSL-6.0.txt) 约束，仅用于该许可
 允许的非商业用途。本项目不是官方 FSL 发布。上游版本、commit 和文件哈希见
-[`_vendor_fsl`](../../src/fnit/_vendor_fsl/README.md)。
+[`licenses/fsl`](../../licenses/fsl/README.md)。
 
 ### 参考文献
 

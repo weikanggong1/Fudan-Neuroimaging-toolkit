@@ -19,7 +19,7 @@ flowchart LR
 
 ## 2. Python 调用、输入与输出
 
-公开可复核函数复用前一阶段的 [centroid_serial.py](../centroid_serial_cpu_probe_20261006/centroid_serial.py)，没有复制一份相同内核。函数说明及调用条件见 [保序质心说明](../centroid_serial_cpu_probe_20261006/README.md)。本次 M0 集成属于私密候选入口，尚无新增生产 Python API。
+公开可复核函数复用前一阶段的 [centroid_serial.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/robust_register/centroid_serial_cpu_probe_20261006/centroid_serial.py)，没有复制一份相同内核。函数说明及调用条件见 [保序质心说明](../centroid_serial_cpu_probe_20261006/README.md)。本次 M0 集成属于私密候选入口，尚无新增生产 Python API。
 
 下面只演示公开质心函数，不将独立调用标为完整 M0 重建：
 

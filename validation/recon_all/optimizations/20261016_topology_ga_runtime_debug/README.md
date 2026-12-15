@@ -81,7 +81,7 @@ sub-07 右侧随后在新隔离目录重放同一份 FNIT 自产 `orig.premesh`�
 
 ## 本次 CPU 候选剖析
 
-[脚本](profile_first_candidate.py)读取 FNIT 自产 `orig.nofix`、`qsphere.nofix`（surface RAS、mm）和 `brain.mgz`（conformed uint8 网格），写出新目录内 `profile.json` 和可选 `candidate.pstats`；失败抛异常并保留目录。它使用 `ordering=np.arange(...)` 评估 sub-07 RH **缺陷 0** 的顺序边候选。此缺陷仅 **80 条边、14 个被选顶点**。它既非生产 GA 随机/遗传过程实际选取的首个候选，也不是上述最慢缺陷。诊断用两个 CPU 线程和 serial 距离；完整整例为四线程、GPU 缺陷距离。脚本没有对应的 FreeSurfer 独立 CLI；相关官方内部步骤属于固定版本 `mris_fix_topology`。
+[脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/profile_first_candidate.py)读取 FNIT 自产 `orig.nofix`、`qsphere.nofix`（surface RAS、mm）和 `brain.mgz`（conformed uint8 网格），写出新目录内 `profile.json` 和可选 `candidate.pstats`；失败抛异常并保留目录。它使用 `ordering=np.arange(...)` 评估 sub-07 RH **缺陷 0** 的顺序边候选。此缺陷仅 **80 条边、14 个被选顶点**。它既非生产 GA 随机/遗传过程实际选取的首个候选，也不是上述最慢缺陷。诊断用两个 CPU 线程和 serial 距离；完整整例为四线程、GPU 缺陷距离。脚本没有对应的 FreeSurfer 独立 CLI；相关官方内部步骤属于固定版本 `mris_fix_topology`。
 
 | 同一初态的候选 | 观测周期 | 说明 |
 | --- | ---: | --- |
@@ -117,7 +117,7 @@ python validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/pro
 
 两份 C++ `orig.premesh` 均为单连通、Euler 数 2、闭合、无退化面、重复面、非流形顶点或面方向冲突，体积头与自产 WM 匹配。Python GA 对应 premesh 也通过相同结构门。两算法的有序面和顶点数不同：sub-07 RH 为 C++ 109,539 顶点／219,074 面、Python 109,503／219,002；sub-06 LH 为 123,863／247,722、123,908／247,812。因此两份网格**没有逐顶点对应关系**，不得直接计算同索引误差。sub-07 RH 两表面的双向点到三角面距离已计算，C++→Python 的平均／最大为 0.000965／7.8712 mm，Python→C++ 为 0.000572／0.824361 mm；C++ 网格有 16 条超过 5 mm 的边，Python 对应为 0。这是 premesh 的局部形状诊断，不能代替最终 `orig` 质量门。混合整例的 sub-06 最终网格通过；sub-07 RH 在 remesh 后的严格相交清理失败。
 
-复现时对 [C++ 阶段脚本](run_native_stage.py) 分别传入原始 FNIT subject、新的空输出目录、半球、Conda 程序和资产目录；[网格检查脚本](same_input_mesh_check.py)核对两份阶段输出与五个输入 SHA。两次完整 JSON、日志与回执留在 accelerator-a-1 私有目录；公开 [机器报告](runtime_diagnosis.json)记录脱敏摘要和报告 SHA。
+复现时对 [C++ 阶段脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/run_native_stage.py) 分别传入原始 FNIT subject、新的空输出目录、半球、Conda 程序和资产目录；[网格检查脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_topology_ga_runtime_debug/same_input_mesh_check.py)核对两份阶段输出与五个输入 SHA。两次完整 JSON、日志与回执留在 accelerator-a-1 私有目录；公开 [机器报告](runtime_diagnosis.json)记录脱敏摘要和报告 SHA。
 
 ## Python 迁移后的其他耗时
 

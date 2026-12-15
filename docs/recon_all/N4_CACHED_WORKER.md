@@ -117,7 +117,7 @@ A100-SXM4-80GB，同一CPU0–3/4线程，TF32开启，无半精度。输入来�
 
 2026-10-11：补齐可选Torch N4 exec的继承守卫，与GCA/WM/Talairach使用同一接口。新合同逐一验证标志缺失、0、1时CLI解析和第一处CUDA检查的程序拦截、状态恢复及输出未创建；它们与既有worker和完整EM接线合同共36项通过，14.10秒。没有在本次守卫修复后重跑真实N4；上面的四次MRI计时继续绑定其历史冻结源码，不能改标为本版GPU结果。
 
-2026-10-09复用完整N4新增exec策略；不改原核心数学或全局allocator。六项worker契约检查参数/父策略/exec/输出哈希/初始化状态，与四条原始输入链契约合计十项2.91s通过。两例两种父CUDA状态同输入回归完成，已有严格N4差异独立记录。新增`n4_backend="torch", n4_execution="isolated"`已显式接入输入链、单例/批次recon-all API、fnit-recon-all CLI和整例测评脚本。native/in-process默认不变，纯python-gpu全流程仍由完整能力门控制。原始T1到nu的两例回归另见[输入链](INPUT_N4_CHAIN.md)，不是完整recon-all测评。
+2026-10-09复用完整N4新增exec策略；不改原核心数学或全局allocator。六项worker契约检查参数/父策略/exec/输出哈希/初始化状态，与四条原始输入链契约合计十项2.91s通过。两例两种父CUDA状态同输入回归完成，已有严格N4差异独立记录。新增`n4_backend="torch", n4_execution="isolated"`已显式接入输入链、单例/批次recon-all API、fnit-recon-all CLI和整例测评脚本。native/in-process默认不变。原始T1到nu的两例回归另见[输入链](INPUT_N4_CHAIN.md)，不是完整recon-all测评。
 
 ## 7．参考文献和源码
 

@@ -1,4 +1,0 @@
-set -eu
-'/data/workspaces/freesurfer_synth/work/recon_standard_20260929/fnit_main_env/bin/python' '/data/workspaces/freesurfer_synth/work/recon_standard_20260929/serial_20261001/candidate5b/validation/recon_all/python_gpu_port/run_full_hotspots_launcher.py' --config '/data/workspaces/freesurfer_synth/work/recon_standard_20260929/serial_20261001/whole_sub02_candidate_retry2.json'
-'/data/workspaces/freesurfer_synth/work/recon_standard_20260929/fnit_main_env/bin/python' '/data/workspaces/freesurfer_synth/work/recon_standard_20260929/serial_20261001/collect_hotspot_whole_comparison.py' --config '/data/workspaces/freesurfer_synth/work/recon_standard_20260929/serial_20261001/whole_comparison_retry2_config.json'
-touch '/data/workspaces/freesurfer_synth/work/recon_standard_20260929/serial_20261001/comparison.retry2.finished'

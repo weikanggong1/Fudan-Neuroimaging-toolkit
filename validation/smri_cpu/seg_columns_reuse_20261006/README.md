@@ -62,7 +62,7 @@ python compile_probe.py \
 
 ## 5. 实际结果与尚待验收的门
 
-[COMPILE.json](COMPILE.json)是目标原始标量receipt的逐字节副本，SHA `74d1b96c…`；[RECEIPTS.json](RECEIPTS.json)保留转移前后bytes/SHA。[SUMMARY.json](SUMMARY.json)由[build_summary.py](build_summary.py)机械重算。
+[COMPILE.json](COMPILE.json)是目标原始标量receipt的逐字节副本，SHA `74d1b96c…`；[RECEIPTS.json](RECEIPTS.json)保留转移前后bytes/SHA。[SUMMARY.json](SUMMARY.json)由[build_summary.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_reuse_20261006/build_summary.py)机械重算。
 
 | 实际检查 | 结果 |
 | --- | --- |

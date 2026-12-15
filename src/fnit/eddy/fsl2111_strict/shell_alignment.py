@@ -113,49 +113,6 @@ def register_shell_mean(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Ten
     return torch.as_tensor(opt.x,dtype=ref.dtype,device=ref.device)
 
 
-def _mutual_information(a: np.ndarray, b: np.ndarray, bins: int = 256) -> float:
-    h, _, _ = np.histogram2d(a, b, bins=bins)
-    pxy = h / max(h.sum(), 1.0)
-    px = pxy.sum(1, keepdims=True); py = pxy.sum(0, keepdims=True)
-    nz = pxy > 0
-    denom = px @ py
-    return float((pxy[nz] * np.log(pxy[nz] / denom[nz])).sum())
-
-
-def register_shell_pe(ref: torch.Tensor, moving: torch.Tensor, mask: torch.Tensor, voxel_sizes, pe_axis: int):
-    """Estimate the diagnostic PE-only shell translation."""
-    from .geometry import identity_grid
-    grid = identity_grid(moving.shape, moving.device, moving.dtype)
-    ref_coeff=fsl_cubic_coefficients(ref)
-    moving_coeff=fsl_cubic_coefficients(moving)
-    mask_np = mask.detach().cpu().numpy().astype(bool)
-    ref_np = ref.detach().cpu().numpy()
-    moving_np=moving.detach().cpu().numpy()
-    def cost(p):
-        mp=torch.zeros(6,device=moving.device,dtype=moving.dtype)
-        mp[pe_axis]=float(p[0])
-        coords = _rigid_inverse_grid(grid, mp, voxel_sizes)
-        warped = sample_cubic_periodic_fast(moving_coeff[None], coords[None])[0]
-        vm = valid_mask(coords[None], moving.shape)[0].detach().cpu().numpy()
-        m = mask_np & vm
-        if m.sum() < 1000:
-            return 1e12
-        backward=_rigid_inverse_grid(grid,-mp,voxel_sizes)
-        reverse=sample_cubic_periodic_fast(ref_coeff[None],backward[None])[0]
-        reverse_mask=valid_mask(backward[None],ref.shape)[0].detach().cpu().numpy()
-        m2=mask_np & reverse_mask
-        if m2.sum()<1000:
-            return 1e12
-        return -0.5*(_mutual_information(ref_np[m],warped.detach().cpu().numpy()[m])+
-                     _mutual_information(moving_np[m2],reverse.detach().cpu().numpy()[m2]))
-    opt=minimize(cost,np.zeros(1),method='Nelder-Mead',
-                 options={'initial_simplex':np.array([[0.],[1.]]),'maxiter':500,
-                          'xatol':1e-5,'fatol':1e-7})
-    update=torch.zeros(6,dtype=moving.dtype,device=moving.device)
-    update[pe_axis]=float(opt.x[0])
-    return update
-
-
 def update_shell_movements(movement: torch.Tensor, shell_indices: list[list[int]], shell_updates: list[torch.Tensor], shape, voxel_sizes):
     out=movement.clone()
     for inds, upd in zip(shell_indices, shell_updates):

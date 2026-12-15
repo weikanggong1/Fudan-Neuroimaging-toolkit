@@ -62,7 +62,7 @@ python tools/verify_recon_genetic_profile_install.py "${installation_arguments[@
 
 已有依赖中的离线安装不证明全新 Conda、无预装脑影像软件环境或当前完整运行隔离通过。
 
-accelerator-b安装报告的安全字段与原始收据SHA见[accelerator-b_installation.json](accelerator-b_installation.json)。独立安装验证的冻结脚本为[verify_wheel.py](verify_wheel.py)和[verify_entry.private.py](verify_entry.private.py)；后者只检查安装目标、21项配方和fresh CLI，无私有内容。前者接受必填 `--workspace`、`--run-directory`：workspace包含本次wheel、与`installation.json`一致的`expected.json`及入口脚本；run-directory必须不存在。只离线安装现有wheel，不构建或下载依赖，验证八模块SHA，返回报告、COMPLETE和私有日志；失败返回非零，不生成成功收据。1核CPU、CUDA不可见，未执行GPU前向或MRI。时间不与本地安装比较速度。
+accelerator-b安装报告的安全字段与原始收据SHA见[accelerator-b_installation.json](accelerator-b_installation.json)。独立安装验证的冻结脚本为[verify_wheel.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_genetic_profile_cached_route/verify_wheel.py)和[verify_entry.private.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_python_genetic_profile_cached_route/verify_entry.private.py)；后者只检查安装目标、21项配方和fresh CLI，无私有内容。前者接受必填 `--workspace`、`--run-directory`：workspace包含本次wheel、与`installation.json`一致的`expected.json`及入口脚本；run-directory必须不存在。只离线安装现有wheel，不构建或下载依赖，验证八模块SHA，返回报告、COMPLETE和私有日志；失败返回非零，不生成成功收据。1核CPU、CUDA不可见，未执行GPU前向或MRI。时间不与本地安装比较速度。
 
 整例包装入口原来只允许native/python且解析时未保留显式GA；已修正。测试源码和JUnit见[benchmark_choice_contracts.json](benchmark_choice_contracts.json)、[benchmark_choice_contracts.xml](benchmark_choice_contracts.xml)，不计入上表原30项接线测试，不改写其结果。
 

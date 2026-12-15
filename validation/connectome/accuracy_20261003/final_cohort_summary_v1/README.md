@@ -23,7 +23,7 @@ flowchart TD
 
 ## 2. Python 调用、输入与输出
 
-[extract_completed_cohort.py](extract_completed_cohort.py) 的四个必需参数如下。
+[extract_completed_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/final_cohort_summary_v1/extract_completed_cohort.py) 的四个必需参数如下。
 
 | 参数 | 输入/输出及约束 |
 | --- | --- |
@@ -88,7 +88,7 @@ CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 \
 
 最终目录已经存在时拒绝覆盖；原报告缺文件、SHA 不符、来源/CLI/输入/已完成 FS 绑定不符、field 缺失及全队列未完成均失败。baseline `CON01/03` 在完整报告中真实为 `assessed`；另外八例未排期 baseline 的计时仍 `not_assessed`。
 
-[wait_for_completed_cohort.py](wait_for_completed_cohort.py) 是新增的 CPU 部署等候器，compute-a-10 原 PID 107317，55 秒读取一次实际状态。它只在 raw `execution_completed`、full_cohort `analysis_completed` 和十例/12 次覆盖齐全后顺序执行原工具；两个工具之后才评原显存资格。显存门失败继续保留科学摘录，不能解释为显存验收通过。两原工具字节始终未改。
+[wait_for_completed_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/final_cohort_summary_v1/wait_for_completed_cohort.py) 是新增的 CPU 部署等候器，compute-a-10 原 PID 107317，55 秒读取一次实际状态。它只在 raw `execution_completed`、full_cohort `analysis_completed` 和十例/12 次覆盖齐全后顺序执行原工具；两个工具之后才评原显存资格。显存门失败继续保留科学摘录，不能解释为显存验收通过。两原工具字节始终未改。
 
 ## 4. 原软件调用与映射
 

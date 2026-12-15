@@ -39,7 +39,7 @@ print(continuous_surface_result.dtseries)       # 保存的完整时序 CIFTI
 print(continuous_surface_result.timing_seconds) # 原API分步骤时钟；不求和替代整段墙钟
 ```
 
-示例直接调用 API。正式 benchmark 使用 [run_continuous.py](run_continuous.py)，它额外核对 manifest、源文件、GPU、全帧和输出，保存原 API 与外部验证的独立时钟。只能在新的隔离输出目录复现。
+示例直接调用 API。正式 benchmark 使用 [run_continuous.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/reference_alignment_20261004/run_continuous.py)，它额外核对 manifest、源文件、GPU、全帧和输出，保存原 API 与外部验证的独立时钟。只能在新的隔离输出目录复现。
 
 | 实际 API 参数 | 本轮值与含义 |
 |---|---|
@@ -79,7 +79,7 @@ PYTHONPATH="$FNIT_TASK_WORKSPACE/source_v1/src" CUDA_VISIBLE_DEVICES=0 \
 
 复现需同时把 manifest 的 `configuration.derivatives_root` 指向自己的全新目录并重新冻结 manifest。不要用原报告目录配合改名的 report 根运行。原队列持有已登记的 GPU0 协作锁，要求 free≥20480 MiB；shared GPU 的 utilization 可非零，不以 utilization=0 作为准入。
 
-最新只读 collector 为 [continuous_analysis_v2/collect_continuous.py](continuous_analysis_v2/collect_continuous.py)，参数如下：
+最新只读 collector 为 [continuous_analysis_v2/collect_continuous.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/reference_alignment_20261004/continuous_analysis_v2/collect_continuous.py)，参数如下：
 
 | 参数 | 含义 |
 |---|---|
@@ -131,7 +131,7 @@ singularity exec --cleanenv --containall \
   --resource-monitor --stop-on-first-crash --notrack
 ```
 
-原参考 `RobustAverage` 是内部节点，没有独立 fMRIPrep CLI。本轮官方节点读取真实输入、显式选帧/NSS 和实际参数，再隔离运行 ValidateImage→NSS→RobustAverage；选中数据先非负裁剪与漂移归一，再由 AFNI `3dvolreg -twopass -Fourier -zpad 4` 运动校正，随后取时间中位数。FNIT 使用成熟 TorchMCFLIRT，运动估计和插值算法与 AFNI 有差异，不能把策略接入称为全部数值等价。节点单测的原命令和源身份见 [bold_reference/run_reference_benchmark.py](bold_reference/run_reference_benchmark.py)。
+原参考 `RobustAverage` 是内部节点，没有独立 fMRIPrep CLI。本轮官方节点读取真实输入、显式选帧/NSS 和实际参数，再隔离运行 ValidateImage→NSS→RobustAverage；选中数据先非负裁剪与漂移归一，再由 AFNI `3dvolreg -twopass -Fourier -zpad 4` 运动校正，随后取时间中位数。FNIT 使用成熟 TorchMCFLIRT，运动估计和插值算法与 AFNI 有差异，不能把策略接入称为全部数值等价。节点单测的原命令和源身份见 [bold_reference/run_reference_benchmark.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/reference_alignment_20261004/bold_reference/run_reference_benchmark.py)。
 
 皮层参考采用原 Workbench ribbon-constrained、10 mm nearest dilation、native ROI、ADAP_BARY_AREA（个体 native/32k 灰中面、current ROI）、atlas ROI，再由原 NiWorkflows 组装 CIFTI。完整同输入原调用见 [surface/SURFACE_ALIGNMENT.md](surface/SURFACE_ALIGNMENT.md)。官方容器仅用于隔离 benchmark；FNIT 生产链不导入 fMRIPrep/Nipype/NiWorkflows，也不调用 AFNI/FSL/FreeSurfer。
 

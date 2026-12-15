@@ -33,7 +33,7 @@ fix_presurf_volume(
 
 ## 同输入结果与时间
 
-一例真实 T1 完成的 FreeSurfer 8.2 被试提供 `aseg.presurf.mgz`、表面和皮层标签。测试在新隔离目录软链接这些输入，用仓库 Python 函数生成五张图，再读取官方结果核对。脚本及输入 SHA-256 见[验证入口](validate_aseg_ribbon_chain.py)和[机器报告](aseg_ribbon_runner_20260928.json)。验证脚本先运行重标、后写 ribbon；当前调度器为官方次序，两步没有共享输出或相互依赖，因此此单例的数值结果适用于这两种执行次序。调度器本身未在本次整例运行。
+一例真实 T1 完成的 FreeSurfer 8.2 被试提供 `aseg.presurf.mgz`、表面和皮层标签。测试在新隔离目录软链接这些输入，用仓库 Python 函数生成五张图，再读取官方结果核对。脚本及输入 SHA-256 见[验证入口](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/validate_aseg_ribbon_chain.py)和[机器报告](aseg_ribbon_runner_20260928.json)。验证脚本先运行重标、后写 ribbon；当前调度器为官方次序，两步没有共享输出或相互依赖，因此此单例的数值结果适用于这两种执行次序。调度器本身未在本次整例运行。
 
 | 输出 | 与官方不同的体素 / 总体素 | 仿射最大差 |
 | --- | ---: | ---: |

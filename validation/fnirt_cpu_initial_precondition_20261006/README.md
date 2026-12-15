@@ -10,7 +10,7 @@
 
 ## 2. Python 调用、输入和输出
 
-科学清单 SHA 为 `7f5cdc7572aac6b27752d4ca47bffc1be3bd2087f4c751ce1b1e02fcbcc130e5`；[freeze](source/freeze.public.json) 自排除11个文件。worker 是 [initial_precondition.py](source/initial_precondition.py)，[prefixes.py](source/prefixes.py) 从已绑定的两个函数提取第一个循环之前的原 AST 语句，保留计算顺序，只在末尾返回诊断字段。局部 Torch proxy 记录调用，不全局 patch Torch；未执行任何循环体。
+科学清单 SHA 为 `7f5cdc7572aac6b27752d4ca47bffc1be3bd2087f4c751ce1b1e02fcbcc130e5`；[freeze](source/freeze.public.json) 自排除11个文件。worker 是 [initial_precondition.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_initial_precondition_20261006/source/initial_precondition.py)，[prefixes.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_initial_precondition_20261006/source/prefixes.py) 从已绑定的两个函数提取第一个循环之前的原 AST 语句，保留计算顺序，只在末尾返回诊断字段。局部 Torch proxy 记录调用，不全局 patch Torch；未执行任何循环体。
 
 输入为私密 NPZ 的 `gradient_half` / `diagonal_half`：CPU FP64、各 `[1177]`，复制后恢复记录 stride，两个逻辑值 SHA 与 Stage3 桥一致。checkpoint68数组、2647508B、SHA `78abee8589e6e026fede946136c9e78589817b01a1d55d2085aee19758ceae0e` 留在服务器，仅上述两项读取；Stage1/Stage3 public scalar 用于来源和方向 SHA 门。没有加载参考解或官方轨迹。
 

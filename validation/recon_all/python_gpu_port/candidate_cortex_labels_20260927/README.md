@@ -21,7 +21,7 @@ keep_hip_amyg=True)` writes `label/lh.cortex+hipamyg.label` and returns
 its ordered selected IDs. Both functions use NumPy/SciPy on CPU. The first
 label is needed by final white placement and later segmentation; the second
 is needed by pial placement. The latter is not an input to the first.
-The [probe](probe.py) runs both functions, then reads FreeSurfer 8.2
+The [probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/candidate_cortex_labels_20260927/probe.py) runs both functions, then reads FreeSurfer 8.2
 reference labels only for comparison.
 
 Equivalent official commands from the same subject's

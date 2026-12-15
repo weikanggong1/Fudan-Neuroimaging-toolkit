@@ -8,7 +8,7 @@
 
 ## 2. Python 调用、输入与输出
 
-本目录是验证工具，不提供新的生产 API。科学调用在 [stage1_linearize.py](source/stage1_linearize.py)：`state, gradient, matvec, diagonal = system.linearize(coefficients, scale)`；仅构造 `matvec`，没有调用它。full gradient/diagonal 使用 `2 * gradient`、`2 * diagonal`，与已保存 current assembly 的单位相同。
+本目录是验证工具，不提供新的生产 API。科学调用在 [stage1_linearize.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_level_rehydrate_20261006/source/stage1_linearize.py)：`state, gradient, matvec, diagonal = system.linearize(coefficients, scale)`；仅构造 `matvec`，没有调用它。full gradient/diagonal 使用 `2 * gradient`、`2 * diagonal`，与已保存 current assembly 的单位相同。
 
 | 输入 | 格式、意义及来源 |
 | --- | --- |
@@ -32,7 +32,7 @@ checkpoint 保存的是新建数组与 metadata，未持久化旧 Python 对象�
 python validation/fnirt_cpu_level_rehydrate_20261006/verify_report.py
 ```
 
-当次 runner 是 [run_stage1.sh](source/run_stage1.sh)，科学 worker 参数完整为：
+当次 runner 是 [run_stage1.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_level_rehydrate_20261006/source/run_stage1.sh)，科学 worker 参数完整为：
 
 ```bash
 # fnit_root：现场已读 README/INDEX 的统一 FNIT 根目录

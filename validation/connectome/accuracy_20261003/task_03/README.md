@@ -94,7 +94,7 @@ fnit UKBConnectome_pipeline \
 
 `bids-root` 是原始 BIDS 根目录，`subject` 是不带 `sub-` 的受试者标签，`freesurfer-subject-dir` 为完整 subject；`atlas` 指定模板，`n-seeds` 和 `seed` 控制追踪，`eddy-gp-seed` 固定 EDDY 的独立随机选点，`device` 指定设备，`output-dir` 必须是本轮新目录。本轮不加 `--compile-arc`。
 
-同输入 worker 复用已有 [run_tracking_seed_repeat.py](../../tenraw_20261002/task_03/run_tracking_seed_repeat.py)，分别在全新目录调用 `run`，随后 `compare`。`source` 是只包含冻结 `fod.py`、`tracking.py` 的目录，`source-commit` 记录版本；`checkpoint` 是完整实际追踪输入 PT，`manifest` 是原始数据清单，`output` 为独立产物目录。其余参数省略即复用检查点的 100k、seed0、batch8192、`compile_arc=False`。严禁将官方 FOD oracle 的输入与 FNIT raw 检查点的计时混用。
+同输入 worker 复用已有 [run_tracking_seed_repeat.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/tenraw_20261002/task_03/run_tracking_seed_repeat.py)，分别在全新目录调用 `run`，随后 `compare`。`source` 是只包含冻结 `fod.py`、`tracking.py` 的目录，`source-commit` 记录版本；`checkpoint` 是完整实际追踪输入 PT，`manifest` 是原始数据清单，`output` 为独立产物目录。其余参数省略即复用检查点的 100k、seed0、batch8192、`compile_arc=False`。严禁将官方 FOD oracle 的输入与 FNIT raw 检查点的计时混用。
 
 ```bash
 flock /tmp/fnit-recon-five-20261002-benchmark-user.gpu.lock \
@@ -105,7 +105,7 @@ flock /tmp/fnit-recon-five-20261002-benchmark-user.gpu.lock \
   --output /data/accuracy/CON03_baseline
 ```
 
-真实固定弧 oracle 的复现工具为 [generate_real_cases.py](oracle/generate_real_cases.py)、[fnit_tracking_semantics_oracle.cpp](oracle/fnit_tracking_semantics_oracle.cpp)、[add_access.py](oracle/add_access.py)、[compare_real_cases.py](oracle/compare_real_cases.py)、[show_real_sgm_cases.py](oracle/show_real_sgm_cases.py)。生成工具接收 `--images`、`--tracks`、全新 `--output`；比较工具接收 `--images`、`--cases`、`--source`、`--official` 和结果 `--output`；展示工具将最后一个参数作为全新输出目录。C++ 程序参数依次是 FOD、5TT、固定 cases 文本、step-mm。所有参考代码仅在隔离 oracle 目录编译，未进入生产运行时或提交上游源码副本。出处及 SHA 见 [source_provenance.json](evidence/source_provenance.json)。
+真实固定弧 oracle 的复现工具为 [generate_real_cases.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_03/oracle/generate_real_cases.py)、[fnit_tracking_semantics_oracle.cpp](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_03/oracle/fnit_tracking_semantics_oracle.cpp)、[add_access.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_03/oracle/add_access.py)、[compare_real_cases.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_03/oracle/compare_real_cases.py)、[show_real_sgm_cases.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/accuracy_20261003/task_03/oracle/show_real_sgm_cases.py)。生成工具接收 `--images`、`--tracks`、全新 `--output`；比较工具接收 `--images`、`--cases`、`--source`、`--official` 和结果 `--output`；展示工具将最后一个参数作为全新输出目录。C++ 程序参数依次是 FOD、5TT、固定 cases 文本、step-mm。所有参考代码仅在隔离 oracle 目录编译，未进入生产运行时或提交上游源码副本。出处及 SHA 见 [source_provenance.json](evidence/source_provenance.json)。
 
 ## 4. 原软件调用
 

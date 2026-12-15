@@ -409,7 +409,7 @@ SHA，不是本轮完整四轮结果，也不能推断本轮完整耗时。
 组件证据。
 
 复现脚本
-[benchmark_placement_full_white.py](../../validation/recon_all/python_gpu_port/benchmark_placement_full_white.py)
+[benchmark_placement_full_white.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_placement_full_white.py)
 固定五项输入 SHA，绑定实际导入源码与脚本 SHA、线程、主机、TF32 和显式
 GPU，逐步保存坐标摘要及决策。本轮完整GPU碰撞配对分别设置
 `control_candidate_backend=tree`、`candidate_backend=torch_snapshot`，

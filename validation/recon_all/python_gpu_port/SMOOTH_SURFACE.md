@@ -19,7 +19,7 @@ trial, the complete ordered vertex and face bytes match native exactly.
 Native process startup is included, while Python imports are excluded.
 FreeSurfer `mris_info` reads both Python outputs. The differing footer contains
 native command-history text; the Python writer retains the source geometry
-metadata. The [focused test](test_smooth_surface_python.py) checks neighbor
+metadata. The [focused test](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/test_smooth_surface_python.py) checks neighbor
 order and one averaging step.
 
 The continuous Python

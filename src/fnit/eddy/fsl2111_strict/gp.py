@@ -138,7 +138,6 @@ class NewSphericalGP:
         self.angles = _antipodal_angle_matrix(self.bvecs.to(self.dtype))
         log_b=torch.log(self.group_b)[self.group_index]
         self.log_b_difference=log_b[:,None]-log_b[None,:]
-        self.hpar = None
         self.K = None
         self.iK = None
         self.means = None
@@ -226,7 +225,6 @@ class NewSphericalGP:
         initial=hp0.detach().cpu().numpy()
         optimum = _fsl_amoeba(lambda p: self._cv_objective_np(p, selected), initial, int(self.maxiter))
         self.hpar_unfudged = torch.as_tensor(optimum, dtype=self.dtype, device=self.device)
-        self.K_unfudged = self._kernel(self.hpar_unfudged, apply_ff=False)
         # FSL applies ff after hyperparameter optimisation by multiplying diagonal
         # error variances; hpar metadata changes, but prediction K is what matters.
         self.K = self._kernel(self.hpar_unfudged, apply_ff=True)
@@ -260,6 +258,3 @@ class NewSphericalGP:
             r = self.residual_data
         pred = torch.einsum("n,nxyz->xyz", w.to(r.dtype), r)
         return (pred + self.means[gi]).to(torch.float32)
-
-    def predict_all(self, exclude: bool = False) -> torch.Tensor:
-        return torch.stack([self.predict(i, exclude=exclude) for i in range(len(self.bvals))])

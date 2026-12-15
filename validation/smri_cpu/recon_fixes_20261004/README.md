@@ -40,7 +40,7 @@ gradient_averager = RegistrationGradientAverager(neighbors, degrees, device="cpu
 averaged_gradient = gradient_averager(gradient, iterations=256)
 ```
 
-这个内部算子不新增单独产品 CLI。完整配准的 Python/CLI、原 `mris_register -curv -threads 8` 调用、输入/输出和参考文献见[功能说明](../../../docs/recon_all/SPHERE_REGISTRATION_PERFORMANCE.md)。[重放脚本](benchmark_gradient_average.py)接收真实 sphere/smoothwm 和两版源码路径，保存算子 ABBA、输出哈希与首调用时间。
+这个内部算子不新增单独产品 CLI。完整配准的 Python/CLI、原 `mris_register -curv -threads 8` 调用、输入/输出和参考文献见[功能说明](../../../docs/recon_all/SPHERE_REGISTRATION_PERFORMANCE.md)。[重放脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/benchmark_gradient_average.py)接收真实 sphere/smoothwm 和两版源码路径，保存算子 ABBA、输出哈希与首调用时间。
 
 ## 最近版本与剩余范围
 

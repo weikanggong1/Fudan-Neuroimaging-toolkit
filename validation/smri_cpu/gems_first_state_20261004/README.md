@@ -81,7 +81,7 @@ FNIT_NEW_PROBE=/absolute/path/new/private/probe
 
 实际脚本和各版本 SHA 在 binding，原队列退出码均记录。v1 捕获脚本未接收 optimizer `cache_key`，退出 1；新 v2 修正后成功，失败记录未删除。首次普通 `samseg` 包导入 90 秒超时，后续直接 ABI 扩展导入成功。baseline/source 不变，未启动完整 T1 pipeline。
 
-公共 JSON 仅合并三报告相同的源码 SHA 表，使用相邻 `binding.public.json` 的 `$ref`；以[现有验证 decoder](../gems_fixes_20261004/report_encoding.py)可还原完整记录。binding 中保留展开后的 canonical SHA，并已逐报告核验完全相同。
+公共 JSON 仅合并三报告相同的源码 SHA 表，使用相邻 `binding.public.json` 的 `$ref`；以[现有验证 decoder](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/report_encoding.py)可还原完整记录。binding 中保留展开后的 canonical SHA，并已逐报告核验完全相同。
 
 ## 后续与参考
 

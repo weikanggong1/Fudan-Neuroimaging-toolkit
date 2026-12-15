@@ -1,5 +1,4 @@
 """C24 dispatch/cache contracts; no MRI, full CNN, compiler or SGEMM execution."""
-import ast
 import hashlib
 import os
 from pathlib import Path
@@ -30,20 +29,14 @@ def qualified(monkeypatch):
 
 
 def test_cpp_and_mathematics_match_frozen_real_validated_prototype():
+    # The original 75e0d53b prototype and the checked-in forward math matched
+    # byte for byte. Pin the accepted sources without shipping a second kernel.
     repository = Path(__file__).resolve().parents[1]
-    frozen = repository / "validation/smri_cpu/seg_columns_c24_prepare_20261006"
     source = repository / "src/fnit/synthseg_parc/_columns_c24.cpp"
-    assert source.read_bytes() == (frozen / "columns_c24.cpp").read_bytes()
-    assert hashlib.sha256(source.read_bytes()).hexdigest() == builds._SOURCE_SHA
-    def numerical_tail(path, class_name):
-        tree = ast.parse(path.read_text())
-        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
-        forward = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "forward")
-        first = next(i for i, n in enumerate(forward.body) if isinstance(n, ast.Expr)
-                     and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
-                     and n.value.func.attr == "_provider_still_matches")
-        return ast.dump(ast.Module(body=forward.body[first:], type_ignores=[]), include_attributes=False)
-    assert numerical_tail(Path(columns.__file__), "_ColumnsC24") == numerical_tail(frozen / "prototype.py", "ColumnsC24")
+    expected_cpp = "75c232fa2c83eb28fb4ce62dab2eecfdfd6f9cdd5ed25b22ee430ca305731bb1"
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == builds._SOURCE_SHA == expected_cpp
+    expected_python = "10d2a69d0638dcb2b7fffdb4e220a1cc77b794b305c5bad799ebe360d3f06dd6"
+    assert hashlib.sha256(Path(columns.__file__).read_bytes()).hexdigest() == expected_python
     # C72 builder/code identities remain exactly the accepted bytes.
     assert hashlib.sha256(Path(mature.__file__).read_bytes()).hexdigest() == "31237d750678098a417390bf6a8ac1cc448f3293a90bf1fcd879b1f0a8fd293b"
     assert hashlib.sha256((repository / "src/fnit/synthseg_parc/cpu_columns.py").read_bytes()).hexdigest() == "9cc29bc05600b0115d2ac559da362d03b72042156dd2747e6a0237f836ffedff"

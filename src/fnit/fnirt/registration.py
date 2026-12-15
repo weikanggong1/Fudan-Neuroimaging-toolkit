@@ -1230,14 +1230,6 @@ def _joint_residual_scale(vector, order):
     return scale
 
 
-def _pack_t1(coefficients, bias_coefficients, polynomial):
-    return torch.cat((
-        _pack(coefficients),
-        bias_coefficients.permute(0, 3, 2, 1).reshape(-1),
-        polynomial.reshape(-1),
-    ))
-
-
 def _unpack_t1(vector, coefficient_shape, bias_shape):
     def_size = 3 * math.prod(coefficient_shape)
     bias_size = math.prod(bias_shape)

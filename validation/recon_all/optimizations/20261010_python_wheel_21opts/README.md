@@ -68,7 +68,7 @@ python audit_installed_cli.py \
 
 CLI 参数与 Python 相同。`audit_installed_cli.py` 的 `target/output` 均必填；
 它调用实际入口的 `--help`，返回码非零、CUDA 初始化或 wheel SHA 不一致会明确失败。
-[`export_reports.py`](export_reports.py) 用 `--private-output/--public-output` 脱敏输出；
+[`export_reports.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_python_wheel_21opts/export_reports.py) 用 `--private-output/--public-output` 脱敏输出；
 公开目录必须为新目录，原始/公开 SHA 分开保存，数值、bool 和 null 不改。
 
 ## 4. 原软件与编译边界

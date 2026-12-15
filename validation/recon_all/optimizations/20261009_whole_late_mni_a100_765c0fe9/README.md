@@ -109,7 +109,7 @@ summary_report = summarize_results(
 )
 ```
 
-复用既有[JSON脱敏器](../20261009_whole_normalization_a100_0cd9cbd5/export_receipts.py)，
+复用既有[JSON脱敏器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_whole_normalization_a100_0cd9cbd5/export_receipts.py)，
 只替换私有字符串；95份JSON中187475个数字、布尔和null的类型与值保持。
 [导出清单](reports/PUBLIC_EXPORT_MANIFEST.json)同时保存原SHA与公开SHA。
 源码、环境和公开报告无需新增依赖；主页已有Torch/Numba/nibabel。

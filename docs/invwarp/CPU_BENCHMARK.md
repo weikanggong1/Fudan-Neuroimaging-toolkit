@@ -149,6 +149,6 @@ InvWarp 本身的时间不包含此前 FLIRT/FNIRT，前两阶段单列，不把
 
 ## 原软件与参考
 
-- [官方 invwarp 参数说明](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/fnirt/user_guide.html#invwarp)。部分网页描述为输入与输出选择；本次以现场 FSL 6.0.7.4 和[已附原实现](../../src/fnit/_vendor_fsl/sources/fnirt-2203.0/invwarp.cc)核验的 relative 输出为准。
+- [官方 invwarp 参数说明](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/fnirt/user_guide.html#invwarp)。部分网页描述为输入与输出选择；本次以现场 FSL 6.0.7.4 和[已附原实现](https://git.fmrib.ox.ac.uk/fsl/fnirt/-/blob/27f514a182b5972094e30d8ea79f4fad89cbf03d/invwarp.cc)核验的 relative 输出为准。
 - [FSL FNIRT 原实现](https://git.fmrib.ox.ac.uk/fsl/fnirt)；Andersson, Jenkinson & Smith, TR07JA2 (2007)。
 - [FSL Software Licence 6.0](../../licenses/FSL-6.0.txt)。官方程序只用于隔离参考，不作为 FNIT 生产依赖。

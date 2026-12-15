@@ -17,7 +17,7 @@ flowchart LR
 
 ## 2. Python 调用、输入和输出
 
-[verify_live_nvml.py](verify_live_nvml.py) 的 `run` 参数如下。
+[verify_live_nvml.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_gpu_pid_namespace_nvml/verify_live_nvml.py) 的 `run` 参数如下。
 
 | 参数 | 格式及含义 |
 | --- | --- |
@@ -112,7 +112,7 @@ NVML 使用 `nvmlDeviceGetComputeRunningProcesses` 和 `nvmlDeviceGetMemoryInfo(
 - **独立诊断 target**：同 v1 脚本从另一个新 target 实际完成查询，报告 `87ee7bae…`；它没有 v2 的 CLI 启动/退出绑定，保持诊断范围，不回标 v2。
 - **v2，验证脚本 `650be301…`**：实际记录安装路径在入口及安装后均已存在 Python 负 finder 缓存。创建 package 后调用 `importlib.invalidate_caches()`，同一 `PYTHONPATH` 启动方式完成；新增 CLI 启动/报告/完成/退出 SHA 链。这个修复仅属于验证脚本；采样模块 `43fd54dd…/1879606b…` 没有变化。
 
-v1 原脚本保存在 [frozen/verify_live_nvml_v1.py](frozen/verify_live_nvml_v1.py)，失败元数据、诊断和 v2 报告分别保存。此前 [CPU 安装补验](../20261011_gpu_pid_namespace_installed/README.md) 没有执行实际 GPU 查询，不能替代本页结果。没有重复运行已有 51 项采样合同，也没有新 MRI 工作负载。
+v1 原脚本保存在 [frozen/verify_live_nvml_v1.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_gpu_pid_namespace_nvml/frozen/verify_live_nvml_v1.py)，失败元数据、诊断和 v2 报告分别保存。此前 [CPU 安装补验](../20261011_gpu_pid_namespace_installed/README.md) 没有执行实际 GPU 查询，不能替代本页结果。没有重复运行已有 51 项采样合同，也没有新 MRI 工作负载。
 
 ## 7. 来源与参考
 

@@ -8,7 +8,7 @@
 
 ## 2. Python 调用、输入与输出
 
-[own_reductions.py](source/own_reductions.py) 是自写候选，依赖项目已有 NumPy、Numba 及其 llvmlite。FP64 FMA 使用项目已有 `_raster_cpu.fma32` 的 LLVM intrinsic 接入方式，精度为 FP64。当前没有生产公共 API。
+[own_reductions.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_reductions_20261006/source/own_reductions.py) 是自写候选，依赖项目已有 NumPy、Numba 及其 llvmlite。FP64 FMA 使用项目已有 `_raster_cpu.fma32` 的 LLVM intrinsic 接入方式，精度为 FP64。当前没有生产公共 API。
 
 ```python
 import numpy as np
@@ -38,7 +38,7 @@ norm_value = norm(left_vector)             # sqrt(SumSquare) 的 FP64 标量。
 
 ## 3. 诊断命令与参数
 
-实际运行源见 [probe_owned.py](source/probe_owned.py)、[run_owned_v2.sh](source/run_owned_v2.sh) 和 [preflight_owned_v2.py](source/preflight_owned_v2.py)。运行器使用 canonical 索引中的任务目录，先取得共用 CPU outer lock，再取得本叶 inner lock；compute-a-7 八核亲和性为 `32,36,40,44,48,52,56,60`，各线程预算为 8，CUDA 不可见。控制器最多 900 秒、求解子进程最多 180 秒；不成功则停止。
+实际运行源见 [probe_owned.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_reductions_20261006/source/probe_owned.py)、[run_owned_v2.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_reductions_20261006/source/run_owned_v2.sh) 和 [preflight_owned_v2.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_reductions_20261006/source/preflight_owned_v2.py)。运行器使用 canonical 索引中的任务目录，先取得共用 CPU outer lock，再取得本叶 inner lock；compute-a-7 八核亲和性为 `32,36,40,44,48,52,56,60`，各线程预算为 8，CUDA 不可见。控制器最多 900 秒、求解子进程最多 180 秒；不成功则停止。
 
 ```bash
 # oracle_directory：索引中原有授权共享系统目录，包含上述私有数组。

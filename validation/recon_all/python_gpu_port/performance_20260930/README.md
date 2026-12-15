@@ -61,7 +61,7 @@ CPU 整例缩短 343.76 s；GPU 双侧 surface 合计节省 484.83 s，但前段
 
 ### 同输入 WM 重放与启动诊断
 
-整例结束后，使用本次 FNIT 的 entowm、aseg.presurf、wm.seg、brain，在同一 accelerator-a-1 独立重跑相同 Conda WM 编辑程序两次：[报告](sub01/wm_edit_repeat_e036f57_retry/report.json)为 31.68/31.94 s，子进程 user+system 为 31.66/31.93 s，输出 uint8、256³、体素与仿射全部一致。计时包含子进程启动、原生加载/写出和日志，未建立父进程 CUDA 上下文；不能据此认定整例的 666 s 来自哪一种等待。首次诊断在原生程序结束后的 NumPy shape JSON 序列化失败，没有完成报告；[原失败脚本](benchmark_wm_edit_repeat_e036f57_initial_failed.py)和[日志](wm_edit_repeat_e036f57.log)独立保留，修正为 Python int 后从新的隔离目录运行，未补写首轮秒数。
+整例结束后，使用本次 FNIT 的 entowm、aseg.presurf、wm.seg、brain，在同一 accelerator-a-1 独立重跑相同 Conda WM 编辑程序两次：[报告](sub01/wm_edit_repeat_e036f57_retry/report.json)为 31.68/31.94 s，子进程 user+system 为 31.66/31.93 s，输出 uint8、256³、体素与仿射全部一致。计时包含子进程启动、原生加载/写出和日志，未建立父进程 CUDA 上下文；不能据此认定整例的 666 s 来自哪一种等待。首次诊断在原生程序结束后的 NumPy shape JSON 序列化失败，没有完成报告；[原失败脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/performance_20260930/benchmark_wm_edit_repeat_e036f57_initial_failed.py)和[日志](wm_edit_repeat_e036f57.log)独立保留，修正为 Python int 后从新的隔离目录运行，未补写首轮秒数。
 
 再冻结本次 FNIT 的 orig、裁剪 T1、aff.lta，在相同 GPU UUID、四线程和缓存关闭策略下重放 MNI：[四子步骤报告](sub01/mni_e036f57_after_full_report.json)为 166.33 s，外层命令 170.90 s，退出码 0。模型与写出 26.66 s、warp 转换 20.69 s、变换求逆 110.46 s、检查图重采样 8.04 s；[三个输出回归](sub01/mni_e036f57_after_full_comparison.json)的数组、dtype、仿射和头均与本次整例一致，最大/P99 差为 0。该测试是新进程中的冻结阶段，没有复现原整例此前的 GPU 状态或共享负载，也没有另测进程显存；166 s 不能替代整例内的 1018 s。当前证据定位到异常耗时发生于连续整例，但尚不能确定同步、驱动、存储或调度中哪一项造成等待。
 

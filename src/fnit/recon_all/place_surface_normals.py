@@ -6,14 +6,6 @@ import numpy as np
 from numba import njit, prange
 
 
-def _torch_vertex_normals(vertices: np.ndarray, triangles: np.ndarray, *,
-                          device: str = "cuda") -> np.ndarray:
-    """显式 Torch 有序法向兼容入口；缓存接口见 TorchFaceNormalTopology。"""
-    context = TorchFaceNormalTopology(triangles=triangles,
-                                      nvertices=len(vertices), device=device)
-    return context.evaluate(vertices=vertices)
-
-
 @njit(cache=True)
 def _unit(vector: np.ndarray) -> None:
     length = np.float32(np.sqrt(np.float32(

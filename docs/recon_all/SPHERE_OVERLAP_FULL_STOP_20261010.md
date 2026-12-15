@@ -138,7 +138,7 @@ python -m fnit.recon_all.mris_register_run \
 
 ![正常与翻折球面的局部分布](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/sphere_fold_qc.png)
 
-灰点仅显示每20个顶点中的1个，红点显示全部负面的面心；质量计数来自完整有序网格，不来自显示子集。图像输入和当次绘图程序哈希见配套JSON；[通用参数绘图脚本](../../validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/plot_sphere_folds.py)保留同样绘图计算，原实际运行脚本哈希保持单列，不追改。
+灰点仅显示每20个顶点中的1个，红点显示全部负面的面心；质量计数来自完整有序网格，不来自显示子集。图像输入和当次绘图程序哈希见配套JSON；[通用参数绘图脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_sphere_overlap_full_stop/plot_sphere_folds.py)保留同样绘图计算，原实际运行脚本哈希保持单列，不追改。
 
 ## 6．最近版本与 benchmark
 

@@ -133,7 +133,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 
 各功能页说明 CPU/GPU 支持、运行资源、输出格式与最新真实数据验证结果。
 
-原软件用于独立对照。生产示例采用 FNIT 实现或只读已有结果。现有兼容接口中显式调用官方 FreeSurfer 的选项仅用于独立参考实验。recon-all 的独立 native 程序及 surface 的 Workbench 依赖见相应手册。
+原版软件由独立对照程序运行。表面功能像和连接组使用已有解剖结果或 FNIT 重建。默认重建仍需[独立编译的阶段程序](docs/recon_all/README.md)，表面投影等操作仍需 Workbench。FSL 原始源码仅作为[许可附件](licenses/fsl/README.md)分发，运行时不读取。
 
 真实数据 benchmark 摘要见各功能页，详细记录见 [validation](validation)；图像示例见 [真实脑图索引](docs/figures/README.md)。具体算法仍在持续验证，是否适合某项分析应以对应功能的当前结果为依据。
 

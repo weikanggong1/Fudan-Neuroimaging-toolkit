@@ -60,7 +60,7 @@ K1944/N24/M802816（末次573440）、NN、lda/ldc实际紧凑M、ldb1944、C/kD
 
 ### 实际同层结果
 
-[HASH_CONTRACTS.json](HASH_CONTRACTS.json)、[QUEUE.json](QUEUE.json)及四arm报告均按远端原字节/SHA收回。[SUMMARY.json](SUMMARY.json)由 [build_summary.py](build_summary.py) 机械重算；公开不含原数组、权重、动态库或参考文件。[INDEX_CLOSED.json](INDEX_CLOSED.json)另记录六锁终态、实际原receipt SHA与参考文件当前身份。
+[HASH_CONTRACTS.json](HASH_CONTRACTS.json)、[QUEUE.json](QUEUE.json)及四arm报告均按远端原字节/SHA收回。[SUMMARY.json](SUMMARY.json)由 [build_summary.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_real_layer_v2_20261006/build_summary.py) 机械重算；公开不含原数组、权重、动态库或参考文件。[INDEX_CLOSED.json](INDEX_CLOSED.json)另记录六锁终态、实际原receipt SHA与参考文件当前身份。
 
 | arm | 操作秒 | user秒 | system秒 | minor faults | RSS GB | 实际比较 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |

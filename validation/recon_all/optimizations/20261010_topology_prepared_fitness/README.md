@@ -33,7 +33,7 @@ PYTHONPATH=src python -m pytest -q \
   tests/recon_all/test_topology_patch_fitness_benchmark.py
 ```
 
-图脚本 [plot_prepared_fitness.py](scripts/plot_prepared_fitness.py) 读取私有同输入检查点和已完成候选，写公开衍生图与哈希；[图收据](reports/figure_receipt.json) 绑定2.412038325332105s加载/绘制/写出的实际版本。它不生成生产输入或评估最终网格质量。
+图脚本 [plot_prepared_fitness.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_topology_prepared_fitness/scripts/plot_prepared_fitness.py) 读取私有同输入检查点和已完成候选，写公开衍生图与哈希；[图收据](reports/figure_receipt.json) 绑定2.412038325332105s加载/绘制/写出的实际版本。它不生成生产输入或评估最终网格质量。
 
 ## 保留的范围限制
 

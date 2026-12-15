@@ -73,10 +73,10 @@ def main(argv=None):
     volume.add_argument("--slice-time-reference", type=float, default=0.5)
     volume.add_argument("--n-splits", type=int, default=1000)
     volume.add_argument("--random-state", type=int, default=0)
-    surface = commands.add_parser("surface", help="原始 BIDS 自动 volume、三种重建选项，到 fsLR32k 与 91k CIFTI")
+    surface = commands.add_parser("surface", help="原始 BIDS 自动 volume、两种重建来源，到 fsLR32k 与 91k CIFTI")
     _bids_options(surface)
     surface.add_argument("--recon-all", help="已有同源 subject 目录或 ZIP，只读输入")
-    surface.add_argument("--recon-all-backend", choices=("fnit", "freesurfer", "provided"),
+    surface.add_argument("--recon-all-backend", choices=("fnit", "provided"),
                          help="默认有 --recon-all 时 provided，否则 fnit")
     surface.add_argument("--recon-all-output-dir", help="新重建的持久目录，与只读输入分开")
     surface.add_argument("--recon-all-options-json", help="重建参数 JSON，完整参数见 surface 文档")
@@ -84,8 +84,7 @@ def main(argv=None):
     surface.add_argument("--recon-all-assets-dir", help="FNIT recon-all GCA/atlas 目录")
     surface.add_argument("--recon-all-native-bin-dir", help="Conda 独立源码编译的 native 目录")
     surface.add_argument("--recon-all-threads", type=int, help="重建 CPU 线程数（默认 4）")
-    surface.add_argument("--freesurfer-recon-all-command", help="freesurfer 模式的原版 recon-all")
-    surface.add_argument("--fs-license", help="freesurfer 模式的个人许可证路径")
+    surface.add_argument("--fs-license", help="重建或中层表面程序所需的个人许可证路径")
     surface.add_argument("--mris-expand-command", help="补齐 graymid 的独立编译 mris_expand")
     surface.add_argument("--require-volume", action="store_true", help="要求 volume 已完整，关闭自动运行")
     surface.add_argument("--volume-options-json", help="自动 volume 全部科学参数的 JSON")
@@ -154,7 +153,6 @@ def main(argv=None):
             "assets_dir": args.recon_all_assets_dir,
             "native_bin_dir": args.recon_all_native_bin_dir,
             "threads": args.recon_all_threads,
-            "command": args.freesurfer_recon_all_command,
             "fs_license": args.fs_license,
             "mris_expand_command": args.mris_expand_command,
         }.items():

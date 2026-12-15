@@ -40,7 +40,7 @@ print(gaussian_parameters.means.shape)  # (3, 2)：三类、两模态
 
 ## 3. CPU 固定 EM 数据缓存：状态一致，但未采纳
 
-候选只在一次 CPU TorchGEMS 调用内保存固定图像的有限、非零样本及保留索引。责任权重选择、类别归约和协方差累计顺序保留，FP64 梯度、目标值和 solver 状态保留，完整后验仍导出；CUDA 不进入缓存。候选补丁见 [cpu_cache_v1_candidate.patch](cpu_cache_v1_candidate.patch)，测试见 [cpu_cache_v1_candidate_checks.py](cpu_cache_v1_candidate_checks.py)。这些文件供隔离复现，不由 FNIT 导入。
+候选只在一次 CPU TorchGEMS 调用内保存固定图像的有限、非零样本及保留索引。责任权重选择、类别归约和协方差累计顺序保留，FP64 梯度、目标值和 solver 状态保留，完整后验仍导出；CUDA 不进入缓存。候选补丁见 [cpu_cache_v1_candidate.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/cpu_cache_v1_candidate.patch)，测试见 [cpu_cache_v1_candidate_checks.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/cpu_cache_v1_candidate_checks.py)。这些文件供隔离复现，不由 FNIT 导入。
 
 compute-a-7、8 个固定物理核 `32,36,40,44,48,52,56,60`，锁为 `compute-a-7.gems.cpu8.lock`；独立冷进程顺序运行 baseline/cache，计时覆盖加载、拟合、保存和验收所需的参数导出。
 
@@ -68,7 +68,7 @@ GPU0 为同一 H100 UUID `26e41f63-1a65-6b3e-5370-fa9a2934ca8e`、TF32 默认策
 
 ### 完整 crop-v2 GPU 逐区门：未通过
 
-冻结源为缓存候选加 [crop_v2_candidate.patch](crop_v2_candidate.patch)，两臂均完整运行四项结构、导出全部后验与拟合状态，旧/新进程时间 484.963/482.805 秒。峰值 reserved 均为 6.954 GB；共享 GPU 负载污染计时，不能据此报告提速。评价沿用同一 [固定网格审计](../../subregions/reproducibility_20261002/analyze_repeatability.py)：native 以 norm 为固定网格，HR 以官方原 HR 联合网格为基准，Dice ≥ 0.95、硬体积相对官方误差 ≤ 5%，两者空标签记 NA。
+冻结源为缓存候选加 [crop_v2_candidate.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/crop_v2_candidate.patch)，两臂均完整运行四项结构、导出全部后验与拟合状态，旧/新进程时间 484.963/482.805 秒。峰值 reserved 均为 6.954 GB；共享 GPU 负载污染计时，不能据此报告提速。评价沿用同一 [固定网格审计](../../subregions/reproducibility_20261002/analyze_repeatability.py)：native 以 norm 为固定网格，HR 以官方原 HR 联合网格为基准，Dice ≥ 0.95、硬体积相对官方误差 ≤ 5%，两者空标签记 NA。
 
 | 家族/网格 | baseline 通过/非空 | crop-v2 通过/非空 |
 |---|---:|---:|
@@ -85,7 +85,7 @@ GPU0 为同一 H100 UUID `26e41f63-1a65-6b3e-5370-fa9a2934ca8e`、TF32 默认策
 
 左侧线性阈值掩膜的膨胀结果从 17 个差异降为 0，右侧从 314 降为 30；矩阵也采用 FP32、或改用 FP32 三线性求和仍不能消除右侧剩余差异。[binary_mask_v4.public.json](binary_mask_v4.public.json)记录所有变体。取样坐标的精度属于本次 GEMS recipe 候选，评分网格没有变化。
 
-组合候选见 [crop_mask_v3_candidate.patch](crop_mask_v3_candidate.patch)和[源码 hash](crop_mask_v3_source.public.json)。实际工作图在施加掩膜后，丘脑 RMSE 为 1.076e-7、左侧为 1.009e-5，两者非零支持均逐值匹配；右侧 RMSE 为 0.20337，仍差 30 个支持体素，[完整预处理差分](preprocess_crop_mask_v3.public.json)已保存。
+组合候选见 [crop_mask_v3_candidate.patch](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/crop_mask_v3_candidate.patch)和[源码 hash](crop_mask_v3_source.public.json)。实际工作图在施加掩膜后，丘脑 RMSE 为 1.076e-7、左侧为 1.009e-5，两者非零支持均逐值匹配；右侧 RMSE 为 0.20337，仍差 30 个支持体素，[完整预处理差分](preprocess_crop_mask_v3.public.json)已保存。
 
 完整 GPU v3 新臂复用本轮 baseline，477.612 秒，rc=0。丘脑仍为 native 29/45、HR 29/47，丢失 4/5 个旧通过区；左侧 native 7/28 保留、HR 5/28→6/28，右侧 native 1/28→2/28、HR 0/28→4/28。后两家族没有丢失旧通过区，但仍须检查每个未通过区的变化，[完整区域报告](gpu_crop_mask_v3_official_score.public.json)和[区域变化极值](regional_delta_summary.public.json)均已保留。
 
@@ -104,7 +104,7 @@ GPU0 为同一 H100 UUID `26e41f63-1a65-6b3e-5370-fa9a2934ca8e`、TF32 默认策
 
 ### HA-only v4：保留旧通过区，但误差仍有退步，未采纳
 
-将改动只用于海马/杏仁核，丘脑返回旧准备路径；[候选补丁](ha_v4_candidate.patch)和[源码 hash](ha_v4_source.public.json)已经冻结。完整 GPU 新臂 475.770 秒、rc=0，原有各家族通过区全部保留：脑干 native/HR 4/4，丘脑 30/45、32/47，左 HA 7/28、6/28，右 HA 2/28、4/28。完整[逐区分数与 Δ](gpu_ha_v4_official_score.public.json)和[全部非空区极值](regional_delta_summary.public.json)记录了每项退步。
+将改动只用于海马/杏仁核，丘脑返回旧准备路径；[候选补丁](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/ha_v4_candidate.patch)和[源码 hash](ha_v4_source.public.json)已经冻结。完整 GPU 新臂 475.770 秒、rc=0，原有各家族通过区全部保留：脑干 native/HR 4/4，丘脑 30/45、32/47，左 HA 7/28、6/28，右 HA 2/28、4/28。完整[逐区分数与 Δ](gpu_ha_v4_official_score.public.json)和[全部非空区极值](regional_delta_summary.public.json)记录了每项退步。
 
 | v4 全部非空区 | ΔDice 最小/最大 | 硬体积误差 Δ 最小/最大 |
 |---|---:|---:|
@@ -158,7 +158,7 @@ python report_encoding.py decode gpu_ha_v4_official_score.public.json \
 python report_encoding.py verify /absolute/path/gems_fixes_20261004
 ```
 
-直接 `json.load` 会读到 `$ref` / `$base` 存储记录；继续做分析时使用 [report_encoding.load_report](report_encoding.py) 或先展开。
+直接 `json.load` 会读到 `$ref` / `$base` 存储记录；继续做分析时使用 [report_encoding.load_report](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/gems_fixes_20261004/report_encoding.py) 或先展开。
 这只影响归档报告的读取，不改变 `score_stage.py` 评分、原网格、阈值或运行时。
 
 | 必要交付 | 文件/用途 |

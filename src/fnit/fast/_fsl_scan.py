@@ -103,16 +103,6 @@ def random_posteriors(scan, random):
     return result.reshape(3, *scan.shape)
 
 
-def _neighbour_indices(ids, shape, neighbour):
-    x = ids // (shape[1] * shape[2])
-    y = (ids // shape[2]) % shape[1]
-    z = ids % shape[2]
-    x, y, z = x + neighbour[0], y + neighbour[1], z + neighbour[2]
-    valid = (x >= 0) & (x < shape[0]) & (y >= 0) & (y < shape[1]) & (z >= 0) & (z < shape[2])
-    neighbour_ids = (x.clamp(0, shape[0] - 1) * shape[1] + y.clamp(0, shape[1] - 1)) * shape[2] + z.clamp(0, shape[2] - 1)
-    return neighbour_ids, valid
-
-
 if triton is not None:
     @triton.jit
     def _tanaka_kernel(P, Energy, Ids, Weights, START, COUNT,

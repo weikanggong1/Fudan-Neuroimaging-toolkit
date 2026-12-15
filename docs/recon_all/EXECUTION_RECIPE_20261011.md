@@ -55,7 +55,7 @@ reconstruction_report = run_recon_all_python(
 | `subject_dir` | 新被试输出目录；输出沿用 `mri/`、`surf/`、`label/`、`stats/` 与运行报告结构 |
 | `weights_dir` | 权重目录；运行前核对固定资源清单、文件大小及SHA-256 |
 | `assets_dir` | 图谱与模板目录；未明确许可再分发的文件只从原作者获取 |
-| `backend` | `python` 选择自有候选程序边界；历史默认 `native` 保留；`python-gpu` 为旧严格CUDA能力诊断 |
+| `backend` | `python` 选择自有候选程序边界；历史默认 `native` 保留 |
 | `device` | 明确逻辑设备，例如 `cuda:0`；实际UUID与子进程设备由报告记录 |
 | `threads` | 全被试计算预算，本次验证为4；退出恢复调用方线程设置 |
 | `input_execution` | `serial` 默认；`parallel` 只支持完整SimpleITK N4、进程内执行、总4线程，无自动回退 |

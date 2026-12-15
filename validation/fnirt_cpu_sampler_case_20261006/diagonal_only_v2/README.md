@@ -21,7 +21,7 @@ flowchart LR
 
 ## 2. Python调用、输入与输出
 
-[自有源码观察helper](diagonal_source_control.py)使用项目成熟的[`_LevelSystem.linearize`](../../../src/fnit/fnirt/registration.py)对角后缀、`_pack`和[`design_diagonal`](../../../src/fnit/fnirt/spline.py)。它用于已核验保存状态，不是完整配准接口。新增依赖0。
+[自有源码观察helper](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_sampler_case_20261006/diagonal_only_v2/diagonal_source_control.py)使用项目成熟的[`_LevelSystem.linearize`](../../../src/fnit/fnirt/registration.py)对角后缀、`_pack`和[`design_diagonal`](../../../src/fnit/fnirt/spline.py)。它用于已核验保存状态，不是完整配准接口。新增依赖0。
 
 下面使用使用者自己的真实保存状态；输入身份、dtype、shape及原字节stride应先与其保存manifest核验。示例没有生成模拟图，也不构成新benchmark。
 

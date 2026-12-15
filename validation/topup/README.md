@@ -100,4 +100,4 @@ sampler 在每种实现 warmup 两次后，用两个 ABBA block 对相同驻留�
 
 - 原实现：[FSL TOPUP](https://git.fmrib.ox.ac.uk/fsl/topup)，本仓库源版本 `2203.2`，commit `3e2cb9104e834ce18c10e4b7edddbd500d0c459c`。
 - Andersson, Skare & Ashburner (2003), [doi:10.1016/S1053-8119(03)00336-7](https://doi.org/10.1016/S1053-8119(03)00336-7)。
-- 源码来源与许可见 [`src/fnit/_vendor_fsl`](../../src/fnit/_vendor_fsl/README.md) 和 [`FSL Software Licence 6.0`](../../licenses/FSL-6.0.txt)。
+- 源码来源与许可见 [`src/fnit/_vendor_fsl`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/src/fnit/_vendor_fsl/README.md) 和 [`FSL Software Licence 6.0`](../../licenses/FSL-6.0.txt)。

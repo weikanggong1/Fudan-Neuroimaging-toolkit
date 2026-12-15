@@ -26,7 +26,6 @@ _FILES = ("mri/orig.mgz", "mri/orig/001.mgz") + tuple(
     for name in ("white", "pial", "sphere", "sphere.reg", "thickness", "sulc"))
 _FNIT_OPTIONS = {"threads", "weights_dir", "assets_dir", "native_bin_dir", "profile_stages",
                  "cuda_allocator_cache", "hemisphere_workers", "native_optimizations"}
-_FS_OPTIONS = {"threads", "command", "recon_all_command", "fs_license"}
 _COMMON_OPTIONS = {"mris_expand_command", "native_bin_dir", "fs_license", "fsnative_to_t1w"}
 _FNIT_BIN_NAMES = ("fnit_n4_itk", "mri_em_register", "mri_segment", "mri_edit_wm_with_aseg",
                    "mris_fix_topology_fnit", "mris_remove_intersection", "mris_inflate",
@@ -365,17 +364,15 @@ def _cached_report(manifest, request, subject):
 
 def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, backend=None,
                                    output_dir=None, device="cuda:0", options=None):
-    """准备 recon-all：已有目录/ZIP、FNIT 全重建或显式官方 FreeSurfer。
+    """准备 recon-all：读取已有目录/ZIP 或运行 FNIT 重建。
 
     source_t1w 是 volume 元数据对应的原始 3D T1w；work_dir 为工作目录。
     recon_all 只表示已有输入，生成目录由 output_dir 指定（默认 work_dir/reconstruction）。
     backend=None 时，有 recon_all 选择 provided，否则选择 fnit；显式接受
-    provided/fnit/freesurfer。生成物放在 output_dir/subject。options 对 FNIT 支持
+    provided/fnit。生成物放在 output_dir/subject。options 对 FNIT 支持
     weights_dir/assets_dir 及完整 API 的线程、native、profiling、allocator 参数；
-    freesurfer 支持 command（别名 recon_all_command）、threads、fs_license。
     mris_expand_command 可明确指定独立程序，否则使用当前 FNIT Conda native；
-    仅显式 freesurfer 模式可从其官方程序目录发现 mris_expand。fsnative_to_t1w
-    供已有来源显式指定 world affine；调用方必须继续传给下游表面坐标转换。
+    fsnative_to_t1w 供已有来源显式指定 world affine，调用方必须继续传给下游表面坐标转换。
     原始输入不修改；缺 middle 的 provided 输入复制必需文件到自产目录再扩展。
     仅本函数 manifest、来源 SHA、参数及输出完整性/校验和均通过时复用自产目录。
     无资源下载或自动安装；命令通过 argv 执行，失败报告不会标记 complete。
@@ -385,12 +382,12 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
     if not source.is_file():
         raise FileNotFoundError(source)
     selected = backend or ("provided" if recon_all is not None else "fnit")
-    if selected not in ("fnit", "freesurfer", "provided"):
-        raise ValueError("reconstruction backend must be fnit, freesurfer or provided")
+    if selected not in ("fnit", "provided"):
+        raise ValueError("reconstruction backend must be fnit or provided")
     if (selected == "provided") != (recon_all is not None):
         raise ValueError("recon_all is an existing input and requires backend=provided")
     options = dict(options or {})
-    allowed = _COMMON_OPTIONS | (_FNIT_OPTIONS if selected == "fnit" else _FS_OPTIONS if selected == "freesurfer" else set())
+    allowed = _COMMON_OPTIONS | (_FNIT_OPTIONS if selected == "fnit" else set())
     unknown = set(options) - allowed
     if unknown:
         raise ValueError(f"unsupported {selected} reconstruction options: {sorted(unknown)}")
@@ -431,12 +428,6 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
         effective["resources"] = _fnit_resource_fingerprint(weights, assets)
         effective["native_binaries"] = {name: _sha256(_native_dir(options) / name)
             for name in _FNIT_BIN_NAMES if (_native_dir(options) / name).is_file()}
-    fs_command = None
-    if selected == "freesurfer":
-        if options.get("command") and options.get("recon_all_command"):
-            raise ValueError("specify command or recon_all_command, not both")
-        fs_command = _executable(options.get("command") or options.get("recon_all_command") or "recon-all")
-        effective.update(command=str(fs_command), command_sha256=_sha256(fs_command))
     needs_middle = (selected != "provided" or
                     (members is not None and any(not any(f"surf/{hemi}.{name}" in members
                      for name in ("midthickness", "graymid")) for hemi in ("lh", "rh"))) or
@@ -446,9 +437,6 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
     if needs_middle:
         if options.get("mris_expand_command"):
             expand = _executable(options["mris_expand_command"])
-        elif selected == "freesurfer":
-            native_expand = _native_dir(options) / "mris_expand"
-            expand = _executable(native_expand if native_expand.is_file() else fs_command.parent / "mris_expand")
         else:
             expand = _executable(_native_dir(options) / "mris_expand")
         effective.update(mris_expand=str(expand), mris_expand_sha256=_sha256(expand))
@@ -508,7 +496,7 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
                     output.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(input_subject / name, output)
             metadata["timing"]["input_copy_seconds"] = time.perf_counter() - tick
-        elif selected == "fnit":
+        else:
             tick = time.perf_counter()
             t1, conversion = _prepare_fnit_t1(source, root / "source_T1w.nii.gz")
             metadata["input_preparation"] = conversion
@@ -529,28 +517,6 @@ def prepare_surface_reconstruction(source_t1w, work_dir, *, recon_all=None, back
             metadata["timing"]["reconstruction_seconds"] = time.perf_counter() - tick
             if metadata["reconstruction"].get("status") != "complete":
                 raise RuntimeError("FNIT recon-all did not report a complete reconstruction")
-        else:
-            argv = [str(fs_command), "-all", "-i", str(source), "-s", subject.name,
-                    "-sd", str(root), "-parallel", "-openmp", str(threads)]
-            environment["SUBJECTS_DIR"] = str(root)
-            environment["FREESURFER_HOME"] = str(fs_command.parent.parent)
-            fs_home = fs_command.parent.parent
-            # FreeSurferEnv.sh exports this alias; recon-all 8.2's default
-            # V8 options resolve $FREESURFER/etc before parsing -all/-sd.
-            environment["FREESURFER"] = str(fs_home)
-            environment["PATH"] = os.pathsep.join(dict.fromkeys(
-                [str(fs_command.parent), str(fs_home / "bin"), str(fs_home / "mni/bin")]
-                + environment.get("PATH", "").split(os.pathsep)))
-            log = root / "recon-all.log"
-            tick = time.perf_counter()
-            record = _command_record(fs_command, argv, None, log)
-            metadata["commands"].append(record)
-            try:
-                _run_command(argv, cwd=root, env=environment, log=log)
-            finally:
-                record["seconds"] = time.perf_counter() - tick
-            seconds = record["seconds"]
-            metadata["timing"]["reconstruction_seconds"] = seconds
         tick = time.perf_counter()
         _validate_subject(subject, require_middle=False)
         metadata["identity"] = _validate_identity(subject, source, affine)

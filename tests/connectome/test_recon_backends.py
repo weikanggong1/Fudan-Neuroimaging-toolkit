@@ -52,20 +52,20 @@ def fnit_options(tmp_path):
 
 
 @pytest.mark.parametrize("name,provided,expected", [("auto", "subject", "provided"),
-    ("auto", None, "fnit"), ("fnit", None, "fnit"), ("freesurfer", None, "freesurfer")])
+    ("auto", None, "fnit"), ("fnit", None, "fnit")])
 def test_explicit_backend_resolution(name, provided, expected):
     assert recon.resolve_recon_backend(name, provided) == expected
 
 
 @pytest.mark.parametrize("backend,subject", [("provided", None), ("fnit", "subject"),
-    ("freesurfer", "subject"), ("unknown", None)])
+    ("freesurfer", "subject"), ("freesurfer", None), ("unknown", None)])
 def test_backend_conflicts_rejected(backend, subject):
     with pytest.raises(ValueError):
         recon.resolve_recon_backend(backend, subject)
 
 
 def test_auto_does_not_silently_use_official_when_fnit_resources_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(recon.shutil, "which", lambda _: "/official/recon-all")
+    monkeypatch.setenv("FREESURFER_HOME", str(tmp_path))
     with pytest.raises(ValueError, match="weights_dir"):
         recon.prepare_recon_subject(raw_t1(tmp_path), tmp_path / "out", subject_name="sub-01")
     assert not (tmp_path / "out").exists()
@@ -187,104 +187,9 @@ def test_input_changes_during_execution_not_published(tmp_path, monkeypatch):
         recon.prepare_recon_subject(image, tmp_path / "out", subject_name="sub-01", recon_options=options, device="cpu")
     assert not list((tmp_path / "out/anatomy/state").glob("*.json"))
 
-
-def test_official_home_bin_precedes_fnit_native_bins(tmp_path, monkeypatch):
-    image = raw_t1(tmp_path)
-    home = tmp_path / "official-freesurfer"; (home / "bin").mkdir(parents=True)
-    (home / "SetUpFreeSurfer.sh").write_text('. "$FREESURFER_HOME/FreeSurferEnv.sh"\n')
-    (home / "FreeSurferEnv.sh").write_text('export FREESURFER="$FREESURFER_HOME"\n')
-    executable = home / "bin/recon-all"
-    executable.write_text("#!/bin/sh\nexit 0\n"); executable.chmod(0o755)
-    monkeypatch.setenv("PATH", "/fnit-native/bin:/usr/bin")
-    environments = []
-    def run(command, *, check, env):
-        environments.append(env)
-        subject = subject_fixture(Path(command[command.index("-sd") + 1]) / command[command.index("-s") + 1])
-        (subject / "scripts").mkdir()
-        (subject / "scripts/recon-all.done").write_text("done")
-    monkeypatch.setattr(recon.subprocess, "run", run)
-    result = recon.prepare_recon_subject(image, tmp_path / "out", subject_name="sub-01", recon_backend="freesurfer",
-        recon_options={"executable": executable, "freesurfer_home": home})
-    assert result.stage == "completed"
-    assert environments[0]["FREESURFER_HOME"] == str(home)
-    assert environments[0]["PATH"].split(os.pathsep)[0] == str(home / "bin")
-    assert environments[0]["OMP_NUM_THREADS"] == "4"
-
-
-@pytest.mark.parametrize("inherited_home", [False, True])
-def test_official_full_setup_real_child_preserves_parent_and_literal_args(tmp_path, monkeypatch, inherited_home):
-    import sys
-    image = tmp_path / "T1 with space; $(touch SHELL_EXPANDED).nii.gz"
-    nib.save(nib.Nifti1Image(np.ones((4, 4, 4), np.float32), np.eye(4)), image)
-    home = tmp_path / "official home with space"; (home / "bin").mkdir(parents=True)
-    setup = home / "SetUpFreeSurfer.sh"
-    setup.write_text('. "$FREESURFER_HOME/FreeSurferEnv.sh"\nexport FNIT_SETUP_SEEN="complete"\n')
-    (home / "FreeSurferEnv.sh").write_text('export FREESURFER="$FREESURFER_HOME"\n')
-    executable = home / "bin/recon-all"
-    # A controlled executable records selected variables and argv. It never
-    # invokes MRI software; this tests the real Bash setup/exec mechanism.
-    executable.write_text(f"#!{sys.executable}\n" + '''import json,os,sys
-from pathlib import Path
-subject=Path(sys.argv[sys.argv.index('-sd')+1])/sys.argv[sys.argv.index('-s')+1]
-(subject/'scripts').mkdir(parents=True)
-(subject/'scripts/recon-all.done').write_text('done')
-(subject/'observed.json').write_text(json.dumps({'argv':sys.argv[1:],
-    'setup':os.environ.get('FNIT_SETUP_SEEN'),'parent':os.environ.get('FNIT_PARENT_KEEP'),
-    'freesurfer':os.environ.get('FREESURFER'),'home':os.environ.get('FREESURFER_HOME'),
-    'path_first':os.environ['PATH'].split(os.pathsep)[0],'threads':os.environ.get('OMP_NUM_THREADS')}))
-''')
-    executable.chmod(0o755)
-    monkeypatch.setenv("FNIT_PARENT_KEEP", "inherited-value")
-    monkeypatch.setenv("PATH", "/fnit-native/bin:/usr/bin")
-    monkeypatch.chdir(tmp_path)
-    options = {"executable": str(executable), "threads": 4}
-    if inherited_home:
-        monkeypatch.setenv("FREESURFER_HOME", str(home))
-    else:
-        monkeypatch.delenv("FREESURFER_HOME", raising=False)
-        options["freesurfer_home"] = str(home)
-    # Independent output geometry tests above exercise the inspector itself.
-    monkeypatch.setattr(recon, "inspect_recon_subject", lambda *args, **kwargs: {"content_sha256": "fixture"})
-    first = recon.prepare_recon_subject(image, tmp_path / "output with space", subject_name="sub-01",
-                                       recon_backend="freesurfer", recon_options=options, device="cpu")
-    observed = json.loads((first.subject_dir / "observed.json").read_text())
-    assert first.stage == "completed" and observed["setup"] == "complete"
-    assert observed["parent"] == "inherited-value" and observed["threads"] == "4"
-    assert observed["home"] == observed["freesurfer"] == str(home)
-    assert observed["path_first"] == str(home / "bin")
-    assert observed["argv"][observed["argv"].index("-i") + 1] == str(image)
-    assert not (tmp_path / "SHELL_EXPANDED").exists()
-    second = recon.prepare_recon_subject(image, tmp_path / "output with space", subject_name="sub-01",
-                                        recon_backend="freesurfer", recon_options=options, device="cpu")
-    assert second.stage == "skipped" and second.subject_dir == first.subject_dir
-    before = setup.stat()
-    setup.write_text(setup.read_text().replace('"complete"', '"modified"'))
-    os.utime(setup, ns=(before.st_atime_ns, before.st_mtime_ns))
-    third = recon.prepare_recon_subject(image, tmp_path / "output with space", subject_name="sub-01",
-                                       recon_backend="freesurfer", recon_options=options, device="cpu")
-    assert third.stage == "completed" and third.subject_dir != first.subject_dir
-    assert first.subject_dir.is_dir() and json.loads((third.subject_dir / "observed.json").read_text())["setup"] == "modified"
-
-
-def test_official_setup_failure_never_runs_program_or_publishes_completion(tmp_path, monkeypatch):
-    home = tmp_path / "official"; (home / "bin").mkdir(parents=True)
-    (home / "SetUpFreeSurfer.sh").write_text("exit 7\n")
-    (home / "FreeSurferEnv.sh").write_text("true\n")
-    executable = home / "bin/recon-all"
-    sentinel = tmp_path / "PROGRAM_RAN"
-    executable.write_text(f"#!/bin/sh\ntouch '{sentinel}'\n"); executable.chmod(0o755)
-    with pytest.raises(recon.subprocess.CalledProcessError) as error:
-        recon.prepare_recon_subject(raw_t1(tmp_path), tmp_path / "out", subject_name="sub-01", device="cpu",
-            recon_backend="freesurfer", recon_options={"executable": executable, "freesurfer_home": home})
-    assert error.value.returncode == 7 and not sentinel.exists()
-    assert not list((tmp_path / "out").rglob("state/*.json"))
-
-
-def test_official_missing_setup_is_rejected_before_reconstruction(tmp_path, monkeypatch):
-    home = tmp_path / "official"; home.mkdir()
-    executable = home / "recon-all"
-    executable.write_text("#!/bin/sh\nexit 0\n"); executable.chmod(0o755)
-    with pytest.raises(FileNotFoundError, match="environment script missing"):
+@pytest.mark.parametrize("key", ["executable", "freesurfer_home"])
+def test_fnit_never_accepts_official_launcher_args(tmp_path, key):
+    with pytest.raises(ValueError, match="unsupported fnit recon_options"):
         recon.prepare_recon_subject(raw_t1(tmp_path), tmp_path / "out", subject_name="sub-01",
-            recon_backend="freesurfer", recon_options={"executable": executable, "freesurfer_home": home})
+                                    recon_options={key: str(tmp_path)})
     assert not (tmp_path / "out").exists()

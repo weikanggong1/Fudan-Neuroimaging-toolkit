@@ -23,7 +23,7 @@ LP 失败只能说明**预先选定的半空间族在该坐标盒下不可行**�
 
 ## 2．Python 调用、输入与输出
 
-四个函数位于 [place_surface_residual_joint.py](../../../../src/fnit/recon_all/place_surface_residual_joint.py)。所有坐标使用 **surface RAS，单位 mm**；不改变有序面、顶点编号或标签。输入不修改。
+四个函数位于 [place_surface_residual_joint.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_pial_joint_projection/frozen/review_v2/src/fnit/recon_all/place_surface_residual_joint.py)。所有坐标使用 **surface RAS，单位 mm**；不改变有序面、顶点编号或标签。输入不修改。
 
 | 参数 | 结构、含义与默认值 |
 | --- | --- |
@@ -85,7 +85,7 @@ result_vertices, trial_vertices, diagnosis = resolve_joint_residual_intersection
 
 ## 3．命令行与可复现冻结
 
-完整诊断入口为 [benchmark_recon_pial_joint_projection.py](../../../../tools/benchmark_recon_pial_joint_projection.py)。10 个 Path 参数均必填：
+完整诊断入口为 [benchmark_recon_pial_joint_projection.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_pial_joint_projection/frozen/review_v2/tools/benchmark_recon_pial_joint_projection.py)。10 个 Path 参数均必填：
 
 | 参数 | 输入或输出 |
 | --- | --- |

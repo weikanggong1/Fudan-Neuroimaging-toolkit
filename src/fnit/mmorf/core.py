@@ -429,15 +429,6 @@ def _blur(data, fwhm_mm, voxel_sizes):
     return result[0].permute(0, 3, 2, 1)
 
 
-def _resize(data, shape):
-    return F.interpolate(
-        data.permute(0, 3, 2, 1)[None],
-        size=(shape[2], shape[1], shape[0]),
-        mode="trilinear",
-        align_corners=True,
-    )[0].permute(0, 3, 2, 1)
-
-
 def _robust_normalise(data, mask=None, *, return_scale=False):
     """Scale an MMORF scalar volume so its robust mean is 100.
 

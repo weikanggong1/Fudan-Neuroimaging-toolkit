@@ -2,7 +2,7 @@
 
 ## 1. 功能简介与流程
 
-[compare_reconstruction.py](compare_reconstruction.py) 只读本轮两个已完成的重建目录，比较标签、皮层网格、同名脑区统计、重建网格质量和最终 MSM 球面。[run_reconstruction_qc.py](run_reconstruction_qc.py) 是逐例 CPU 等待入口；当前 v7 等待器只接受 `candidate_v4` 的整例 `complete` 报告和冻结源码 `1128bc52c7a0233266e5b8a8d7dc0b382994e676`，对应 fresh 参考必须先完成独立保存后严格检查。每例只有 4 个 CPU 线程，不使用 GPU；额外诊断时间单列，不加入生产整链墙钟。
+[compare_reconstruction.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/compare_reconstruction.py) 只读本轮两个已完成的重建目录，比较标签、皮层网格、同名脑区统计、重建网格质量和最终 MSM 球面。[run_reconstruction_qc.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/run_reconstruction_qc.py) 是逐例 CPU 等待入口；当前 v7 等待器只接受 `candidate_v4` 的整例 `complete` 报告和冻结源码 `1128bc52c7a0233266e5b8a8d7dc0b382994e676`，对应 fresh 参考必须先完成独立保存后严格检查。每例只有 4 个 CPU 线程，不使用 GPU；额外诊断时间单列，不加入生产整链墙钟。
 
 ```mermaid
 flowchart LR
@@ -203,7 +203,7 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS
   --source "$frozen_fnit_source_dir" --output-root "$new_saved_sphere_readout_dir"
 ```
 
-[read_saved_registration_qc.py](read_saved_registration_qc.py) 只摘录原生产已经保存的数值。`--case-root` 是已完成正式整链根，`--source` 是原 source manifest 绑定的实际冻结源码，`--output-root` 必须与输入和源码互不包含且此前不存在。输入为原 report、私有文件绑定、metadata 与实际 `msmsulc.py`；输出新匿名 JSON，保留原 literal 字段和所测阶段、全部前后 SHA 与独立读出时间。它不导入 MRI 算法、重算几何或调用原软件。
+[read_saved_registration_qc.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/read_saved_registration_qc.py) 只摘录原生产已经保存的数值。`--case-root` 是已完成正式整链根，`--source` 是原 source manifest 绑定的实际冻结源码，`--output-root` 必须与输入和源码互不包含且此前不存在。输入为原 report、私有文件绑定、metadata 与实际 `msmsulc.py`；输出新匿名 JSON，保留原 literal 字段和所测阶段、全部前后 SHA 与独立读出时间。它不导入 MRI 算法、重算几何或调用原软件。
 
 ```bash
 python read_saved_registration_qc.py --case-root "$complete_formal_fnit_case_root" \
@@ -298,7 +298,7 @@ CON07 候选左侧 `sphere`、`sphere.reg` 和保存 MSM 球面绝对向外取�
 
 CON08 的解剖边界差异更大：white 双向顶点到完整三角形距离 mean 左侧 1.037/0.943、右侧 1.406/1.223 mm；pial 为 0.680/0.709 与 0.845/0.834 mm。候选 canonical raw/orig001 逐值相同，参考保存 F 与官方同顶点 white GIFTI 的残差小于 0.000008 mm，未拟合额外配准。[四份最终 MSM 绝对取向](reconstruction_completed/CON08.saved-MSM-absolute.public.json)逐文件 SHA 守卫，两链左右均有限、零面积和负面为 0；[临时基线独立诊断](reconstruction_completed/CON08.sphere-orientation-baseline.public.json)再现候选左侧保存相对 QC 的最小比 0.7093996。这些检查只限定坐标与球面的实际状态，不能抵消上表 ribbon/厚度/网格距离差异，也不足以将不同算法的较低相关性判为实现 bug。该额外诊断不重跑 MRI，原后验质量预算状态保持。
 
-为进一步区分版本和实现差异，CON08 的独立原 FreeSurfer 8.2 冷重建＋完整 CPU surface 已返回并保存产物，复用已完成的正式 volume。自有 reporter 在随后保存 dataclass 私有文件映射时因 PosixPath JSON 序列化报 TypeError，[原 failed 报告](backend_CON08_freesurfer82_cpu1128_original_reporter_failed.public.json)的外层墙钟 7952.463 s 保留；局部 API 秒数没有保存，不能补造。该运行不替代十例 FS7.3.2 参考。新的 [只读重建比较入口](compare_standalone_fs82_reconstruction.py) 已按 [保护目录、未完成不可进入测量及既有 CON01 scanner-frame 预检](standalone_FS82_reconstruction_contract_v4.public.json)核对，[等待记录](standalone_FS82_reconstruction_waiter_v4.public.json)对应的原 v4 门控在原 failed 后已[正常拒绝进入数值测量](standalone_FS82_reconstruction_waiter_v4_terminal.public.json)，没有创建分析 attempt。[独立 late QC](backend_CON08_freesurfer82_cpu1128_late_saved_outputs.public.json)随后用 7.458 s 核对了原失败原因、完整 180×91,282 保存产物、21 BrainModel、GIFTI/CIFTI 逐值对应、原 raw/source/native 与 typed metadata。新 v5 明确绑定这份检查记录，20 项真实 metadata 接受/拒绝合同通过；在新目录完成了[全部实际解剖测量](standalone_FS82_reconstruction/CON08.public.json)，[匿名摘要](standalone_FS82_reconstruction/CON08.summary.public.json)绑定原报告 SHA。独立单 T1 `recon-all -all -i raw_T1` 没有 fMRIPrep 的额外 ITK 变换；每份 `orig.affine @ inv(vox2ras_tkr)` 按自身原 scanner RAS 使用，原始命令、raw SHA 和 orig001 网格证明来源。本例 raw/orig001 数组 exact equal，canonical affine 最大差 0.00000763 mm；逐值 exact equality、tolerance allclose 和强度变化分列，不拟合新配准，不计入十例正式精度或 whole wall。
+为进一步区分版本和实现差异，CON08 的独立原 FreeSurfer 8.2 冷重建＋完整 CPU surface 已返回并保存产物，复用已完成的正式 volume。自有 reporter 在随后保存 dataclass 私有文件映射时因 PosixPath JSON 序列化报 TypeError，[原 failed 报告](backend_CON08_freesurfer82_cpu1128_original_reporter_failed.public.json)的外层墙钟 7952.463 s 保留；局部 API 秒数没有保存，不能补造。该运行不替代十例 FS7.3.2 参考。新的 [只读重建比较入口](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/compare_standalone_fs82_reconstruction.py) 已按 [保护目录、未完成不可进入测量及既有 CON01 scanner-frame 预检](standalone_FS82_reconstruction_contract_v4.public.json)核对，[等待记录](standalone_FS82_reconstruction_waiter_v4.public.json)对应的原 v4 门控在原 failed 后已[正常拒绝进入数值测量](standalone_FS82_reconstruction_waiter_v4_terminal.public.json)，没有创建分析 attempt。[独立 late QC](backend_CON08_freesurfer82_cpu1128_late_saved_outputs.public.json)随后用 7.458 s 核对了原失败原因、完整 180×91,282 保存产物、21 BrainModel、GIFTI/CIFTI 逐值对应、原 raw/source/native 与 typed metadata。新 v5 明确绑定这份检查记录，20 项真实 metadata 接受/拒绝合同通过；在新目录完成了[全部实际解剖测量](standalone_FS82_reconstruction/CON08.public.json)，[匿名摘要](standalone_FS82_reconstruction/CON08.summary.public.json)绑定原报告 SHA。独立单 T1 `recon-all -all -i raw_T1` 没有 fMRIPrep 的额外 ITK 变换；每份 `orig.affine @ inv(vox2ras_tkr)` 按自身原 scanner RAS 使用，原始命令、raw SHA 和 orig001 网格证明来源。本例 raw/orig001 数组 exact equal，canonical affine 最大差 0.00000763 mm；逐值 exact equality、tolerance allclose 和强度变化分列，不拟合新配准，不计入十例正式精度或 whole wall。
 
 ### CON08 额外同版本原流程对照
 

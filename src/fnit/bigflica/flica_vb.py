@@ -602,7 +602,9 @@ def flica_init_params(Y,opts):
     # Multiply data by Virtual Decimation factor (often sqrt'd!) and Initialize <X> and <H> using PCA:
     N=np.zeros(K).astype('float64') #num of voxels per data type
 
-    if isinstance(opts['initH'], str) and opts['initH'] in ('PCA', 'PCA_legacy'):
+    if isinstance(opts['initH'], str) and opts['initH'] not in ('PCA', 'PCAnew', 'Bigdata'):
+        raise ValueError("initH must be PCA, PCAnew, Bigdata or a subject matrix")
+    if isinstance(opts['initH'], str) and opts['initH'] == 'PCA':
         print('Initialize FLICA using concatenated PCA across modalities...')
 
         cov_mat=np.zeros((R,R))
@@ -612,26 +614,13 @@ def flica_init_params(Y,opts):
             N[k] = Y[k].shape[0]
             cov_mat=cov_mat+np.dot(Y[k].T * np.sqrt(DD[k]),Y[k]* np.sqrt(DD[k]))
         # MATLAB flica.m normalizes the concatenated left SVD modes to RMS=1.
-        # The explicit legacy option preserves only the old initialization scale.
-        ds,us=(np.linalg.eig(cov_mat) if opts['initH']=='PCA_legacy'
-               else np.linalg.eigh(cov_mat))
-        us=np.real(us)
-        ds=np.real(ds)
-        indx1=np.argsort(-ds)
-        ds=ds[indx1]
-        us=us[:,indx1]
-
-        legacy_pca = opts['initH']=='PCA_legacy'
-        initial_h = (np.dot(np.diag(ds[0:L]),us[:,0:L].T) if legacy_pca else
-                     np.sqrt(np.maximum(ds[:L], 0))[:, None] * us[:, :L].T / np.sqrt(N.sum()))
-        H = initial_h if legacy_pca else initial_h / np.sqrt(np.mean(DD))
-        for k in range (0,K):
-            print((k+1))
-            if legacy_pca:
-                X[k] = ((np.linalg.pinv(H @ H.T) @ H) @ (Y[k].T * np.sqrt(DD[k]))).T
-            else:
-                X[k] = (Y[k] * np.sqrt(DD[k])) @ np.linalg.pinv(initial_h)
-            #X[k]=np.dot(Y[k] * np.sqrt(DD[k]),H.T)
+        ds, us = np.linalg.eigh(cov_mat)
+        order = np.argsort(-ds)[:L]
+        initial_h = np.sqrt(np.maximum(ds[order], 0))[:, None] * us[:, order].T / np.sqrt(N.sum())
+        H = initial_h / np.sqrt(np.mean(DD))
+        projection = np.linalg.pinv(initial_h)
+        for k in range(K):
+            X[k] = (Y[k] * np.sqrt(DD[k])) @ projection
 
     if isinstance(opts['initH'], str) and opts['initH']=='Bigdata':
 

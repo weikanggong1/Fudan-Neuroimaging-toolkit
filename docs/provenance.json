@@ -60,7 +60,7 @@
       "fnirt_registration": "src/fnit/fnirt/registration.py",
       "applywarp": "src/fnit/applywarp/core.py",
       "fnirt_method": "PyTorch port of the FSL FNIRT 2203.0 UKB GM path with basisfield 2203.1, miscmaths 2203.2, newimage 2203.11 and warpfns 2203.0 source references",
-      "source_provenance_manifest": "src/fnit/_vendor_fsl/manifest.json",
+      "source_provenance_manifest": "licenses/fsl/manifest.json",
       "fsl_flirt_equivalence_status": "当前修复版在真实 b0→T1、T1→MNI152 和公开 T1w→T1w 上完成同输入 FSL 对照及未融合→融合 gate。b0 对本轮两种 CPU 环境的 FSL RMS 为 0.00216 / 0.18629 mm；T1→MNI RMS 0.12624 mm、Pearson 0.9999838；公开 T1w RMS 0.01355 mm、Pearson 0.9999965。保存矩阵、体素、header、cost 和求值次数的执行 gate 通过；T1→MNI 矩阵 RMS 较旧版增加 0.00355 mm，报告保留这项小幅退化。GM CPU 10 例及原串行 H100 4 例按实际历史测量源码保留。详见 validation/flirt/gpu_batch.current.public.json；没有建立与 FSL 逐矩阵或逐体素等价。",
       "fsl_fnirt_equivalence_status": "当前 1 例真实 FA matched-input 对照固定相同 input、FMRIB58_FA_1mm、FSL affine 与 Oxford 三阶段配置。coefficient、warped FA、nonlinear Jacobian、含 affine Jacobian 的 r 分别为 0.999893、0.999203、0.999064、0.994737；shape、affine、dtype 与 intent 合同通过，但差异超过浮点误差，fsl_fnirt_numerically_equivalent 仍为 false。详见 validation/fnirt/report.real.current.json。",
       "fast_vbm_validation_status": "FastVBM GM 配准已按 FSL GM 配置关闭 implicit reference/input mask。单例固定 FSL GM 输入的诊断三项 Pearson r 为 0.996/0.997/0.996；本版原始 T1w 完整链复测为 0.783/0.733/0.726，compute 110.72 s，峰值 CUDA allocated 12.97 GB。FSL 缺少同边界完整链计时，尚未完成多例复测；详见 validation/fast_vbm/README.md。",
@@ -92,7 +92,7 @@
     "validated_package": "FSL 6.0.7.4; fsl-fast4 2111.3 h2bc3f7f_1",
     "license_file": "licenses/FSL-6.0.txt",
     "license_sha256": "137735ac0d0f075d58e85642972692b92073711752b273e7de7ed38c6147a8eb",
-    "distributed_source_directory": "src/fnit/fast/upstream_fast4"
+    "distributed_source_directory": "licenses/fsl/original-sources.tar.xz#sources/fast4-2111.3"
   },
   "distribution_boundary": {
     "pretrained_weights_included": false,
@@ -114,7 +114,7 @@
   "fsl_registration_source_snapshots": {
     "purpose": "distributed upstream source snapshots consulted for the modified PyTorch FLIRT, FNIRT, applywarp, TOPUP, EDDY, DTIFIT, and BET implementations",
     "validation_baseline": "FSL 6.0.7.4",
-    "manifest": "src/fnit/_vendor_fsl/manifest.json",
+    "manifest": "licenses/fsl/manifest.json",
     "manifest_sha256": "66cf02f6ad038e33e514ff445f5a408b9528a8f4c75aa5e5bffdc8b635566130",
     "license_file": "licenses/FSL-6.0.txt",
     "license_sha256": "137735ac0d0f075d58e85642972692b92073711752b273e7de7ed38c6147a8eb",
@@ -126,7 +126,7 @@
         "commit": "5036b4620ea97db0050f2dc132fbb331dbba060c",
         "git_tree": "2e61f74cf42e0572a9c06d1e52c2d147a9006222",
         "git_archive_sha256": "fb292398b898ad2bb8637e55ecfea852642d25364da66dfa8a7a5d06dae670d9",
-        "directory": "src/fnit/_vendor_fsl/sources/flirt-2111.2",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/flirt-2111.2",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-flirt 2111.2"
       },
@@ -136,7 +136,7 @@
         "commit": "27f514a182b5972094e30d8ea79f4fad89cbf03d",
         "git_tree": "a8773c53a4f4b78817d0ffdd26a61db0f25ecc82",
         "git_archive_sha256": "77f955cb90f77edf8754d729c066463fc461146370e04e487032c40e7a3b1f27",
-        "directory": "src/fnit/_vendor_fsl/sources/fnirt-2203.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/fnirt-2203.0",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-fnirt 2203.0"
       },
@@ -146,7 +146,7 @@
         "commit": "3e2cb9104e834ce18c10e4b7edddbd500d0c459c",
         "git_tree": "774a2a6c835ebd4c0489323efac8fa889ff323b7",
         "git_archive_sha256": "e19a16f9f842202fbac87fd0b48e3301d18397891b8619d80da975cfc6192ab3",
-        "directory": "src/fnit/_vendor_fsl/sources/topup-2203.2",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/topup-2203.2",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-topup 2203.2"
       },
@@ -156,7 +156,7 @@
         "commit": "9588bbe8eb8aa0939ddefd00df756aeb80d2305b",
         "git_tree": "724c6ba1d90c5c0892d7a7fd53c7b85ad81bea3e",
         "git_archive_sha256": "4f6548ddc8e0108d9de9b7b756821aef42fc41d27bd87f247baaaf91a4f6c2f6",
-        "directory": "src/fnit/_vendor_fsl/sources/basisfield-2203.1",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/basisfield-2203.1",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-basisfield 2203.1"
       },
@@ -166,7 +166,7 @@
         "commit": "7824d74cdfa9fb65de178f642c3c05e57c8c8868",
         "git_tree": "fbbf3b510b72663e85bf7a06331d2b3c28edcd7b",
         "git_archive_sha256": "f919465fed011a797dd8b71e27b902fd144388842d6b28c857c7ea7ca46e5f15",
-        "directory": "src/fnit/_vendor_fsl/sources/miscmaths-2203.2",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/miscmaths-2203.2",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-miscmaths 2203.2"
       },
@@ -176,7 +176,7 @@
         "commit": "19e3ddd10138d8ea1394fd522fb0770435c61ddd",
         "git_tree": "9d4eb20e376dd1bb3b15533646eb24e22705ad9e",
         "git_archive_sha256": "2a3ec7192d933b7014bac86ada0838985e0b3b3810664a7b368c09518ae9ba13",
-        "directory": "src/fnit/_vendor_fsl/sources/newimage-2203.11",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/newimage-2203.11",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-newimage 2203.11"
       },
@@ -186,7 +186,7 @@
         "commit": "50ea45cb0b9661adba7844444cb38649ae44892b",
         "git_tree": "37f2cb964efa3b028513089308bcb58b4a682722",
         "git_archive_sha256": "bc3669ed64167191284d33f8d5202f2651eacb3a93b695116039a1f895536121",
-        "directory": "src/fnit/_vendor_fsl/sources/warpfns-2203.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/warpfns-2203.0",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-warpfns 2203.0"
       },
@@ -196,7 +196,7 @@
         "commit": "9d815181a19c4fe1aebac74e9fa6601cde4e1ded",
         "git_tree": "df90525b206a3fd4892e8a1a67e8fd7c5b840ecb",
         "git_archive_sha256": "940796c4265c52160deb463dcd2b64a277fd80541044fb2a125d0a2e663ef017",
-        "directory": "src/fnit/_vendor_fsl/sources/fugue-2201.3",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/fugue-2201.3",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-fugue 2201.3"
       },
@@ -206,7 +206,7 @@
         "commit": "ecfef26151c2613d0f4e1b45dcbbe100b58db50c",
         "git_tree": "b59ce403b5efc4d0672e0b737349d80eaaae5813",
         "git_archive_sha256": "5534b0667a2d2c3452775fe89a02d64eb3c7174e75424b1113ba75dcefe61ea5",
-        "directory": "src/fnit/_vendor_fsl/sources/eddy-2111.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/eddy-2111.0",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-eddy 2111.0 / fsl-eddy-cuda-10.2 2111.0"
       },
@@ -216,7 +216,7 @@
         "commit": "f0287f09f09dc34e24b95c471127239be69b4022",
         "git_tree": "455a6439a4c12d7cc5ca58c3aa2100ea643bb488",
         "git_archive_sha256": "be60469a841c520394e345b8049f1b979044745599be85d3c86a82644100ac0a",
-        "directory": "src/fnit/_vendor_fsl/sources/fdt-2202.6",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/fdt-2202.6",
         "role": "validation_target",
         "fsl_6_0_7_4_package": "fsl-fdt 2202.6"
       },
@@ -226,7 +226,7 @@
         "commit": "d6b02000500516ce7d1c0c9fa23259ca7a83f7e3",
         "git_tree": "33540ff4d5a90fa1030284750e200a13f9b59846",
         "git_archive_sha256": "59e81a86134268ac565f8f931d98f54a9e0882bf25d7cf344d7c479e49975cd6",
-        "directory": "src/fnit/_vendor_fsl/sources/bet2-2111.9",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/bet2-2111.9",
         "role": "reference_source"
       },
       {
@@ -235,7 +235,7 @@
         "commit": "228ca8e73b86b4466e4323be10da36bd5bfdfb07",
         "git_tree": "2cded50cfdead0474b868b26b8de09eb0c70d72c",
         "git_archive_sha256": "6294bfc7f845236f13531e8352d528a048aedcde208d7b3deba5bbe56a10450e",
-        "directory": "src/fnit/_vendor_fsl/sources/meshclass-2111.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/meshclass-2111.0",
         "role": "reference_source"
       },
       {
@@ -244,7 +244,7 @@
         "commit": "fcc335218284a2b04d5d7eb17dd4cfba264d0295",
         "git_tree": "287591517825eabf26d55d48f05b2c7dc4525f1a",
         "git_archive_sha256": "20f7ceae7b67aaee3409eafd91eb6090f3dff24b535fbb1633ce2426907373cc",
-        "directory": "src/fnit/_vendor_fsl/sources/avwutils-2209.8",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/avwutils-2209.8",
         "role": "reference_source",
         "excluded_binary_test_data": [
           "tests/fslstats/imageForDiff.nii.gz",
@@ -267,7 +267,7 @@
   },
   "fsl_tractography_source_snapshots": {
     "purpose": "unmodified upstream source reference for PyTorch BEDPOSTX and ProbtrackX implementations",
-    "manifest": "src/fnit/_vendor_fsl/manifest.json",
+    "manifest": "licenses/fsl/manifest.json",
     "manifest_sha256": "f99ef21d6f34209b57311072b813ff9ba014855db136182dc6a595982f81b06b",
     "license_file": "licenses/FSL-6.0.txt",
     "components": [
@@ -277,7 +277,7 @@
         "commit": "03e2b6bd88423e77386356a4c75b14cca5d90c6c",
         "git_tree": "d316197ccd63cb2a8d3d73a7ece8aac90c93588e",
         "git_archive_sha256": "860344aed84f04931bcf1a0e1bafd93e1630b3564fd100929bb3b021f5014471",
-        "directory": "src/fnit/_vendor_fsl/sources/fdt-2604.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/fdt-2604.0",
         "role": "reference_source",
         "excluded_binary_test_data": []
       },
@@ -287,7 +287,7 @@
         "commit": "900e72c451c556d24d2629f9c2ffff12b2ee7bfc",
         "git_tree": "6a50cd9a3b940c6b40b3640f7bdfe22666086ba8",
         "git_archive_sha256": "0c3196968cd10424a4e8f8782d0669af73ade8fbe73182e9f6af592bc07f8133",
-        "directory": "src/fnit/_vendor_fsl/sources/ptx2-2608.0",
+        "directory": "licenses/fsl/original-sources.tar.xz#sources/ptx2-2608.0",
         "role": "reference_source",
         "excluded_binary_test_data": [
           "fsl_streamlines/fsl_streamlines/test/testdata/density.nii.gz",
@@ -312,7 +312,7 @@
       "git_tree": "b59ce403b5efc4d0672e0b737349d80eaaae5813",
       "installed_reference": "FSL 6.0.7.4 fsl-eddy 2111.0 and fsl-eddy-cuda-10.2 2111.0",
       "implementation": "src/fnit/eddy",
-      "source_snapshot": "src/fnit/_vendor_fsl/sources/eddy-2111.0",
+      "source_snapshot": "licenses/fsl/original-sources.tar.xz#sources/eddy-2111.0",
       "numerically_equivalent": false
     },
     "dtifit": {
@@ -322,7 +322,7 @@
       "git_tree": "455a6439a4c12d7cc5ca58c3aa2100ea643bb488",
       "installed_reference": "FSL 6.0.7.4 fsl-fdt 2202.6",
       "implementation": "src/fnit/dtifit",
-      "source_snapshot": "src/fnit/_vendor_fsl/sources/fdt-2202.6",
+      "source_snapshot": "licenses/fsl/original-sources.tar.xz#sources/fdt-2202.6",
       "default_ols_algorithm_equivalent": true,
       "fully_numerically_equivalent": false
     },
@@ -431,7 +431,7 @@
     "date": "2026-10-01",
     "baseline_commit": "7952b33a9a6509183c4fe63ed7ec17bbc8403f90",
     "runtime": "FNIT PyTorch/Triton/nibabel only; official FSL binaries used offline for paired validation",
-    "source_manifest": "src/fnit/_vendor_fsl/manifest.json",
+    "source_manifest": "licenses/fsl/manifest.json",
     "license_file": "licenses/FSL-6.0.txt",
     "current_report": "validation/fmri/registration_gpu.current.public.json",
     "source_sha256": {

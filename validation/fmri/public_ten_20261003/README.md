@@ -32,7 +32,7 @@ flowchart TD
 
 生产入口及其三个重建选项的 Python 示例、所有参数和 BIDS 输出结构见 [surface pipeline](../../../docs/fmri/surface.md#python-调用输入输出与参数)。本目录的独立验收工具不执行或替换生产算法。
 
-[collect_cohort.py](collect_cohort.py) 的 `collect(config, output, metadata_only=False)` 输入私有配置字典和新报告目录，返回匿名公共报告。下面在仓库根目录直接使用验证脚本：
+[collect_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/collect_cohort.py) 的 `collect(config, output, metadata_only=False)` 输入私有配置字典和新报告目录，返回匿名公共报告。下面在仓库根目录直接使用验证脚本：
 
 ```python
 import json
@@ -70,7 +70,7 @@ public_collection_report = collect(
 | `runtime_environment_policy` | 该轮 allocator/启动策略、父进程空闲缓存处理及内存/线程目标的声明。保存 launcher SHA，并按 exec 前最后一个明确 export/unset 记录 flag presence 与 `selection_at_exec_statement`；unset 表示启用缓存，export 的 `0` 或空字符串仍表示禁用。driver 的实际环境 presence 另存，不由声明推断实际显存或每阶段精度。旧 v3 export 禁用缓存的真实记录保持原样，新正式 v4 使用 unset，在实际冻结后独立绑定。 |
 | `render` | 可选真实显示几何清单，格式见下面；没有完成配对或真实几何时不伪造脑图。 |
 
-[watch_cohort.py](watch_cohort.py) 的 `watch(manifest_path, output_root, poll_seconds=30.0, maximum_polls=None, maximum_attempts_per_signature=3, retry_seconds=60.0)` 只读等待同一正式队列。私有 watch manifest 逐项绑定：
+[watch_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/watch_cohort.py) 的 `watch(manifest_path, output_root, poll_seconds=30.0, maximum_polls=None, maximum_attempts_per_signature=3, retry_seconds=60.0)` 只读等待同一正式队列。私有 watch manifest 逐项绑定：
 
 | 字段 / 参数 | 输入与作用 |
 |---|---|
@@ -85,13 +85,13 @@ public_collection_report = collect(
 
 等待器按每个已绑定 attempt 自动读取固定 `report.corrected.public.json` / `files.corrected.private.json`，不 glob、不捡旧输出。candidate 必须完整、source1128/输入/config/driver守卫通过且 queue 已 exit0并保存完整进程时钟；参考须 strict corrected 完整，并再次核对其 original report 实际 SHA 和 passed/failed 状态。原 QC passed 的边界保留为 passed，后验 strict QC 单列；CON08/09/10/11 的真实完整 MRI 已验证该分支，原通过报告与 strict corrected 分别保留。每次新集合写具名实际 SHA 的新配置并运行原 frozen collector/renderer；失败保留，原 MRI报告、初始两例与所有旧批次不改。`events.public.jsonl` 记录全部十例状态，`batch_NNN/dispatch.public.json` 绑定批次报告/配置SHA；只有10例比较和图均complete才保存 `watch_complete.public.json`。等待和后验分析时间排除于 MRI 时钟。canonical v13 对缺报告、坏 JSON 或非零退出保留失败批次；只在比较和图都保存成功后记为已收集。失败达到重试上限写 `needs_attention.public.json` 并继续监测新集合；有界探针以状态 needs_attention 和退出码 2 返回，不将失败 signature 永久当成功；每次子进程禁写 pyc。
 
-[compare_subject.py](compare_subject.py) 输入私有 JSON：`cohort_id`、`source_revision`、`candidate_root`、`case_id`、`frames=180`、`tr_seconds`、`raw.{t1w,bold,bold_json}`、`brain_mask`、`cifti_axis_assets.{left_roi,right_roi,dseg}` 各绑定 `{path,sha256}`，`candidate/reference` 绑定 `{report,files,report_sha256?,files_sha256?}`；candidate 报告、映射和最终输出必须位于本轮 root，报告 source revision 必须一致。collector 将实际读取的两边 report SHA 写进配对 manifest，独立 compare 再核验，守住收集与比较之间的字节来源。三项 axis 资源为原有 L/R 32k atlas ROI 与 TemplateFlow HCP dseg，并非新增下载。输出 `comparison.public.json` 包含同轮 `cohort_id`、定义、真实文件 dtype/单位/轴、全域和 21 结构指标；`arrays.private.npz` 只供纯脑图生成，保持私有。
+[compare_subject.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/compare_subject.py) 输入私有 JSON：`cohort_id`、`source_revision`、`candidate_root`、`case_id`、`frames=180`、`tr_seconds`、`raw.{t1w,bold,bold_json}`、`brain_mask`、`cifti_axis_assets.{left_roi,right_roi,dseg}` 各绑定 `{path,sha256}`，`candidate/reference` 绑定 `{report,files,report_sha256?,files_sha256?}`；candidate 报告、映射和最终输出必须位于本轮 root，报告 source revision 必须一致。collector 将实际读取的两边 report SHA 写进配对 manifest，独立 compare 再核验，守住收集与比较之间的字节来源。三项 axis 资源为原有 L/R 32k atlas ROI 与 TemplateFlow HCP dseg，并非新增下载。输出 `comparison.public.json` 包含同轮 `cohort_id`、定义、真实文件 dtype/单位/轴、全域和 21 结构指标；`arrays.private.npz` 只供纯脑图生成，保持私有。
 
-[render_cohort.py](render_cohort.py) 输入 `cohort_id`、`comparisons=[{case_id,report,arrays}]`、`cortical_meshes={left,right}`。每侧几何为 `{path,sha256,space:"fsLR32k",kind:"midthickness"}`；另需 `display_geometry={case_id:"CON01",provenance:{path,sha256}}`。比较报告与显示几何必须属于同轮，几何记录的 case/cohort、complete、输入 SHA 和输出双侧 SHA 均需匹配；近乎恒定半径的 sphere 会被拒绝。最终显示几何来自该轮已完成 CON01 的实际 graymid、保存的新 MSMSulc 球面和固定 atlas sphere；23 个固定资源中没有已获取的 32k middle。该 CON01 几何统一用于显示，各例 scalar 仍按各自 CIFTI 的真实 vertex index 填图。
+[render_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/render_cohort.py) 输入 `cohort_id`、`comparisons=[{case_id,report,arrays}]`、`cortical_meshes={left,right}`。每侧几何为 `{path,sha256,space:"fsLR32k",kind:"midthickness"}`；另需 `display_geometry={case_id:"CON01",provenance:{path,sha256}}`。比较报告与显示几何必须属于同轮，几何记录的 case/cohort、complete、输入 SHA 和输出双侧 SHA 均需匹配；近乎恒定半径的 sphere 会被拒绝。最终显示几何来自该轮已完成 CON01 的实际 graymid、保存的新 MSMSulc 球面和固定 atlas sphere；23 个固定资源中没有已获取的 32k middle。该 CON01 几何统一用于显示，各例 scalar 仍按各自 CIFTI 的真实 vertex index 填图。
 
-[prepare_display_geometry.py](prepare_display_geometry.py) 独立调用成熟 `prepare_t1w_surface_geometry` 转换真实 middle，再用 Workbench `BARYCENTRIC` 按正式 CON01 保存的球面重采样。私有 manifest 需 `cohort_id="formal-vN"`（N≥3）、`case_id="CON01"`、对应 `candidate_vN` 根、`source_root/source_revision`、`candidate.{report,files,source_inventory}`、`raw_t1w`、`registered_spheres/atlas_spheres.{left,right}` 和 `workbench`；具名文件均绑定 `{path,sha256}`，`cpu_threads` 默认 4。工具核对已完成的 fresh 原始输入、实际源码清单、源 T1w/orig 头及 native 网格顺序、注册球面和固定 atlas SHA。所有输入/程序/源码在调用前后保持不变才发布 `display_geometry.public.json`；派生网格与命令留在私有目录，`render_geometry.private.json` 给出绘图绑定。该准备墙钟独立于生产 benchmark；正式 CON01 的 v11 fresh attempt02 已完成真实几何准备，见第5节；初次 JSON 序列化失败独立保留。
+[prepare_display_geometry.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/prepare_display_geometry.py) 独立调用成熟 `prepare_t1w_surface_geometry` 转换真实 middle，再用 Workbench `BARYCENTRIC` 按正式 CON01 保存的球面重采样。私有 manifest 需 `cohort_id="formal-vN"`（N≥3）、`case_id="CON01"`、对应 `candidate_vN` 根、`source_root/source_revision`、`candidate.{report,files,source_inventory}`、`raw_t1w`、`registered_spheres/atlas_spheres.{left,right}` 和 `workbench`；具名文件均绑定 `{path,sha256}`，`cpu_threads` 默认 4。工具核对已完成的 fresh 原始输入、实际源码清单、源 T1w/orig 头及 native 网格顺序、注册球面和固定 atlas SHA。所有输入/程序/源码在调用前后保持不变才发布 `display_geometry.public.json`；派生网格与命令留在私有目录，`render_geometry.private.json` 给出绘图绑定。该准备墙钟独立于生产 benchmark；正式 CON01 的 v11 fresh attempt02 已完成真实几何准备，见第5节；初次 JSON 序列化失败独立保留。
 
-[export_report_tables.py](export_report_tables.py) 的 `export_tables(cohort_report, comparisons_root, output_root, reference_stages=None)` 从已发布匿名 JSON 导出明细，不读取影像、不重新计算指标。`cohort_report` 是 guarded formal-v4 的 `cohort.public.json` 或下载后的具名快照；`comparisons_root` 包含精确 `CONxx.public.json` 或 `CONxx/comparison.public.json`，逐例 SHA 必须匹配 cohort；`output_root` 为独立新目录。可选关键字 `reference_stages` 为已有真实阶段 JSON，须由固定 v1/v2 extractor 产生且每例 report SHA 匹配同一个 strict completed reference；未传则不导出这份节点表。输出 `endpoints.csv` 为 volume/CIFTI 全域，`structures.csv` 为全部十例×21结构；mean/median/P05/P95、RMSE/实际参考RMS/NRMSE、零/常数、绝对差、时间均值偏差及 tSNR 原样列出。`timings.csv` 用 side/category/field/seconds/boundary 保留 queue、API、保存验证、参考容器/原 wrapper/后验 QC 与嵌套阶段；不相加。可选 `reference_stages.csv` 保留每组活动 union、含依赖等待的 span、实际监控节点数与资源 null；不能从总 span 推断纯计算耗时。pending/failed 全部保留，空格表示未测或未定义。返回/保存 `tables_provenance.public.json` 绑定 cohort、各 completed report、导出工具前后守卫与全部 CSV 的 SHA；只有十例齐才为 `complete_cohort`。
+[export_report_tables.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/export_report_tables.py) 的 `export_tables(cohort_report, comparisons_root, output_root, reference_stages=None)` 从已发布匿名 JSON 导出明细，不读取影像、不重新计算指标。`cohort_report` 是 guarded formal-v4 的 `cohort.public.json` 或下载后的具名快照；`comparisons_root` 包含精确 `CONxx.public.json` 或 `CONxx/comparison.public.json`，逐例 SHA 必须匹配 cohort；`output_root` 为独立新目录。可选关键字 `reference_stages` 为已有真实阶段 JSON，须由固定 v1/v2 extractor 产生且每例 report SHA 匹配同一个 strict completed reference；未传则不导出这份节点表。输出 `endpoints.csv` 为 volume/CIFTI 全域，`structures.csv` 为全部十例×21结构；mean/median/P05/P95、RMSE/实际参考RMS/NRMSE、零/常数、绝对差、时间均值偏差及 tSNR 原样列出。`timings.csv` 用 side/category/field/seconds/boundary 保留 queue、API、保存验证、参考容器/原 wrapper/后验 QC 与嵌套阶段；不相加。可选 `reference_stages.csv` 保留每组活动 union、含依赖等待的 span、实际监控节点数与资源 null；不能从总 span 推断纯计算耗时。pending/failed 全部保留，空格表示未测或未定义。返回/保存 `tables_provenance.public.json` 绑定 cohort、各 completed report、导出工具前后守卫与全部 CSV 的 SHA；只有十例齐才为 `complete_cohort`。
 
 在该验证脚本目录运行 Python，路径明确指向已经保存的公开报告：
 
@@ -116,13 +116,13 @@ print(tables_result["completed_cases"])  # 实际完成且通过绑定的公开�
 
 单例 complete 报告若未通过来源、输入或时间轴校验，收集器将该例的独立检查记为 failed，并继续保存其余九例状态；原 pipeline 退出状态另存 `pipeline_reported_status`，错误详情只写私有记录。正式已完成 FNIT case 还读取 sidecar 中实际重建和 graymid 程序 SHA，结合安装/编译记录检查来源，不仅由当前程序快照推断执行过。历史 report-only 项保留其原状态，不应用新的 private files 需求。独立比较或绘图失败也单列，已核验的其他配对结果继续保留。`cohort.public.json` 的 complete 表示十例比较执行完成并保存报告；实际脑图是否完成由独立 `figures` 状态和图来源清单确认。
 
-新 [FNIT 单例验收驱动](run_fnit_subject.py)核对实际导入的 pipeline 属于显式冻结根，绑定配置的原始 bytes SHA，并复核原始 T1/BOLD 与全部继承 BOLD JSON 在调用前后的 SHA。driver 本身也有前后守卫；BaseException 保留失败，API 前的失败没有伪造 API 耗时。收集器公开配置/导入源码 SHA、守卫状态及匿名 metadata inventory，实际输入路径保留私有。独立分析入口还核对实际导入的 compare helper 来自本次工具目录，记录 collector/compare/renderer/geometry 四个脚本的前后 SHA；它们不改变生产 MRI 源码或历史运行报告。采样缺失或出错时，未观测峰值及 under-20GB 判断为 null；已成功观测到超预算的峰值仍如实报告。
+新 [FNIT 单例验收驱动](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/run_fnit_subject.py)核对实际导入的 pipeline 属于显式冻结根，绑定配置的原始 bytes SHA，并复核原始 T1/BOLD 与全部继承 BOLD JSON 在调用前后的 SHA。driver 本身也有前后守卫；BaseException 保留失败，API 前的失败没有伪造 API 耗时。收集器公开配置/导入源码 SHA、守卫状态及匿名 metadata inventory，实际输入路径保留私有。独立分析入口还核对实际导入的 compare helper 来自本次工具目录，记录 collector/compare/renderer/geometry 四个脚本的前后 SHA；它们不改变生产 MRI 源码或历史运行报告。采样缺失或出错时，未观测峰值及 under-20GB 判断为 null；已成功观测到超预算的峰值仍如实报告。
 
 ## 命令行调用
 
 ### 获取和校验
 
-[download_public_data.py](download_public_data.py)获取同 session 配对的原始 T1w、完整 BOLD 与两个 JSON，保留官方 `dataset_description.json` 和 README。`--raw-root` 是新 BIDS 根目录；`--reuse-t1-root` 可指向已有原始 T1 根目录，复用前仍核对官方内容身份；`--workers` 默认 3，最多 4；`--subjects` 可只重试指定公开被试。原始 BOLD 不裁帧。辅助 provenance manifest 与未完成传输文件通过 `.bidsignore` 排除，正式 BIDS 验证仍运行。
+[download_public_data.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/download_public_data.py)获取同 session 配对的原始 T1w、完整 BOLD 与两个 JSON，保留官方 `dataset_description.json` 和 README。`--raw-root` 是新 BIDS 根目录；`--reuse-t1-root` 可指向已有原始 T1 根目录，复用前仍核对官方内容身份；`--workers` 默认 3，最多 4；`--subjects` 可只重试指定公开被试。原始 BOLD 不裁帧。辅助 provenance manifest 与未完成传输文件通过 `.bidsignore` 排除，正式 BIDS 验证仍运行。
 
 ```bash
 public_raw_root=/data/fnit/public_ten/raw          # 本轮新的原始 BIDS 目录
@@ -132,7 +132,7 @@ python download_public_data.py \
   --reuse-t1-root "$existing_raw_t1_root" --workers 3
 ```
 
-[prepare_public_resources.py](prepare_public_resources.py)输入已有 HCP 根目录、当前 FNIT `assets_setup.py` 和已有 HCP 大小清单，将核验后的资源复制到新目录，并从原站获取缺少的 TemplateFlow volume 模板。返回 `assets_manifest.public.json`；每项包含相对路径、来源、大小、SHA-256 和获取方式。
+[prepare_public_resources.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/prepare_public_resources.py)输入已有 HCP 根目录、当前 FNIT `assets_setup.py` 和已有 HCP 大小清单，将核验后的资源复制到新目录，并从原站获取缺少的 TemplateFlow volume 模板。返回 `assets_manifest.public.json`；每项包含相对路径、来源、大小、SHA-256 和获取方式。
 
 ### 来源与比较工具
 
@@ -178,7 +178,7 @@ python export_report_tables.py --cohort-report "$public_cohort_report" \
   --reference-stages "$public_reference_stages_report"
 ```
 
-本轮实际运行的 [frozen v12](frozen_harnesses/watch_cohort_v12.py) 于 12:13:27 accelerator-a-1 host-clock 启动，仅用 CPU、CUDA 不可见；12:17:42 首批已完成四例精度及九张 PNG，见 [dispatch](paired_batches/v12_batch_001/dispatch.public.json)，future corrected 自动接入。原 v12 源码/运行目录保持；canonical v13 增加导入前 SHA、禁 pyc 与有界失败重试，尚未替换正在正常运行的 v12。[五项故障注入控制](watcher_v13_contract_02.public.json)验证缺报告/坏 JSON 恢复、持续失败 attention、源漂移拒绝和历史保留；仅为无 MRI 的 orchestration 控制。原三项非法恢复声明及三个保护 root 均拒绝，派生 metadata 控制不计 MRI benchmark；原 QC passed 分支现另有 CON08/09 真实完成证据。
+本轮实际运行的 [frozen v12](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/frozen_harnesses/watch_cohort_v12.py) 于 12:13:27 accelerator-a-1 host-clock 启动，仅用 CPU、CUDA 不可见；12:17:42 首批已完成四例精度及九张 PNG，见 [dispatch](paired_batches/v12_batch_001/dispatch.public.json)，future corrected 自动接入。原 v12 源码/运行目录保持；canonical v13 增加导入前 SHA、禁 pyc 与有界失败重试，尚未替换正在正常运行的 v12。[五项故障注入控制](watcher_v13_contract_02.public.json)验证缺报告/坏 JSON 恢复、持续失败 attention、源漂移拒绝和历史保留；仅为无 MRI 的 orchestration 控制。原三项非法恢复声明及三个保护 root 均拒绝，派生 metadata 控制不计 MRI benchmark；原 QC passed 分支现另有 CON08/09 真实完成证据。
 
 正式 CON01 的整链完成后，独立准备其真实显示几何；私有 manifest 格式见上文：
 
@@ -193,7 +193,7 @@ python prepare_display_geometry.py --manifest "$private_display_geometry_manifes
 
 匿名 JSON→CSV 是报告整理，没有对应的原软件 MRI 命令；不执行或计入参考流程。
 
-[run_reference_cohort.py](run_reference_cohort.py)运行固定 fMRIPrep 25.2.4 SIF，SHA-256 为 `8e32238619053c1f9d1739b26f4afd72df809d914f5a5771707bf5da4b1d0f39`。实际容器版本检查确认 sMRIPrep 0.19.2、FreeSurfer 7.3.2（build `6354275`）。官方参考允许调用其原软件；FNIT 运行时依赖边界不因本脚本改变。
+[run_reference_cohort.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/run_reference_cohort.py)运行固定 fMRIPrep 25.2.4 SIF，SHA-256 为 `8e32238619053c1f9d1739b26f4afd72df809d914f5a5771707bf5da4b1d0f39`。实际容器版本检查确认 sMRIPrep 0.19.2、FreeSurfer 7.3.2（build `6354275`）。官方参考允许调用其原软件；FNIT 运行时依赖边界不因本脚本改变。
 
 每例独立建立新 `work`、`derivatives` 和 runtime home，从原始配对 T1w+BOLD 开始重建。每例 8 个进程线程、4 个 OpenMP 线程、48 GiB 调度内存预算，总并行不超过 4。`--mem-mb` 用于 fMRIPrep/Nipype 调度，本次容器没有设置 cgroup/RLIMIT 硬限，仅实际启用监控的节点留有 RSS/CPU 样本；本轮核心 FS、MSM、MCFLIRT 外部节点的 `resmon=off`，峰值 RSS 与 CPU 使用率未测，不能由请求 `--resource-monitor` 推断全容器或所有节点已测。允许复用固定容器及非被试模板，不复用被试解剖、sphere 或 BOLD 输出。slice timing 关闭；未供应 fieldmap，也不请求 SyN SDC；默认完整 MSMSulc 开启。输出为 MNI152NLin6Asym 2 mm、T1w、fsnative BOLD 与 fsLR 91k CIFTI，不执行 BOLD 去噪。
 
@@ -483,7 +483,7 @@ CON10 的[实际保存球面追加读数](reconstruction_completed/CON10.saved-M
 | 2026-10-03，固定 `d932c45` 的 graymid 子功能 | 同输入、同主机、OMP 4 的双侧坐标/有序面完全一致；自编耗时更长，完整 [JSON](middle_same_input.json) 保留 8 输入及实际二进制 SHA。 |
 | 2026-10-02，`81f1bb3` 历史快照 | 使用已有共同重建的 490 帧 volume→surface 及原软件比较见[历史连续链](../e2e_latest/README.md)，不纳入本轮十例 fresh recon 墙钟。 |
 
-2026-10-03 首次 CON01 attempt-01 因根目录辅助 manifest 未被 `.bidsignore` 排除而在 BIDS 验证阶段退出，失败报告保留；MRI 数据未报错误。修复辅助文件声明后，全新 attempt-02 通过验证并进入实际 MRI 工作流。冻结 v1/v2/v3 harness 字节身份保留在 [frozen_harnesses](frozen_harnesses/README.md)。当前使用 [recover_reference_saved.py](recover_reference_saved.py)严格复核原报告、输入、源码、完整保存文件和命令退出状态后另存 corrected，原报告不变；后验耗时独立，细节见 [reference recovery](reference_recovery.md)。
+2026-10-03 首次 CON01 attempt-01 因根目录辅助 manifest 未被 `.bidsignore` 排除而在 BIDS 验证阶段退出，失败报告保留；MRI 数据未报错误。修复辅助文件声明后，全新 attempt-02 通过验证并进入实际 MRI 工作流。冻结 v1/v2/v3 harness 字节身份保留在 [frozen_harnesses](frozen_harnesses/README.md)。当前使用 [recover_reference_saved.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/recover_reference_saved.py)严格复核原报告、输入、源码、完整保存文件和命令退出状态后另存 corrected，原报告不变；后验耗时独立，细节见 [reference recovery](reference_recovery.md)。
 
 ## 参考文献与原软件代码库
 

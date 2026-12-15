@@ -2,7 +2,6 @@
 from dataclasses import replace
 import json
 import os
-from pathlib import Path
 from types import SimpleNamespace
 
 import nibabel as nib
@@ -15,7 +14,7 @@ from fnit.connectome.input_protection import (validate_bids_preparation_inputs,
 from fnit.connectome.pipeline import UKBConnectome_pipeline
 from fnit.connectome.template_inputs import TemplatePair
 from test_bids import _inputs, _subject
-from test_paired_e2e import setup, pair_json
+from test_paired_e2e import setup as setup, pair_json
 
 
 @pytest.mark.parametrize("namespace", ["raw", "eddy"])
@@ -82,7 +81,7 @@ def test_cli_explicit_t1_cannot_be_final_output_even_with_overwrite(setup, tmp_p
     before = t1.read_bytes()
     with pytest.raises(ValueError, match="read-only input"):
         cli.main(["UKBConnectome_pipeline", "--bids-root", str(image.parents[2]),
-                  "--subject", "01", "--t1", str(t1), "--recon-backend", "freesurfer",
+                  "--subject", "01", "--t1", str(t1), "--recon-backend", "fnit",
                   "--template-pairs", str(config), "--output-dir", str(setup["output"]),
                   "--device", "cpu", "--n-seeds", "8", "--overwrite"])
     assert t1.read_bytes() == before and not setup["calls"]
@@ -239,22 +238,3 @@ def test_python_preparation_protects_recon_resources(setup, tmp_path, resource):
     assert all((path / "keep.txt").read_bytes() == contents for path, contents in before.items())
     assert not (output / "preproc/raw/AP.nii.gz").exists()
     assert not (output / "anatomy").exists()
-
-
-def test_official_installation_subjects_are_writable_but_resources_are_not(tmp_path):
-    from fnit.connectome.input_protection import recon_resource_paths
-
-    home = tmp_path / "freesurfer_home"
-    home.mkdir()
-    for name in ("SetUpFreeSurfer.sh", "FreeSurferEnv.sh", "build-stamp.txt"):
-        (home / name).write_text("read-only program source")
-    for name in ("bin", "average", "subjects/fsaverage", "subjects/user_subject"):
-        (home / name).mkdir(parents=True)
-    resources = recon_resource_paths({"freesurfer_home": home})
-    assert home not in resources and home / "subjects/fsaverage" in resources
-    validate_input_output_paths(resources,
-        reserved_directories=(home / "subjects/user_subject/results/anatomy",))
-    for directory in (home / "average", home / "subjects/fsaverage"):
-        with pytest.raises(ValueError, match="preparation output namespace"):
-            validate_input_output_paths(resources,
-                reserved_directories=(directory / "new_outputs",))

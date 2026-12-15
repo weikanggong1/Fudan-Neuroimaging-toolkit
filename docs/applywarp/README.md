@@ -229,7 +229,7 @@ GPU 表比较起始 FNIT `1d31e7b` 与各冻结候选。完整 API 包含输入�
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `fugue-2201.3/applywarp.cc`](../../src/fnit/_vendor_fsl/sources/fugue-2201.3/applywarp.cc)；[FNIT `applywarp/core.py`](../../src/fnit/applywarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `fugue-2201.3/applywarp.cc`](https://git.fmrib.ox.ac.uk/fsl/fugue/-/blob/9d815181a19c4fe1aebac74e9fa6601cde4e1ded/applywarp.cc)；[FNIT `applywarp/core.py`](../../src/fnit/applywarp/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

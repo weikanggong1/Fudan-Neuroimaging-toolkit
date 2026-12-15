@@ -232,6 +232,7 @@ SCG 在同级相同采样频率下复用基函数、位移和导数。对 3×3 �
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-15 | 网格采样 | 移除未使用的按形状缩放函数，保留按影像坐标执行的采样。 | [采样几何单元测试](../../tests/mmorf/test_sampling_plan.py) |
 | 2026-12-13 | 统一 SCG | 采用解析导数、更新模态尺度并复核正 Jacobian | [GPU 独立评测](../../validation/mmorf/README.md) |
 | 2026-10-02 | 九图传播版本 | 新增固定warp/affine采样计划复用 | [九图真实记录](../../validation/dmri_pipeline/map_propagation_20261002.md)，热调用0.517→0.270s，排除输入/保存 |
 | 已发布联合配准版 | 源码SHA见报告 | 多标量+tensor、自动线性与显式矩阵入口 | [官方0.3.2对照](../../validation/mmorf/report.public.json)；未数值等价 |

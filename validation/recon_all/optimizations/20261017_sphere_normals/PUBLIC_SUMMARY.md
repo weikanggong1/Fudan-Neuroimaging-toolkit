@@ -221,8 +221,8 @@ SHA 失败、未完成整例和未知 schema。测试不构成真实影像 bench
 
 ## 6. 相关工具
 
-- [配准阶段配对](../../python_gpu_port/benchmark_register_pair.py)
-- [早期曲率验证](../20261017_curvature_schedule/benchmark_early_curvature.py)
+- [配准阶段配对](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_register_pair.py)
+- [早期曲率验证](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261017_curvature_schedule/benchmark_early_curvature.py)
 - [标准球面验证](benchmark_standard_sphere.py)
 - [两例整例配对](../../../../tools/benchmark_recon_native_speed_pair.py)
 - [独立外层监测](monitor_science_pair.py)

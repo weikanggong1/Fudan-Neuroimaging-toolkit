@@ -85,7 +85,7 @@ sub01 LH 的同输入完整配准 cProfile 为 **524.378 s**。103 次有序梯�
 | pial；旧 1b GPU 182.80/192.47，CPU 277.54/293.89 | 标准 runner 默认 Conda 源码 C++；[`place_pial_t1`](../../src/fnit/recon_all/place_pial_python.py) 是完整自有 NumPy/Numba 函数 | 历史 Python 碰撞热运行 17.867 s，其中 604,419 次 KDTree 查询 7.945 s；不是当前 C++ profile | 历史官方冻结双侧有序几何相同，但 Python 约1241/1154 s；另一组自产输入 Python/C++ 存在局部差异，见下文 | 优先编译 [`asynchronous_first_step`](../../src/fnit/recon_all/place_surface_collision.py) 的动态 broadphase、候选筛选与顺序接受；固定网格梯度可单独验证 GPU，保持 pinning/cleanup。完整两例双侧回归及性能通过后再换默认 |
 | topology 封装；旧 1b GPU 81.62/118.82，CPU 70.76/93.92 | [`run_topology_ga_conda`](../../src/fnit/recon_all/topology_conda_ga.py)：Python 居中＋固定 C++ GA，显式1线程/seed1234 | 封装时间含 Python 居中，不是裸 GA；当前没有新的原生评分 profile | Python 已有评分/fitness/首候选，但没有完整 mutation、crossover 和全部缺陷修复 | 保留完整 GA；先量出评分子核占比，再用已有评分实现验证分块 GPU。首候选筛选或球面投影不能作为完整拓扑替代 |
 | MNI 非线性；旧 1b sub01 284.61、sub02 305.20 | [`run_mni_nonlinear_chain`](../../src/fnit/recon_all/mni_nonlinear_chain.py)：已有 PyTorch deform＋Conda C++ warp 转换/求逆/检查图 | 模型及保存 170.74/201.22，原生求逆 89.47/77.85；model 子段包含加载、转换、双向积分及保存，尚未拆开 | 完整 PyTorch 模型已在生产；同 hyper 的物化卷积保留在实例中，没有跨实例持久模型缓存 | 先分段计时；研究省去下游未消费的 SynthMorph 逆向对象，以及批次受控模型复用。两次 UNet 构成反对称 velocity，不能省第二次 UNet；保留既定 warp 求逆语义 |
-| N4；旧 1b 123.07/109.73 | [`n4_itk.py`](../../src/fnit/recon_all/n4_itk.py) 封装 [`fnit_n4_itk`](../../tools/n4_itk/n4_itk.cpp)；独立 ITK C++、固定1线程 | C++ 的 N4拟合、全分辨率 B-spline、exp/除法尚未分别计时；临时 raw I/O 也不能预先认定为瓶颈 | [`n4_gpu.py`](../../src/fnit/recon_all/n4_gpu.py) 是组织残差平滑场，算法不等于 ITK N4 | 先测三个 Update 和读写；相同算法做1/4线程配对。暂无成熟 GPU 等价替代；确定主要分段后再选择实现，不能削减拟合/迭代换时间 |
+| N4；旧 1b 123.07/109.73 | [`n4_itk.py`](../../src/fnit/recon_all/n4_itk.py) 封装 [`fnit_n4_itk`](../../tools/n4_itk/n4_itk.cpp)；独立 ITK C++、固定1线程 | C++ 的 N4拟合、全分辨率 B-spline、exp/除法尚未分别计时；临时 raw I/O 也不能预先认定为瓶颈 | 早期残差平滑近似已移除。[完整 Torch N4](N4_COMPLETE_TORCH_20261009.md) 有独立的数值对照 | 先测三个 Update 和读写；相同算法做1/4线程配对。暂无成熟 GPU 等价替代；确定主要分段后再选择实现，不能削减拟合/迭代换时间 |
 | GCA EM 注册；旧 1b 212.35/163.16 | 生产 `mri_em_register` 为 Conda 固定源码 C++ | 历史 Python 路径线性搜索205.25 s、首 EM5.75 s；不是当前 C++ 内部热点比例 | [`register_t1`](../../src/fnit/recon_all/mri_em_register_python.py) 已串联前段，但调用的 [`first_em_line_search`](../../src/fnit/recon_all/mri_em_register_optimizer.py) 只做首方向，完整后续 EM 未一般验证 | 复用 [`search_linear_iteration_source`](../../src/fnit/recon_all/mri_em_register_search_source.py) 的候选枚举与采样规则，分块 GPU 候选×样本评分；保留同分选择、体素舍入与停止条件。完整 EM 验证前不换生产默认 |
 | T1/brain 归一化；旧 1b GPU185.43/174.51 | FNIT 既有 PyTorch 主设备路径＋CPU 控制点/SciPy/Numba | 本轮已编译有序离群控制点清理；CPU候选筛选、距离图和往返传输内部未拆开 | 两例 CPU 阶段配对的最终图和全部诊断控制图均零差异；GPU完整替换未另测 | 复用成熟控制点/场计算，先剖析并减少冗余转换和重复数据读取；本次 CPU 配对不能代替 GPU 收益或整例提速 |
 
@@ -132,7 +132,7 @@ report = run_register_sphere(
 )
 ```
 
-只验证真实首轮平均时，使用[平均回归脚本](../../validation/recon_all/python_gpu_port/benchmark_register_gpu_average.py)：
+只验证真实首轮平均时，使用[平均回归脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_register_gpu_average.py)：
 
 ```bash
 subject=/data/fnit_subject                                 # 自产 sphere/smoothwm/sulc 的目录
@@ -150,7 +150,7 @@ python validation/recon_all/python_gpu_port/benchmark_register_gpu_average.py \
   --threads "$threads"
 ```
 
-脚本固定0数值容差，报告16384/0/1/64轮及首调用/暖调用、输入/源码 SHA、GPU UUID、线程和同步时间。`report.json` 与真实捕获 `.pt` 是诊断产物；真实数组不提交到 Git。CUDA/JIT错误会写失败报告并非零退出；旧输出目录不会覆盖。完整阶段配对另用[配准配对脚本](../../validation/recon_all/python_gpu_port/benchmark_register_pair.py)，不要把首轮平均视为完整配准。
+脚本固定0数值容差，报告16384/0/1/64轮及首调用/暖调用、输入/源码 SHA、GPU UUID、线程和同步时间。`report.json` 与真实捕获 `.pt` 是诊断产物；真实数组不提交到 Git。CUDA/JIT错误会写失败报告并非零退出；旧输出目录不会覆盖。完整阶段配对另用[配准配对脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_register_pair.py)，不要把首轮平均视为完整配准。
 
 ## 资源、并行与验收
 

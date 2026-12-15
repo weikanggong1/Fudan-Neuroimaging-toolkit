@@ -60,7 +60,7 @@ FreeSurfer 源码固定 `d932c45b7941662ea380a05efef580568b98d41a`，在 Conda �
 
 ### 4.1 直接 remesh／清理诊断
 
-[`benchmark_same_input.py`](benchmark_same_input.py) 的必需参数：`--premesh` 为自产冻结输入；`--remesh-binary` 与 `--intersection-binary` 为独立构建程序；`--assets-dir` 为资产；`--output-dir` 为新目录。`--preclean` 默认关闭，开启增加前置清理；`--python-orig` 默认不提供，仅用于可选旧结果比较，不进入计算。`--max-pair-candidates` 默认 `5000000`、须为正整数，保护几何检测内存；超限标记 `resource_guard_blocked`，不按零相交处理。
+[`benchmark_same_input.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_native_surface_hotspots/benchmark_same_input.py) 的必需参数：`--premesh` 为自产冻结输入；`--remesh-binary` 与 `--intersection-binary` 为独立构建程序；`--assets-dir` 为资产；`--output-dir` 为新目录。`--preclean` 默认关闭，开启增加前置清理；`--python-orig` 默认不提供，仅用于可选旧结果比较，不进入计算。`--max-pair-candidates` 默认 `5000000`、须为正整数，保护几何检测内存；超限标记 `resource_guard_blocked`，不按零相交处理。
 
 ```bash
 # 输入：FNIT 自产冻结 premesh；输出：新的诊断目录，保留全部候选和报告。
@@ -77,7 +77,7 @@ python validation/recon_all/optimizations/20261016_native_surface_hotspots/bench
 
 ### 4.2 实际生产函数回归
 
-[`benchmark_pipeline_finish.py`](benchmark_pipeline_finish.py) 从 JSON 清单读取输入，校验 SHA 后复制到新私有被试目录，再调用生产函数。清单为列表，每项四个字段如下；两个输入均须填入实际 64 位 SHA：
+[`benchmark_pipeline_finish.py`](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261016_native_surface_hotspots/benchmark_pipeline_finish.py) 从 JSON 清单读取输入，校验 SHA 后复制到新私有被试目录，再调用生产函数。清单为列表，每项四个字段如下；两个输入均须填入实际 64 位 SHA：
 
 ```json
 [

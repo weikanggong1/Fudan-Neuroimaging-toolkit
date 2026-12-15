@@ -24,7 +24,7 @@ installation_receipt = run(
 
 返回 JSON 兼容完成记录，包括状态、报告相对文件名、报告 SHA 和源码清单 SHA。`report.public.json` 保存实际模块 SHA、Python/Torch/kernel 版本、本进程可见 PID、NSpid、namespace inode 与启动 tick、映射可用性、CPU sampler 状态，以及 CUDA/TF32/线程/env 的前后检查。显存字段单位为字节；未执行查询保持 `null`。报告不包含 GPU UUID、服务器地址、账号、私有路径、cmdline 或日志。
 
-源码大小/SHA 不符、实际导入位置不符、目标已存在时明确失败；运行检查失败保存安全失败报告并抛异常。整个核验无隐式 GPU 回退，也不自动提供宿主映射。实现见 [独立脚本](verify_installed_sampler.py)。
+源码大小/SHA 不符、实际导入位置不符、目标已存在时明确失败；运行检查失败保存安全失败报告并抛异常。整个核验无隐式 GPU 回退，也不自动提供宿主映射。实现见 [独立脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261011_gpu_pid_namespace_installed/verify_installed_sampler.py)。
 
 ## 3. 命令行与复现
 

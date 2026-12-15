@@ -4,7 +4,7 @@
 
 [运行说明](standard/README.md) · [速度与精度](standard/RESULTS.md) · [逐例耗时](standard/timings.csv) · [逐输出指标](standard/scores.csv)。同访视 T1w、DWI 和任务态 BOLD 共 10 人，23 项共 230 组配对。另有独立 1 例的 [TOPUP、缩减 EDDY 和 NODDI](standard/advanced_dwi.md)。[其他接口](standard/extensions.md)逐项说明额外数据和参考要求。
 
-> 当前调用名称以[统一 Python API](../docs/API_REFERENCE.md)为准。子目录保留实际测量时的入口、源码及输入身份；2026-10-16 的接口统一和隐私整理没有重跑这些 MRI benchmark。脱敏副本的原始与发布文件身份见[整理记录](documentation/public_api_20261016/README.md)。
+> 当前调用名称以[统一 Python API](../docs/API_REFERENCE.md)为准。子目录保留各次测量的结果与输入记录。已退役的对照程序和源码快照请在[归档版本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation)中按原路径查阅；2026-10-16 的接口统一和隐私整理没有重跑这些 MRI benchmark。脱敏副本的原始与发布文件身份见[整理记录](documentation/public_api_20261016/README.md)。
 
 ## 多模态 CPU 与最新 GPU 对照（2026-10-04）
 
@@ -16,7 +16,7 @@
 
 本页只索引当前发布代码采用的证据。机器可读报告记录候选源码或调用链的 SHA-256、输入边界、参考软件版本、计时范围和限制。真实数据报告保留实际测量源码 hash。FLIRT 的最新证据见 [GPU 批量优化](flirt/gpu_batch.current.public.json)；[早期 12-DOF 源码范围核对](runtime_dependencies/flirt_profile_source_equivalence.public.json)仅覆盖旧串行分支。其他保留的继承链有 [SynthMorph registration linear 路径](runtime_dependencies/synthmorph_linear_source_equivalence.public.json)和 [FNIRT/SynthMorph/dMRI 报告的公共包入口](runtime_dependencies/package_entry_source_equivalence.public.json)。这些记录不能写成当前 hash 的完整多例重跑，也不能外推到未列出的配置。
 
-当前 MCFLIRT 的源码来源、许可、元数据、文档与公开报告共 74 项已通过[源码分发包内容核对](mcflirt/source_distribution.public.json)。该记录只验证列出的文件在 sdist 中与工作树逐字节相同，不代表完整仓库 release 验收或运行时数值等价。
+此前 MCFLIRT 的源码来源、许可、元数据、文档与公开报告共 74 项已通过[源码分发包内容核对](mcflirt/source_distribution.public.json)。该记录只验证列出的文件在 sdist 中与工作树逐字节相同，不代表完整仓库 release 验收或运行时数值等价。
 
 官方程序只用于生成参考结果。FNIT 候选运行不调用已安装的 FSL、FreeSurfer、SPM、MRtrix3、AFNI、DIPY 或工作流封装包。没有人工真值的比较衡量的是与参考实现的一致性，不代表生物学准确度。
 

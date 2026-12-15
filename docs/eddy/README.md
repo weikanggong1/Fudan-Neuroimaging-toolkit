@@ -328,6 +328,7 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-15 | 清理计算路径 | 保留六自由度分壳配准和八次三线性采样。移除未调用的单轴诊断，并省去拟合后重复生成的未缩放协方差矩阵。 | [插值、掩膜和协方差单元测试](../../tests/test_fsl2111_strict.py) |
 | 2026-12-14 | 三壳修复 | 有 TOPUP 时按壳迭代、缩小初始配准步长。两种入口均过滤不可靠的逆场预测。 | [四例 117 帧和两例 52 帧](../../validation/eddy/topup117/README.md) |
 | 2026-12-13 | 无 TOPUP | 固定运动拟合与最终分壳复核，核对运动与旋转方向 | [新 4 人](../../validation/standard/independent/README.md)及[原 10 人](final_shell_20261213/README.md) |
 | 2026-12-13 | 历史消融 | 对比切片统计和场偏移拟合对运动及影像的影响 | [测试与参数检查](../../tests/eddy/test_cpu_reference_options.py) |
@@ -339,7 +340,7 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `eddy-2111.0/eddy.cpp`](../../src/fnit/_vendor_fsl/sources/eddy-2111.0/eddy.cpp)；[FNIT `eddy/fsl2111_strict/pipeline.py`](../../src/fnit/eddy/fsl2111_strict/pipeline.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `eddy-2111.0/eddy.cpp`](https://git.fmrib.ox.ac.uk/fsl/eddy/-/blob/ecfef26151c2613d0f4e1b45dcbbe100b58db50c/eddy.cpp)；[FNIT `eddy/fsl2111_strict/pipeline.py`](../../src/fnit/eddy/fsl2111_strict/pipeline.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

@@ -72,9 +72,9 @@ python replay_shared.py --oracle "$SHARED_ORACLE_DIRECTORY" --output "$NEW_REPLA
 python analyze_native_vectors.py --run "$SHARED_PROBE_RUN_DIRECTORY"
 ```
 
-`--oracle` 是含 `state.json` 和共享 binary 的目录；`--output` 接收匿名 JSON 与私密 NumPy solution；`--run` 指向含 `oracle/` 与 `replay/` 的 probe 根。线程为 8，interop 为 1。[replay_shared.py](replay_shared.py) 调用冻结 FNIT 函数，通过 matvec 回调观察原求解循环，并断言重建的末端残差与其 report 完全相同。自有 NumBa CSC 累加使用 `fastmath=False`；另一个小循环只用于一次 division/reciprocal 的诊断控制，不进入生产。
+`--oracle` 是含 `state.json` 和共享 binary 的目录；`--output` 接收匿名 JSON 与私密 NumPy solution；`--run` 指向含 `oracle/` 与 `replay/` 的 probe 根。线程为 8，interop 为 1。[replay_shared.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_pcg_shared_state_20261004/replay_shared.py) 调用冻结 FNIT 函数，通过 matvec 回调观察原求解循环，并断言重建的末端残差与其 report 完全相同。自有 NumBa CSC 累加使用 `fastmath=False`；另一个小循环只用于一次 division/reciprocal 的诊断控制，不进入生产。
 
-[run_shared.sh](run_shared.sh) 给出实际输入、核组和锁；在 compute-a-7 的 `0,4,8,12,16,20,24,28` 八个物理核上顺序运行，取得 `compute-a-7.synth.cpu8.lock`。重新运行时必须改为新的 workspace/run 名称，不能覆盖这次冻结产物。[build.sh](build.sh) 只在 control-host 编译自有参考包装并复用此前四个已绑定对象；compute-a-7 不安装 compiler，不移动 Conda prefix。
+[run_shared.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_pcg_shared_state_20261004/run_shared.sh) 给出实际输入、核组和锁；在 compute-a-7 的 `0,4,8,12,16,20,24,28` 八个物理核上顺序运行，取得 `compute-a-7.synth.cpu8.lock`。重新运行时必须改为新的 workspace/run 名称，不能覆盖这次冻结产物。[build.sh](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_pcg_shared_state_20261004/build.sh) 只在 control-host 编译自有参考包装并复用此前四个已绑定对象；compute-a-7 不安装 compiler，不移动 Conda prefix。
 
 ## 4. 对应原软件与状态约定
 
@@ -86,7 +86,7 @@ fnirt --in="$PUBLIC_GM_IMAGE" --ref="$GM_TEMPLATE_IMAGE" --aff="$PUBLIC_FLIRT_MA
   --cout="$NEW_COEFFICIENT_IMAGE" --logout="$NEW_FNIRT_LOG"
 ```
 
-上面是功能映射，本轮没有执行完整 `fnirt`。实际执行 [official_shared.cpp](official_shared.cpp) 的独立参考包装，使用同配置和 `--miter=1,0,0,0` 解析完整 schedule，仅手写两次最粗层 continuation。没有调用完整 `nonlin` 优化；没有写 MRI 输出或重新配准。
+上面是功能映射，本轮没有执行完整 `fnirt`。实际执行 [official_shared.cpp](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_pcg_shared_state_20261004/official_shared.cpp) 的独立参考包装，使用同配置和 `--miter=1,0,0,0` 解析完整 schedule，仅手写两次最粗层 continuation。没有调用完整 `nonlin` 优化；没有写 MRI 输出或重新配准。
 
 官方已安装 `nonlin.cpp:409–453` 的成功分支重新计算 g/H；拒绝分支复用 g/H、提高 damping。对角 nudge 为 `((1 + damping)/(1 + old_damping)) * diagonal`；解 `A x = +g` 后取负 step。当前两 trial 均成功，第二/第三状态的 LM damping 为 `0.01/0.001`、SSD 加权 regularization lambda 为 `10963.90819906025/9049.463427795125`。这不是拒绝重试案例。
 
@@ -105,7 +105,7 @@ fnirt --in="$PUBLIC_GM_IMAGE" --ref="$GM_TEMPLATE_IMAGE" --aff="$PUBLIC_FLIRT_MA
 
 ![相同真实共享系统的逐轮残差](reports/residuals.png)
 
-曲线仅使用上面的匿名 CSV；[plot_residuals.py](plot_residuals.py) 可重绘。它展示同一停止门下的轨迹与停止轮次，没有影像输入或配准脑图。
+曲线仅使用上面的匿名 CSV；[plot_residuals.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_pcg_shared_state_20261004/plot_residuals.py) 可重绘。它展示同一停止门下的轨迹与停止轮次，没有影像输入或配准脑图。
 
 **首差与传播：**
 

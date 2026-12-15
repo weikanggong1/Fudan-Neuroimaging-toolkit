@@ -30,7 +30,7 @@ flirt -in "$EPI_REFERENCE" -ref "$T1_REFERENCE" \
   -out "$REGISTERED_EPI" -omat "$EPI_TO_T1_MATRIX"
 ```
 
-独立 adapter 见 [benchmark_baseline.py](../../validation/fmri_cpu_20261004/task01_motion_bbr/benchmark_baseline.py)；清单保留私有原路径，例子使用占位目录。
+独立 adapter 见 [benchmark_baseline.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri_cpu_20261004/task01_motion_bbr/benchmark_baseline.py)；清单保留私有原路径，例子使用占位目录。
 
 ```bash
 # threads/cpu-list必须由实际资源分配填写；fnit与official使用同一组。

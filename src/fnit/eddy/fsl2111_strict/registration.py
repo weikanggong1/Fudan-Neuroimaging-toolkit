@@ -53,10 +53,6 @@ def _masked_gaussian_plan(fwhm_mm: float, voxel_sizes, mask: torch.Tensor):
     return smooth
 
 
-def gaussian_smooth_masked(x: torch.Tensor, fwhm_mm: float, voxel_sizes, mask: torch.Tensor):
-    return _masked_gaussian_plan(fwhm_mm,voxel_sizes,mask)(x),mask
-
-
 def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
                      params16: torch.Tensor, susceptibility: torch.Tensor,
                      pe_vector: torch.Tensor, readout: torch.Tensor,

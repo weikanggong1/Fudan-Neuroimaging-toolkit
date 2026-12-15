@@ -83,42 +83,6 @@ def _cubic_weight(d: torch.Tensor) -> torch.Tensor:
     return torch.where(a < 1, near, torch.where(a < 2, middle, 0.0))
 
 
-def _periodic_index(idx: torch.Tensor, n: int) -> torch.Tensor:
-    return torch.remainder(idx, n)
-
-
-def sample_cubic_periodic(coeff: torch.Tensor, coordinates: torch.Tensor) -> torch.Tensor:
-    """FSL-like cubic periodic interpolation on GPU.
-
-    coeff: BxXxYxZ or XxYxZ prefiltered coefficients.
-    coordinates: Bx3xXo xYo xZo, in source voxel coordinates.
-    """
-    if coeff.ndim == 3:
-        coeff = coeff[None]
-    if coordinates.ndim == 4:
-        coordinates = coordinates[None]
-    if coeff.shape[0] == 1 and coordinates.shape[0] > 1:
-        coeff = coeff.expand(coordinates.shape[0], -1, -1, -1)
-    if coeff.shape[0] != coordinates.shape[0]:
-        raise ValueError("batch mismatch")
-    B, X, Y, Z = coeff.shape
-    ox, oy, oz = coordinates[:, 0], coordinates[:, 1], coordinates[:, 2]
-    sx, sy, sz = _start_indices(ox), _start_indices(oy), _start_indices(oz)
-    out = torch.zeros_like(ox)
-    # Flatten spatial storage in C/FSL order x-fastest: tensor memory here z-fastest,
-    # so direct advanced indexing is safer and preserves logical x/y/z indices.
-    bidx = torch.arange(B, device=coeff.device).view(B, *([1] * (ox.ndim - 1)))
-    for ix in range(4):
-        xi = sx + ix; wx = _cubic_weight(ox - xi.to(ox.dtype)); xw = _periodic_index(xi, X)
-        for iy in range(4):
-            yi = sy + iy; wy = _cubic_weight(oy - yi.to(oy.dtype)); yw = _periodic_index(yi, Y)
-            wxy = wx * wy
-            for iz in range(4):
-                zi = sz + iz; wz = _cubic_weight(oz - zi.to(oz.dtype)); zw = _periodic_index(zi, Z)
-                out = out + coeff[bidx, xw, yw, zw] * wxy * wz
-    return out
-
-
 def _pad_cubic_coefficients(coeff: torch.Tensor, boundary: str) -> torch.Tensor:
     """Add the sampler's two-voxel pad to BxXxYxZ coefficients.
 
@@ -172,7 +136,7 @@ def sample_cubic_periodic_fast(coeff: torch.Tensor, coordinates: torch.Tensor,
         raise ValueError("batch mismatch")
     _, X, Y, Z = coeff.shape
     positions=[]; sums=[]
-    for axis,n in enumerate((X,Y,Z)):
+    for axis in range(3):
         x=coordinates[:,axis]
         start=_start_indices(x)
         weights=[_cubic_weight(x-(start+i)) for i in range(4)]

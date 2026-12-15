@@ -87,6 +87,6 @@ aseg.presurf 各标签 Dice 均为1；filled 最低半球 Dice **0.995364106 / 0
 
 ## 7. 参考与源码
 
-- [本次只读复现脚本](compare_prefix.py)、[既有完整体积比较器](../../python_gpu_port/compare_complete_subject.py)、[原标签 Dice 语义](../../python_gpu_port/compare_parcellation_dice.py)。
+- [本次只读复现脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_n4_continuous_prefix/compare_prefix.py)、[既有完整体积比较器](../../python_gpu_port/compare_complete_subject.py)、[原标签 Dice 语义](../../python_gpu_port/compare_parcellation_dice.py)。
 - [FNIT 完整 N4 数学及原实现链接](../../../../docs/recon_all/N4_COMPLETE_TORCH_20261009.md)。
 - Tustison NJ 等，N4ITK，*IEEE Transactions on Medical Imaging*，2010，29:1310–1320。

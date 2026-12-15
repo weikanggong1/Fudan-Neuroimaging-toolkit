@@ -78,7 +78,7 @@ worker地址空间cap及RSS门均32,000,000,000B。清除loader/PYTHONPATH/core 
 
 ### 本次实际停止记录
 
-原 [QUEUE.json](QUEUE.json)、[A1报告](A1_baseline/report.json) 和日志按远端原始字节收回。[SUMMARY.json](SUMMARY.json) 由 [build_failure_summary.py](build_failure_summary.py) 机械汇总，INDEX已使用六把共享锁闭合。
+原 [QUEUE.json](QUEUE.json)、[A1报告](A1_baseline/report.json) 和日志按远端原始字节收回。[SUMMARY.json](SUMMARY.json) 由 [build_failure_summary.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_real_layer_20261006/build_failure_summary.py) 机械汇总，INDEX已使用六把共享锁闭合。
 
 | 项目 | 实际结果 |
 | --- | --- |

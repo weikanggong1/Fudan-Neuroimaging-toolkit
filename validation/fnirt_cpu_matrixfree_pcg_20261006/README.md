@@ -10,7 +10,7 @@
 
 ## 2. Python 调用、输入和输出
 
-科学源码冻结 SHA 为 `7ee1eb753514693ff7f00c64cdea43c12fcfb2d83293b717c8db3deeef9166fd`；[清单](source/freeze.public.json) 自排除 10 个文件。worker 为 [stage3_pcg.py](source/stage3_pcg.py)，候选为已发布字节相同副本 [pcg_cpu_candidate.py](source/pcg_cpu_candidate.py) 和 [own_reductions.py](source/own_reductions.py)。
+科学源码冻结 SHA 为 `7ee1eb753514693ff7f00c64cdea43c12fcfb2d83293b717c8db3deeef9166fd`；[清单](source/freeze.public.json) 自排除 10 个文件。worker 为 [stage3_pcg.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_matrixfree_pcg_20261006/source/stage3_pcg.py)，候选为已发布字节相同副本 [pcg_cpu_candidate.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_matrixfree_pcg_20261006/source/pcg_cpu_candidate.py) 和 [own_reductions.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_matrixfree_pcg_20261006/source/own_reductions.py)。
 
 输入仅为 accepted solve3 checkpoint 及其 Stage1/Stage2 标量报告、当前完整 g/diag、当前存档 H。H 只核每臂 `unit[0]` 恢复列，不用于求解。checkpoint 68 数组的逻辑值和记录字节 stride 均显式恢复，两臂独立 storage/cache；原 pointer、alias graph 和原 Python cache 对象未持久化。输入绑定见 [expected](source/expected.public.json)。没有读取原始 MRI、native A/RHS/解、旧 paired 解或参考轨迹。
 

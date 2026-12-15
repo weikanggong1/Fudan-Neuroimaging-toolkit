@@ -90,7 +90,7 @@ numbers establish only that first-candidate smoothing transition; they are
 not a paired timing comparison with the native smoothing kernel. Reports:
 [LH smoothing](lh.defect_smooth_report.json),
 [RH smoothing](rh.defect_smooth_report.json),
-[validator](validate_topology_defect_smooth.py), and the expanded
+[validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_defect_smooth.py), and the expanded
 [LH](lh.independent_first_patch.json) / [RH](rh.independent_first_patch.json)
 independent patch inputs with runtime neighbor rows.
 
@@ -151,7 +151,7 @@ they are not full stage times. The source inputs and target snapshot SHA-256
 values are recorded in the
 [LH](lh.defect_mri_match_ported.json) and
 [RH](rh.defect_mri_match_ported.json) reports; the
-[validator](probe_topology_defect_mri_match.py) reproduces this check.
+[validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/probe_topology_defect_mri_match.py) reproduces this check.
 An isolated source instrumentation of the first LH candidate captured the
 source means `74.8134232` and `58.2887955`, agreeing with the corrected
 plot-based float32 means. The older failed
@@ -214,7 +214,7 @@ against native FreeSurfer.
 Evidence: [LH report](lh.independent_intensity_histogram.json),
 [RH report](rh.independent_intensity_histogram.json), stored [LH exact float32 bins](lh.independent_intensity_histogram.tsv)
 and [RH exact float32 bins](rh.independent_intensity_histogram.tsv), and the
-[validator](validate_topology_intensity_histogram.py). The bin files preserve the exact Python float32 bit patterns as hexadecimal;
+[validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_intensity_histogram.py). The bin files preserve the exact Python float32 bit patterns as hexadecimal;
 their SHA-256 values are recorded in the JSON reports.
 
 ## Native first-defect search endpoint
@@ -266,7 +266,7 @@ Evidence: [LH fitness](lh.initial_fitness_control-host_report.json),
 [RH fitness](rh.initial_fitness_control-host_report.json),
 [LH independent patch](lh.independent_first_patch_control-host.json),
 [RH independent patch](rh.independent_first_patch_control-host.json),
-[validator](validate_topology_initial_fitness.py), and
+[validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_initial_fitness.py), and
 [preceding edge/segment report](TOPOLOGY_INDEPENDENT_SEGMENTS.md).
 
 ## Independent first-pass principal-curvature histogram: historical first attempt
@@ -278,7 +278,7 @@ vertices, and fits the original surface over two neighbor rings. The
 [histogram module](../../../../src/fnit/recon_all/topology_curvature_histogram.py)
 then constructs the 100-bin k1/k2 PDFs, float32 truncated means, and joint
 100×100 PDF. Neither module reads native curvature or plot files as input.
-The [focused validator](validate_topology_curvature_histogram.py) reads native
+The [focused validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_curvature_histogram.py) reads native
 outputs only after prediction. It uses float32 throughout; no fp16/bfloat16
 reduction is involved.
 
@@ -450,7 +450,7 @@ The new first printed mismatches are both in independent defect component 1.
 The installed binary's `marked`, `marked2`, `marked3`, and `ripflag` fields are
 all zero at both vertices during this first global curvature fit. These
 runtime marker fields are distinct from the independently reconstructed defect
-component membership and cannot be used interchangeably. The [focused probe](probe_topology_curvature_first_divergence.py) rebuilds the
+component membership and cannot be used interchangeably. The [focused probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/probe_topology_curvature_first_divergence.py) rebuilds the
 ordered one- and two-ring, defect labels, normal, Gram/RHS, SVD inverse,
 Hessian, and eigenvalues from the frozen mesh bytes without using a native
 plot or vertex dump for inference. The installed debugger's complete ordered
@@ -487,7 +487,7 @@ The breakpoints are immediately after `MRISprojectOntoSphere` (`0x416a66`),
 after five `MRISsmoothOnSphere` passes (`0x416a79`), and after
 `MRIScenterSphere` (`0x472f27`). Each snapshot contains the first mismatching
 curvature vertex and its six **ordered** one-ring vertices, with native xyz
-and normal float32 bit patterns. The [focused validator](validate_topology_projection_phases.py)
+and normal float32 bit patterns. The [focused validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_projection_phases.py)
 independently rebuilds all three xyz stages from the frozen `qsphere.nofix`
 and `orig.nofix` faces. Its [LH report](lh.installed_projection_phases.json)
 and [RH report](rh.installed_projection_phases.json) retain both sides' bits.
@@ -536,7 +536,7 @@ Numba function. At LH v2887 on smooth pass 1, the installed double sqrt was
 `np.sqrt(np.float64(squared))` at both projection points gives the installed
 first and second projection bits. The input neighbor order, float32 sum, and
 float32 mean were already exact for all seven selected vertices on each side.
-The [first-pass probe](probe_topology_smooth_first_pass.py) and fixed
+The [first-pass probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/probe_topology_smooth_first_pass.py) and fixed
 [LH](lh.installed_smooth_first_pass.fixed.json) /
 [RH](rh.installed_smooth_first_pass.fixed.json) reports show 21/21 mean and
 21/21 first-pass projected xyz bits for each hemisphere.
@@ -552,7 +552,7 @@ reproducing pre-fix diagnostic, not current acceptance results.
 
 The full installed VERTEX RAM snapshots were taken immediately after the
 five-pass smoothing and after centerSphere at the same pinned binary
-breakpoints. The [full validator](validate_topology_canonical_full.py)
+breakpoints. The [full validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_canonical_full.py)
 compares independent coordinates with those snapshots, for every vertex and
 axis; it does not read native snapshots to compute the coordinates. The
 [LH full report](lh.installed_canonical_full.json) records exact equality
@@ -568,7 +568,7 @@ logs are retained on control-host in `topology_fix/native_canonical_reference_20
 | after smooth | `4745d2644f763d33828734d4b696a7b816e674f639e4b869627ccae6fdae7376` | `93945d5f4516c8cc1302e6b204ccdc067b1b3481d07b7d3ab172c4020b325e38` |
 | after centerSphere | `3932d126fdc686e1d07a2c1b7ebac30f0b926b9c93e7c4b450bc729be420fa82` | `8c06ee2f950788f75575fc2ab143c4529c34879ecc685fb67772dc4d16900f7b` |
 
-The [global first-pass histogram validator](validate_topology_curvature_histogram.py)
+The [global first-pass histogram validator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/validate_topology_curvature_histogram.py)
 was then rerun against the **installed**, SHA-frozen `k1.plt`, `k2.plt`,
 `mri_k1_k2.mgh`, and first `curv.dat`. It derives every curvature from the
 frozen `orig.nofix`/`qsphere.nofix`; those native outputs enter comparison

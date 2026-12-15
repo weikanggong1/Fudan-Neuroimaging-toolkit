@@ -21,7 +21,7 @@ flowchart TD
 
 ## Python 调用与逐项输入输出
 
-实际运行使用[冻结 v2 驱动](frozen_harnesses/run_reference_cohort_v2.py)，没有额外的 FNIT Python API。Python 可以通过标准库启动同一 CLI；返回 `subprocess.CompletedProcess`，影像和报告写入指定根。下面路径是具名占位符，需替换为已核验的本地资源。调用会真正执行完整原软件流程，新 attempt 目录必须不存在。
+实际运行使用[冻结 v2 驱动](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/frozen_harnesses/run_reference_cohort_v2.py)，没有额外的 FNIT Python API。Python 可以通过标准库启动同一 CLI；返回 `subprocess.CompletedProcess`，影像和报告写入指定根。下面路径是具名占位符，需替换为已核验的本地资源。调用会真正执行完整原软件流程，新 attempt 目录必须不存在。
 
 ```python
 from pathlib import Path
@@ -60,7 +60,7 @@ print(reference_process.returncode)
 | `--image` | Path，必填 | 固定 fMRIPrep 25.2.4 SIF；SHA 不符即失败，版本探针还核对容器内 FreeSurfer 7.3.2。 |
 | `--template-cache` | Path，必填 | 已核验的非被试 TemplateFlow 缓存；复制到新 attempt，不复用解剖结果。 |
 | `--license` | Path，必填 | 已有合法、可读的个人 FreeSurfer 许可证，只读挂载；采集脚本只核对文件可读，不散列或发布内容。 |
-| `--singularity` | Path，默认系统 Singularity 4.2.2 路径 | 本控制显式传入 [CPU shim](singularity_cpu.py)，底层程序为 `/opt/reference/singularity/4.2.2/bin/singularity`。 |
+| `--singularity` | Path，默认系统 Singularity 4.2.2 路径 | 本控制显式传入 [CPU shim](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/singularity_cpu.py)，底层程序为 `/opt/reference/singularity/4.2.2/bin/singularity`。 |
 | `--subjects` | 字符串列表，默认 CON01、CON03–CON11 | 公开队列选择；不允许重复。`--worker` 下只接受一个被试。 |
 | `--worker` | bool，默认 false | true 在当前主机运行单例；false 启动 SSH dispatcher。 |
 | `--node` | 字符串，默认 `compute-a-10` | dispatcher 目标主机；本机 worker 不使用。 |
@@ -108,7 +108,7 @@ python3 "$validation_directory/frozen_harnesses/run_reference_cohort_v2.py" \
 
 旧 v2 的 native GIFTI 文件名检查顺序有误，本次 MRI 正常退出后原 wrapper 记录 failed。独立恢复的完整调用、原失败与原通过两种分支见 [reference recovery](reference_recovery.md)；缺少产物或 MRI 非零退出不属于这个已知检查问题。
 
-恢复后可用[只读保存校验器](validate_reference_saved.py)再次核对精确绑定的完整 GIFTI/CIFTI。其参数为 `--reference-root`（含 cases 的根，必填）、`--output-root`（独立检查目录，必填）、`--subjects`（默认公开十例）、`--report-name`（默认 `report.public.json`，这里显式选择 corrected）、`--watch`（默认 false）和 `--poll-seconds`（默认 60 s）。其额外检查时间单列，不加入原整例。
+恢复后可用[只读保存校验器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/validate_reference_saved.py)再次核对精确绑定的完整 GIFTI/CIFTI。其参数为 `--reference-root`（含 cases 的根，必填）、`--output-root`（独立检查目录，必填）、`--subjects`（默认公开十例）、`--report-name`（默认 `report.public.json`，这里显式选择 corrected）、`--watch`（默认 false）和 `--poll-seconds`（默认 60 s）。其额外检查时间单列，不加入原整例。
 
 ```bash
 validation_directory="/absolute/path/FNIT/validation/fmri/public_ten_20261003"
@@ -137,7 +137,7 @@ fmriprep /data /case/derivatives participant \
   --work-dir /case/work --resource-monitor --stop-on-first-crash --notrack
 ```
 
-[CPU shim](singularity_cpu.py) 在 `exec` 时加入 `--env CUDA_VISIBLE_DEVICES=`，没有 `--nv`。实际容器预检确认 CUDA 可见变量为空、`/dev/nvidia*` 为空；generic oracle Python 没有 Torch，因此没有伪记 Torch CUDA 状态。OpenMP、MKL、OpenBLAS 和 ITK 环境线程设置均为 4。8 个调度进程和每进程 OpenMP 设置不表示整棵进程树具有 4 CPU 硬上限。
+[CPU shim](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/singularity_cpu.py) 在 `exec` 时加入 `--env CUDA_VISIBLE_DEVICES=`，没有 `--nv`。实际容器预检确认 CUDA 可见变量为空、`/dev/nvidia*` 为空；generic oracle Python 没有 Torch，因此没有伪记 Torch CUDA 状态。OpenMP、MKL、OpenBLAS 和 ITK 环境线程设置均为 4。8 个调度进程和每进程 OpenMP 设置不表示整棵进程树具有 4 CPU 硬上限。
 
 固定 SIF 大小为 **2,413,375,488 B**、SHA `8e32238619053c1f9d1739b26f4afd72df809d914f5a5771707bf5da4b1d0f39`；实际版本为 fMRIPrep 25.2.4、FreeSurfer 7.3.2、sMRIPrep 0.19.2、Nipype 1.10.0、nibabel 5.3.2、Python 3.12.11。完整命令和程序来源绑定保留在原匿名报告。
 
@@ -180,12 +180,12 @@ fmriprep /data /case/derivatives participant \
 | 2026-10-03 冻结 v2 同主机启动 | 与早期十例 v2 驱动逐字节相同；harness SHA `e62da8ff23168516ea3f35272363f6f6a5242e6ef337701596e811fedb5e16ad`，CPU shim SHA `b30bcee569ae7ec644b1b00e90c5bda877321ab63d513d9e4385a06d5a38d67b`。从全新 subject 完整运行。 |
 | 原 MRI 与 wrapper 结束 | MRI exit 0、12859.637 s；旧 native GIFTI 文件名实体顺序检查失败，原报告和 12924.445 s 检查边界保持。 |
 | 独立 recovery | 明确绑定同一个 attempt 的原文件和原报告；严格完整保存检查通过，额外 QC 9.046 s 单列。没有修改 MRI 或伪造连续成功墙钟。 |
-| 节点阶段提取 | [冻结 v1 collector](frozen_harnesses/collect_reference_stages_v1.py)生成单例[阶段报告](hardware_control_stages.public.json)；原 schema 的 `partial_cohort` 表示不满正式十例，不表示本控制 MRI 未完成。 |
+| 节点阶段提取 | [冻结 v1 collector](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/frozen_harnesses/collect_reference_stages_v1.py)生成单例[阶段报告](hardware_control_stages.public.json)；原 schema 的 `partial_cohort` 表示不满正式十例，不表示本控制 MRI 未完成。 |
 | 文档整理 | 补齐七部分、全部驱动参数和 corrected 校验选择；测量数字、冻结脚本和原报告字节不变。正式十例完整结果仍单独见[主验收页](README.md)。 |
 
 ## 参考文献与原代码库
 
-- 实际参考驱动：[冻结 run_reference_cohort v2](frozen_harnesses/run_reference_cohort_v2.py)、[CPU-only Singularity shim](singularity_cpu.py)及[冻结脚本清单](frozen_harnesses/manifest.public.json)。
+- 实际参考驱动：[冻结 run_reference_cohort v2](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/frozen_harnesses/run_reference_cohort_v2.py)、[CPU-only Singularity shim](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fmri/public_ten_20261003/singularity_cpu.py)及[冻结脚本清单](frozen_harnesses/manifest.public.json)。
 - 官方 [fMRIPrep 25.2.4](https://github.com/nipreps/fmriprep/tree/25.2.4)、[固定 BOLD 重采样实现](https://github.com/nipreps/fmriprep/blob/25.2.4/fmriprep/interfaces/resampling.py)和[完整应用工作流](https://github.com/nipreps/fmriprep/blob/25.2.4/fmriprep/workflows/bold/apply.py)。
 - 本容器的 [FreeSurfer v7.3.2 源码](https://github.com/freesurfer/freesurfer/tree/v7.3.2)及 [sMRIPrep 0.19.2 表面处理源码](https://github.com/nipreps/smriprep/blob/0.19.2/src/smriprep/interfaces/surf.py)。
 - Esteban et al. (2019), *fMRIPrep: a robust preprocessing pipeline for functional MRI*, Nature Methods. [DOI: 10.1038/s41592-018-0235-4](https://doi.org/10.1038/s41592-018-0235-4)。

@@ -73,7 +73,7 @@ SHA-256 unchanged. Native startup initially required `FREESURFER_HOME` and
 `SUBJECTS_DIR`; the probe resumed from checksum-verified Python outputs rather
 than recomputing them. The final report status is `complete`.
 
-Reproduce the isolated check with [probe.py](probe.py) in the archived v3
+Reproduce the isolated check with [probe.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/native_cpp_conda_20260927/aseg_v3_postprocess_20260927/probe.py) in the archived v3
 Python environment, `PYTHONPATH` pointing to v3 source, the installed
 FreeSurfer binaries, and fresh `--out`. The actual reference roots were
 `/data/workspaces/freesurfer_synth/work/reconall_benchmark_pair_ac_20260924/official_subjects/a_official`

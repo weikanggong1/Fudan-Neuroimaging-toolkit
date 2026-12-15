@@ -66,7 +66,7 @@ python -m fnit.cli fast-vbm -i "$FNIT_T1_IMAGE" \
   --fast-execution fsl -o "$FNIT_OUTPUT_DIRECTORY"
 ```
 
-本轮受影响 stage 脚本为 [capture_stage.py](capture_stage.py) 与 [compare_tail.py](compare_tail.py)：前者只从已有 GM、模板、mask、记录 affine 拟合一次 FNIRT；后者在旧/新 `_register_gm` 中重放已捕获的完整状态，不运行 FAST、FLIRT 或 FNIRT 第二次。
+本轮受影响 stage 脚本为 [capture_stage.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_jacobian_20261004/capture_stage.py) 与 [compare_tail.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/fnirt_jacobian_20261004/compare_tail.py)：前者只从已有 GM、模板、mask、记录 affine 拟合一次 FNIRT；后者在旧/新 `_register_gm` 中重放已捕获的完整状态，不运行 FAST、FLIRT 或 FNIRT 第二次。
 
 ## 4. 原软件定义和同系数验证
 

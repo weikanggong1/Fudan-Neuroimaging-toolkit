@@ -1,12 +1,11 @@
 import math
-import numpy as np
 import torch
 
 from fnit.eddy.fsl2111_strict.geometry import (
     movepar_to_matrix, matrix_to_movepar, quadratic_ec_basis,
     apply_slm_linear, rereference_movement, jacobian_from_pe_displacement, identity_grid,
 )
-from fnit.eddy.fsl2111_strict.spline import fsl_cubic_coefficients, sample_cubic_periodic, sample_cubic_periodic_fast
+from fnit.eddy.fsl2111_strict.spline import fsl_cubic_coefficients, sample_cubic_periodic_fast
 from fnit.eddy.fsl2111_strict.outlier import detect_slice_outliers
 
 
@@ -36,7 +35,7 @@ def test_periodic_cubic_reproduces_voxel_centres():
     c=fsl_cubic_coefficients(x)
     a=[torch.arange(n,dtype=x.dtype) for n in x.shape]
     grid=torch.stack(torch.meshgrid(*a,indexing='ij'))[None]
-    y=sample_cubic_periodic(c[None],grid)[0]
+    y=sample_cubic_periodic_fast(c[None],grid)[0]
     # FSL uses a finite-precision IIR edge approximation; small residuals are expected.
     assert float((x-y).abs().max()) < 1e-2
 
@@ -51,7 +50,7 @@ def test_scan_to_model_jacobian_matches_cubic_field_derivative():
     eps=0.01
     plus=grid.clone();plus[1]+=eps
     minus=grid.clone();minus[1]-=eps
-    numerical=(sample_cubic_periodic(coeff,plus)[0]-sample_cubic_periodic(coeff,minus)[0])/(2*eps)
+    numerical=(sample_cubic_periodic_fast(coeff,plus)[0]-sample_cubic_periodic_fast(coeff,minus)[0])/(2*eps)
     assert torch.allclose(jac,1+numerical,atol=2e-3,rtol=2e-3)
 
 
@@ -73,9 +72,8 @@ def test_default_outlier_is_negative_signed_residual():
     assert bool(st.outlier_map[3,1])
 
 from fnit.eddy.fsl2111_strict.warp import unwarp_scan_to_model, model_to_scan, _inverse_1d_displacement, sample_linear_mask
-from fnit.eddy.fsl2111_strict.spline import fsl_cubic_coefficients
 from fnit.eddy.fsl2111_strict.gp import NewSphericalGP, _selected_smoothed_data, _gaussian_kernel1d_fsl
-from fnit.eddy.fsl2111_strict.registration import gaussian_smooth_masked
+from fnit.eddy.fsl2111_strict.registration import _masked_gaussian_plan
 from fnit.eddy.fsl2111_strict.shell_alignment import _soft_mi
 
 
@@ -84,7 +82,7 @@ def test_registration_smoothing_ignores_values_outside_valid_fov():
     mask[2:7,2:7,2:7]=True
     image=torch.full((9,9,9),1000.)
     image[mask]=1.
-    smoothed,_=gaussian_smooth_masked(image,8.,(2.,2.,2.),mask)
+    smoothed=_masked_gaussian_plan(8.,(2.,2.,2.),mask)(image)
     assert torch.allclose(smoothed[mask],torch.ones_like(smoothed[mask]),atol=1e-5)
     assert torch.count_nonzero(smoothed[~mask])==0
 
@@ -149,7 +147,18 @@ def test_fast_cubic_matches_direct_periodic_sampling():
     torch.manual_seed(7)
     coeff=torch.randn(2,7,8,9)
     coords=torch.randn(2,3,5,6,4)*5
-    direct=sample_cubic_periodic(coeff,coords)
+    # Independent 64-tap test oracle. No slow spatial sampler in production.
+    from fnit.eddy.fsl2111_strict.spline import _start_indices, _cubic_weight
+    from itertools import product
+    start = _start_indices(coords)
+    shape = torch.tensor(coeff.shape[1:]).reshape(1, 3, 1, 1, 1)
+    batch = torch.arange(len(coeff)).reshape(-1, 1, 1, 1)
+    direct = torch.zeros_like(coords[:, 0])
+    for taps in product(range(4), repeat=3):
+        index = start + torch.tensor(taps).reshape(1, 3, 1, 1, 1)
+        x, y, z = (index % shape).unbind(1)
+        weight = _cubic_weight(coords - index).prod(1)
+        direct += coeff[batch, x, y, z] * weight
     fast=sample_cubic_periodic_fast(coeff,coords)
     assert torch.allclose(fast,direct,atol=2e-5,rtol=2e-5)
 
@@ -279,6 +288,11 @@ def test_spherical_gp_shapes_small_fixture():
     mask=torch.ones(4,4,4,dtype=torch.bool)
     gp=NewSphericalGP(b,g,100.,10.,maxiter=2).fit(data,mask,nvox=20,seed=123,fwhm_mm=0,voxel_sizes=(2,2,2))
     assert gp.K.shape==(6,6)
+    # The fitted covariance must include the noise multiplier exactly once.
+    unscaled = gp._kernel(gp.hpar_unfudged, apply_ff=False)
+    noise = gp.hpar_unfudged.exp()[3 + gp.group_index]
+    expected = unscaled + torch.diag((gp.ff - 1.0) * noise)
+    torch.testing.assert_close(gp.K, expected, rtol=1e-12, atol=1e-12)
     assert gp.predict(0).shape==(4,4,4)
     assert gp.predict(0,exclude=True).shape==(4,4,4)
     gp.residual_data[0,0,0,0]=0

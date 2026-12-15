@@ -110,7 +110,7 @@ fnit-recon-all /data/sub01_T1w.nii.gz /data/subjects/sub01 \
   --n4-backend simpleitk --n4-execution in-process
 ```
 
-`--backend python` 固定上述完整配方，仍处于整例验证阶段；`native` 保留混合对照。`--topology-backend python` 可用于单独定位数字拓扑，但其余后端仍由混合参数选择。旧 `python-gpu` 是严格 GPU 迁移诊断，不代表本次允许 CPU Python 核的目标。
+`--backend python` 固定上述完整配方，仍处于整例验证阶段；`native` 保留混合对照。`--topology-backend python` 可用于单独定位数字拓扑，但其余后端仍由混合参数选择。
 
 ## 4. 原软件调用
 

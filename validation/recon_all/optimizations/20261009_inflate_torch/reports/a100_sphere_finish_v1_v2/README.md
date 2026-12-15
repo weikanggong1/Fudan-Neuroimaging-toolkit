@@ -31,4 +31,4 @@ v1实际调度SHA为`be1e044e2db43a4d59c9b6752f997643a4d7e5f9749ba6b30b464b37b55
 
 名义采样0.5s，v2实际最大间隔3.219151s，v1为6.228536s；零失败查询。短循环的采样不保证连续峰值，也不把不同时间/阶段峰值相加。没有在无预装软件的物理隔离环境执行完整重建。
 
-公开包只有收据和说明，不包含MRI、surface/NPZ、模板、权重、许可证或凭据。复现参数与全部输入输出见[专页](../../../../../../docs/recon_all/SPHERE_FINISH_TORCH_20261009.md)；脚本见[入口捕获](../../benchmark_sphere_finish.py)和[标记候选](../../benchmark_sphere_finish_marked.py)。
+公开包只有收据和说明，不包含MRI、surface/NPZ、模板、权重、许可证或凭据。复现参数与全部输入输出见[专页](../../../../../../docs/recon_all/SPHERE_FINISH_TORCH_20261009.md)；脚本见[入口捕获](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_inflate_torch/benchmark_sphere_finish.py)和[标记候选](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261009_inflate_torch/benchmark_sphere_finish_marked.py)。

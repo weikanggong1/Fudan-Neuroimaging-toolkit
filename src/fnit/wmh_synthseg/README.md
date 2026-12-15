@@ -1,13 +1,13 @@
-# WMH-SynthSeg 源码目录
+# WMH-SynthSeg
 
-这里实现 WMH 与脑结构联合分割。`model.py` 定义与官方权重匹配的3D U-Net，`spatial.py` 处理方向和1 mm重采样，`pipeline.py` 完成预处理、推理和标签/概率/软体积输出。单例Python、全部参数、命令行和原版指令见[功能说明](../../../docs/wmh_synthseg/README.md)。
+`FNIT_WMHSynthSeg` 读取单幅三维 T1w 或 FLAIR，返回解剖和白质高信号分割、软体积以及可选的病灶概率图。使用官方模型权重，推理不调用 FreeSurfer。完整参数、示例、原版命令和参考文献见[功能说明](../../../docs/wmh_synthseg/README.md)。
 
-2026-12-14 CUDA 全视野默认分块。末级整组并行、镜像索引和模型加载优化后，同轮新旧版 API 的配对加速比为 1.952×。FP32 模式下十人硬标签逐体素匹配原版。另修复辅助函数斜切网格仿射列缩放。[验证记录与计时口径](../../../validation/wmh_synthseg/README.md)。
+- `model.py` 实现与权重匹配的 3D U-Net。训练、梯度计算和容器钩子保留标准模块调用。
+- `spatial.py` 完成 RAS 重排和 1 mm 重采样。
+- `pipeline.py` 完成预处理、原图和镜像双向推理与输出。标签和概率图使用处理后网格及新的 float32 NIfTI 头。
 
-2026-10-04生命周期修复：CPU strict-load权重后一次迁移；无梯度eval释放已消费缓冲；GPU裁剪分块nearest拼接，并在大GroupNorm后释放inactive缓存。FP32/TF32、GN/Conv算子、参数及累加不变。训练、有梯度和容器/global hooks走原Module调用；公开调用完成或异常后恢复原模式。
+默认 `crop=False` 保留完整视野。CUDA 全视野推理在末级解码器对完整空间做分组归一化，再分块卷积。分块不会裁剪影像。`crop=True` 使用单独的定位与裁剪流程。CPU 和裁剪推理沿用原有调度。调用成功或失败后都会恢复分块状态及精度设置。
 
-原始公开T1完整GPU `crop=True` 在20,000,000,000 B限额下，allocated/reserved峰值18,373,921,792 /18,438,160,384 B，分割、WMH概率和匿名CSV文件SHA及57个实际卷积kernel均与旧GPU相同。compute-a-7同8核CPU标签、概率、33CSV数值和header/affine全同，完整官方172.064/107.942 s、候选77.134/83.876 s。共享负载使这些时间不能证明稳定性能保证。
+2026-12-15 移除未分块的 CUDA 全视野推理。旧脚本可保留 `full_view_blocks=True` 或 `--full-view-blocks`。构造函数拒绝 `False`，命令行不再接受关闭分块的参数。[调度和钩子测试](../../../tests/wmh_synthseg/test_memory_lifetime.py)使用小型模型。
 
-GPU默认 `crop=False` 保留原forward、decoder及概率调度，以保留旧GPU输出；原full allocated37,997,219,328 B，**仍未达到20 GB**。同实例full→crop→full输出SHA和模式恢复已验证。2026-12-13 新增 `full_view_blocks=True`，CUDA 全视野不裁剪，十人验证峰值分配 17.31 GB、预留 19.04 GB，详见[复测](../../../validation/gpu3_1213/README.md)。完整时间分步、原型失败、权重/输入/源码SHA及复现见[本轮记录](../../../validation/smri_cpu/synth_fixes_20261004/README.md)。
-
-上一轮保存头信息修复与历史真实脑图仍见[功能说明](../../../docs/wmh_synthseg/README.md)及[上一轮CPU记录](../../../validation/smri_cpu_20261004/t2_seg/README.md)；新输出网格使用原版默认float32 NIfTI header，保留该修复。
+2026-12-14 在 H200 上用 FP32 卷积复测全视野分块实现，十人的硬标签均与原版逐体素相同。[逐人结果、耗时与显存记录](../../../validation/wmh_synthseg/README.md)对应当时的实测版本。

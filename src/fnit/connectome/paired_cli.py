@@ -67,10 +67,8 @@ def load_recon_options(path: str | Path | None) -> dict | None:
         base = path.parent
     if not isinstance(value, dict):
         raise ValueError("recon-options JSON must contain an object")
-    for field in ("weights_dir", "assets_dir", "native_bin_dir", "executable", "freesurfer_home"):
+    for field in ("weights_dir", "assets_dir", "native_bin_dir"):
         if value.get(field) is not None:
-            if field == "executable" and str(value[field]) == "recon-all":
-                continue
             candidate = Path(value[field]).expanduser()
             value[field] = str((base / candidate).resolve()
                                if not candidate.is_absolute() else candidate.resolve())

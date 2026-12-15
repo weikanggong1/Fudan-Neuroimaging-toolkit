@@ -20,7 +20,7 @@ tags. FreeSurfer's `mris_info` loads both Python outputs. The two real
 hemispheres each have one component; a separate synthetic surface with two
 equal-size disconnected components matched native byte for byte after the
 timestamp and retained the first component. Two
-[focused tests](test_extract_main_component_python.py) also cover the quad
+[focused tests](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/test_extract_main_component_python.py) also cover the quad
 split and tie rule.
 
 The chained Python `mri_pretess → mri_tessellate →

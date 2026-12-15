@@ -55,7 +55,7 @@ python -m validation.gems_h200.run --mode raw --subject sub-01 --data "$data_roo
 | `--mode` | `stage` 为默认模式，`raw` 为原始 T1 端到端模式。 |
 | `--subject` | 接受一个或多个标准受试者编号，省略时运行全部 10 人。 |
 | `--data` | [标准数据](../standard/README.md)的根目录，T1 位于 `sub-XX/ses-test/anat/sub-XX_ses-test_T1w.nii.gz`。 |
-| `--cases` | [独立原版评估](../subregions/ten_public_t1_20261002/run_official_subject.py)的 cases 根目录，逐人包含 `official/official_report.json`、`official/subjects/sub-XX/mri/` 和 `official/subregions/`。 |
+| `--cases` | [独立原版评估](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/subregions/ten_public_t1_20261002/run_official_subject.py)的 cases 根目录，逐人包含 `official/official_report.json`、`official/subjects/sub-XX/mri/` 和 `official/subregions/`。 |
 | `--subjects` | 可代替 `--cases` 复用已整理的 `subjects` 目录。每人要有 `binding.json`、上述 3 个 `mri` 文件和 `subregions`。原始报告中的系统配置不会进入绑定文件。 |
 | `--atlas-source` | 含 `average/{BrainstemSS,HippoSF,ThalamicNuclei}/atlas/` 的目录。先验证 [assets-v1](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/releases/tag/assets-v1) 目录、大小及 SHA-256 后生成 4 套图谱。 |
 | `--weights` | `raw` 需要 [固定清单](../standard/weights.txt) 的 5 个 SynthSeg 模型和标签文件。 |

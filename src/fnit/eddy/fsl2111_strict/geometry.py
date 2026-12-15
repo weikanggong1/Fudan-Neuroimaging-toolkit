@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 import numpy as np
@@ -96,17 +95,6 @@ def ec_field(params: torch.Tensor, basis: torch.Tensor) -> torch.Tensor:
     return torch.einsum("...k,kxyz->...xyz", params, basis)
 
 
-def hz_to_voxel_displacement(field_hz: torch.Tensor, pe_vector: torch.Tensor, readout: torch.Tensor) -> torch.Tensor:
-    """FSL acquisition convention: displacement in voxel units along PE vector."""
-    # pe_vector is (...,3), normally exactly one non-zero entry +/-1.
-    return field_hz[..., None, :, :, :] * (pe_vector * readout[..., None])[..., :, None, None, None]
-
-
-def voxel_to_mm_displacement(disp_vox: torch.Tensor, voxel_sizes) -> torch.Tensor:
-    s = torch.as_tensor(voxel_sizes, dtype=disp_vox.dtype, device=disp_vox.device)
-    return disp_vox * s.view(*([1] * (disp_vox.ndim - 4)), 3, 1, 1, 1)
-
-
 def jacobian_from_pe_displacement(disp_vox: torch.Tensor, pe_axis: int) -> torch.Tensor:
     """FSL scan-to-model cubic-spline field derivative at voxel centres."""
     d = disp_vox[..., pe_axis, :, :, :]
@@ -118,17 +106,6 @@ def jacobian_from_pe_displacement(disp_vox: torch.Tensor, pe_axis: int) -> torch
 def identity_grid(shape, device, dtype=torch.float32):
     axes = [torch.arange(n, device=device, dtype=dtype) for n in shape]
     return torch.stack(torch.meshgrid(*axes, indexing="ij"))
-
-
-def apply_affine_voxel(grid: torch.Tensor, M: torch.Tensor) -> torch.Tensor:
-    """Apply one/batched homogeneous matrix to a voxel grid."""
-    flat = grid.reshape(3, -1)
-    ones = torch.ones((1, flat.shape[1]), dtype=grid.dtype, device=grid.device)
-    h = torch.cat((flat, ones), 0)
-    if M.ndim == 2:
-        return (M @ h)[:3].reshape_as(grid)
-    out = torch.matmul(M, h.expand(M.shape[0], -1, -1))[:, :3]
-    return out.reshape(M.shape[0], 3, *grid.shape[1:])
 
 
 def fsl_linear_design(bvals: torch.Tensor, bvecs_n3: torch.Tensor) -> torch.Tensor:

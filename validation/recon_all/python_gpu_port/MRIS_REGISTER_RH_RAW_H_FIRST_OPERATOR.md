@@ -12,8 +12,8 @@ It does not validate a `-N 1` final surface as the default result.
 
 The [native capture](mris_register_rh_smoothwm_native_capture_control-host.json) and
 [full-array comparison](mris_register_rh_smoothwm_first_operator_control-host.json)
-are produced by the [read-only GDB capture](capture_mris_register_rh_smoothwm_normal.gdb)
-and [Python probe](probe_mris_register_rh_smoothwm_first_operator.py). The
+are produced by the [read-only GDB capture](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/capture_mris_register_rh_smoothwm_normal.gdb)
+and [Python probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_rh_smoothwm_first_operator.py). The
 remote arrays remain in
 `/data/workspaces/freesurfer_synth/work/reconall_python_gpu_20260925/mris_register_rh_raw_vertex_probe_20260926`.
 The capture and comparison source hashes are respectively

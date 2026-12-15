@@ -69,7 +69,7 @@ python validation/smri_cpu/recon_fixes_20261004/benchmark_full_registration.py \
 
 `--sphere/smoothwm/sulc/atlas` 为实际阶段输入；`--average-source` 是唯一切换的源码；`--output` 必须是新目录；`--threads` 固定 Torch、Numba 线程预算，Torch interop 为 1。诊断包装记录 108 次实际平均调用，保存完整注册表面及私密轨迹报告。
 
-[比较脚本](compare_full_registration.py)接收 `--runs` 和 `--report`：前者含 baseline/candidate/official 表面和相应队列 `record.json`，检查全部进程已成功后比较；后者保存报告。[绘图脚本](plot_full_registration.py)读取声明的真实表面和报告，不运行重建。原始 MRI、完整表面数组和私密路径不随仓库发布。
+[比较脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/compare_full_registration.py)接收 `--runs` 和 `--report`：前者含 baseline/candidate/official 表面和相应队列 `record.json`，检查全部进程已成功后比较；后者保存报告。[绘图脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/plot_full_registration.py)读取声明的真实表面和报告，不运行重建。原始 MRI、完整表面数组和私密路径不随仓库发布。
 
 ## 4. 官方命令
 

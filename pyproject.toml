@@ -32,7 +32,6 @@ Documentation = "https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit#read
 [project.optional-dependencies]
 bwas-visualization = ["pyvista>=0.49,<0.50", "vtk>=9.5,<10"]
 recon-all-python-stages = ["numba>=0.59", "tifffile>=2023.7", "imagecodecs>=2024.12.30", "nvidia-ml-py==13.580.82"]
-connectome-legacy = ["surfa==0.6.3"]
 
 [project.scripts]
 FNIT_fslmaths = "fnit.api_cli:FNIT_fslmaths"
@@ -115,10 +114,6 @@ fnit = [
   "_release_asset_catalog.json",
   "_space_cbig_neighbors.npz",
   "connectome/atlas_manifest.json",
-  "_vendor_fsl/*.md",
-  "_vendor_fsl/*.json",
-  "_vendor_fsl/sources/**/*",
-  "_vendor_fsl/sources/**/.*",
   "applywarp/*.md",
   "convertwarp/*.md",
   "invwarp/*.md",
@@ -134,7 +129,6 @@ fnit = [
   "wmh_synthseg/*.md",
   "synthsr/*.md",
   "fast/*.md",
-  "fast/upstream_fast4/*",
   "fast_vbm/*.md",
   "recon_all/*.md",
   "recon_all/*.cpp",  # FNIT 自有可选 CPU 平均内核；CUDA 不加载
@@ -164,5 +158,5 @@ fnit = [
   "dmri_pipeline/assets/*.cnf",
 ]
 
-[tool.setuptools.exclude-package-data]
-fnit = ["_vendor_fsl/sources/mmorf-0.3.2/*", "_vendor_fsl/sources/mmorf-0.3.2/**/*"]
+[tool.setuptools.data-files]
+"share/fnit/licenses/fsl" = ["licenses/fsl/README.md", "licenses/fsl/manifest.json", "licenses/fsl/original-sources.tar.xz"]

@@ -17,8 +17,7 @@ from ..eddy import TorchEDDY
 from ..eddy.ukb import prepare_ukb_eddy
 from ..topup.ukb import run_ukb_topup
 from .freesurfer_subject import FreeSurferSubject
-from .recon_backend import (file_fingerprint, inspect_recon_subject,
-                            prepare_recon_subject, validate_recon_configuration)
+from .recon_backend import file_fingerprint, prepare_recon_subject, validate_recon_configuration
 from .input_protection import recon_resource_paths, validate_bids_preparation_inputs
 
 
@@ -119,15 +118,6 @@ def _record(state: Path, fingerprint: dict, outputs: tuple[Path, ...] | None = N
         temporary.replace(state)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def _recon_complete(directory: Path) -> bool:
-    """Read-only usable anatomy check; a filename alone is not completion."""
-    try:
-        inspect_recon_subject(directory)
-        return True
-    except (OSError, ValueError):
-        return False
 
 
 def prepare_bids_connectome(

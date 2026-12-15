@@ -8,7 +8,7 @@ CPU 有序平均的每轮只读旧梯度、写新梯度，轮间必须同步。�
 
 ## 2. Python、输入与输出
 
-[persistent_average_adapter.py](persistent_average_adapter.py) 是完整阶段的诊断适配器：加载冻结生产模块，只替换其 CPU NumPy 平均函数。它不注册为产品入口。
+[persistent_average_adapter.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/persistent_average_adapter.py) 是完整阶段的诊断适配器：加载冻结生产模块，只替换其 CPU NumPy 平均函数。它不注册为产品入口。
 
 ```python
 import os
@@ -75,9 +75,9 @@ python benchmark_persistent_average.py \
   --output /data/pilot/operator --threads 8
 ```
 
-`--sphere/smoothwm` 为同一有序完整表面；`--compiler` 是可执行编译器；`--cpp-source` 指向[自有源文件](persistent_average_prototype.cpp)；`--output` 必须是新目录；`--threads` 设置同 CPU 预算及显式 OpenMP 线程组。Eigen 由该 prefix 的其他矩阵诊断使用，本算子不需要 Eigen 头文件。
+`--sphere/smoothwm` 为同一有序完整表面；`--compiler` 是可执行编译器；`--cpp-source` 指向[自有源文件](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/persistent_average_prototype.cpp)；`--output` 必须是新目录；`--threads` 设置同 CPU 预算及显式 OpenMP 线程组。Eigen 由该 prefix 的其他矩阵诊断使用，本算子不需要 Eigen 头文件。
 
-编译固定 `-O3 -std=c++17 -ffp-contract=off -fno-fast-math -fopenmp -fPIC -shared`。C++ 库和完整梯度不提交仓库；报告保存 compiler、source、worker、gradient 和输入 SHA，以及运行库名称。完整阶段沿用 [benchmark_full_registration.py](benchmark_full_registration.py)，用 `--average-source persistent_average_adapter.py` 切换；[比较器](compare_persistent_registration.py)核对已成功保存的私密结果，公开报告见下节。
+编译固定 `-O3 -std=c++17 -ffp-contract=off -fno-fast-math -fopenmp -fPIC -shared`。C++ 库和完整梯度不提交仓库；报告保存 compiler、source、worker、gradient 和输入 SHA，以及运行库名称。完整阶段沿用 [benchmark_full_registration.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/benchmark_full_registration.py)，用 `--average-source persistent_average_adapter.py` 切换；[比较器](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/recon_fixes_20261004/compare_persistent_registration.py)核对已成功保存的私密结果，公开报告见下节。
 
 ## 4. 原软件对应
 

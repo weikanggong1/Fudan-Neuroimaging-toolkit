@@ -13,7 +13,7 @@ made real changes to `wm.seg.mgz`: 1,453 entorhinal voxels and 598 ACJ
 voxels. The `brain.finalsurfs.mgz` replay was idempotent because those values
 had already been edited by the official run. See the
 [report](wm_edits_cpu_report.json) and
-[probe](experimental/wm_edits_probe.py).
+[probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/wm_edits_probe.py).
 
 The combined `mri_edit_wm_with_aseg` call after `mri_segment` now has a
 fixed-input Python/Numba CPU replay with zero voxel mismatches against a fresh

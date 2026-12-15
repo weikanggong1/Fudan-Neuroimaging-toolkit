@@ -203,11 +203,9 @@ class UNet3D(nn.Module):
             for i in range(num_levels - 1)
         )
         self.final_conv = nn.Conv3d(features[0], out_channels, 1)
-        self._memory_efficient_inference = True
+        self._block_full_view = False
 
     def forward(self, x):
-        if x.device.type == 'cuda' and not self._memory_efficient_inference:
-            return self._original_forward(x)
         encoded = []
         for encoder in self.encoders:
             x = encoder(x)
@@ -253,14 +251,4 @@ class UNet3D(nn.Module):
                             # unchanged following Conv3d chooses its workspace.
                             with torch.cuda.device(x.device):
                                 torch.cuda.empty_cache()
-        return self.final_conv(x)
-
-    def _original_forward(self, x):
-        """Preserve established CUDA full-view execution and workspace choice."""
-        encoded = []
-        for encoder in self.encoders:
-            x = encoder(x)
-            encoded.insert(0, x)
-        for decoder, skip in zip(self.decoders, encoded[1:]):
-            x = decoder(skip, x)
         return self.final_conv(x)

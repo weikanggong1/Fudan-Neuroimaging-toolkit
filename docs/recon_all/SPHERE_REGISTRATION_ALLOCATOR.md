@@ -168,8 +168,8 @@ mris_register -curv \
 
 ## 7．参考文献与源码
 
-- [FNIT完整球面配准入口](../../src/fnit/recon_all/mris_register_run.py)、[已有有序GPU平均](../../src/fnit/recon_all/mris_register_average_gpu.py)、[复现脚本](../../validation/recon_all/python_gpu_port/benchmark_registration_allocator.py)。
-- [已初始化CUDA父进程合同](../../validation/recon_all/python_gpu_port/check_hemisphere_cache_live_cuda.py)、[冻结机器报告](../../validation/recon_all/optimizations/20261009_registration_allocator/reports/a100_sub06lh_v2/README.md)。
+- [FNIT完整球面配准入口](../../src/fnit/recon_all/mris_register_run.py)、[已有有序GPU平均](../../src/fnit/recon_all/mris_register_average_gpu.py)、[复现脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/benchmark_registration_allocator.py)。
+- [已初始化CUDA父进程合同](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/check_hemisphere_cache_live_cuda.py)、[冻结机器报告](../../validation/recon_all/optimizations/20261009_registration_allocator/reports/a100_sub06lh_v2/README.md)。
 - [FreeSurfer固定源码](https://github.com/freesurfer/freesurfer/tree/d932c45b7941662ea380a05efef580568b98d41a)、[mris_register](https://github.com/freesurfer/freesurfer/blob/d932c45b7941662ea380a05efef580568b98d41a/mris_register/mris_register.cpp)。
 - Fischl B, Sereno MI, Tootell RBH, Dale AM. High-resolution intersubject averaging and a coordinate system for the cortical surface. *Human Brain Mapping*. 1999;8:272–284.
 - [PyTorch CUDA内存管理](https://pytorch.org/docs/stable/notes/cuda.html#cuda-memory-management)、[PyTorch2.5.1 allocator源码](https://github.com/pytorch/pytorch/blob/v2.5.1/c10/cuda/CUDACachingAllocator.cpp)。

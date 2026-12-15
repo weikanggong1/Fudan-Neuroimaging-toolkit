@@ -34,7 +34,7 @@ v2复用原mapper的`configuration/completed_case/verify_manifest_contract/refer
 
 v2初版源码SHA `bc2961583a544c7ad28a69c54bfc857be2f6bd288eb26abf8c97168c6e371f24`。六项stdlib metadata回归通过：raw父目录、selected actual job、resolved官方producer双向拒绝；缺explicit mapper拒绝；嵌套config/source及required-output mutation拒绝；curator统计stub中source变化在终结检查被拒绝且不生成final_report。它们不是科学benchmark。
 
-[旧两项缺口复现](../../validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/fnit-task04-final-reader-review-tests-v1.json)与[旧冻结源码](../../validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/frozen_v1_tool.py)保持原SHA绑定。实际[compute-a-10 v9 import核验](../../validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/actual_v9_imports.json)确认原helper SHA，未导入FNIT或torch，无GPU/MRI action。完整20链资格与official新map审计已实际完成，完整证据见最终结果。
+[旧两项缺口复现](../../validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/fnit-task04-final-reader-review-tests-v1.json)与[旧冻结源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/frozen_v1_tool.py)保持原SHA绑定。实际[compute-a-10 v9 import核验](../../validation/connectome/tenraw_20261002/task_04_final_raw_matrix_preparation_v2/actual_v9_imports.json)确认原helper SHA，未导入FNIT或torch，无GPU/MRI action。完整20链资格与official新map审计已实际完成，完整证据见最终结果。
 
 ## 7. 版本与后续
 

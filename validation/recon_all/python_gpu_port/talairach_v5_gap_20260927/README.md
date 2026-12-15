@@ -4,7 +4,7 @@ This read-only audit uses the v5 FNIT prefix replay of
 examples/data/sub-01_T1w.nii.gz (SHA-256
 f20410a4efd8e6a05cd04d55730a4a5492ecf9ad1b234fe0fd4661e448270c6a)
 and its completed unmodified FreeSurfer 8.2 reconstruction on accelerator-a-1.
-The [probe](probe.py) compares saved outputs; it runs no model and changes
+The [probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/talairach_v5_gap_20260927/probe.py) compares saved outputs; it runs no model and changes
 neither subject. [report.json](report.json) records hashes and numbers.
 The v5 subject was a downstream prefix replay, not a new completed
 T1-to-all-outputs reconstruction.

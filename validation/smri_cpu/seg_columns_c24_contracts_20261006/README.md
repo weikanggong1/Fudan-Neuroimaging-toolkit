@@ -57,7 +57,7 @@ with torch.no_grad(), torch.backends.mkldnn.flags(enabled=False):
 
 ## 3. 命令、资源与执行边界
 
-原派发命令对应 [冻结队列](../seg_columns_c24_prepare_20261006/run_prepared.py)：
+原派发命令对应 [冻结队列](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/smri_cpu/seg_columns_c24_prepare_20261006/run_prepared.py)：
 
 ```bash
 python run_prepared.py   --root /data/fnit   --workspace /data/fnit/workspaces/smri_cpu_20261004/remaining_20261006/seg-columns-c24-contract-v1   --run /data/fnit/runs/smri_cpu_20261004/remaining_20261006/seg-columns-c24-contract-v1   --approved-contracts

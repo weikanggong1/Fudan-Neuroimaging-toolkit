@@ -67,4 +67,4 @@ was 0.00012255, and the maximum displacement across eight input-grid corners
 was 0.0004203 mm. Its determinant gives eTIV 1,310,267.038702 mm³ versus
 1,310,266.552537 mm³ officially (absolute difference 0.486165 mm³). See
 [the transform report](connected_talairach_voxel_lta_20260926.json) and
-[replay comparator](experimental/compare_talairach_voxel_lta.py). The updated one-call API has been rerun from a new empty subject folder on accelerator-a-1; its SynthStrip inference took 9.80 s and reproduced the official voxel data. The earlier CPU voxel-LTA comparison above remains a separate historical replay.
+[replay comparator](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/experimental/compare_talairach_voxel_lta.py). The updated one-call API has been rerun from a new empty subject folder on accelerator-a-1; its SynthStrip inference took 9.80 s and reproduced the official voxel data. The earlier CPU voxel-LTA comparison above remains a separate historical replay.

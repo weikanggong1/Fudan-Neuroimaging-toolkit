@@ -20,7 +20,7 @@ reference was `reconall_benchmark_pair_ac_20260924/official_subjects/a_official`
 Both derive from the same T1, SHA-256
 `f20410a4efd8e6a05cd04d55730a4a5492ecf9ad1b234fe0fd4661e448270c6a`.
 The full [machine report](report.json), [timing](time.txt), [exit status](status.txt),
-[executed script](../probe_post_cc_chain.py), and [source hashes](source.sha256)
+[executed script](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/native_cpp_conda_20260927/probe_post_cc_chain.py), and [source hashes](source.sha256)
 are archived here. The first scratch attempt computed the ribbon but failed to
 serialize a NumPy integer in its JSON report ([traceback](initial_probe_error.log));
 the corrected probe ran from a fresh scratch directory and exited 0. This did not edit the E2E subject.

@@ -458,7 +458,7 @@ def fMRISurface_pipeline(
     Missing volume is computed automatically; partial or invalid volume is
     rejected without changing it. ``volume_options`` configures the existing
     volume API while the selected BIDS run, T1w and device remain fixed.
-    ``recon_all_backend`` selects ``fnit``, ``freesurfer`` or ``provided``;
+    ``recon_all_backend`` selects ``fnit`` or ``provided``;
     omission selects provided when recon_all is passed, otherwise FNIT.
     ``recon_all`` remains a read-only input, and ``recon_all_output_dir``
     stores a generated reconstruction with validated reuse provenance.
@@ -487,8 +487,8 @@ def fMRISurface_pipeline(
     if signal not in ("preproc", "clean"):
         raise ValueError("signal must be 'preproc' or 'clean'")
     selected_backend = recon_all_backend or ("provided" if recon_all is not None else "fnit")
-    if selected_backend not in ("fnit", "freesurfer", "provided"):
-        raise ValueError("recon_all_backend must be 'fnit', 'freesurfer' or 'provided'")
+    if selected_backend not in ("fnit", "provided"):
+        raise ValueError("recon_all_backend must be 'fnit' or 'provided'")
     if selected_backend == "provided" and recon_all is None:
         raise ValueError("provided reconstruction requires recon_all input")
     if selected_backend != "provided" and recon_all is not None:

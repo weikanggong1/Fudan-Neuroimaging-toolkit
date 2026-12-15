@@ -21,7 +21,7 @@ coordinate error 0 mm. It starts from the previously verified exact Python
 22.51, 18.25, 6.91, 0.008 and 0.55 s respectively in that shared-host CPU run;
 these exclude file I/O and are not a native speed ratio.
 
-The [continuous probe](probe_mris_register_sno2_epoch.py) retains its own
+The [continuous probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_sno2_epoch.py) retains its own
 coordinates between updates and reads native snapshots only for comparison.
 The sigma-4, 2, 1 and 0.5 normal smoothwm passes match **all 45 saved
 `debug0057`–`debug0101` surfaces**, 106,622/106,622 ordered vertices and all
@@ -59,7 +59,7 @@ The first continuation reports evaluated reloaded native vertices as
 float64 because that is the `nibabel` reader default. Their
 `native_reference_sse` fields therefore do **not** measure the float32
 registration objective and should not be compared with the native log.
-The [corrected probe](probe_mris_register_sno2_epoch.py) casts reference
+The [corrected probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_sno2_epoch.py) casts reference
 vertices to float32. Without rerunning the exact 45-step geometry, the
 [hash-linked score audit](mris_register_lh_default_epoch0057_0101_selected_score_audit_control-host.json)
 compares each selected float32 trial SSE with the
@@ -99,7 +99,7 @@ triangles after `debug0107`. The new
 uses ordered one-ring neighbors, source-order double accumulation of vertex
 displacements, float32 stored updates, radial projection, and the native
 marked-neighborhood and stopping rules. The
-[replay probe](probe_mris_register_overlap.py) starts from the frozen native
+[replay probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/probe_mris_register_overlap.py) starts from the frozen native
 `debug0107` and compares every iteration to the native log. On accelerator-a-1,
 **all 102 negative-triangle counts matched**, the final count was zero, and
 the final sphere matched the official `lh.sphere.reg` at **106,622/106,622

@@ -232,7 +232,7 @@ FNIT相对官方的精度、耗时和MRtrix重复范围结论见[十例实际比
 
 CON10实际complete首次执行13条官方命令，全部exit0；FLIRT为9.345秒，全部命令合计15.538秒，entry为39.508秒。此次只读核验重新检查14个fresh FS文件、27个prepare输出、20个complete输出和四个实际消费的官方DWI文件SHA。corrected DWI为`96×96×60×102`，八atlas均为`96×96×60`完整网格，最大affine差`4.27e-14`，标签为合法整数，nodes索引连续。两套Glasser分别在体积中出现374/412个正节点，仍保留376/414行节点定义；缺席节点不改变矩阵维度。
 
-本次整体来源核验共139个唯一文件、463,321,306字节，CPU只读耗时1.272秒。它重新核对十例不可变报告/合同，并额外读取CON10影像；未重跑旧九例矩阵读回。原最终map已记录各例保存文件审核，CON11另有[独立完成审计](../../validation/connectome/tenraw_20261002/anatomy_CON11_explicit_followon_v1/compact_completed_handoff.json)。[只读核验源码](../../validation/connectome/raw10_official_anatomy_DWI_20261003/audit_actual10_completion_readonly.py)的执行SHA保存在新JSON中。
+本次整体来源核验共139个唯一文件、463,321,306字节，CPU只读耗时1.272秒。它重新核对十例不可变报告/合同，并额外读取CON10影像；未重跑旧九例矩阵读回。原最终map已记录各例保存文件审核，CON11另有[独立完成审计](../../validation/connectome/tenraw_20261002/anatomy_CON11_explicit_followon_v1/compact_completed_handoff.json)。[只读核验源码](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/raw10_official_anatomy_DWI_20261003/audit_actual10_completion_readonly.py)的执行SHA保存在新JSON中。
 
 CON11的新官方rawprep、建模、解剖及五次参照均使用实际新来源，旧CON11目录未补写或建立输入别名。复用已经核验的27个结构准备输出；新解剖worker entry为27.342秒，调度wall为30.979秒，五次参照worker为491.855秒。原`cb06c0ca`解剖worker及`0c6191ec`追踪worker字节和参数不变；160个矩阵SHA/shape/finite和40个节点表的独立审计通过。完整路径、配置/源码SHA、PID/start ticks、启动与完成报告见[CON11明确来源与交接](../../validation/connectome/tenraw_20261002/anatomy_CON11_explicit_followon_v1/README_v3.md)。
 

@@ -20,7 +20,7 @@
 
 ## 3. 执行和验收
 
-可复用脚本为 [run_backend.py](run_backend.py)。许可证只检查可读性并通过环境供官方程序使用，不读取、复制或输出其内容。
+可复用脚本为 [run_backend.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/paired_generated_official_20261003/run_backend.py)。许可证只检查可读性并通过环境供官方程序使用，不读取、复制或输出其内容。
 
 ```bash
 FNIT_SOURCE_DIR=/path/to/frozen/source
@@ -64,7 +64,7 @@ PYTHONPATH="$FNIT_SOURCE_DIR/src" CUDA_VISIBLE_DEVICES='' \
 
 ## 5. 完成后的同源官方结果比较
 
-[compare_official.py](compare_official.py) 使用项目已有的 `tools/reference/compare_freesurfer_recon_outputs.py`，只读取两份完成的官方 subject。它在本次真实新目录重建成功、第二次调用跳过且 subject 全部文件不变之后执行，CPU计时7.55368秒。实际摘要见 [comparison_complete.public.json](comparison_complete.public.json)。读取的七个科学文件必须匹配各自完成记录中的SHA，比较期间再次核对文件未变。
+[compare_official.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/connectome/paired_generated_official_20261003/compare_official.py) 使用项目已有的 `tools/reference/compare_freesurfer_recon_outputs.py`，只读取两份完成的官方 subject。它在本次真实新目录重建成功、第二次调用跳过且 subject 全部文件不变之后执行，CPU计时7.55368秒。实际摘要见 [comparison_complete.public.json](comparison_complete.public.json)。读取的七个科学文件必须匹配各自完成记录中的SHA，比较期间再次核对文件未变。
 
 私有记录先验证两次官方运行的原始 T1 内容相同。比较读取 `brain.mgz`、`aparc+aseg.mgz`、`ribbon.mgz` 和双半球 `white`、`pial`：先检查 volume 网格，再计算体素误差和 label XOR；只有顶点数与有序面索引一致时才计算对应顶点距离。全过程不重采样，不启动 GPU，不修改任一 subject。公开摘要只保存数值，完整影像哈希、文件路径及同源证明保留在服务器。
 

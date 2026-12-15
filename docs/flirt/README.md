@@ -236,7 +236,7 @@ CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；该次文档基线 ma
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `flirt-2111.2/flirt.cc`](../../src/fnit/_vendor_fsl/sources/flirt-2111.2/flirt.cc)；[FNIT `flirt/standalone.py`](../../src/fnit/flirt/standalone.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../src/fnit/_vendor_fsl/manifest.json)。
+源码位置：[原软件 `flirt-2111.2/flirt.cc`](https://git.fmrib.ox.ac.uk/fsl/flirt/-/blob/5036b4620ea97db0050f2dc132fbb331dbba060c/flirt.cc)；[FNIT `flirt/standalone.py`](../../src/fnit/flirt/standalone.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 代码改写沿用 [FSL 6.0 非商业许可证](../../licenses/FSL-6.0.txt)，完整来源与再分发要求见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

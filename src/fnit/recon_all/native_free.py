@@ -1939,8 +1939,8 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     validate_n4_execution(n4_backend=n4_backend, n4_execution=n4_execution, device=device)
     _validate_input_execution(input_execution, n4_backend=n4_backend,
                               n4_execution=n4_execution, device=device, threads=threads)
-    if backend not in {"native", "python", "python-gpu"}:
-        raise ValueError("backend must be native, python or python-gpu")
+    if backend not in {"native", "python"}:
+        raise ValueError("backend must be native or python")
     if topology_backend not in {"native", "python", "python-ga"}:
         raise ValueError("topology_backend must be native, python or python-ga")
     _validate_topology_finish_backend(topology_finish_backend,
@@ -2009,13 +2009,6 @@ def _run_recon_all_python(t1: str | Path, subject_dir: str | Path,
         raise ValueError("sphere_normals_backend must be numba or torch")
     if sphere_normals_backend == "torch" and not str(device).startswith("cuda"):
         raise ValueError("sphere_normals_backend='torch' requires an explicit CUDA device")
-    if backend == "python-gpu":
-        # Fail before validating/creating subject output and, critically,
-        # before resolving any Conda native binary.  The capability report is
-        # machine-readable so each blocked stage can be migrated and tested
-        # independently rather than silently falling back to C++.
-        from .python_gpu_profile import require_complete
-        require_complete(device=device)
     started = time.perf_counter()
     from .input_n4_chain import require_n4_runtime_dependencies
     n4_dependencies = require_n4_runtime_dependencies(n4_backend=n4_backend)
@@ -2777,9 +2770,8 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     python；显式python-ga使用完整自有GA及最终orig门，按半球线程预算
     执行，保留原域缺陷标签及WM写出头，不重复remesh。数字拓扑不同于FS GA，严格复现、
     整体指标等效和整例墙钟须独立评估，不能仅凭无外程认定验收。
-    backend=native 使用当前已验证的混合 FNIT/Conda 对照；backend=python-gpu
-    是严格纯 Python/CUDA profile，若仍有未完成阶段会在创建输出前抛出结构化
-    PurePythonGpuUnavailable，不回退到原生程序。native_optimizations=auto在CUDA使用已有Torch GCA评分+Python EM，CPU
+    backend=native 使用经验证的混合 FNIT/Conda 实现。
+    native_optimizations=auto在CUDA使用已有Torch GCA评分+Python EM，CPU
     按原生产物能力选择缓存；white选择专用快速程序，pial保留原生。
     original固定原始原生实现。Torch GCA与原生仍有既有数值差异，单列报告。
     n4_backend默认native，torch使用完整N4，simpleitk使用通用Python库；n4_execution默认in-process，
@@ -2850,6 +2842,8 @@ def run_recon_all_python(t1: str | Path, subject_dir: str | Path,
     阶段间异常可能没有完成内部 total_seconds；此时仍记录完整公开耗时，
     差值为 None，并在 scope 中注明内部计时尚未完成，不推算缺失时间。
     """
+    if backend not in ("native", "python", "mesh"):
+        raise ValueError("backend must be native, python or mesh")
     tick = time.perf_counter()
     runner = _run_recon_all_python
     if backend == "mesh":
@@ -3084,9 +3078,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="native mri_label2vol or FNIT PyTorch exact voxel projection; colors differ")
     parser.add_argument("--sphere-normals-backend", choices=("numba", "torch"), default="numba",
                         help="ordered sphere normals on CPU or explicit CUDA; remaining solver unchanged")
-    parser.add_argument("--backend", choices=("native", "python", "python-gpu", "mesh"), default="native",
+    parser.add_argument("--backend", choices=("native", "python", "mesh"), default="native",
                         help="mesh: single-GPU learned surfaces, 261 outputs, no genetic search; "
-                             "python: complete own Python candidate including digital topology, CPU kernels allowed; native: mixed benchmark control; python-gpu: legacy strict CUDA capability diagnostic")
+                             "python: complete own Python candidate including digital topology, CPU kernels allowed; native: mixed benchmark control")
     parser.add_argument("--profile-stages", action="store_true",
                         help="record CUDA synchronization and parent/child CPU time")
     parser.add_argument("--cuda-allocator-cache", choices=("auto", "enabled", "disabled"),

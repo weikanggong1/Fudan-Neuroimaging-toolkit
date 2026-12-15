@@ -23,7 +23,7 @@ FNIT's Python [initial surface chain](../../../../src/fnit/recon_all/initial_sur
 on separately saved candidate `filled`/`norm` from this T1; they were all
 ordered-coordinate/face exact against official before topology repair.
 
-The new [candidate topology probe](probe_candidate_topology.py) links the
+The new [candidate topology probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/white_connected_prefix_20260927/probe_candidate_topology.py) links the
 v5 candidate **`brain`, `wm`, `filled`, and `norm`** into a new scratch
 subject. It refuses any of their resolved paths under the official
 subject. All four have 0/16,777,216 differing voxels and affine difference
@@ -35,7 +35,7 @@ comparisons. `orig.premesh` and `orig` were exact. In this scratch subject,
 `wm`, `aseg.presurf`, `brain.finalsurfs`, `mca-dura`, and `vsinus` are
 candidate outputs as well.
 
-The [placement probe](probe_candidate_place.py) then runs Python gray/white
+The [placement probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/white_connected_prefix_20260927/probe_candidate_place.py) then runs Python gray/white
 thresholds and Conda `mris_place_surface --white` on that new `orig`,
 followed by Python three-pass CPU smoothing. The [full LH paired report](candidate_full_lh_report.json)
 records each input/output realpath and SHA-256, per-surface ordered
@@ -100,12 +100,12 @@ which inputs were checked.
 
 ## Reproduce the checks
 
-Run the [candidate topology probe](probe_candidate_topology.py) with an
+Run the [candidate topology probe](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/white_connected_prefix_20260927/probe_candidate_topology.py) with an
 empty scratch subject, v5 MRI directory, candidate auxiliary subject,
 saved FNIT initial surface subject, official comparison subject, patched
 Conda `mris_fix_topology_fnit`, external data assets, and output JSON.
 It writes the candidate MRI manifest and stops before placement if the
-first topology surface differs. Then run [candidate placement](probe_candidate_place.py)
+first topology surface differs. Then run [candidate placement](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/white_connected_prefix_20260927/probe_candidate_place.py)
 with that subject, Conda `mris_place_surface`, assets, and timing JSON.
 Finally use the saved-output comparator:
 

@@ -8,7 +8,7 @@ v1 先因头信息表示守卫错误退出，采样/投影/RHS调用全部0；�
 
 ## 2. Python调用、输入和输出
 
-[候选函数](v2/source/projection_adapter.py) `signed_axis_division(raw, moving_fsl2vox, voxel_sizes, axis_signs)` 属于 validation 私有控制，没有新增 FNIT 公共API。
+[候选函数](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_projection_control_20261006/v2/source/projection_adapter.py) `signed_axis_division(raw, moving_fsl2vox, voxel_sizes, axis_signs)` 属于 validation 私有控制，没有新增 FNIT 公共API。
 
 ```python
 import torch
@@ -39,7 +39,7 @@ with torch.no_grad():
 
 ## 3. CLI与真实执行边界
 
-[实际runner](v2/source/run_projection.sh)、[worker](v2/source/projection_control.py)、[controller](v2/source/lifecycle_projection.py)。v2 leaf `fnirt-rhs-projection-control-v2` 已有结果，controller拒绝再次enqueue：
+[实际runner](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_projection_control_20261006/v2/source/run_projection.sh)、[worker](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_projection_control_20261006/v2/source/projection_control.py)、[controller](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/fnirt_cpu_rhs_projection_control_20261006/v2/source/lifecycle_projection.py)。v2 leaf `fnirt-rhs-projection-control-v2` 已有结果，controller拒绝再次enqueue：
 
 ```bash
 # 当时独立批准的一次派发；已有结果不可复用这个命令重跑。

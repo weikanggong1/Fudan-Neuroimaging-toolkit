@@ -61,4 +61,4 @@ wheel安装检查没有对应FreeSurfer阶段命令。本次没有生成官方MR
 - [项目依赖和入口](../../../../pyproject.toml)、[构建脚本](../../../../setup.py)。
 - [独立SimpleITK N4](../../../../docs/recon_all/N4_SIMPLEITK.md)。
 - [完整自有Python流程和整例状态](../../../../docs/recon_all/PYTHON_SURFACE_PIPELINE.md)。
-- [复现脚本](run_wheel_checks.py)。此脚本复用FNIT现有模块，不引入原版阶段程序。
+- [复现脚本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_python_wheel_independent/run_wheel_checks.py)。此脚本复用FNIT现有模块，不引入原版阶段程序。

@@ -31,13 +31,13 @@ ABBA API 中位数为 1472.790529→111.653410 s，观察比 13.190735 倍。每
 
 最初两个 shell launcher 的 `printf` 格式转义错误，导致外层退出标记为空，原文件未改写。外层退出码标为未捕获；五个完整阶段的真实 `Popen.returncode` 都是 0，summary 和只读评价也确实完成。后续 launcher 以 SSH stdin 传完整脚本并正确引用格式；不能回填旧退出码或重标旧墙钟。
 
-v1 完整 white 驱动 SHA `1afcb5df8fe7d47e14c0d422580c2c399c2d6fd1627dd364daf4394949bd1732`；[冻结复现副本](provenance/benchmark_final_white_v1.py)。评价 SHA `c9c99386b1a94b7aa86ff59b6401d6cacf2a220b9ebbcbde57bf99205259c35e`；[冻结副本](provenance/evaluate_final_white_v1.py)。这些是当前收据所需的只读参考，不是第二套生产实现。
+v1 完整 white 驱动 SHA `1afcb5df8fe7d47e14c0d422580c2c399c2d6fd1627dd364daf4394949bd1732`；[冻结复现副本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_surface_allocator/provenance/benchmark_final_white_v1.py)。评价 SHA `c9c99386b1a94b7aa86ff59b6401d6cacf2a220b9ebbcbde57bf99205259c35e`；[冻结副本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_surface_allocator/provenance/evaluate_final_white_v1.py)。这些是当前收据所需的只读参考，不是第二套生产实现。
 
 ## pial 失败与已完成的隔离参考
 
 [pial v2 失败收据](reports_v1/pial_failed_v2/summary.private.json)来自完整四轮 47 步后的残余相交拒绝。没有写 pial.T1，子进程墙钟 254.506 s 不能用于成功提速；父初始化 API 按失败保护没有运行。47 步 SHA 与所有判定保存在[轨迹](reports_v1/pial_failed_v2/01-cli-enabled/accepted-trace.private.json)。失败时该 v2 工具没有保留 allocated/reserved，仍为未知；不能用后来工具补测数值冒充原值。
 
-[冻结 v2 驱动](provenance/benchmark_pial_v2.py) SHA `e15454ff1951a2f49ba8cfc398e61fcb0efedff4ea1fa017808f18ddbb64766a`。v3 实际驱动 SHA `c45bbe5769e8e6ec0ddfeeebf5eebd3cb9a64058a13f9ce565aac77e50671d65`，[冻结副本](provenance/benchmark_pial_v3.py)保留。v3 47 步的所有坐标 SHA 和试步判定与 v2 相同；[只读清理记录](reports_v3/pial_cleanup_v3/01-cli-enabled/cleanup.private.json)显示 415→32 面停滞，源门继续拒绝写出。失败 API 经过 245.518 s，不是成功耗时；本次 Torch peak allocated/reserved 为 689,376,256 / 2,650,800,128 字节，不能回填 v2。
+[冻结 v2 驱动](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_surface_allocator/provenance/benchmark_pial_v2.py) SHA `e15454ff1951a2f49ba8cfc398e61fcb0efedff4ea1fa017808f18ddbb64766a`。v3 实际驱动 SHA `c45bbe5769e8e6ec0ddfeeebf5eebd3cb9a64058a13f9ce565aac77e50671d65`，[冻结副本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_surface_allocator/provenance/benchmark_pial_v3.py)保留。v3 47 步的所有坐标 SHA 和试步判定与 v2 相同；[只读清理记录](reports_v3/pial_cleanup_v3/01-cli-enabled/cleanup.private.json)显示 415→32 面停滞，源门继续拒绝写出。失败 API 经过 245.518 s，不是成功耗时；本次 Torch peak allocated/reserved 为 689,376,256 / 2,650,800,128 字节，不能回填 v2。
 
 [两次隔离固定源码参考](reports_v3/pial_reference_v3/summary.private.json)均退出 0，完整优化器 164.174/162.559 s，fresh exec 164.252/162.666 s；均为 95,045 顶点、190,086 面。参考重复坐标完全相同，但原生写出也保留 32 个相交面、35 个标记顶点。[失败终态只读对照](reports_v3/pial_cleanup_v3/evaluation-cleanup.private.json)确认 Python 清理返回坐标与两次参考逐元素一致，有序面相同，mean/P99/max 距离均为 0，列出残余 32 面索引。原生文件差异仅为创建时间注释，注释之后全部字节相同。这不能用来宣布网格质量、pial 或整体指标等效通过，也不能归因缓存。
 

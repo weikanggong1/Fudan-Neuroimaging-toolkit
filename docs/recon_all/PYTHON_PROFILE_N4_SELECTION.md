@@ -133,7 +133,7 @@ python -m fnit.recon_all.input_n4_chain \
 
 `--t1` 是公开原始三维 T1；输出被试目录不存在或为空；资源提前核验；`--report` 是新 JSON。当前完整 benchmark 的 `--n4-backend` 缺省仍是 `native`，不是 `torch`；独立 Python profile 将该历史缺省映射为 SimpleITK。显式 Torch 在 API、CLI、batch 和 benchmark 中原样保留；共享接线的契约与安装收据独立报告，本页前次24项 helper 测试不覆盖这些新增调用点。
 
-复现本次只读审核使用 [build_audit.py](../../validation/recon_all/optimizations/20261010_python_profile_n4_selection/build_audit.py) 的具名参数 `--repository`、`--output`；输出目录必须是新路径，避免覆盖已有证据。
+复现本次只读审核使用 [build_audit.py](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/optimizations/20261010_python_profile_n4_selection/build_audit.py) 的具名参数 `--repository`、`--output`；输出目录必须是新路径，避免覆盖已有证据。
 
 ## 4．原软件调用
 

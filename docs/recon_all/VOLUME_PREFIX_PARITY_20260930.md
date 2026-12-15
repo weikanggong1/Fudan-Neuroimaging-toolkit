@@ -1,6 +1,6 @@
 # 单幅 T1 前段的逐阶段数值定位
 
-这份记录对应 FNIT 工作分支提交 `b8cd17bb441307d88dda78ba8f56e77695b595a8`。两例真实 T1 从原始 NIfTI 连续运行到 `filled.mgz`，参考结果由独立的 FreeSurfer 8.2 benchmark 生成。代码、输入、11 项权重、102 项资产和候选及参考程序的大小与 SHA-256 见[机器清单](../../validation/recon_all/python_gpu_port/volume_parity_20260930/provenance.json)。[逐阶段比较脚本](../../validation/recon_all/python_gpu_port/compare_volume_prefix.py)、[Conda N4 浮点比较](../../validation/recon_all/python_gpu_port/compare_n4_float.py)和[四组注册诊断](../../validation/recon_all/python_gpu_port/replay_em_cross.py)保留了复现入口。四组交叉输入只用于隔离诊断；生产流程没有读取官方输出。
+这份记录对应 FNIT 工作分支提交 `b8cd17bb441307d88dda78ba8f56e77695b595a8`。两例真实 T1 从原始 NIfTI 连续运行到 `filled.mgz`，参考结果由独立的 FreeSurfer 8.2 benchmark 生成。代码、输入、11 项权重、102 项资产和候选及参考程序的大小与 SHA-256 见[机器清单](../../validation/recon_all/python_gpu_port/volume_parity_20260930/provenance.json)。[逐阶段比较脚本](../../validation/recon_all/python_gpu_port/compare_volume_prefix.py)、[Conda N4 浮点比较](../../validation/recon_all/python_gpu_port/compare_n4_float.py)和[四组注册诊断](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/recon_all/python_gpu_port/replay_em_cross.py)保留了复现入口。四组交叉输入只用于隔离诊断；生产流程没有读取官方输出。
 
 ## 本次修复：conform 的第一处差异
 

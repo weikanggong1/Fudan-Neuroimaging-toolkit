@@ -47,7 +47,7 @@ API 计时保留验证 observer 的实际开销。`observer_seconds` 是 context
 
 ## CPU 工具
 
-- [最终完整流程分析](analyze_final_full_pipeline.py)：严格排除 partial/full scope 混合，实际运行源码、输入、配置、GPU、数值和几何审计，优化前与最终分别统计。
-- [阶段时间提取 V2](extract_final_step_timing_v2.py)：读取完整 API/solver timers 与官方显式 timer，TH/HIP 多层准备、拟合和 solver 后续整理 timer 全部提取；未独立计量的 affine/后处理保持空值，剩余开销合并列出。旧 V1 的加载 SHA 日志保留为运行来源记录，最终发布步骤证据来自 V2。
+- [最终完整流程分析](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/subregions/reproducibility_20261002/analyze_final_full_pipeline.py)：严格排除 partial/full scope 混合，实际运行源码、输入、配置、GPU、数值和几何审计，优化前与最终分别统计。
+- [阶段时间提取 V2](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/blob/75e0d53b9ad0e4a1e15932caef2f5850d7c61a48/validation/subregions/reproducibility_20261002/extract_final_step_timing_v2.py)：读取完整 API/solver timers 与官方显式 timer，TH/HIP 多层准备、拟合和 solver 后续整理 timer 全部提取；未独立计量的 affine/后处理保持空值，剩余开销合并列出。旧 V1 的加载 SHA 日志保留为运行来源记录，最终发布步骤证据来自 V2。
 - [分析协议检查](release_tests/final_analysis_contract.json)：六项 CPU contract fixture，仅验证元数据与分类规则，不是影像 benchmark。
 - [observer 协议检查](release_tests/context_observer_contract.json)：四项 CPU contract fixture，仅核实调用、同对象返回、哈希及 hook 恢复，不是影像 benchmark。
