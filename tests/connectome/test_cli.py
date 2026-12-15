@@ -10,11 +10,14 @@ import torch
 from fnit.cli import main
 
 
-@pytest.fixture(autouse=True)
-def native_runtime_for_cli_contract(monkeypatch):
-    # These tests exercise CLI routing and files, not a compiler installation.
-    monkeypatch.setattr("fnit.connectome.pipeline._native_tracking_fingerprint",
-                        lambda: {"source_commit": "contract-source", "binary_sha256": "contract-binary"})
+@pytest.mark.parametrize("entry", ["connectome", "FNIT_UKBconnectomePipeline"])
+def test_tracking_help_describes_compatible_thread_flag(capsys, entry):
+    with pytest.raises(SystemExit) as error:
+        main([entry, "--help"])
+    assert error.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "PyTorch iFOD2/ACT" in help_text
+    assert "ignored by PyTorch tracking" in help_text
 
 
 def _command(tmp_path):
@@ -45,6 +48,14 @@ def test_connectome_cli_requires_explicit_seed_count(tmp_path):
     with pytest.raises(SystemExit) as error:
         main(argv)
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("value", ["0", "-2.5", "nan", "inf"])
+def test_connectome_cli_requires_finite_positive_assignment_radius(tmp_path, value):
+    argv, output = _command(tmp_path)
+    with pytest.raises(ValueError, match="--assignment-radius"):
+        main([*argv, "--assignment-radius", value])
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("include_mask", [True, False])
@@ -86,7 +97,7 @@ def test_connectome_cli_writes_named_outputs(tmp_path, monkeypatch, capsys, incl
         position = argv.index("--brain-mask")
         del argv[position:position + 2]
     else:
-        argv.extend(("--tracking-threads", "3"))
+        argv.extend(("--tracking-threads", "3", "--assignment-radius", "2.5"))
     main(argv)
     assert calls[1][1]["brain_mask"] == (tmp_path / "brain_mask" if include_mask else None)
     assert "seed_attempts=12 accepted_streamlines=2" in capsys.readouterr().out
@@ -94,6 +105,7 @@ def test_connectome_cli_writes_named_outputs(tmp_path, monkeypatch, capsys, incl
     assert calls[1][1]["n_seeds"] == 12
     assert calls[1][1]["seed"] == 7
     assert calls[1][1]["tracking_threads"] == (3 if include_mask else 8)
+    assert calls[1][1]["assignment_radius"] == (2.5 if include_mask else 4.)
     assert np.array_equal(np.loadtxt(output / "connectome_count.csv", delimiter=","),
                           [[2, 1], [1, 3]])
     for name in ("sift2_fbc", "mean_length", "mean_fa"):

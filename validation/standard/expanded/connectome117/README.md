@@ -1,8 +1,10 @@
 # 多壳 DWI 结构连接组分段对照
 
+当前入口已经改为 PyTorch 独立追踪。完整测试见[十人端到端对照](independent/README.md)。本页用于定位追踪前后两段的误差。
+
 2026-12-14 至 12-15，在 [OpenNeuro ds003138 1.0.1](https://openneuro.org/datasets/ds003138/versions/1.0.1) 的 10 名参与者上分别测量追踪前的信号建模、固定流线后的权重和矩阵计算。每人使用同一份校正后的 DWI、梯度、脑掩膜和结构分区。[逐人结果](results.json)与[无需影像的统计复核程序](verify.py)可直接查看。
 
-**追踪前耗时中位数为 184.59 秒，逐人中位加速 2.40 倍。固定流线后为 17.27 秒，逐人中位加速 2.68 倍。** 两段均从同一输入独立计算。MRtrix3 在 CPU 上完成全部 10 人，含追踪的耗时中位数为 497.12 秒。FNIT 主入口的追踪引擎使用项目固定源码构建的 MRtrix `tckgen`，本次由独立参考生成共享轨迹。FNIT 两个分段都不调用追踪器，未测量独立追踪或整条流程的速度与精度。
+**追踪前耗时中位数为 184.59 秒，逐人中位加速 2.40 倍。固定流线后为 17.27 秒，逐人中位加速 2.68 倍。** 两段均从同一输入独立计算。MRtrix3 在 CPU 上完成全部 10 人，含追踪的耗时中位数为 497.12 秒。当时冻结版本的追踪引擎使用项目固定源码构建的 MRtrix `tckgen`，本次由独立参考生成共享轨迹。FNIT 两个分段都不调用追踪器，未测量独立追踪或整条流程的速度与精度。
 
 **修复后复验**见[原生 GPU 完整响应与受影响两例的 FOD 复测](THRESHOLD_RECHECK.md)。修复后十人九类组织掩膜计数 90/90 与原版一致。第 6 和第 9 人归一化 FOD 的 MAE 分别降至 2.65e-10 和 2.87e-10。下方第 1 至第 5 节保留冻结版原始结果。
 
@@ -131,7 +133,7 @@ python figure.py paired_results
 
 在首例具有负行列式的 DWI 上，试运行时把 `RealignTransform=false` 同时用于影像与 `-fslgrad` 导入，导致官方读入的世界坐标方向与默认导入设置不同。首人的方向分量最大差 1.594，归一化白质 FOD 相关仅 0.322。已排除旧配置的原版参考和所有依赖这些参考的下游结果。最终协议使用原版 `mrinfo -fslgrad … -config RealignTransform true -dwgrad` 单独提取梯度，再给建模命令传同一 `-grad` 表，关闭影像网格自动重排。FNIT 仍从旋转后 bvecs 独立换算方向。逐帧核验的新协议最大差为 3.8858e-15，读回 FOD 文件头记录的梯度表最大差为 4.9982e-11。
 
-本次针对 [FNIT aea578c4](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/aea578c4ca101acc8b760c424dc2e8d07432b7c3/src/fnit/connectome)，保留原有 PyTorch 数值实现。[旧单例双图谱测试](../../../connectome/native_tracking_20261009/README.md)的硬件、数据和输入阶段不同，本表未混入其时间。
+分段结果针对 [FNIT aea578c4](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/aea578c4ca101acc8b760c424dc2e8d07432b7c3/src/fnit/connectome)，保留原有 PyTorch 数值实现。[旧单例双图谱测试](../../../connectome/native_tracking_20261009/README.md)的硬件、数据和输入阶段不同，本表未混入其时间。
 
 ## 6. 固定 SDM 的阈值诊断
 

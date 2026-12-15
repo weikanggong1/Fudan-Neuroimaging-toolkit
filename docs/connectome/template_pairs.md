@@ -6,7 +6,7 @@
 
 追踪使用同一份全脑 iFOD2＋ACT 轨迹。播种、传播、ACT 约束及尝试次数由共享核心确定；模板准备后，按已接受轨迹的两个端点筛选第一套 ROI 与第二套 ROI 之间的连接。模板不用于 ROI 播种、waypoint 约束或重新追踪。更换模板仅重做相应标签准备、端点分配和矩阵；已有有效的 DWI、解剖、FOD、追踪与 SIFT2 检查点继续复用。
 
-当前追踪由 FNIT 从固定 MRtrix 源码独立构建的 CPU `tckgen` 执行，无需系统安装 MRtrix；默认 `tracking_threads=8`。其余 PyTorch 阶段继续使用所选设备。程序安装、参数及输入输出见[追踪算子](TRACKING_OPERATORS.md)，本版真实整链对照见[原生追踪评测](../../validation/connectome/native_tracking_20261009/README.md)。
+FNIT 在选定设备上用 PyTorch 完成 iFOD2/ACT 追踪。详见[追踪算子](TRACKING_OPERATORS.md)和[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。
 
 ```mermaid
 flowchart TD
@@ -16,7 +16,7 @@ flowchart TD
     R --> A
     P --> F[响应 / CSD / mtnormalise]
     A --> G[5TT / GMWMI]
-    F --> W[固定源码 CPU tckgen：全脑 iFOD2 + ACT]
+    F --> W[PyTorch 全脑 iFOD2 + ACT]
     G --> W
     W --> S[PyTorch SIFT2 / 长度 / precise FA]
     S --> C[与模板无关的轨迹检查点]
@@ -84,7 +84,6 @@ result = pipeline.run_bids(
     )],
     n_seeds=100000,                        # 尝试播种次数，模板不会改变它
     seed=0,
-    tracking_threads=8,                    # 原生 CPU 追踪线程数，与 recon 线程独立
     assignment_radius=4.0,                 # mm；默认保持现有 UKB 定义
 )
 
@@ -213,7 +212,7 @@ fnit UKBConnectome_pipeline \
   --recon-backend provided \
   --template-pairs template_pairs.json \
   --assignment-radius 4 \
-  --n-seeds 100000 --seed 0 --tracking-threads 8 --device cuda:0 \
+  --n-seeds 100000 --seed 0 --device cuda:0 \
   --output-dir derivatives/connectome/sub-001
 ```
 
@@ -249,7 +248,7 @@ MRtrix 的上述 `tck2connectome` 命令接收一张标签图；它没有本页�
 
 ## 5. 当前验证、精度与时间
 
-当前原生追踪整链与缓存核验集中在[本版评测](../../validation/connectome/native_tracking_20261009/README.md)。以下 2026-10-03 记录使用旧 PyTorch 追踪，验证当时的模板配对、输入检查与缓存；其耗时不代表当前追踪后端。
+当前追踪见[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。以下 2026-10-03 记录使用旧 PyTorch 追踪，验证当时的模板配对、输入检查与缓存；其耗时不代表当前追踪后端。
 
 本页新组件基于 `231dfaa1`，首个实现提交 `ea3cb054`。已执行的独立 CPU 回归包含原 endpoint assignment/surface/FreeSurfer 节点测试和新 pair 测试，**30 passed**。新测试覆盖双向匹配、重叠去重、交换轴、严格半径、空节点、两模板不同 affine、旧 square 四矩阵逐值保持，以及 native/fsaverage/GIFTI/MNI 已有变换分支。
 

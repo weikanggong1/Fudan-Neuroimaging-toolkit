@@ -297,14 +297,14 @@ def _run_fast_vbm(args):
 
 def _connectome_run_options(args, atlas_names):
     """Bind cached matrices to inputs, parameters and numerical implementation."""
-    from .connectome.pipeline import CONNECTOME_NUMERICAL_REVISION, _native_tracking_fingerprint
+    from .connectome.pipeline import CONNECTOME_NUMERICAL_REVISION, _core_source_fingerprint
 
     return {
         "fnit_version": __version__, "numerical_revision": CONNECTOME_NUMERICAL_REVISION,
         "atlas": list(atlas_names), "n_seeds": args.n_seeds, "seed": args.seed,
         "device": args.device, "eddy_gp_seed": args.eddy_gp_seed,
-        "shell_bvals": args.shell_bvals, "tracking_threads": args.tracking_threads,
-        "tracking_runtime": _native_tracking_fingerprint(),
+        "shell_bvals": args.shell_bvals, "assignment_radius": args.assignment_radius,
+        "core_source": _core_source_fingerprint(registration=args.dwi_to_t1_world is None),
     }
 
 
@@ -318,6 +318,8 @@ def _run_connectome(args):
         raise ValueError("--n-seeds must be positive")
     if args.tracking_threads < 1:
         raise ValueError("--tracking-threads must be positive")
+    if not np.isfinite(args.assignment_radius) or args.assignment_radius <= 0:
+        raise ValueError("--assignment-radius must be finite and positive")
     if getattr(args, "template_pairs", None):
         from .connectome.paired_cli import run_paired_connectome
         return run_paired_connectome(args)
@@ -507,6 +509,7 @@ def _run_connectome(args):
         n_seeds=args.n_seeds,
         seed=args.seed,
         tracking_threads=args.tracking_threads,
+        assignment_radius=args.assignment_radius,
         checkpoint_dir=(getattr(args, "checkpoint_dir", None) or
                         output_dir / "checkpoints" if args.bids_root else
                         getattr(args, "checkpoint_dir", None)),
@@ -853,7 +856,7 @@ def main(argv=None):
     connectome.add_argument('--recon-options', help='JSON object with backend resources and thread options')
     connectome.add_argument('--template-pairs', help='JSON list of user-provided first/second surface or volume templates')
     connectome.add_argument('--assignment-radius', type=float, default=4.0,
-                            help='paired endpoint radial search radius in mm (default 4)')
+                            help='endpoint radial search radius in mm (default 4)')
     connectome.add_argument('--checkpoint-dir', help='content-validated reconstruction checkpoint directory')
     connectome.add_argument('--mni-to-t1-transform', help='existing SynthMorph MNI-to-T1 dense warp for MNI template pairs')
     connectome.add_argument('--atlas', nargs='+', default=['fs-aparc'],
@@ -886,10 +889,12 @@ def main(argv=None):
     connectome.add_argument('--dwi-to-t1-world', help='optional 4x4 RAS-mm transform')
     connectome.add_argument('--output-dir', required=True)
     connectome.add_argument('--device', default='cuda:0')
-    connectome.add_argument('--n-seeds', type=int, required=True)
-    connectome.add_argument('--seed', type=int, default=0)
+    connectome.add_argument('--n-seeds', type=int, required=True,
+                            help='number of PyTorch iFOD2/ACT seeding attempts')
+    connectome.add_argument('--seed', type=int, default=0,
+                            help='PyTorch tracking random seed (default 0)')
     connectome.add_argument('--tracking-threads', type=int, default=8,
-                            help='CPU threads for FNIT source-built MRtrix iFOD2/ACT (default 8)')
+                            help='accepted for compatibility only, ignored by PyTorch tracking')
     connectome.add_argument('--overwrite', action='store_true')
     # Standalone SynthSeg must not import unrelated pipelines or their dependencies.
     selected = sys.argv[1:] if argv is None else argv

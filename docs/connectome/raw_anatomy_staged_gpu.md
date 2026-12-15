@@ -1,6 +1,6 @@
 # 本轮原始 T1 解剖准备与候选 GPU 版本绑定
 
-本页保留旧 PyTorch 追踪后端的历史编排任务；其中 GPU 追踪候选选项不适用于当前原生 CPU 后端。当前安装、参数及结果见[追踪算子](TRACKING_OPERATORS.md)和[本版评测](../../validation/connectome/native_tracking_20261009/README.md)。
+本页保留历史版本的实验记录。当前 PyTorch 算法与真实数据结果见[追踪算子](TRACKING_OPERATORS.md)和[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。
 
 ## 1. 功能和流程
 

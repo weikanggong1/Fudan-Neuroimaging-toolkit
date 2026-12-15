@@ -43,7 +43,7 @@ from .checkpoints import (
 
 # Saved BIDS matrices must be recalculated after numerical fixes even when
 # the package version and original image paths remain unchanged.
-CONNECTOME_NUMERICAL_REVISION = "native-mrtrix-tracking-20261009-v2"
+CONNECTOME_NUMERICAL_REVISION = "torch-ifod2-act-v3"
 
 SCHAEFER_TIAN_ATLASES = {
     "schaefer200+tian-s1": (200, 1),
@@ -252,7 +252,7 @@ def _core_source_fingerprint(*, registration: bool) -> dict:
     """
     package = Path(__file__).parent
     names = ("anatomy", "bet", "response", "fod", "masks", "mtnormalise",
-             "tracking", "native_runtime", "sift2", "sift2_fixels", "sift2_mapping",
+             "tracking", "sift2", "sift2_fixels", "sift2_mapping",
              "sift2_optimizer", "sift2_proc_mask", "tcksample_precise")
     paths = {name: package / (name + ".py") for name in names}
     paths.update(act_lut=package / "FreeSurfer2ACT_sgm_amyg_hipp_ids.tsv",
@@ -279,16 +279,6 @@ def _core_source_fingerprint(*, registration: bool) -> dict:
 
 _CORE_ARRAYS = ("seg", "seg_affine", "five", "gmwmi", "transform", "five_affine",
                 "wm_sh", "fa", "mask", "weights", "dwi_affine")
-
-
-def _native_tracking_fingerprint() -> dict:
-    """Bind checkpoints to the verified FNIT-owned executable and source."""
-    from .native_runtime import ensure_tckgen, native_runtime_manifest
-    manifest = native_runtime_manifest(ensure_tckgen())
-    keys = ("schema_version", "source_commit", "source_archive_sha256",
-            "source_file_sha256", "configuration_isolation", "builder_sha256",
-            "binary_sha256", "binary_size", "version", "runtime_files")
-    return {name: manifest[name] for name in keys if name in manifest}
 
 
 def _pack_core(core: dict) -> tuple[dict, dict]:
@@ -370,7 +360,6 @@ def _restore_core(arrays: dict, metadata: dict, device: torch.device) -> dict:
 
 
 def _shared_core_checkpoint(options: dict, *, checkpoint_dir, overwrite: bool):
-    native_fingerprint = _native_tracking_fingerprint()
     if checkpoint_dir is None:
         return _compute_shared_core(**options), {"status": "completed", "enabled": False}, None
     paths = {name: options[name] for name in (
@@ -378,8 +367,6 @@ def _shared_core_checkpoint(options: dict, *, checkpoint_dir, overwrite: bool):
         "response_mask", "fod_mask", "normalise_mask", "fa_map")}
     inputs = fingerprint_paths(paths)
     parameters = dict(n_seeds=options["n_seeds"], seed=options["seed"],
-                      tracking_threads=options["tracking_threads"],
-                      native_tracking=native_fingerprint,
                       shell_bvals=tensor_fingerprint(options["shell_bvals"]),
                       dwi_to_t1_world=tensor_fingerprint(options["dwi_to_t1_world"]))
     device = options["device"]
@@ -398,15 +385,13 @@ def _shared_core_checkpoint(options: dict, *, checkpoint_dir, overwrite: bool):
         else:
             # Inputs must still match after restoration as well as before it.
             if (fingerprint_paths(paths) != inputs or _checkpoint_policy(device) != policy
-                    or _core_source_fingerprint(registration=options["dwi_to_t1_world"] is None) != source
-                    or _native_tracking_fingerprint() != native_fingerprint):
+                    or _core_source_fingerprint(registration=options["dwi_to_t1_world"] is None) != source):
                 raise RuntimeError("shared-core input/source/device policy changed during restoration")
             return core, dict(status="skipped", enabled=True, key=key), store
     core = _compute_shared_core(**options)
     def validate_publication():
         if (fingerprint_paths(paths) != inputs or _checkpoint_policy(device) != policy
-                or _core_source_fingerprint(registration=options["dwi_to_t1_world"] is None) != source
-                or _native_tracking_fingerprint() != native_fingerprint):
+                or _core_source_fingerprint(registration=options["dwi_to_t1_world"] is None) != source):
             raise RuntimeError("shared-core input/source/device policy changed during computation; not publishing")
     validate_publication()
     arrays, metadata = _pack_core(core)
@@ -499,8 +484,7 @@ class UKBConnectome_pipeline:
     aparc+aseg. ``run_bids`` selects or reuses its reconstruction backend. PyTorch
     computes response, FOD, mtnormalise, 5TT/GMWMI, SIFT2,
     precise per-track FA and the four matrices.
-    FNIT's pinned, independently built MRtrix tckgen performs iFOD2/ACT tracking
-    with CPU threads; it does not require an installed MRtrix distribution.
+    FNIT computes batched iFOD2/ACT on the selected PyTorch device.
     A completed FreeSurfer subject directory supplies T1 and one or more atlas
     choices; explicit T1/atlas inputs
     remain available for fixed-input comparisons. The caller may provide a
@@ -657,9 +641,9 @@ class UKBConnectome_pipeline:
         without it, MRtrix-style DWI tensor fitting produces FA. Optional
         DWI→T1 RAS-mm transform freezes registration; otherwise TorchFLIRT
         runs 6-DOF/normmi. ``n_seeds`` counts tracking attempts and ``seed``
-        sets the pinned tckgen's ``MRTRIX_RNG_SEED``. ``tracking_threads``
-        sets its CPU worker count (8 by default, 1 for deterministic tracking
-        order). ``compile_arc=True`` is a retired option and raises an error.
+        controls the PyTorch generator. The positive tracking_threads argument
+        is retained for API compatibility and has no effect on torch threads.
+        The retired compile_arc option must remain False.
         ``checkpoint_dir=None`` disables core checkpoints for this direct call;
         a directory enables SHA-verified, atomic stage reuse. ``overwrite=True``
         bypasses valid checkpoints while preserving their old generations.
@@ -687,7 +671,7 @@ class UKBConnectome_pipeline:
         if n_seeds < 1:
             raise ValueError("n_seeds must be positive")
         if compile_arc:
-            raise ValueError("compile_arc is retired; tracking uses FNIT's pinned native tckgen")
+            raise ValueError("compile_arc is retired; the PyTorch tracker batches arcs automatically")
         if type(tracking_threads) is not int or tracking_threads < 1:
             raise ValueError("tracking_threads must be a positive integer")
         if not math.isfinite(assignment_radius) or assignment_radius <= 0:

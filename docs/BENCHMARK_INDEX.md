@@ -29,8 +29,8 @@
 | `TorchAMICONODDI` | 本轮未提供同输入 CPU wall clock。 | H100 单被试：AMICO 81.79 s、classic Watson 209.55 s；两模式 PyTorch peak allocation 均 9.95 GB。 | 输入 104×104×72×105、全脑 mask 242,261 体素；输出有限值、同网格、mask 外为零；24 个真实体素与 MATLAB NODDI 核对。测试时共享 GPU 利用率 99–100%，不宣称稳定加速比。见 [AMICO 页](amico_noddi/README.md)。 |
 | `TorchProbtrackX` | 两组真实完整流程：旧版 6818/6086 s，CPU 优化版 4275/4317 s；完整输出严格一致。 | 单 way-point/avoid H100 公开配对仍见原页，peak allocation 2.81 GB；随机数流不同，非逐轨迹等价。 | 两组 CPU 结果约缩短 37%/29%，限定为同输入、同线程两次观察。见 [ProbtrackX 页](probtrackx/README.md)。 |
 | `TorchDTIFIT` | 真实第二壳层 CLI（含 I/O）3.43 s；官方同范围秒数当前未形成可复核公开表。 | 本轮没有独立、完整资源记录。 | FA max abs 1.19×10⁻⁷、tensor/eigenvalue max 2.33×10⁻¹⁰；MO/方向图仍有单体素较大差异，不能写成全输出通过。见 [DTIFIT 页](dtifit/README.md)。 |
-| `UKBConnectome_pipeline` CSD | 本轮没有可复核 CPU 端到端速度表。 | CSD 完整 API 旧/新 3436.72/3376.50 s；WM/GM/CSF 三套数组及 NPY 逐位一致。 | CUDA 进程显存监测失败，因此精度回归通过但资源/速度验收不通过；不得写成稳定 GPU 加速。见 [Connectome 页](connectome/README.md)。 |
-| `FNIT_UKBconnectomePipeline` iFOD2/ACT | 固定 MRtrix 源码 CPU 8线程，100k seeds：FNIT完整调用中位14.35 s（命令13.24 s）；独立官方命令13.60 s。 | 其余建模和矩阵阶段可使用GPU；校正DWI＋已有recon-all到两套SC的2026-10-09实测为274.17 s。 | 单线程10k的134,261个点与offset逐字节一致；固定TCK后count完全一致，SIFT2 FBC相对L1误差0.218%/0.249%。这是原报告范围，本轮接口整理没有重跑。见[原生追踪验证](../validation/connectome/native_tracking_20261009/README.md)。 |
+| `FNIT_UKBconnectomePipeline` MSMT-CSD | 十人冻结版分段对照，独立 MRtrix3 CPU 中位数 411.12 秒。 | 同一队列 H200 中位数 177.62 秒，逐人加速比中位数 2.30×。 | [追踪前分步测量](../validation/standard/expanded/connectome117/README.md)采用响应修复前的版本。修复后，十人九类组织掩膜计数的 90 项比较均一致。[修复复验](../validation/standard/expanded/connectome117/THRESHOLD_RECHECK.md) |
+| `FNIT_UKBconnectomePipeline` 独立追踪 | MRtrix3 3.0.4 从校正 DWI 到 84 区矩阵，十人单人用时中位数为 497.12 秒，追踪阶段为 7.06 秒。 | FNIT H200 使用 PyTorch iFOD2/ACT，每人 117 帧，10,000 次播种。[分步与完整用时](../validation/standard/expanded/connectome117/independent/README.md) | 两端分别生成流线，比较接受数、有效连接 Dice 和计数、权重、长度、FA 四种矩阵。共用流线的下游精度[另列](../validation/standard/expanded/connectome117/README.md)。 |
 | `MMORF` | 未发布官方速度/精度对照。 | 未发布官方速度/精度对照。 | 官方参照程序完整性失败并异常退出，故不纳入 benchmark；生产实现仍可按自身验证记录使用。 |
 
 ## sMRI、配准与重建

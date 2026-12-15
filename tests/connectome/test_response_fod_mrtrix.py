@@ -213,3 +213,21 @@ def test_icls_handles_mixed_finished_and_negative_constraint_rows(device):
                     costs.append((.5 * x @ gram @ x - right[row] @ x, x))
         expected = min(costs, key=lambda pair: float(pair[0]))[1]
         torch.testing.assert_close(result[row], expected, atol=1e-8, rtol=0)
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_icls_compaction_keeps_per_voxel_solution_for_mixed_masks(device):
+    """Active and inactive voxels finish different inner iterations."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA is unavailable")
+    from fnit.connectome.fod import _mrtrix_icls_batch
+
+    generator = torch.Generator().manual_seed(3631)
+    design = torch.randn((34, 9), generator=generator, dtype=torch.float64).to(device)
+    constraints = torch.cat((torch.eye(9), torch.rand(10, 9, generator=generator)))
+    constraints = constraints.double().to(device)
+    signals = torch.randn((27, 34), generator=generator, dtype=torch.float64).to(device)
+    signals[::3] = 0
+    together = _mrtrix_icls_batch(signals, design, constraints)
+    alone = torch.cat([_mrtrix_icls_batch(row, design, constraints) for row in signals.split(1)])
+    torch.testing.assert_close(together, alone, rtol=1e-9, atol=1e-10)
+    assert torch.count_nonzero(together[::3]) == 0

@@ -4,4 +4,4 @@
 
 `UKBConnectome_pipeline.run_bids()` 处理原始 BIDS DWI/T1；`UKBConnectome_pipeline.__call__()` 接收已校正 DWI。`pipeline.py` 负责响应、FOD、解剖、追踪与多 atlas 矩阵；`bids.py` 负责选片及 TOPUP/EDDY/recon-all 阶段复用。逐算子的独立验证保留在 [`validation/connectome/`](../../../validation/connectome/) 中。
 
-当前 `tracking.py` 调用 FNIT 从固定 MRtrix 源码独立构建的 CPU `tckgen`，不查找 PATH 中的 MRtrix；其余成熟 PyTorch 阶段继续使用所选设备。输入、参数、程序校验和安装见[追踪算子说明](../../../docs/connectome/TRACKING_OPERATORS.md)，本版真实整链与官方比较见[原生追踪评测](../../../validation/connectome/native_tracking_20261009/README.md)。
+当前 `tracking.py` 使用 PyTorch 在所选设备上完成 iFOD2/ACT 追踪。流线及接受的播种点直接以 RAS 毫米坐标返回，SIFT2 和精准 FA 采样从内存读取流线。MRtrix3 仅用于独立验证。详见[追踪算子说明](../../../docs/connectome/TRACKING_OPERATORS.md)和[校正 DWI 至四类连接矩阵的十人对照](../../../validation/standard/expanded/connectome117/independent/README.md)。

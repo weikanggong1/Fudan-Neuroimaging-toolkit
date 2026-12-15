@@ -110,7 +110,7 @@ def _write_nodes(path, nodes):
 def run_paired_connectome(args):
     """Prepare raw inputs or use corrected DWI, then persist selected pair results."""
     from .bids import prepare_bids_connectome
-    from .pipeline import UKBConnectome_pipeline
+    from .pipeline import CONNECTOME_NUMERICAL_REVISION, UKBConnectome_pipeline
     from .template_inputs import template_dependency_paths
 
     explicit_template_paths = []
@@ -253,13 +253,14 @@ def run_paired_connectome(args):
         pair_metadata = {"name": name, "first": asdict(pair_result.first.spec),
                          "second": asdict(pair_result.second.spec), "radius_mm": args.assignment_radius,
                          "shape": [len(pair_result.first.nodes), len(pair_result.second.nodes)],
-                         "tracking": "whole-brain ACT; bidirectional endpoint assignment",
+                         "tracking": "whole-brain PyTorch iFOD2/ACT with bidirectional endpoint assignment",
                          "cache_status": pair_result.cache_status}
         _atomic(folder / "pair.json", lambda p: p.write_text(
             json.dumps(pair_metadata, ensure_ascii=False, indent=2, default=str) + "\n"))
         print(folder)
     current_outputs = {str(p.relative_to(output)): _sha256(p) for p in output_paths}
     state = {"cache_status": result.cache_status, "preparation_stages": result.preparation_stages,
+             "numerical_revision": CONNECTOME_NUMERICAL_REVISION, "seed": args.seed,
              "seed_attempts": result.tractogram.seeds_attempted,
              "accepted_streamlines": len(result.tractogram.paths),
              "outputs": current_outputs, "owned_outputs": {**managed, **current_outputs}}

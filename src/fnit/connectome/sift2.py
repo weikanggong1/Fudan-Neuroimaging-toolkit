@@ -36,7 +36,7 @@ def estimate_sift2_weights(
     ``fod_affine`` maps voxel centers to RAS mm. ``five_tissue`` is float32
     ``[A,B,C,5]`` on its own ``five_tissue_affine`` grid in cGM/sGM/WM/CSF/
     pathology order. All tensors share one CPU/CUDA device. ``step_size_mm``
-    is the tracking step from the TCK header or ``tckgen`` configuration.
+    is the arc length used for tracking, in millimetres.
     The optional float32 processing mask ``[X,Y,Z]`` allows same-mask stage
     comparison; otherwise it is computed from 5TT by ACT supersampling.
 

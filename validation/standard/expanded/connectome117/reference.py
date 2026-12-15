@@ -13,6 +13,91 @@ threads = 2
 seed_budget = 10000
 
 
+def track_and_connect(cmd, atlas):
+    """Run the independent iFOD2 and four downstream matrix commands."""
+    cmd(
+        "track",
+        "tckgen",
+        "wm_norm.nii",
+        "tracks.tck",
+        "-algorithm",
+        "iFOD2",
+        "-seed_gmwmi",
+        "gmwmi_dwi.nii",
+        "-act",
+        "five_dwi.nii",
+        "-seeds",
+        seed_budget,
+        "-select",
+        0,
+        "-maxlength",
+        250,
+        "-angle",
+        45,
+        "-cutoff",
+        0.1,
+        "-samples",
+        3,
+        "-power",
+        0.5,
+        "-config",
+        "TckgenEarlyExit",
+        "false",
+        n=1,
+    )
+    cmd(
+        "sift2",
+        "tcksift2",
+        "tracks.tck",
+        "wm_norm.nii",
+        "weights.txt",
+        "-act",
+        "five_dwi.nii",
+    )
+    cmd(
+        "sample",
+        "tcksample",
+        "tracks.tck",
+        "fa.nii",
+        "sample.txt",
+        "-precise",
+        "-stat_tck",
+        "mean",
+    )
+    metrics = {
+        "count": [],
+        "sift2_fbc": ["-tck_weights_in", "weights.txt"],
+        "mean_length": [
+            "-tck_weights_in",
+            "weights.txt",
+            "-scale_length",
+            "-stat_edge",
+            "mean",
+        ],
+        "mean_fa": [
+            "-tck_weights_in",
+            "weights.txt",
+            "-scale_file",
+            "sample.txt",
+            "-stat_edge",
+            "mean",
+        ],
+    }
+    for k, extra in metrics.items():
+        cmd(
+            k,
+            "tck2connectome",
+            "tracks.tck",
+            atlas,
+            k + ".csv",
+            "-symmetric",
+            "-assignment_radial_search",
+            4,
+            *extra,
+        )
+    return metrics
+
+
 def original(args, i):
     B = args.reference_bin.resolve(strict=True)
     py = args.reference_python.resolve(strict=True)
@@ -151,86 +236,7 @@ def original(args, i):
         "-mask",
         "erode.mif",
     )
-    cmd(
-        "track",
-        "tckgen",
-        "wm_norm.nii",
-        "tracks.tck",
-        "-algorithm",
-        "iFOD2",
-        "-seed_gmwmi",
-        "gmwmi_dwi.nii",
-        "-act",
-        "five_dwi.nii",
-        "-seeds",
-        seed_budget,
-        "-select",
-        0,
-        "-maxlength",
-        250,
-        "-angle",
-        45,
-        "-cutoff",
-        0.1,
-        "-samples",
-        3,
-        "-power",
-        0.5,
-        "-config",
-        "TckgenEarlyExit",
-        "false",
-        n=1,
-    )
-    cmd(
-        "sift2",
-        "tcksift2",
-        "tracks.tck",
-        "wm_norm.nii",
-        "weights.txt",
-        "-act",
-        "five_dwi.nii",
-    )
-    cmd(
-        "sample",
-        "tcksample",
-        "tracks.tck",
-        "fa.nii",
-        "sample.txt",
-        "-precise",
-        "-stat_tck",
-        "mean",
-    )
-    metrics = {
-        "count": [],
-        "sift2_fbc": ["-tck_weights_in", "weights.txt"],
-        "mean_length": [
-            "-tck_weights_in",
-            "weights.txt",
-            "-scale_length",
-            "-stat_edge",
-            "mean",
-        ],
-        "mean_fa": [
-            "-tck_weights_in",
-            "weights.txt",
-            "-scale_file",
-            "sample.txt",
-            "-stat_edge",
-            "mean",
-        ],
-    }
-    for k, extra in metrics.items():
-        cmd(
-            k,
-            "tck2connectome",
-            "tracks.tck",
-            atlas,
-            k + ".csv",
-            "-symmetric",
-            "-assignment_radial_search",
-            4,
-            *extra,
-        )
+    metrics = track_and_connect(cmd, atlas)
     elapsed = time.perf_counter() - start
     assert "10000 seeds" in (out / "track.log").read_text()
     with (out / "wm.mif").open("rb") as f:

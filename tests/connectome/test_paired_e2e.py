@@ -35,9 +35,6 @@ def file_contents(directory):
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    # Numerical-core fixtures must not download or build an actual tckgen.
-    monkeypatch.setattr(pipeline, "_native_tracking_fingerprint", lambda: {
-        "backend": "unit-test-core", "binary_sha256": "0" * 64})
     shape = (5, 5, 5)
     subject = tmp_path / "subject"
     for folder in ("mri", "surf", "label"):
@@ -177,6 +174,8 @@ def test_real_cli_relative_paths_three_rectangular_outputs_and_read_only_subject
     monkeypatch.chdir(tmp_path)  # Pair paths must resolve against configs/, not cwd.
     state = json.loads(cli_run(setup, path).read_text())
     assert setup["calls"]["core"] == 1 and len(state["outputs"]) == 27
+    assert state["numerical_revision"] == pipeline.CONNECTOME_NUMERICAL_REVISION
+    assert state["seed"] == 0
     for name, shape in (("SS", (6, 2)), ("VV", (2, 3)), ("SV", (6, 3))):
         folder = setup["output"] / "pairs" / name
         assert np.loadtxt(folder / "connectome_count.csv", delimiter=",").shape == shape

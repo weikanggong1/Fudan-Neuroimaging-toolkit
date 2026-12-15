@@ -7,6 +7,7 @@ coefficients, and MRtrix's 300-direction active-set constraints.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import torch
 
@@ -60,6 +61,79 @@ def real_sh(directions: torch.Tensor, lmax: int = 4) -> torch.Tensor:
                 value = math.sqrt(2.0) * value * torch.cos(order * phi)
             values.append(value)
     return torch.stack(values, dim=-1)
+
+
+@lru_cache(maxsize=8)
+def _tracking_sh_table(lmax: int, device: torch.device) -> torch.Tensor:
+    """Build MRtrix iFOD2's 512-elevation float32 Legendre lookup table."""
+    count = 512
+    inc = torch.tensor(math.pi / (count - 1), device=device, dtype=torch.float32)
+    z = (torch.arange(count, device=device, dtype=torch.float32) * inc).cos()
+    width = (lmax + 1) * (lmax + 2) // 2
+    table = torch.zeros((count, width), device=device, dtype=torch.float32)
+    for l in range(0, lmax + 1, 2):
+        for m in range(l + 1):
+            norm = math.sqrt((2 * l + 1) / (4 * math.pi) *
+                             math.factorial(l - m) / math.factorial(l + m))
+            index = l * (l - 1) // 2 + l + m
+            table[:, index] = norm * _associated_legendre(l, m, z) * (math.sqrt(2) if m else 1)
+    return table
+
+
+
+@lru_cache(maxsize=8)
+def _tracking_sh_indices(lmax: int, device: torch.device):
+    """Cache coefficient columns without changing SH recurrence or ordering."""
+    centres = torch.tensor([l * (l - 1) // 2 + l
+                            for l in range(0, lmax + 1, 2)],
+                           dtype=torch.long, device=device)
+    orders = []
+    for m in range(1, lmax + 1):
+        positive = torch.tensor([l * (l - 1) // 2 + l + m
+                                 for l in range(m + (m & 1), lmax + 1, 2)],
+                                dtype=torch.long, device=device)
+        orders.append((positive, positive - 2 * m))
+    return centres, tuple(orders)
+
+
+def tracking_sh_precomputed(directions: torch.Tensor, lmax: int = 8) -> torch.Tensor:
+    """Evaluate tracking SH via MRtrix iFOD2's 512-elevation lookup rule.
+
+    Input is nonzero float32 directions ``[...,3]`` on CPU/CUDA; output is
+    float32 real SH ``[...,C]`` in the same coefficient order as ``real_sh``.
+    The table is cached per device and lmax. Equivalent original operation:
+    ``Math::SH::PrecomputedAL<float>::value`` in MRtrix3 iFOD2, enabled by
+    ``tckgen -algorithm iFOD2 ...``. Real-FOD single-arc comparison is in
+    ``validation/connectome/ds004666/ifod2_single_arc_20260929.md``.
+    """
+    if lmax < 0 or lmax % 2 or directions.shape[-1] != 3 or directions.dtype != torch.float32:
+        raise ValueError("expected float32 directions [...,3] and nonnegative even lmax")
+    shape = directions.shape[:-1]
+    flat = directions.reshape(-1, 3)
+    unit = flat / torch.linalg.vector_norm(flat, dim=-1).clamp_min(1e-20)[:, None]
+    table = _tracking_sh_table(lmax, unit.device)
+    inc = unit.new_tensor(math.pi / 511)
+    position = unit[:, 2].clamp(-1, 1).acos() / inc
+    lower = position.long().clamp(0, 511)
+    fraction = (position - lower).clamp(0, 1)
+    upper = (lower + 1).clamp_max(511)
+    basis = (1 - fraction)[:, None] * table[lower] + fraction[:, None] * table[upper]
+    radius = torch.linalg.vector_norm(unit[:, :2], dim=-1)
+    cosine = torch.where(radius > 0, unit[:, 0] / radius.clamp_min(1e-20), 1)
+    sine = torch.where(radius > 0, unit[:, 1] / radius.clamp_min(1e-20), 0)
+    output = torch.zeros_like(basis)
+    centres, orders = _tracking_sh_indices(lmax, unit.device)
+    output.index_copy_(1, centres, basis.index_select(1, centres))
+    cos_m = torch.ones_like(cosine)
+    sin_m = torch.zeros_like(sine)
+    for positive, negative in orders:
+        next_cos = cos_m * cosine - sin_m * sine
+        next_sin = sin_m * cosine + cos_m * sine
+        values = basis.index_select(1, positive)
+        output.index_copy_(1, positive, values * next_cos[:, None])
+        output.index_copy_(1, negative, values * next_sin[:, None])
+        cos_m, sin_m = next_cos, next_sin
+    return output.reshape(*shape, -1)
 
 
 # MRtrix3 electrostatic_repulsion_300_data (azimuth, elevation; radians).
@@ -267,13 +341,15 @@ def _mrtrix_icls_batch(
         step_rows = torch.nonzero(step, as_tuple=True)[0]
         active[step_rows, index[step_rows]] = True
         changed = step & ~was_active
-        pending = step.clone()
+        # Compact the inner solve, not just the final scatter. A voxel
+        # which already satisfied its KKT conditions cannot enter another
+        # inner iteration until the outer loop adds a new constraint.
+        pending = step_rows
         for _ in range(constraints.shape[0] + 1):
-            if not bool(pending.any()):
-                break
-            count = int(active[pending].sum(dim=1).max())
-            selected = constraint_indices[None, :].expand(n, -1).masked_fill(
-                ~active, constraints.shape[0],
+            mask = active[pending]
+            count = int(mask.sum(dim=1).max())
+            selected = constraint_indices.expand(len(pending), -1).masked_fill(
+                ~mask, constraints.shape[0],
             ).topk(count, dim=1, largest=False, sorted=True).values
             valid = selected < constraints.shape[0]
             selected = selected.clamp_max(constraints.shape[0] - 1)
@@ -285,37 +361,35 @@ def _mrtrix_icls_batch(
             )
             normal.diagonal(dim1=1, dim2=2).add_(diagonal)
             multipliers = torch.linalg.solve(
-                normal, -original_violation.gather(1, selected) * valid,
+                normal, -original_violation[pending[:, None], selected] * valid,
             )
-            negative = (multipliers < 0) & valid & pending[:, None]
+            negative = (multipliers < 0) & valid
             needs_removal = negative.any(dim=1)
-            completed = pending & ~needs_removal
-            completed_rows = torch.nonzero(completed, as_tuple=True)[0]
-            if completed_rows.numel():
+            done = torch.nonzero(~needs_removal, as_tuple=True)[0]
+            if done.numel():
+                completed_rows = pending[done]
                 solution[completed_rows] = (
                     y[completed_rows]
-                    + (selected_rows[completed_rows].transpose(1, 2)
-                       @ multipliers[completed_rows, :, None]).squeeze(-1)
+                    + (selected_rows[done].transpose(1, 2)
+                       @ multipliers[done, :, None]).squeeze(-1)
                 )
                 updated = torch.zeros_like(prior_multipliers[completed_rows])
-                updated.scatter_add_(
-                    1, selected[completed_rows],
-                    multipliers[completed_rows] * valid[completed_rows],
-                )
+                updated.scatter_add_(1, selected[done], multipliers[done] * valid[done])
                 prior_multipliers[completed_rows] = updated
-            removal_rows = torch.nonzero(needs_removal, as_tuple=True)[0]
-            if removal_rows.numel():
-                prior = prior_multipliers.gather(1, selected)
-                ratio = torch.where(
-                    negative,
-                    prior / (prior - multipliers),
-                    torch.full_like(multipliers, torch.inf),
-                )
-                remove = ratio.argmin(dim=1)
-                constraint_to_remove = selected.gather(1, remove[:, None]).squeeze(1)
-                active[removal_rows, constraint_to_remove[removal_rows]] = False
-                changed |= needs_removal
-            pending = needs_removal
+            remaining = torch.nonzero(needs_removal, as_tuple=True)[0]
+            if not remaining.numel():
+                break
+            pending = pending[remaining]
+            chosen = selected[remaining]
+            prior = prior_multipliers[pending[:, None], chosen]
+            ratio = torch.where(
+                negative[remaining],
+                prior / (prior - multipliers[remaining]),
+                torch.full_like(prior, torch.inf),
+            )
+            remove = ratio.argmin(dim=1, keepdim=True)
+            active[pending, chosen.gather(1, remove).flatten()] = False
+            changed[pending] = True
         else:
             raise RuntimeError("MRtrix ICLS active-set update did not converge")
         running = step & changed & (iteration < 10 * n_params)
@@ -333,7 +407,7 @@ def fit_mrtrix_msmt_csd(
     gm_response: torch.Tensor,
     csf_response: torch.Tensor,
     mask: torch.Tensor,
-    batch_size: int = 4096,
+    batch_size: int | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Fit raw-signal MSMT-CSD with MRtrix default lmax=8 and ICLS.
 
@@ -346,7 +420,8 @@ def fit_mrtrix_msmt_csd(
     solve. Outputs are float32 WM SH ``[X,Y,Z,45]``, GM ``[X,Y,Z]`` and CSF
     ``[X,Y,Z]`` on the input signal device, in MRtrix SH order.
     Float64 is used for the 47-parameter solve; CUDA TF32 remains enabled.
-    batch_size bounds peak VRAM.
+    By default fit 16384 voxels per CUDA batch on devices with at least
+    20 GB total memory, and 4096 on CPU or smaller GPUs.
 
     Equivalent reference command:
     dwi2fod msmt_csd dwi.mif wm.txt wm.mif gm.txt gm.mif csf.txt csf.mif
@@ -356,8 +431,12 @@ def fit_mrtrix_msmt_csd(
     """
     if signal.ndim != 4 or signal.dtype != torch.float32:
         raise ValueError("signal must be float32 [X,Y,Z,N]")
-    if batch_size < 1:
-        raise ValueError("batch_size must be positive")
+    if batch_size is None:
+        large_gpu = (signal.is_cuda and
+                     torch.cuda.get_device_properties(signal.device).total_memory >= 20_000_000_000)
+        batch_size = 16384 if large_gpu else 4096
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
     device = signal.device
     if device.type == "cuda":
         torch.backends.cuda.matmul.allow_tf32 = True

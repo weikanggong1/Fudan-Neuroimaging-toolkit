@@ -73,8 +73,6 @@ def test_multiple_atlases_reuse_anatomy_with_identical_outputs(tmp_path, monkeyp
     """
     import fnit.connectome.pipeline as module
 
-    monkeypatch.setattr(module, "_native_tracking_fingerprint", lambda: {
-        "backend": "unit-test-core", "binary_sha256": "0" * 64})
     shape = (5, 4, 3)
     dwi_path = tmp_path / "dwi.nii.gz"
     nib.save(nib.Nifti1Image(np.ones((*shape, 2), np.float32), np.eye(4)), dwi_path)

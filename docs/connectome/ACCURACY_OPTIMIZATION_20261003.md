@@ -1,6 +1,6 @@
 # UKBConnectome_pipeline 精度优化：2026-10-03
 
-本页是旧 PyTorch 追踪后端的历史任务记录，不代表当前后端；最新原生 CPU 追踪与完整下游验证见[本版评测](../../validation/connectome/native_tracking_20261009/README.md)。
+本页保留历史版本的实验记录。当前 PyTorch 算法与真实数据结果见[追踪算子](TRACKING_OPERATORS.md)和[十人独立追踪评测](../../validation/standard/expanded/connectome117/independent/README.md)。
 
 ## 1. 功能与本轮目标
 

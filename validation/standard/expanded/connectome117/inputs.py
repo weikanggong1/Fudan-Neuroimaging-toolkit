@@ -43,7 +43,7 @@ def parse(reference=False):
         )
         parser.add_argument("--lut", type=Path, required=True)
     else:
-        parser.add_argument("task", choices=("pre", "post", "score"))
+        parser.add_argument("task", choices=("pre", "post", "score", "independent"))
     args = parser.parse_args()
     args.manifest = args.manifest.resolve(strict=True)
     args.output = args.output.resolve()
