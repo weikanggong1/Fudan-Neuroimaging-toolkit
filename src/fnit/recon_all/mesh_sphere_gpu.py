@@ -31,7 +31,7 @@ def _bounded(source, proposed, faces, fraction=.10):
     proposed = _normalize(proposed)
     reference = _orientation(source, faces)
     for _ in range(12):
-        bad = (_orientation(proposed, faces) / reference) < fraction
+        bad = ~(_orientation(proposed, faces) / reference >= fraction)
         if not bad.any():
             return proposed
         mark = torch.zeros(len(proposed), dtype=torch.bool, device=proposed.device)
@@ -130,12 +130,96 @@ def _anatomical_metric(xyz, triangles, start, end, unit_length):
     return edge, area
 
 
-def _fit(unit, parents, faces, subject, target=None, anatomy=None):
+def _surface_paths(smooth, parents):
+    """Intrinsic edge lengths at each subdivision, in parent edge order.
+
+    A coarse edge traverses the two fine edges joined at its midpoint. Using
+    the original smooth white matter mesh retains the route around a sulcus
+    even when the endpoints approach one another in Euclidean space.
+    """
+    if not torch.isfinite(smooth).all():
+        raise ValueError("nonfinite smoothwm coordinates")
+    n = len(smooth)
+    distance = {}
+    valid = torch.tensor(True, device=smooth.device)
+    for k in range(len(parents) - 1, 1, -1):
+        pairs = parents[k]
+        midpoint = torch.arange(n - len(pairs), n, device=smooth.device)
+        if k == len(parents) - 1:
+            a, b = pairs.unbind(1)
+            middle = smooth[midpoint]
+            distance[k] = ((smooth[a] - middle).norm(dim=1)
+                           + (smooth[b] - middle).norm(dim=1))
+        else:
+            fine = parents[k + 1]
+            # The midpoint comes after both of its parents in the ico mesh.
+            keys = fine.amin(1) * len(smooth) + fine.amax(1)
+            ordered, order = keys.sort()
+            halves = pairs * len(smooth) + midpoint[:, None]
+            indices = torch.searchsorted(ordered, halves).clamp_max(len(order) - 1)
+            valid = valid & (ordered[indices] == halves).all()
+            slots = order[indices]
+            distance[k] = distance[k + 1][slots].sum(1)
+        n -= len(pairs)
+    if not valid:
+        raise ValueError("missing child edge in ico hierarchy")
+    if not (distance[2].sum() > 0):
+        raise ValueError("collapsed smoothwm paths")
+    return distance
+
+
+def _orient_native(x, inflated):
+    """Fit a proper rotation to the subject's inflated surface in surface RAS."""
+    if inflated.shape != x.shape or not torch.isfinite(inflated).all():
+        raise ValueError("invalid inflated coordinates")
+    directions = _normalize(_standard(inflated))
+    u, singular, vh = torch.linalg.svd(x.double().T @ directions.double())
+    if not (singular[-1] > 1e-8 * singular[0]):
+        raise ValueError("degenerate inflated orientation")
+    u[:, -1] *= torch.linalg.det(u @ vh).sign()
+    # Keep a rotation independent of the current CUDA matmul precision.
+    return _normalize((x.double() @ (u @ vh)).to(x.dtype))
+
+
+def _native_map(unit, parents, faces, smooth):
+    """Fit intrinsic path lengths on the unit sphere, from ico2 to ico6."""
+    lengths = _surface_paths(smooth, parents)
+    x = unit[:162]
+    for k in range(2, 7):
+        ind = faces[k]
+        ref = unit[:10 * 4**k + 2]
+        if k > 2:
+            x = _normalize(ref + _lift(x - unit[:len(x)], parents[k-1]))
+        a, b = parents[k].unbind(1)
+        mean_edge = (ref[a] - ref[b]).norm(dim=1).mean()
+        target = lengths[k] / lengths[k].mean().clamp_min(1e-8)
+        area = _orientation(ref, ind)
+        m, v = torch.zeros_like(x), torch.zeros_like(x)
+        steps = 28
+        for t in range(steps):
+            x = x.detach().requires_grad_()
+            y = _normalize(x)
+            strain = (y[a] - y[b]).norm(dim=1) / mean_edge - target
+            ratio = _orientation(y, ind) / area
+            loss = strain.square().mean() + 16 * F.relu(.36 - ratio).square().mean()
+            grad, = torch.autograd.grad(loss, x)
+            with torch.no_grad():
+                m.lerp_(grad, .19)
+                v.lerp_(grad.square(), .08)
+                rate = .121 / 2**k * (1 - .92 * t / steps)
+                x = _normalize(x - rate * m / (v.sqrt() + 1e-10))
+        x = _bounded(ref, x.detach(), ind)
+    return _bounded(unit, unit + _lift(x - unit[:len(x)], parents[6]), faces[7])
+
+
+def _fit(unit, parents, faces, subject, target, anatomy):
     """Coarse-to-fine spherical relaxation with a local strain penalty."""
     x = unit[:162]
     for k in range(2, 7):
         ind = faces[k]
         ref = unit[:10 * 4**k + 2]
+        # The atlas is expressed on the ordered reference ico grid. Keep the
+        # local atlas deformation independent of the native expansion.
         if k > 2:
             x = _normalize(ref + _lift(x - unit[:len(x)], parents[k-1]))
         start, end = ind.flatten(), ind.roll(-1, 1).flatten()
@@ -143,28 +227,18 @@ def _fit(unit, parents, faces, subject, target=None, anatomy=None):
         area0 = _orientation(ref, ind)
         edge0 = (ref[start] - ref[end]).norm(dim=1)
         width = 1.1 / (2 ** k)
-        if target is not None:
-            radius = {2: 11, 3: 7, 4: 4, 5: 2, 6: 1}[k]
-            # Two box filters approximate a smooth low-pass on the periodic
-            # chart. Remove the duplicate azimuth seam between passes.
-            coarse = _chart(target, max(1, radius // 2))[0, :, :-1].permute(1, 2, 0)
-            chart = _chart(coarse, radius)
-            features = torch.cat((_standard(source[:, :2]), source[:, 2:]), 1)
-            weight = 0.10 if k < 4 else (.22 if k == 4 else 1.3)
-            inflated_weight = min(1., 2.**(3-k))
-            # Normalize anatomical lengths and face areas per resolution.
-            # Penalize subject-specific compression while preserving unit ico7 winding.
-            if anatomy is None:
-                raise ValueError("surface registration requires the smoothwm pyramid")
-            edge0, desired = _anatomical_metric(anatomy[k], ind, start, end, edge0)
-        else:
-            # Intrinsic expansion of the inflated subject. The directions
-            # orient the unregistered sphere in native surface RAS.
-            directions = _normalize(_standard(source))
-            length = (source[start]-source[end]).norm(dim=1)
-            length = (length / length.mean()).clamp(.45, 1.85)
-            edge0 = edge0 * (.40 + .60 * length)
-        iterations = (75 if k < 5 else 54) if target is not None else (46 if k < 5 else 32)
+        radius = {2: 11, 3: 7, 4: 4, 5: 2, 6: 1}[k]
+        # Two box filters approximate a smooth low-pass on the periodic
+        # chart. Remove the duplicate azimuth seam between passes.
+        coarse = _chart(target, max(1, radius // 2))[0, :, :-1].permute(1, 2, 0)
+        chart = _chart(coarse, radius)
+        features = torch.cat((_standard(source[:, :2]), source[:, 2:]), 1)
+        weight = 0.10 if k < 4 else (.22 if k == 4 else 1.3)
+        inflated_weight = min(1., 2.**(3-k))
+        # Normalize anatomical lengths and face areas per resolution.
+        # Penalize subject-specific compression while preserving unit ico7 winding.
+        edge0, desired = _anatomical_metric(anatomy[k], ind, start, end, edge0)
+        iterations = 46 if k < 5 else 34
         m, v = torch.zeros_like(x), torch.zeros_like(x)
         for t in range(iterations):
             x = x.detach().requires_grad_()
@@ -172,24 +246,20 @@ def _fit(unit, parents, faces, subject, target=None, anatomy=None):
             ratio = _orientation(y, ind) / area0
             strain = (y[start]-y[end]).norm(dim=1) / edge0 - 1
             barrier = F.relu(.36 - ratio).square().mean()
-            if target is not None:
-                samples = _sample(y, chart)
-                # Use the local variance of the folding atlas to weight each
-                # feature. Hold the weights fixed during differentiation so
-                # moving towards a high-variance region cannot reduce loss.
-                diff = samples[:, :-3] - features
-                confidence = (2 / (1 + samples[:, -3:].detach())).clamp(.3, 2.)
-                data = ((diff[:, 0].square() * confidence[:, 0]).mean()
-                        + weight * (diff[:, 1].square() * confidence[:, 1]).mean()
-                        + .25 * diff[:, 2:-1].square().sum(1).mean()
-                        + inflated_weight * (diff[:, -1].square() * confidence[:, 2]).mean())
-                # Penalize local stretch and changes of area more strongly than
-                # the absolute template position, especially around small parcels.
-                loss = (data + 6*strain.square().mean() + 2*(ratio-desired).square().mean()
-                        + 32*barrier + .5*(y-ref).square().sum(1).mean())
-            else:
-                loss = (strain.square().mean() + .12*(ratio-1).square().mean()
-                        + 16*barrier + 1.8*(y-directions).square().sum(1).mean())
+            samples = _sample(y, chart)
+            # Use the local variance of the folding atlas to weight each
+            # feature. Hold the weights fixed during differentiation so
+            # moving towards a high-variance region cannot reduce loss.
+            diff = samples[:, :-3] - features
+            confidence = (2 / (1 + samples[:, -3:].detach())).clamp(.3, 2.)
+            data = ((diff[:, 0].square() * confidence[:, 0]).mean()
+                    + weight * (diff[:, 1].square() * confidence[:, 1]).mean()
+                    + .25 * diff[:, 2:-1].square().sum(1).mean()
+                    + inflated_weight * (diff[:, -1].square() * confidence[:, 2]).mean())
+            # Penalize local stretch and changes of area more strongly than
+            # the absolute template position, especially around small parcels.
+            loss = (data + 5.4*strain.square().mean() + 1.8*(ratio-desired).square().mean()
+                    + 32*barrier + 0.5*(y-ref).square().sum(1).mean())
             grad, = torch.autograd.grad(loss, x)
             with torch.no_grad():
                 m.lerp_(grad, .19)
@@ -217,9 +287,11 @@ def register_spheres(root, assets, weights, device, *, initial_labels=None, curv
         white, f, info = fs.read_geometry(folder / f"{hemi}.white", read_metadata=True)
         if not torch.equal(torch.as_tensor(f.astype("int64"), device=device), faces[7]):
             raise ValueError("sphere registration requires the original ordered ico7 connectivity")
-        inflated = fs.read_geometry(folder / f"{hemi}.inflated")[0]
+        inflated, inflated_faces = fs.read_geometry(folder / f"{hemi}.inflated")
+        if inflated.shape != white.shape or not np.array_equal(f, inflated_faces):
+            raise ValueError("inflated must have the white mesh vertex count and face order")
         x = torch.as_tensor(inflated, dtype=torch.float32, device=device)
-        sphere = _fit(unit, parents, faces, _pyramid(x, parents))
+
         def morph(key):
             data = fs.read_morph_data(folder / f"{hemi}.{key}").astype("f")
             return torch.as_tensor(data, device=device)
@@ -228,6 +300,8 @@ def register_spheres(root, assets, weights, device, *, initial_labels=None, curv
         if smooth.shape != white.shape or not np.array_equal(f, smooth_faces):
             raise ValueError("smoothwm must have the white mesh vertex count and face order")
         smooth = torch.as_tensor(smooth.astype("f"), device=device)
+        intrinsic = _native_map(unit, parents, faces, smooth)
+        sphere = _orient_native(intrinsic, x)
         curv = morph("curv") if curvatures is None else curvatures[index]
         if initial_labels is None:
             labels = fs.read_annot(root / "label" / f"{hemi}.aparc.annot")[0]

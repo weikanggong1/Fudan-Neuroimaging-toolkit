@@ -151,6 +151,7 @@ def test_default_preproc_selects_metadata_t1_and_preserves_qc_spheres(public_cas
     assert Path(public_case.calls[0]["clean_t1w"]) == public_case.paths.preproc_t1w
     assert Path(public_case.calls[0]["clean_mni"]) == public_case.paths.preproc_mni
     assert public_case.calls[0]["tr_seconds"] == 0.8
+    assert public_case.calls[0]["keep_intermediates"] is False
     metadata = json.loads(result.metadata.read_text())
     assert metadata["FNIT"]["SourceT1w"] == public_case.source_t1.relative_to(public_case.raw).as_posix()
     assert metadata["FNIT"]["Signal"] == "preproc"
@@ -405,8 +406,12 @@ def test_equal_grid_wrong_reconstruction_content_is_rejected(public_case):
 
 
 def test_external_spheres_are_not_labeled_as_estimated_msmsulc(public_case):
+    original = public_case.sphere.read_bytes()
     result = pipeline.fMRISurface_pipeline(**public_case.arguments,
                                           registered_spheres=(public_case.sphere, public_case.sphere))
+    assert public_case.calls[0]["keep_intermediates"] is False
+    assert public_case.sphere.read_bytes() == original
+    assert all(path.read_bytes() == original for path in result.registered_spheres)
     metadata = json.loads(result.metadata.read_text())
     assert metadata["FNIT"]["Registration"] == "provided registered spheres"
     assert not metadata["FNIT"]["RegisteredSpheres"]["L"]["EstimatedHere"]
@@ -465,6 +470,27 @@ def test_msmsulc_final_saved_qc_rejects_fold_despite_clean_solver_report(
     assert previous.read_bytes() == b"previous"
     assert not public_case.paths.dtseries.exists()
     assert not sidecar(public_case.paths.left).exists()
+
+
+def test_failed_private_metric_move_leaves_public_results_intact(public_case, monkeypatch):
+    previous = public_case.paths.left
+    previous.write_bytes(b"previous")
+    replace = pipeline.os.replace
+    moved = []
+
+    def fail_second(current, target):
+        if Path(current).parent.name == "projection" and Path(target).parent.name == "publish":
+            moved.append(Path(current).name)
+            if len(moved) == 2:
+                raise OSError("failed private move")
+        return replace(current, target)
+
+    monkeypatch.setattr(pipeline.os, "replace", fail_second)
+    with pytest.raises(OSError, match="failed private move"):
+        pipeline.fMRISurface_pipeline(**public_case.arguments, overwrite=True)
+    assert moved == ["L.func.gii", "R.func.gii"]
+    assert previous.read_bytes() == b"previous"
+    assert not public_case.paths.dtseries.exists()
 
 
 def test_late_projection_failure_preserves_all_previous_public_results(public_case, monkeypatch):

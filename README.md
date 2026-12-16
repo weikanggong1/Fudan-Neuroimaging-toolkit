@@ -94,7 +94,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_fslfast](docs/fast/README.md) | FSL `fast` | 估计脑组织标签、部分体积分数和偏置场。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
-| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。单例 H200 实测 [81.707 秒，DK68 宏 Dice 0.868745](validation/standard/expanded/mesh_default/README.md)。固定网格流程不含遗传拓扑搜索。 |
+| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。沿白质面展开个体球面，在折叠图谱上配准。[DU15、MSC 球面和个体网络配对验证](docs/recon_all/SPHERE_MSHBM.md)。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |
 
 ### 功能 MRI

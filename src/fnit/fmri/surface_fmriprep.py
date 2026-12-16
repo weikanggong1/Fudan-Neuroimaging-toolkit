@@ -241,11 +241,12 @@ def create_fmriprep_cifti(
     return output
 
 
-def _projection_names():
+def _projection_names(*, keep_intermediates=True):
+    metrics = ("native", "native_dilated", "native_masked", "atlas", "32k") if keep_intermediates else ("32k",)
     return tuple(
         f"{hemisphere}.{metric}.func.gii"
         for hemisphere in ("L", "R")
-        for metric in ("native", "native_dilated", "native_masked", "atlas", "32k")
+        for metric in metrics
     ) + ("space-fsLR_den-91k_bold.dtseries.nii", "coverage.json")
 
 
@@ -294,6 +295,7 @@ def run_fmriprep_surface_projection(
     goodvoxels: str | Path | None = None,
     wb_command: str | Path = "wb_command", overwrite: bool = False,
     parallel: bool = True, cpu_threads: int | None = None,
+    keep_intermediates: bool = True,
 ) -> SurfaceProjectionResult:
     """Project matched T1w/MNI BOLD and publish the complete fsLR32k/91k result.
 
@@ -304,10 +306,15 @@ def run_fmriprep_surface_projection(
     total budget, shared by the L/R Workbench processes. ``None`` uses
     OMP_NUM_THREADS or PyTorch's existing thread count. No parent process
     thread setting is changed.
+    With ``keep_intermediates=False``, publish only the two 32k metrics,
+    dtseries and coverage report. Workbench applies the native ROI during
+    resampling and the final atlas mask in both modes.
     """
+    if not isinstance(keep_intermediates, bool):
+        raise TypeError("keep_intermediates must be bool")
     output = Path(output_dir).expanduser().resolve()
     budget = resolve_cpu_threads(cpu_threads)
-    names = _projection_names()
+    names = _projection_names(keep_intermediates=keep_intermediates)
     for name in names:
         target = output / name
         if target.is_dir():
@@ -363,12 +370,19 @@ def run_fmriprep_surface_projection(
             command(f"{hemisphere}_ribbon", *ribbon)
             command(f"{hemisphere}_dilate", "-metric-dilate", native,
                     paths["midthickness"], 10, dilated, "-nearest")
-            command(f"{hemisphere}_native_mask", "-metric-mask", dilated,
-                    paths["native_roi"], masked)
-            command(f"{hemisphere}_resample", "-metric-resample", masked,
+            native_roi = paths["native_roi"]
+            if keep_intermediates:
+                command(f"{hemisphere}_native_mask", "-metric-mask", dilated, native_roi, masked)
+                resample_input = masked
+            else:
+                # -current-roi already excludes these same native vertices.
+                # No separate read/write of the full native time series.
+                local_timing[f"{hemisphere}_native_mask"] = 0.0
+                resample_input = dilated
+            command(f"{hemisphere}_resample", "-metric-resample", resample_input,
                     paths["registered_sphere"], paths["atlas_sphere"],
                     "ADAP_BARY_AREA", atlas, "-area-surfs", paths["midthickness"],
-                    paths["atlas_midthickness"], "-current-roi", paths["native_roi"])
+                    paths["atlas_midthickness"], "-current-roi", native_roi)
             command(f"{hemisphere}_atlas_mask", "-metric-mask", atlas,
                     paths["atlas_roi"], final)
             return local_timing
@@ -396,7 +410,8 @@ def run_fmriprep_surface_projection(
             "varying_grayordinates": int((np.ptp(data, axis=0) > 0).sum()),
             "nonfinite_values": int(np.count_nonzero(~np.isfinite(data))),
             "tr_seconds": float(image.header.get_axis(0).step),
-            "execution": {"parallel": parallel and budget > 1, "cpu_threads": budget},
+            "execution": {"parallel": parallel and budget > 1, "cpu_threads": budget,
+                          "separate_native_mask": keep_intermediates},
             "timing_seconds": timing,
         }, indent=2) + "\n", encoding="utf-8")
         _publish_projection(staging, output, names, overwrite)

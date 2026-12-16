@@ -12,6 +12,15 @@ import numpy as np
 from .derivatives import fmri_derivative_paths, sidecar
 
 
+def _canonical_zooms(image):
+    """Reorient the NIfTI header with nibabel without reading BOLD samples."""
+    # A zero-stride array carries only shape. Using the original image class
+    # preserves qform/sform selection and zoom rounding after reorientation.
+    shape_only = np.broadcast_to(np.uint8(0), image.shape)
+    grid = type(image)(shape_only, image.affine, header=image.header.copy())
+    return np.round(nib.as_closest_canonical(grid).header.get_zooms()[:3], 3)
+
+
 @dataclass(frozen=True)
 class SurfaceVolumeStatus:
     """Surface 所需 volume 输入的只读检查结果。
@@ -262,8 +271,7 @@ def inspect_surface_volume(
             if (native_metadata.get("Resolution") != "native BOLD resolution"
                     or native_metadata.get("SpatialReference") != f"bids:raw:{source_label}"):
                 raise ValueError("preprocessed T1w BOLD lacks its native-resolution source-T1w identity")
-            reference = nib.as_closest_canonical(nib.load(str(inputs.sbref or inputs.bold)))
-            native_zooms = np.round(reference.header.get_zooms()[:3], 3)
+            native_zooms = _canonical_zooms(nib.load(str(inputs.sbref or inputs.bold)))
             if not np.allclose(nib.affines.voxel_sizes(native.affine), native_zooms,
                                rtol=1e-6, atol=1e-5):
                 raise ValueError("preprocessed T1w BOLD does not use the native BOLD voxel sizes")

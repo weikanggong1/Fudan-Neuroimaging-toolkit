@@ -1,6 +1,7 @@
 """Regressions for invalid surface data, time axes, and failed publication."""
 
 from pathlib import Path
+import json
 import os
 import subprocess
 
@@ -180,6 +181,104 @@ def _hemisphere(tmp_path, hemisphere, atlas_roi):
     files["native_roi"] = _metric(tmp_path / f"{hemisphere}.native_roi.shape.gii", np.ones(4))
     files["atlas_roi"] = atlas_roi
     return SurfaceHemisphere(**files)
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_projection_uses_identical_native_roi_and_final_atlas_mask(tmp_path, monkeypatch, keep):
+    bold = _bold(tmp_path / "bold.nii.gz")
+    rois = [_metric(tmp_path / f"{h}.atlas.shape.gii", np.ones(32492)) for h in "LR"]
+    hemis = [_hemisphere(tmp_path, h, roi) for h, roi in zip("LR", rois)]
+    output = tmp_path / "output"
+    commands = {}
+    monkeypatch.setattr(surface.shutil, "which", lambda _: "/mock/wb_command")
+    monkeypatch.setattr(surface, "_cifti_assets", lambda *a: (None, {}))
+    monkeypatch.setattr(surface, "_mni_grid", lambda *a: None)
+
+    def workbench(args, **kwargs):
+        index = {"-volume-to-surface-mapping": 4, "-metric-dilate": 5,
+                 "-metric-mask": 4, "-metric-resample": 6}[args[1]]
+        dest = Path(args[index])
+        commands[dest.name] = args
+        dest.write_bytes(b"metric")
+
+    def assemble(mni, left, right, left_roi, right_roi, dseg, dest, **kwargs):
+        assert left.is_file() and right.is_file()
+        axes = (nib.cifti2.SeriesAxis(0, .8, 2), nib.cifti2.ScalarAxis(["a", "b"]))
+        nib.save(nib.Cifti2Image(np.eye(2, dtype=np.float32),
+                                 header=nib.Cifti2Header.from_axes(axes)), dest)
+
+    monkeypatch.setattr(surface.subprocess, "run", workbench)
+    monkeypatch.setattr(surface, "create_fmriprep_cifti", assemble)
+    options = {} if keep else {"keep_intermediates": False}
+    result = surface.run_fmriprep_surface_projection(
+        bold, bold, *hemis, *rois, tmp_path / "dseg.nii.gz", output,
+        tr_seconds=.8, parallel=False, **options)
+    expected = {"L.32k.func.gii", "R.32k.func.gii", result.dtseries.name, "coverage.json"}
+    report = json.loads(result.coverage_report.read_text())
+    assert report["execution"]["separate_native_mask"] is keep
+    assert report["varying_grayordinates"] == 2
+    for h, hemi in zip("LR", hemis):
+        masked = f"{h}.native_masked.func.gii"
+        resample = commands[f"{h}.atlas.func.gii"]
+        assert resample[1] == "-metric-resample" and resample[5] == "ADAP_BARY_AREA"
+        assert resample[-2:] == ["-current-roi", str(hemi.native_roi)]
+        assert Path(resample[2]).name == (masked if keep else f"{h}.native_dilated.func.gii")
+        final = commands[f"{h}.32k.func.gii"]
+        assert final[1:4] == ["-metric-mask", resample[6], str(hemi.atlas_roi)]
+        if keep:
+            expected.update(f"{h}.{stage}.func.gii" for stage in
+                            ("native", "native_dilated", "native_masked", "atlas"))
+            assert commands[masked][3] == str(hemi.native_roi)
+        else:
+            assert masked not in commands
+            assert result.timing_seconds[f"{h}_native_mask"] == 0.
+    assert {p.name for p in output.iterdir()} == expected
+    assert not list(tmp_path.glob(".fnit-surface-*"))
+
+
+def test_keep_intermediates_requires_boolean(tmp_path):
+    with pytest.raises(TypeError, match="keep_intermediates"):
+        surface.run_fmriprep_surface_projection(
+            *(None,) * 7, tmp_path, keep_intermediates="False")
+
+
+def test_workbench_current_roi_preserves_resampled_values(tmp_path):
+    """Exercise the Workbench ROI rule with holes and nonzero excluded data."""
+    from fnit.msm.msmsulc import _ico
+    wb = surface.shutil.which("wb_command")
+    if wb is None:
+        pytest.skip("Workbench is required for the native ROI equivalence check")
+
+    def run(*args):
+        subprocess.run([wb, *args], cwd=tmp_path, check=True, capture_output=True,
+                       env=surface.workbench_environment(1))
+
+    def sphere(name, level):
+        xyz, faces = _ico(level)
+        nib.save(nib.GiftiImage(darrays=[
+            nib.gifti.GiftiDataArray(xyz.astype(np.float32), intent=1008),
+            nib.gifti.GiftiDataArray(faces.astype(np.int32), intent=1009)]), tmp_path / name)
+        return xyz
+
+    native, atlas = "native.surf.gii", "atlas.surf.gii"
+    xyz = sphere(native, 4)
+    target = sphere(atlas, 3)
+    keep = (xyz[:, 0] > -31) & (xyz[:, 1] < 72) & (np.arange(len(xyz)) % 5 != 0)
+    _metric(tmp_path / "roi.shape.gii", keep)
+    _metric(tmp_path / "atlas.shape.gii", target[:, 0] < 81)
+    columns = [xyz[:, 0], np.sin(xyz[:, 1]), np.cos(xyz[:, 2]), np.ones(len(xyz)), np.full(len(xyz), -0.)]
+    nib.save(nib.GiftiImage(darrays=[nib.gifti.GiftiDataArray(v.astype(np.float32), intent=2005)
+                                    for v in columns]), tmp_path / "dilated.func.gii")
+    run("-metric-mask", "dilated.func.gii", "roi.shape.gii", "masked.func.gii")
+    for source in ("masked", "dilated"):
+        run("-metric-resample", source + ".func.gii", native, atlas, "ADAP_BARY_AREA",
+            source + ".atlas.func.gii", "-area-surfs", native, atlas, "-current-roi", "roi.shape.gii")
+        run("-metric-mask", source + ".atlas.func.gii", "atlas.shape.gii", source + ".final.func.gii")
+    for stage in ("atlas", "final"):
+        a, b = [np.stack([v.data for v in nib.load(tmp_path / f"{s}.{stage}.func.gii").darrays])
+                for s in ("masked", "dilated")]
+        assert a.shape == b.shape == (len(columns), len(target))
+        assert np.count_nonzero(a) and a.tobytes() == b.tobytes()
 
 
 def test_failed_workbench_leaves_previous_outputs_intact(tmp_path, cifti_inputs, monkeypatch):

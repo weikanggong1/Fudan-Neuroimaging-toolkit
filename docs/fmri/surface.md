@@ -419,6 +419,20 @@ wb_command -metric-mask atlas.func.gii atlas_roi.shape.gii final.func.gii
 
 ## 5. 最新精度和运行时间
 
+### 首次投影与复用
+
+两次投影都按原始 BOLD 或 SBRef 的影像头检查体素尺寸。在 [体积结果检查](../../src/fnit/fmri/surface_volume.py)中，将影像头按 RAS 方向重排并读取前三个体素尺寸，保留三位小数。这一步无需解压整段原始 fMRI。时序长度、来源、空间和有限值检查仍会执行。
+
+上节列出原软件的逐步命令。高层流程中的 [Workbench 投影](../../src/fnit/fmri/surface_fmriprep.py)直接给 `-metric-resample` 传入膨胀后的数据和 `-current-roi`，重采样只使用个体掩膜内的顶点。图谱空间继续执行最后一次 `-metric-mask`。因此 `L_native_mask` 和 `R_native_mask` 的独立计时为零，掩膜计算已计入重采样。
+
+单独调用 `fnit.fmri.run_fmriprep_surface_projection` 时，布尔参数 `keep_intermediates` 默认为 `True`，保存每侧原生、膨胀、原生掩膜、图谱和最终 32k 度量，以及 91k CIFTI 与覆盖报告。设为 `False` 后仅输出双侧 32k、91k CIFTI 与覆盖报告，`execution.separate_native_mask` 记录是否单独应用原生掩膜。高层 `FNIT_fMRISurface_pipeline` 自动选择 `False`，其公开参数与输出文件保持原样。请使用独立输出目录，避免将旧的中间文件误认为本次输出。
+
+### 球面与个体网络
+
+[配对实验](../recon_all/SPHERE_MSHBM.md)从相同的 T1w 和已处理 BOLD 开始，比较球面变化对两个采集日的 17 网络分区的影响。每次扫描独立估计分区，分别计算同一人的 fMRIPrep 跨日重测、FNIT 跨日重测、两套流程在同日和跨日的分区一致率。另将两天数据合并估计一次分区，报告其与官方流程的重叠。`sphere` 决定皮层在个体球面上的展开方式。`sphere.reg` 经 fsaverage 到 fsLR 的球面映射提供初始对应关系。流程用这组对应关系拟合整体变换，将变换应用于个体球面，再由 MSMSulc 匹配脑沟。局部形变由当前个体的沟深数据重新估计。FNIT 只读取自身的个体重建结果和固定模板。
+
+切换重建版本后，为每位被试指定新的重建和表面输出目录。首次调用时让流程生成配准球面。在同一人后续扫描中，只有 T1w、重建版本、顶点顺序、模板和配准设置均相同时才复用这对球面。首次配准时，[MSMSulc](../msm/README.md) 在同一半球内复用未改变的几何查询和特征采样。指定 `registered_spheres` 时直接使用给定的一对配准球面。
+
 **中层面复用与局部偏差**　[前次 H200 真实数据核验](../../validation/standard/expanded/mid_surface.md)覆盖 10 人、20 个半球、2,498,029 个顶点。完整目录检查与复用的单人中位耗时为 1.599 秒，未调用外部程序。这段计时仅覆盖解剖输入检查。逐点平均白质面和软脑膜面的坐标，与原中层面的距离均方根为 0.005365 mm，最大达 1.649745 mm。为避免局部采样位置改变，本次修改保留已有坐标，尚未验证独立生成中层面的精度和耗时。
 
 **2026-12-15**　[十人独立连续对照与 21 个结构的精度图](../../validation/standard/expanded/fmriprep/README.md)　从同一 T1w、184 帧 BOLD 和已有解剖重建出发，十人均完成独立 fMRIPrep 25.2.4 与 FNIT 对照。固定 MNI 掩膜平均时间 r 的中位数为 0.799740，全部 CIFTI 为 0.912664，其中皮层为 0.950732、非皮层为 0.846051。原版联合进程 5261.30 秒，FNIT 联合进程 344.57 秒，FNIT 体积接口 107.46 秒。两端在不同节点上运行，未计算同机加速比。
@@ -555,6 +569,8 @@ NRMSE使用全部91,282灰坐标，恒定时序仍保留；不筛零值或拟合
 既有 CPU 固定输入与 fresh 180 帧结果保留在上表；完整范围见 [统一 benchmark 索引](../BENCHMARK_INDEX.md)。
 
 ## 6. 最近版本和 benchmark
+
+- 2026-12-16　减少原始时序的重复解压和中间文件写入。[配对验证](../recon_all/SPHERE_MSHBM.md)分别报告首次投影、复用球面和个体分区。
 
 - 2026-10-09：更新 MSMSulc→自产 d20/21C→MSMAll→native composition 两分支的详细流程图，两个 QC 策略独立配置。修复成熟 MSM 子函数的原顺序展开误差及保存后绝对翻折检查，使用同一冻结源码重跑完整 surface；配准数值、显式修复几何和实际球面的独立官方投影分别验收。
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
 import inspect
+import os
 import shutil
 import subprocess
 import time
@@ -29,7 +30,7 @@ from .surface_fmriprep import (
     fmriprep_cifti_metadata, run_fmriprep_surface_projection,
 )
 from .surface_prepare import load_fsnative_to_t1w, prepare_fmriprep_surface_inputs
-from .surface_volume import inspect_surface_volume
+from .surface_volume import _canonical_zooms, inspect_surface_volume
 from .surface_reconstruction import check_middle_inputs, prepare_surface_reconstruction
 
 
@@ -669,8 +670,7 @@ def fMRISurface_pipeline(
                 or t1w_metadata.get("FNIT", {}).get("SourceT1w") != source_label):
             raise ValueError("preprocessed T1w BOLD lacks its native-resolution source-T1w identity")
         _millimeter_affine(input_image, "preprocessed T1w BOLD")
-        native_reference = nib.as_closest_canonical(nib.load(str(inputs.sbref or inputs.bold)))
-        native_zooms = np.round(native_reference.header.get_zooms()[:3], 3)
+        native_zooms = _canonical_zooms(nib.load(str(inputs.sbref or inputs.bold)))
         if not np.allclose(nib.affines.voxel_sizes(input_image.affine), native_zooms,
                            rtol=1e-6, atol=1e-5):
             raise ValueError("preprocessed T1w BOLD does not use the native BOLD voxel sizes")
@@ -866,14 +866,16 @@ def fMRISurface_pipeline(
             left=hemispheres["L"], right=hemispheres["R"], left_label=left_roi, right_label=right_roi,
             hcp_dseg=dseg, output_dir=work / "projection", tr_seconds=inputs.tr,
             goodvoxels=goodvoxels, wb_command=wb_command,
-            parallel=parallel, cpu_threads=budget,
+            parallel=parallel, cpu_threads=budget, keep_intermediates=False,
         )
         publish = work / "publish"
         publish.mkdir()
         for current, destination in zip(
             (projection.left_metric, projection.right_metric, projection.dtseries), final_data,
         ):
-            shutil.copyfile(current, publish / destination.name)
+            # Both private directories live under this call's work directory.
+            # The registered spheres below can be external and must be copied.
+            os.replace(current, publish / destination.name)
         sphere_info = {}
         for hemisphere, current, destination in zip(("L", "R"), spheres, sphere_paths):
             shutil.copyfile(current, publish / destination.name)

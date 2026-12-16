@@ -26,6 +26,10 @@ flowchart LR
   H --> M[皮层mask内最近顶点标签回写]
 ```
 
+### 同一人的跨日重测
+
+两天各用一次扫描，分别估计分区。先对每一天的两条流程保留相同的时间帧，再用各自的运动估计清理时序。[双扫描验证脚本](../../validation/mshbm/compare_retest.py)分别报告两套流程各自的跨日重测、同日跨流程和跨日跨流程的一致性。输入、公式、配对方式及 DU15 与 Midnight Scan Club 的结果见[球面配准与个体网络验证](../recon_all/SPHERE_MSHBM.md)。
+
 ## 2. Python 调用
 
 ```python
@@ -264,7 +268,7 @@ CBIG_MSHBM_parcellation_single_subject(params);
 <!-- FNIT-UNIFIED-BENCHMARK-20261008 -->
 ### 本轮统一 benchmark 摘要（2026-10-08）
 
-真实 490 帧、8 线程：FNIT **603.380 s**，官方 **1741.111 s**；优化版输出与官方在 CPU8 全部标签一致（CPU1 有 1 个标签差异）。MSC02 100 帧配对为 FNIT **141.29 s**、CBIG **145.71 s**，64,984 标签逐值一致、Dice=1；本轮没有新的可复核 GPU 端到端时钟。见 [统一 benchmark 索引](../BENCHMARK_INDEX.md)。
+这次验证固定时序，比较 FNIT 与 CBIG 的 MS-HBM 求解器。490 帧、8 线程下，FNIT 用时 **603.380 s**，CBIG 用时 **1741.111 s**，两侧标签完全一致。单线程对照有 1 个标签不同。另一份 MSC 的 100 帧输入中，FNIT 用时 **141.29 s**，CBIG 用时 **145.71 s**，64,984 个标签逐值一致，Dice 为 1。详见[统一 benchmark 索引](../BENCHMARK_INDEX.md)。本页上方的双扫描验证固定求解器，比较预处理流程和扫描日期对分区的影响。
 
 ## 6. 最近版本和 benchmark
 

@@ -1,6 +1,6 @@
 # FNIT_recon_all
 
-**一张 CUDA 显卡、一幅原始 T1w 即可重建双侧皮层。** 单人和批处理均使用同一套网格计算，输出 261 项体积、表面、配准、分区和统计文件。直接运行 `FNIT_recon_all` 即可。原来的 `backend="mesh"` 可以省略。H200 单人实测 81.707 秒，DK 68 区宏 Dice 为 0.868745。
+**一张 CUDA 显卡、一幅原始 T1w 即可重建双侧皮层。** 单人和批处理均使用同一套网格计算，输出 261 项体积、表面、配准、分区和统计文件。直接运行 `FNIT_recon_all` 即可。原来的 `backend="mesh"` 可以省略。[球面拟合、运行时间与个体网络验证](SPHERE_MSHBM.md)。
 
 [安装与资源](#resources) · [Python](#python) · [命令行](#cli) · [输出和质控](#outputs) · [H200 单例对照](../../validation/standard/expanded/mesh_default/README.md) · [算法与各阶段说明](MESH_EXTENDED.md)
 
@@ -16,7 +16,10 @@ flowchart TD
     D --> E
     E --> G[精修白质面和软脑膜面、检查相交]
     D --> G
-    G --> H[皮层带、球面配准和图谱分类]
+    G --> N[在平滑白质面上累加细网格路径长度]
+    N --> O[拟合个体球面并恢复整体朝向]
+    O --> J
+    G --> H[皮层带、折叠图谱配准和图谱分类]
     H --> I[体积和表面分区、形态测量及统计]
     I --> J[检查 261 项结果、网格几何和运行报告]
     F --> J
@@ -123,7 +126,7 @@ subject_reports = run_recon_all_python_batch(
 | 位置 | 如何解读 |
 | --- | --- |
 | `mri/` | `orig/001.mgz` 为原始网格，`orig.mgz` 为构像。另有去颅骨及归一化影像、`aseg.mgz`、`ribbon.mgz`、`aparc+aseg.mgz`、`wmparc.mgz` 和多套图谱体积分区。`transforms/` 含线性变换、MNI 正逆场，位移按 scanner RAS 毫米计。 |
-| `surf/` | 左侧 lh、右侧 rh。最终白质面、软脑膜面采用 tkReg RAS 毫米坐标，每侧 163,842 个顶点与 327,680 个三角面。另有配准球面、厚度、面积、曲率等逐顶点指标。 |
+| `surf/` | 左侧 lh、右侧 rh。最终白质面、软脑膜面采用 tkReg RAS 毫米坐标，每侧 163,842 个顶点与 327,680 个三角面。`lh.sphere` 和 `rh.sphere` 记录个体皮层展开后的坐标，`lh.sphere.reg` 和 `rh.sphere.reg` 记录折叠图谱对应的坐标。两组球面半径均为 100 mm，沿用白质面的顶点及三角形顺序。 |
 | `label/` | DK、DKT、Destrieux、BA、阈值 BA 和 VPNL 的逐顶点注释、个体掩膜与色表。 |
 | `stats/` | 全脑和分区统计。厚度单位 mm、面积 mm²、体积 mm³。 |
 | `fnit-native-free-run.json` | 公开入口返回的报告。检查 `status="complete"`、`profile="single-t1-mesh-261"`、`mesh_validation` 及两套清单的检查结果。`outputs` 的 138 项已包括在 `extended_outputs` 的 261 项中。 |
@@ -163,7 +166,11 @@ python validation/recon_all/dk_error_decomposition.py \
 
 这里的候选目录取自单人 Python 示例。命令行示例产生的目录为 `/data/fnit/cli/sub-06`。原版环境与 FNIT 分开，参考目录只在重建结束后用于评分。
 
-## 5. 单人 H200 对照
+## 5. 精度与速度
+
+[球面拟合、运行时间与个体网络验证](SPHERE_MSHBM.md) 记录同一 T1w 的配对结果。分别报告重建与两次 fMRI 表面投影的耗时、结构分区精度、MS-HBM 跨日重测和流程间一致性。用新版本重建后，请从新目录生成中层面及注册球面，以免读到旧的球面缓存。
+
+### 历史基准 · e9091019 的单人 H200 对照
 
 [本次测试](../../validation/standard/expanded/mesh_default/README.md)使用 [OpenNeuro ds000114 v1.0.2](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 sub-06、ses-test 原始 T1w。4 个 CPU 线程，采用 FP32、TF32，保留特定几何运算的 FP64。本次默认重建的 PyTorch 峰值分配 15.30 GB、峰值保留 18.15 GB。
 
@@ -189,6 +196,8 @@ python validation/recon_all/dk_error_decomposition.py \
 ![上排为 FreeSurfer，中排为 FNIT，下排为体素标签差异](../../validation/standard/expanded/mesh_default/sub06.png)
 
 ## 6. 版本和基准记录
+
+- 2026-12-16　原生球面拟合平滑白质面的路径长度。配准球面在同序参考网格上独立求解。详见[球面拟合、运行时间与个体网络验证](SPHERE_MSHBM.md)。
 
 - 2026-12-15，单人和批处理统一使用网格流程，移除旧混合与有序重建入口。此次复测一人。旧算法、安装说明及比较记录保存在[切换前版本](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/tree/a1e66d96f56bfe487965e641d14c519974f30aba/docs/recon_all)。
 - 2026-12-15，[同人重建计时核查](../../validation/standard/expanded/standalone/README.md)记录了 Linux 透明大页策略对命令用时的影响。

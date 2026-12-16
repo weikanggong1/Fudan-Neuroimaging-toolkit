@@ -179,12 +179,16 @@ def _affine_initialization(vertices,faces,source,reference,device,config):
     spacing=config.affine_gradient_spacing
     while spacing>0.05:
         step=config.affine_step_size
+        trial=[_source_euler_matrix(angles,device) for angles in
+               ((spacing,0.,0.),(0.,spacing,0.),(0.,0.,spacing))]
+        values=None
         for iteration in range(1,config.iterations[0]+1):
-            trial=[_source_euler_matrix(angles,device) for angles in
-                   ((spacing,0.,0.),(0.,spacing,0.),(0.,0.,spacing))]
-            values=np.asarray([cost.evaluate_positions(_point_matmul(positions,candidate))
-                               for candidate in trial])
-            evaluations+=3
+            # Rejection restores the exact positions at this spacing. Only
+            # the three probes repeat. The rejected trial still changes zero.
+            if values is None:
+                values=np.asarray([cost.evaluate_positions(_point_matmul(positions,candidate))
+                                   for candidate in trial])
+                evaluations+=3
             gradient=(values-zero)/spacing
             norm=math.sqrt((gradient[0]*gradient[0]+gradient[1]*gradient[1])+gradient[2]*gradient[2])
             if norm>1e-8:gradient/=norm
@@ -201,6 +205,8 @@ def _affine_initialization(vertices,faces,source,reference,device,config):
                 best=zero;min_iter=global_iteration
             if global_iteration-min_iter>0:
                 step*=0.5;positions=previous_positions;rotation=previous_rotation
+            else:
+                values=None
             if step<1e-3:break
         loop+=1;spacing*=0.5
     matrix=rotation.detach().cpu().numpy()

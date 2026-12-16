@@ -115,6 +115,11 @@ def _sphere_warp(points,from_vertices,faces,to_vertices,device,*,source_precisio
             patch.detach().cpu().numpy().astype(np.int64,copy=False).tobytes(),
             len(from_vertices),len(faces),len(query)),dtype=np.float64).reshape(-1,3)
         return torch.tensor(values,device=device)
+    return _warp_from_weights(ids,weights,to_vertices)
+
+
+def _warp_from_weights(ids,weights,to_vertices):
+    """Apply a frozen radial lookup to the newly moved control vertices."""
     order=ids.argsort(1)
     ids=ids.gather(1,order);weights=weights.gather(1,order)
     # sphere_project_warp iterates a std::map<int,double> in vertex-ID order.
@@ -533,15 +538,23 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="rep
     previous_grid=affine_grid
     previous_faces=affine_faces
     affine_seconds=time.perf_counter()-affine_started
+    # Both metrics use the original, unmoved spheres. Each level's grid,
+    # pre-normalization areas and scalar samples stay local to this hemisphere.
+    data_grids={config.data_grid[0]:(affine_grid,affine_faces,affine_area)}
+    metrics={config.data_grid[0]:(affine_source,affine_target)}
     stages=[]
     for stage_index in range(1,4):
         stage_started=time.perf_counter()
         level=config.control_grid[stage_index]
         data_level=config.data_grid[stage_index]
         lam=config.regularization[stage_index]
-        regular_np,faces_np=_ico(level)
-        data_np,data_faces,data_area=_ico(data_level,cached_area=True)
-        label_grid,label_faces=_ico(config.sampling_grid[stage_index])
+        if data_level not in data_grids:
+            data_grids[data_level]=_ico(data_level,cached_area=True)
+        data_np,data_faces,data_area=data_grids[data_level]
+        regular_np,faces_np=data_grids[level][:2] if level in data_grids else _ico(level)
+        sampling_level=config.sampling_grid[stage_index]
+        label_grid,label_faces=(data_grids[sampling_level][:2] if sampling_level in data_grids
+                                else _ico(sampling_level))
         regular=torch.as_tensor(regular_np,dtype=torch.float64,device=selected)
         strain_original=torch.as_tensor(data_np[:len(regular_np)],dtype=torch.float64,device=selected)
         # Official transfer: previous data grid -> native mesh -> the new
@@ -553,12 +566,15 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="rep
         cp_positions=_sphere_warp(regular,native,native_faces,native_positions,selected)
         source_positions,source_unfold=_unfold(source_positions,data_faces)
         cp_positions,control_unfold=_unfold(cp_positions,faces_np)
-        src=_variance_normalize(_adaptive_resample(native,native_faces,source_metric,
-                                                    data_np,data_faces,device=device,
-                                                    old_area=native_area,new_area=data_area))
-        tgt=_variance_normalize(_adaptive_resample(reference_xyz,reference_faces,reference_metric,
-                                                    data_np,data_faces,device=device,
-                                                    old_area=reference_area,new_area=data_area))
+        if data_level not in metrics:
+            src=_variance_normalize(_adaptive_resample(native,native_faces,source_metric,
+                                                        data_np,data_faces,device=device,
+                                                        old_area=native_area,new_area=data_area))
+            tgt=_variance_normalize(_adaptive_resample(reference_xyz,reference_faces,reference_metric,
+                                                        data_np,data_faces,device=device,
+                                                        old_area=reference_area,new_area=data_area))
+            metrics[data_level]=(src,tgt)
+        src,tgt=metrics[data_level]
         source_values=torch.as_tensor(src,device=selected)
         target_values=torch.as_tensor(tgt,device=selected)
         target_map=RadialSphereMap(data_np,data_faces,selected)
@@ -577,7 +593,7 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="rep
             prior_np=prior.detach().cpu().numpy()
             rotations=_rotation_matrices(prior_np,centre,selected)
             current_map=RadialSphereMap(prior_np,faces_np,selected)
-            _,_,patch=current_map.weights(source_positions)
+            warp_ids,warp_weights,patch=current_map.weights(source_positions)
             weights=_triplet_data_weights(prior,face_tensor,patch,source_positions)
             layout=_face_layout(sorted_faces,patch,weights,source_values,selected)
             labels=np.zeros(len(regular_np),np.int16)
@@ -617,8 +633,10 @@ def _register_msmsulc_one(entry, output, *, hemi, device, config, qc_policy="rep
                 iterations.append({"changed":changed,"energy":energy,"applied":False,
                                    "seconds":time.perf_counter()-iteration_started})
                 break
-            source_positions=_sphere_warp(source_positions,prior_np,
-                                          faces_np,cp_positions,selected)
+            # Neither prior nor source_positions has moved since the lookup.
+            # Triplet costs use a different corner order, so keep the original
+            # radial weights for this warp.
+            source_positions=_warp_from_weights(warp_ids,warp_weights,cp_positions)
             cp_positions,moved=_unfold(cp_positions,faces_np);control_unfold+=moved
             source_positions,moved=_unfold(source_positions,data_faces);source_unfold+=moved
             previous_energy=energy

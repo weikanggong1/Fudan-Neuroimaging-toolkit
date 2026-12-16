@@ -217,6 +217,14 @@ printf '\n--numthreads=1\n' >> /absolute/path/reference/MSMSulc.singlethread.con
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-16 表面流程中的 MSMSulc
+
+刚体步骤拒绝一次更新时，网格回到前一次的位置。在同一步长间隔下，下一次迭代可以复用三个方向的试探值。程序仍按更新后的目标函数值计算梯度，接受更新或改变差分间隔后重新采样。非刚体步骤对同一组控制点和查询位置只查一次三角面，随后按原顶点编号顺序应用重心权重。
+
+数据网格、初始面积和重采样后的沟深特征按分辨率保存在当前半球的本次调用中。默认的第一级和第四级使用相同的数据网格。不同被试、不同半球和下一次调用分别计算。迭代上限、停止条件、输出精度及翻折检查保持不变。报告中的 `cost_evaluations` 记录实际执行次数。
+
+[DU15 和 MSC 配对验证](../recon_all/SPHERE_MSHBM.md)分别列出球面算法与 MSMSulc 的耗时。调用参数和输出结构沿用上文。
+
 ### 2026-12-13 H200 双侧四级 MSMSulc
 
 [OpenNeuro ds000114](https://openneuro.org/datasets/ds000114/versions/1.0.2) 的 10 人使用同一次 `ses-test` 访视。修复后的 [FNIT c05eef54](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/commit/c05eef54ecd784c2981f1e924959dc3fc4ee57bc) 对同机 `fsl-newmsm 1.0 h442c261_5`，**20/20 个半球的 2,498,029 个顶点坐标及三角面顺序全部一致**。逐顶点比较写出的 GIFTI 三维坐标，平均、P99 和最大欧氏距离均为 0 mm。全部纳入，未做额外对齐或重新排序。
@@ -414,6 +422,8 @@ MSMSulc FNIT 双侧冷/热 **201.99/198.08 s**，固定 newMSM 单线程/8线程
 [匿名聚合报告](../../validation/msm/msmsulc_qc_policy_con01.public.json)使用同一真实单被试、H100 PCIe、CPU 总预算 8 和 optimized 执行。`report` 用时 **157.970 s**，左/右翻折面为 **2/0**，最小方向比为 **−4.375429/0.505472**；同输入的 fMRIPrep 25.2.4 路径也为左 2、右 0，但双方刚性目标函数不同；相同翻折数量不能证明相同坐标或相同错误来源，因此 FNIT 结果记为几何 warning，单独评估与该版本的精度。显式 `repair` 用时 **169.099 s**，左侧移动 9 个顶点后翻折面为 **0/0**，最小方向比为 **0.003251/0.505472**；修复改变 native 坐标，不能作为严格官方等价结果。该验证不需要 T2w 或 FLAIR。该版源码独立复跑为 `report=108.706 s`、`repair=114.151 s`，QC 字段完全一致；这是共享节点上的单次墙钟观察，公开对照表保留原始测量值。
 
 ## 6. 最近版本和 benchmark
+
+- 2026-12-16　[复用单半球内重复的试探、查面与特征采样](../../tests/test_msm_intra_run_reuse.py)，加入相邻三角面公共边、非默认网格和跨半球隔离测试。
 
 2026-10-04 起：新增 CPU1/8 完整官方对照、Point 舍入修复和 containing-face 缓存；最新 CPU 实测与最终 GPU 配对分别记录。
 
