@@ -18,6 +18,8 @@ import pytest
     ("wmh_synthseg", ("WMHSynthSeg", "WMHResult")),
     ("synthseg_parc", ("SynthSeg", "SynthSegResult")),
     ("synthsr", ("SynthSR", "SynthSRResult", "SynthSRImage")),
+    ("first", ("FNIT_first",)),
+    ("sienax", ("FNIT_sienax",)),
     ("fast", ("TorchFAST", "FASTResult", "FASTConfig", "FASTTensorResult", "segment_t1")),
     ("flirt", ("FLIRTResult", "TorchFLIRT",
                "flirt_to_world_affine", "flirt_to_world_pull",
@@ -66,6 +68,8 @@ def test_mshbm_module_level_api_is_explicit():
         ("wmh_synthseg", "wmh_synthseg"),
         ("synthseg", "synthseg_parc"),
         ("synthsr", "synthsr"),
+        ("first", "first"),
+        ("sienax", "sienax"),
         ("fast", "fast"),
         ("flirt", "flirt"),
         ("mcflirt", "mcflirt"),
@@ -164,6 +168,8 @@ import fnit.wmh_synthseg
 import fnit.synthseg_parc
 import fnit.synthsr
 import fnit.fast
+import fnit.first
+import fnit.sienax
 import fnit.fast_vbm
 import fnit.flirt
 import fnit.fnirt

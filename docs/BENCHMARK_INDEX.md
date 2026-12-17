@@ -49,3 +49,9 @@
 ## 可追溯报告
 
 各页链接到 `validation/` 下的机器可读 JSON、README 和公开图。发布前应重新检查报告中的 `source_sha256`、输入范围、线程数、设备、I/O 是否计入以及共享负载说明；不以本索引代替原始报告。
+
+## 2026-12-17 同输入配对验证
+
+- [FIRST](../validation/first/README.md)比较相同去偏 T1w 脑图的 15 区分割、体积、质心和计时。
+- [颅骨缩放](../validation/sienax/README.md)从已有 FAST 概率图及配准场开始，分别评估局部颅骨、体积与缩放系数。
+- [MSMAll 单级连接特征](../validation/msm_c_only/README.md)复核已有求解器在相同特征条件下的球面坐标和原始翻折面。

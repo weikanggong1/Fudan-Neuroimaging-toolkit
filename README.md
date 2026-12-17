@@ -92,6 +92,8 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_SynthSR](docs/synthsr/README.md) | FreeSurfer `mri_synthsr` | 从结构影像合成 1 mm T1w 影像。 |
 | [FNIT_WMHSynthSeg](docs/wmh_synthseg/README.md) | FreeSurfer `mri_WMHsynthseg` | 分割脑结构和白质高信号。 |
 | [FNIT_fslfast](docs/fast/README.md) | FSL `fast` | 估计脑组织标签、部分体积分数和偏置场。 |
+| [FNIT_first](docs/first/README.md) | FSL `run_first_all -b` | 在 1 mm 去偏脑图上拟合 15 个皮层下结构，输出标签、网格和体积。 |
+| [FNIT_sienax](docs/sienax/README.md) | FSL `bet -s`、`pairreg` 和组织体积积分 | 复用预先对齐的 FAST 部分容积图，计算五项组织体积和颅骨缩放系数。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
 | [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。沿白质面展开个体球面，在折叠图谱上配准。[DU15、MSC 球面和个体网络配对验证](docs/recon_all/SPHERE_MSHBM.md)。 |

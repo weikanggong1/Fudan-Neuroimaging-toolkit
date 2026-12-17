@@ -2,7 +2,7 @@
 
 ## 1. 功能与命名策略
 
-从0.17.0开始，下面33个功能统一使用用户指定的 `FNIT_` 名称；
+下面 35 个主入口沿用 0.17.0 引入的 `FNIT_` 命名方式。
 `from fnit import FNIT_flirt` 与 `from fnit.flirt import FNIT_flirt` 指向同一对象。
 函数直接执行，模型／pipeline 类先构造再调用或使用 `.run()` / `.run_bids()`。
 配置类和结果类型保留原名。旧计算入口保留显式导入兼容，当前推荐入口以本表为准。
@@ -39,6 +39,8 @@ flowchart LR
 | `FNIT_SynthSR` | `fnit.synthsr.FNIT_SynthSR` | 模型／pipeline 类 | `mri_synthsr` | [输入、参数、输出与benchmark](synthsr/README.md) |
 | `FNIT_WMHSynthSeg` | `fnit.wmh_synthseg.FNIT_WMHSynthSeg` | 模型／pipeline 类 | `mri_WMHsynthseg` | [输入、参数、输出与benchmark](wmh_synthseg/README.md) |
 | `FNIT_fslfast` | `fnit.fast.FNIT_fslfast` | 模型／pipeline 类 | `fast` | [输入、参数、输出与benchmark](fast/README.md) |
+| `FNIT_first` | `fnit.first.FNIT_first` | 函数 | `run_first_all -b` | [接口和验证](first/README.md) |
+| `FNIT_sienax` | `fnit.sienax.FNIT_sienax` | 函数 | `bet -s`、`pairreg` 与 FAST 积分 | [接口和验证](sienax/README.md) |
 | `FNIT_fs_segment_subregions` | `fnit.gems.FNIT_fs_segment_subregions` | 函数 | `segment_subregions` | [输入、参数、输出与benchmark](subregions/README.md) |
 | `FNIT_mri_robust_register` | `fnit.robust_register.FNIT_mri_robust_register` | 函数 | `mri_robust_register` | [输入、参数、输出与benchmark](robust_register/README.md) |
 | `FNIT_recon_all` | `fnit.recon_all.FNIT_recon_all` | 函数 | `recon-all` | [输入、参数、输出与benchmark](recon_all/README.md) |
@@ -124,12 +126,12 @@ noddi_model = FNIT_noddi(
   `FNIT_dMRIPipeline`、`FNIT_UKBconnectomePipeline` 是原有pipeline类，保留 `.run_bids()`。
 
 三项method接口的每个参数、结构、完整变量名示例和输出见[方法说明](API_METHODS.md)。
-全部33个构造／函数签名和默认值见[签名清单](API_SIGNATURES.json)；
+35 个入口的签名与默认值见[签名清单](API_SIGNATURES.json)。
 各feature页仍给出每个参数、输出shape/dtype/单位/坐标和已有真实验证。
 
 ## 3. 命令行
 
-安装项目主页Conda环境后，下表33个名称均是可执行console入口；也可通过 `fnit FNIT_<name>` 分派。
+安装项目及主页的 Conda 依赖后，可直接调用 35 个同名命令，也可使用 `fnit FNIT_<name>`。
 不启动原软件命令；旧CLI解析器和科学参数继续复用。
 
 ```bash
@@ -141,6 +143,8 @@ FNIT_newmsm --method msmsulc --inputs-json /data/inputs_sulc.json \
 FNIT_newmsm --method msmall --inputs-json /data/inputs_features.json \
   --output-dir /data/output/msm_all --device cuda:0
 
+FNIT_first --help
+FNIT_sienax --help
 FNIT_noddi --method classic --help
 FNIT_melodic --input-bold /data/bold.nii.gz --brain-mask /data/mask.nii.gz \
   --output-dir /data/output/ica --device cuda:0 --random-state 0

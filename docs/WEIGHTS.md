@@ -110,3 +110,7 @@ HCP文件遵循固定上游的 [LICENSE.md](https://github.com/Washington-Univer
 许可随Release及下载结果保存。
 TemplateFlow与第三方图谱逐资源遵循目录记录的原许可；代码许可不能替代数据许可。个人FreeSurfer运行许可证不在Release中，由用户从官方申请。
 更多代码归属见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+
+## FIRST 与 SIENAX 的外部资源
+
+[结构分割](first/README.md)需要 Oxford FIRST 的 15 个 336 人模型和两份配准模板。模块使用[大小和 SHA-256 清单](../src/fnit/first/_resources.py)验证本地文件。[组织体积](sienax/README.md)使用本地 MNI152 脑、颅骨和分区模板，摘要见[颅骨步骤](../src/fnit/sienax/_skull.py)和[组织步骤](../src/fnit/sienax/_tissue.py)。模板和模型均由使用者按 [FSL 官方说明](https://fsl.fmrib.ox.ac.uk/fsl/docs/install/index.html)获取。请遵守[原作者许可](https://fsl.fmrib.ox.ac.uk/fsl/docs/license.html)。本次新增代码不包含也不会下载这些文件。
