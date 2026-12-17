@@ -86,3 +86,44 @@ def roi_gray_volume(white: str | Path, pial: str | Path,
             return temporary.roi_volumes(white, pial, thickness, annotation)
     cache.check_device(device)
     return cache.roi_volumes(white, pial, thickness, annotation)
+
+
+@torch.inference_mode()
+def roi_th3_gray_volume(vertex_volume: str | Path, annotation: str | Path,
+                         cortex_label: str | Path, *, device: str = "cuda:0",
+                         cache=None) -> dict[str, float]:
+    """按分区累加现有 TH3 顶点灰质体积，返回未取整的 mm³。
+
+    vertex_volume 为同侧白质和软脑膜网格生成的 .volume 顶点图，
+    annotation 为同序 .annot 分区，cortex_label 是该侧 .cortex.label。
+    三者必须来自同一重建。device 指定计算设备，cache 可复用同设备
+    SurfaceStatsCache。仅统计皮层内非空分区，排除未知区和胼胝体。
+    """
+    from .surface_stats_cache import SurfaceStatsCache, _EXCLUDED
+
+    if cache is None:
+        with SurfaceStatsCache(device=device) as temporary:
+            return roi_th3_gray_volume(vertex_volume, annotation, cortex_label,
+                                       device=device, cache=temporary)
+    cache.check_device(device)
+    values = cache.morph_tensor(vertex_volume, torch.float64)
+    indices, _, labels = cache.annotation(annotation)
+    if values.ndim != 1 or len(values) != len(indices):
+        raise ValueError("TH3 volume and annotation vertex counts differ")
+    if cortex_label is None or len(labels) == 0 or len(set(labels)) != len(labels):
+        raise ValueError("Expected a cortex mask and unique annotation names")
+    if np.any(indices < -1) or np.any(indices >= len(labels)):
+        raise ValueError("Invalid annotation index")
+    if not torch.isfinite(values).all() or (values < 0).any():
+        raise ValueError("Expected finite nonnegative TH3 volumes")
+    cortex = cache.cortex(cortex_label, len(values))
+    keep = cortex & (indices >= 0)
+    selected = torch.as_tensor(keep, device=values.device)
+    groups = torch.as_tensor(indices[keep].astype(np.int64), device=values.device)
+    out = values.new_zeros(len(labels))
+    out.index_add_(0, groups, values[selected])
+    totals = out.cpu().tolist()
+    cache.counters["roi_summary_transfers"] += 1
+    included = np.bincount(indices[keep], minlength=len(labels))
+    return {name.decode(): totals[i] for i, name in enumerate(labels)
+            if included[i] and name.decode() not in _EXCLUDED}

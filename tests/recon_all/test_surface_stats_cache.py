@@ -142,3 +142,53 @@ def test_roi_area_uses_face_shares_before_vertex_rounding(files):
         # public .area remains the established float32 vertex accumulation.
         np.testing.assert_array_equal(cache.vertex_area(geometry).numpy(),
                                       vertex_area(xyz, faces, device="cpu").astype(np.float64))
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param(
+    "cuda:0", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")
+)])
+def test_th3_cortex_and_cache(files, device):
+    from fnit.recon_all.surface_roi_gpu import roi_th3_gray_volume
+
+    paths = files[0]
+    volume = paths["white"].with_suffix(".volume")
+    fsio.write_morph_data(str(volume), np.array([1., .25, 2., 4., 5., 7.], np.float32))
+    cortex = paths["cortex.label"]
+    cortex.write_text("#!ascii label\n4\n" + "".join(f"{i} 0 0 0 0\n" for i in (0, 1, 3, 4)))
+    with SurfaceStatsCache(device=device) as cache:
+        for atlas in ("aparc.annot", "DKT.annot"):
+            result = roi_th3_gray_volume(volume, paths[atlas], cortex, cache=cache, device=device)
+            expected = {"A": 1.25, "B": 9.} if atlas == "aparc.annot" else {"A": 6., "B": 4.25}
+            assert result == expected
+        assert cache.counters["cortex_reads"] == 1
+        assert cache.counters["annotation_reads"] == 2
+
+
+@pytest.mark.parametrize("values", [[1., 2.], [0., -1., 1., 1., 1., 1.],
+                                    [1., 1., 1., float("nan"), 1., 1.]])
+def test_invalid_th3_input(files, values):
+    from fnit.recon_all.surface_roi_gpu import roi_th3_gray_volume
+
+    paths = files[0]
+    volume = paths["white"].with_suffix(".volume")
+    fsio.write_morph_data(str(volume), np.asarray(values, np.float32))
+    with pytest.raises(ValueError):
+        roi_th3_gray_volume(volume, paths["aparc.annot"], paths["cortex.label"], device="cpu")
+
+
+def test_th3_command_line(files, tmp_path):
+    import csv
+    from fnit.recon_all.th3 import main
+
+    paths = files[0]
+    volume = tmp_path / "lh.volume"
+    fsio.write_morph_data(str(volume), np.array([1., 1., 2., 3., 4., .5], np.float32))
+    destination = tmp_path / "out" / "left.csv"
+    args = ["--vertex-volume", str(volume), "--annotation", str(paths["aparc.annot"]),
+            "--cortex-label", str(paths["cortex.label"]), "--device", "cpu",
+            "--output", str(destination)]
+    main(args)
+    with destination.open(encoding="utf-8") as stream:
+        assert list(csv.reader(stream)) == [["region", "gray_volume_mm3"], ["A", "2.5"], ["B", "9.0"]]
+    with pytest.raises(FileExistsError):
+        main(args)

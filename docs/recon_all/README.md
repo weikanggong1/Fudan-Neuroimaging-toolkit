@@ -2,7 +2,7 @@
 
 **一张 CUDA 显卡、一幅原始 T1w 即可重建双侧皮层。** 单人和批处理均使用同一套网格计算，输出 261 项体积、表面、配准、分区和统计文件。直接运行 `FNIT_recon_all` 即可。原来的 `backend="mesh"` 可以省略。[球面拟合、运行时间与个体网络验证](SPHERE_MSHBM.md)。
 
-[安装与资源](#resources) · [Python](#python) · [命令行](#cli) · [输出和质控](#outputs) · [H200 单例对照](../../validation/standard/expanded/mesh_default/README.md) · [算法与各阶段说明](MESH_EXTENDED.md)
+[安装与资源](#resources) · [Python](#python) · [命令行](#cli) · [输出和质控](#outputs) · [H200 单例对照](../../validation/standard/expanded/mesh_default/README.md) · [算法与各阶段说明](MESH_EXTENDED.md) · [TH3 分区灰质体积](TH3.md)
 
 ## 1. 功能和适用范围
 
