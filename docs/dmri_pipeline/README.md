@@ -380,3 +380,5 @@ MMORF候选阶段n=10、参考n=9；父/嵌套边界不同不重复相加。各�
 2026-10-05已核固定[assets-v1](https://github.com/weikanggong1/Fudan-Neuroimaging-toolkit/releases/tag/assets-v1)公开manifest，SynthStrip大小/SHA/许可与安装器一致。权重准备使用 `fnit-setup-weights --model synthstrip`，优先Release再回退官方源；生产运行只读本地权重。
 
 FA/T1/tensor/skeleton未在该权重清单中得到统一再分发授权，保留官方源和实际报告逐文件散列。用户可选同网格模板，但改变模板需要重新验证；不替换正在使用的冻结模板。
+
+[单壳六图 TBSS 与 CUDA 掩膜](../../src/fnit/dmri_pipeline/TBSS_DTI.md) · [配对复测](../../validation/tbss_dti/README.md)

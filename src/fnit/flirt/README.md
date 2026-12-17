@@ -2,7 +2,7 @@
 
 [功能、输入输出与用法](../../../docs/flirt/README.md) · [H200 实测](../../../validation/linear_registration/README.md) · [历史 CPU/GPU 对照](../../../validation/multimodal_cpu_20261004/README.md) · [历史真实数据验证](../../../validation/flirt/README.md) · [MNI152 1→2 mm 矩阵](assets/FSL_MNI152_T1_1mm_to_2mm.mat)
 
-本目录实现 12-DOF/correlation-ratio、6-DOF/NMI 配准和已知线性变换的重采样，运行时不调用 FSL。
+本目录实现 12-DOF/correlation-ratio、6-DOF/correlation-ratio、6-DOF/NMI 配准和已知线性变换的重采样，运行时不调用 FSL。
 
 | 文件 | 职责 |
 |---|---|

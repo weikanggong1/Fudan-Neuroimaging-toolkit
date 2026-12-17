@@ -60,10 +60,10 @@ def add_arguments(parser):
         help="reference-space voxelwise registration weight",
     )
     parser.add_argument("-dof", type=int, choices=(6, 12), default=12,
-                        help="degrees of freedom; choose 6 with -cost normmi")
+                        help="degrees of freedom: 6 rigid, 12 affine")
     parser.add_argument(
         "-cost", choices=("corratio", "normmi"), default="corratio",
-        help="cost function; choose normmi with -dof 6",
+        help="corratio for 6 or 12 DOF, normmi for 6 DOF",
     )
     parser.add_argument(
         "--device", default=None,

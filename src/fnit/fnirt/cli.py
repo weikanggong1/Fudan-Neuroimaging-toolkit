@@ -64,6 +64,7 @@ def _effective_config(args):
         "jacrange": "jacobian_range",
         "intmod": "intensity_model",
         "intorder": "intensity_order",
+        "interp": "image_interpolation",
         "biasres": "bias_resolution_mm",
         "biaslambda": "bias_regularization",
         "ssqlambda": "ssd_weighted_lambda",
@@ -141,6 +142,10 @@ def add_arguments(parser):
     parser.add_argument("--jacrange", type=_pair)
     parser.add_argument("--intmod", choices=("global_linear", "global_non_linear_with_bias"))
     parser.add_argument("--intorder", type=int)
+    parser.add_argument(
+        "--interp", choices=("linear", "spline"),
+        help="moving image interpolation and derivatives; masks stay linear (default: linear)",
+    )
     parser.add_argument("--biaslambda", type=float)
     parser.add_argument("--ssqlambda", type=_bit)
     parser.add_argument("--imprefm", type=_bit)

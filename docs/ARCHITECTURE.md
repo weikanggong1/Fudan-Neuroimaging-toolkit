@@ -28,3 +28,5 @@
 本轮统一主要 Python 入口和文档命名，不改变配准、分割、推断、追踪或统计定义。MSMSulc/MSMAll 合并为 `FNIT_newmsm` 的模式选项，AMICO/classic NODDI 合并为 `FNIT_noddi` 的方法选项。
 
 [benchmark 索引](BENCHMARK_INDEX.md)只提供报告导航；每条数值仍绑定原运行源码、输入、设备及计时范围。接口改名与隐私整理不代表重新执行 MRI benchmark。
+
+`feat/` 提供[运动参考与 FEAT 强度标定](feat/README.md)。`dmri_pipeline/tbss_dti.py` 是六图 DTI 的独立命令行入口。

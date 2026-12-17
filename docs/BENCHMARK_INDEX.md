@@ -55,3 +55,9 @@
 - [FIRST](../validation/first/README.md)比较相同去偏 T1w 脑图的 15 区分割、体积、质心和计时。
 - [颅骨缩放](../validation/sienax/README.md)从已有 FAST 概率图及配准场开始，分别评估局部颅骨、体积与缩放系数。
 - [MSMAll 单级连接特征](../validation/msm_c_only/README.md)复核已有求解器在相同特征条件下的球面坐标和原始翻折面。
+
+### 影像处理分步复测
+
+- [三次样条的 1 mm 估场](../validation/fnirt/image_spline/README.md)
+- [BOLD 参考图、强度标定与 6 自由度相关比配准](../validation/feat/README.md)
+- [六图 TBSS、边界和三阶段配准](../validation/tbss_dti/README.md)

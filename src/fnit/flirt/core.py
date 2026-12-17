@@ -1897,8 +1897,8 @@ class TorchFLIRT:
         self, device=None, *, angular_search=True, dof=12, cost="corratio",
         execution="auto", candidate_batch_size=128, memory_budget_gb=20.0,
     ):
-        if (dof, cost) not in ((12, "corratio"), (6, "normmi")):
-            raise ValueError("supported FLIRT profiles are 12/corratio and 6/normmi")
+        if (dof, cost) not in ((12, "corratio"), (6, "corratio"), (6, "normmi")):
+            raise ValueError("supported FLIRT profiles are 12/corratio, 6/corratio and 6/normmi")
         self.dof = dof
         self.cost_name = cost
         if device is None:
@@ -1976,7 +1976,7 @@ class TorchFLIRT:
             @ moving_world
             @ np.linalg.inv(moving_fsl)
         )
-        engine_class = _RigidNMIEngine if self.dof == 6 else _DefaultFLIRTEngine
+        engine_class = _RigidNMIEngine if self.cost_name == "normmi" else _DefaultFLIRTEngine
         engine = engine_class(
             moving_data,
             fixed_data,
@@ -2031,7 +2031,7 @@ class TorchFLIRT:
                 "cudnn": bool(torch.backends.cudnn.allow_tf32),
                 "reduced_precision_tensor_dtype": False,
             },
-            "cost": "FSL normalized mutual information" if self.dof == 6 else "FSL correlation ratio",
+            "cost": "FSL normalized mutual information" if self.cost_name == "normmi" else "FSL correlation ratio",
             "search_cost": "FSL correlation ratio",
             "optimizer": "MISCMATHS Brent coordinate search",
             "schedule": "FSL default 8/4/2/1 mm",

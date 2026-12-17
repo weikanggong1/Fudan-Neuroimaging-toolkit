@@ -160,8 +160,11 @@ class FNIRTConfig:
     intensity_order: int = 5
     bias_resolution_mm: tuple[float, float, float] = (50.0, 50.0, 50.0)
     bias_regularization: float = 10000.0
+    image_interpolation: str = "linear"
 
     def __post_init__(self):
+        if self.image_interpolation not in ("linear", "spline"):
+            raise ValueError("image_interpolation must be linear or spline")
         count = len(self.subsampling)
         schedules = (
             self.maximum_iterations,
@@ -638,6 +641,38 @@ def _coordinate_grid(affine, positions):
     )
 
 
+def _pull_ras_from_voxels(source_voxels, moving_grid, fixed_grid):
+    """Convert radiological voxel coordinates to world-RAS displacement.
+
+    TF32 contraction can round a 200-voxel coordinate by 0.0625 voxels.
+    Keep both affine evaluations and their subtraction outside that path.
+    The optimizer, image sampling and global matmul policy are unchanged.
+    """
+    matrices = np.stack((moving_grid[:3], fixed_grid[:3])).astype(np.float64, copy=False)
+    if (source_voxels.is_cuda and source_voxels.dtype == torch.float32
+            and 0 < source_voxels.numel() < 2**31 and not source_voxels.requires_grad):
+        import ctypes
+        from ._cuda import available, launch
+        if available(source_voxels.device):
+            points = source_voxels.contiguous()
+            result = torch.empty_like(points)
+            n = points.numel() // 3
+            launch("fnirt_pull_ras", (n + 255) // 256, 256, points, result, n,
+                   points.shape[2], points.shape[3], (ctypes.c_double * 24)(*matrices.flat))
+            return result.movedim(0, -1)
+
+    moving, fixed = torch.as_tensor(matrices, device=source_voxels.device)
+    shape = source_voxels.shape[1:]
+    world = (moving[:, :3] @ source_voxels.reshape(3, -1).double()).view_as(source_voxels)
+    world = world + (moving[:, 3] - fixed[:, 3])[:, None, None, None]
+    for axis, size in enumerate(shape):
+        positions = torch.arange(size, device=world.device, dtype=torch.float64)
+        view = [1, 1, 1, 1]
+        view[axis + 1] = size
+        world = world - fixed[:, axis, None, None, None] * positions.view(view)
+    return world.to(source_voxels.dtype).movedim(0, -1)
+
+
 def _fsl_affine_grid(affine, shape):
     """Apply an affine in the scalar-float order used by warpfns."""
     matrix = affine.to(dtype=torch.float32)
@@ -936,7 +971,12 @@ class _LevelSystem:
         estimate_scale,
         coordinate_affine=None,
         moving_voxel_sizes=None,
+        image_interpolation="linear",
     ):
+        self.image_coefficients = None
+        if image_interpolation == "spline":
+            from ._image_spline import cubic_coefficients
+            self.image_coefficients = cubic_coefficients(moving)
         self.moving = moving
         self.fixed = fixed
         self.reference_mask = reference_mask
@@ -987,9 +1027,15 @@ class _LevelSystem:
                 field, self.coordinate_affine, self.moving_fsl2vox,
                 affine_grid=self.affine_grid,
             )
-        warped, valid, gradient_voxels = _trilinear_sample(
-            self.moving, source_voxels, derivatives=derivatives
-        )
+        if self.image_coefficients is None:
+            warped, valid, gradient_voxels = _trilinear_sample(
+                self.moving, source_voxels, derivatives=derivatives
+            )
+        else:
+            from ._image_spline import sample_cubic
+            warped, valid, gradient_voxels = sample_cubic(
+                self.image_coefficients, source_voxels, derivatives=derivatives
+            )
         mask = valid
         if self.moving_mask is not None:
             warped_mask, _, _ = _trilinear_sample(
@@ -1813,6 +1859,7 @@ class TorchFNIRT:
                 estimate_intensity and self.config.intensity_model == "global_linear",
                 coordinate_affine,
                 moving_voxel_sizes=None if reciprocal else moving_voxel_sizes,
+                image_interpolation=self.config.image_interpolation,
             )
             joint_system = None
             if self.config.intensity_model == "global_non_linear_with_bias":
@@ -2151,20 +2198,23 @@ class TorchFNIRT:
                 image_dtype
             )[None]
             constrained_coefficients = coefficients
-            full_positions = tuple(
-                torch.arange(size, device=device, dtype=image_dtype)
-                for size in fixed_shape
-            )
             source_voxels = _fsl_displacement_coordinates(
                 field[0], affine_pull_exact @ fixed_fsl_exact,
                 moving_fsl2vox,
             )
             # The output image keeps the zero-padded values even where
             # the data support mask excluded the query during optimisation.
-            moved, _, _ = _trilinear_sample(
-                moving_tensor * float(np.float32(moving_mean / 100.0)), source_voxels,
-                derivatives=False, retain_extrapolated=True,
-            )
+            original = moving_tensor * float(np.float32(moving_mean / 100.0))
+            if self.config.image_interpolation == "spline":
+                from ._image_spline import cubic_coefficients, sample_cubic
+                moved, _, _ = sample_cubic(
+                    cubic_coefficients(original), source_voxels, derivatives=False
+                )
+            else:
+                moved, _, _ = _trilinear_sample(
+                    original, source_voxels, derivatives=False, retain_extrapolated=True
+                )
+            del original
 
             nonlinear_jacobian = _spline_jacobian(
                 constrained_coefficients,
@@ -2173,22 +2223,7 @@ class TorchFNIRT:
                 fixed_voxel_sizes,
             )
 
-            fixed_world = torch.as_tensor(
-                np.array(fixed_grid, dtype=np.float32, copy=True),
-                device=device,
-            )
-            moving_world = torch.as_tensor(
-                np.array(moving_grid, dtype=np.float32, copy=True),
-                device=device,
-            )
-            target_world = _coordinate_grid(fixed_world, full_positions)
-            source_world = (
-                torch.einsum(
-                    "ij,jxyz->ixyz", moving_world[:3, :3], source_voxels
-                )
-                + moving_world[:3, 3, None, None, None]
-            )
-            displacement = (source_world - target_world).movedim(0, -1)
+            displacement = _pull_ras_from_voxels(source_voxels, moving_grid, fixed_grid)
             if reverse_output:
                 # Only the sampled maps are stored in the user's reference
                 # voxel order. World vector components and coefficients remain
@@ -2249,6 +2284,7 @@ class TorchFNIRT:
             "optimizer": list(minimization_methods),
             "hessian": "analytic matrix-free B-spline JtJ plus bending Hessian",
             "global_intensity_model": self.config.intensity_model,
+            "image_interpolation": self.config.image_interpolation,
             "t1_intensity_fitting": (
                 "joint LM polynomial, cubic bias and deformation estimation"
                 if self.config.intensity_model == "global_non_linear_with_bias"

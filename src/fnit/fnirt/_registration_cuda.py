@@ -7,6 +7,26 @@ a separate compiler for each image shape and solver variant.
 
 
 SOURCE = r"""
+
+// Fixed indices are integral voxel centres. Subtract world points in
+// double precision and round only the final millimetre displacement.
+struct FNIRTWorldGrids { double matrix[24]; };
+extern "C" __global__ void fnirt_pull_ras(
+    const float *source, float *out, int n, int ny, int nz,
+    const FNIRTWorldGrids grids) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    const int x = i / (ny*nz), y = i / nz % ny, z = i % nz;
+    const double u = source[i], v = source[n+i], w = source[2*n+i];
+    #pragma unroll
+    for (int axis = 0; axis < 3; ++axis) {
+        const double *a = grids.matrix + 4*axis;
+        const double *b = a + 12;
+        const double moving = u*a[0] + v*a[1] + w*a[2] + a[3];
+        const double fixed = x*b[0] + y*b[1] + z*b[2] + b[3];
+        out[axis*n + i] = float(moving - fixed);
+    }
+}
 __device__ __forceinline__ float voxel_at(
     const float *image, int x, int y, int z,
     int nx, int ny, int nz, int sx, int sy, int sz) {

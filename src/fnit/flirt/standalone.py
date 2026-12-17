@@ -155,8 +155,8 @@ def run_flirt(
     map input to reference. With ``applyxfm=True``, ``init`` is applied without
     registration, or ``usesqform=True`` aligns the images' world coordinates.
     """
-    if (dof, cost) not in ((12, "corratio"), (6, "normmi")):
-        raise NotImplementedError("supported profiles are -dof 12 -cost corratio and -dof 6 -cost normmi")
+    if (dof, cost) not in ((12, "corratio"), (6, "corratio"), (6, "normmi")):
+        raise NotImplementedError("supported profiles are 12/corratio, 6/corratio and 6/normmi")
     selected_outputs = _preflight_outputs(
         _image_output_path(output),
         Path(omat).expanduser() if omat is not None else None,

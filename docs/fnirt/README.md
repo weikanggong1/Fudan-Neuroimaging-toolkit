@@ -22,6 +22,8 @@ CUDA 默认允许 TF32 matmul 和 cuDNN，但图像和写出的 coefficient NIfT
 
 ## 2. Python 调用
 
+如需在 T1 配准的优化阶段使用三次样条，请传入 `config=T1FNIRTConfig(image_interpolation="spline")`。详见[调用示例、10 例配对结果和误差脑图](../../validation/fnirt/image_spline/README.md)。
+
 ```python
 from fnit.fnirt.standalone import run_fnirt
 
@@ -89,6 +91,7 @@ input/reference为单张有限3D NIfTI；reference决定输出shape、affine和�
 | `intensity_order` | 否 | int | `5` | 多项式系数个数，最高次数为本值减1。 |
 | `bias_resolution_mm` | 否 | tuple[float, float, float] | `(50.0, 50.0, 50.0)` | 偏置场控制点分辨率，mm。 |
 | `bias_regularization` | 否 | float | `10000.0` | 偏置场正则权重。 |
+| `image_interpolation` | 否 | str | `linear` | 移动图像及其空间导数的插值。可选 `spline`，掩膜仍用三线性 |
 
 T1/GM/TBSS覆写对应层数、平滑、正则、强度及掩膜设置；[全部预设的具体数值与覆盖规则](../../validation/fnirt/readme_archive_20261005.md#选择预设)。逐层列表长度须与预设一致。intensity_order为系数个数；5对应常数至四次项。`TorchFNIRT`使用world-RAS初值，直接调用参数见[源码入口](../../src/fnit/fnirt/registration.py)；不要将其初值与run_fnirt的scaled-mm矩阵混用。
 
@@ -139,7 +142,7 @@ NIfTI结果以float32写出，moved和两类Jacobian的shape为reference.shape�
 | SPM-like mean normalization、float32 image scaling | 相同顺序实现 |
 | implicit input/reference zero mask | 使用 `1e-16` 判零；reference mask 在归一化前建立，input mask 在 float32 归一化后建立 |
 | warped input mask | 按 FSL `volume<char>` 语义，三线性插值后先截断为 char，再执行 `>0.5` |
-| 有效 FOV 边界 | 使用 newimage 的 `1e-8` tolerance、原始 floor index 和 zero-padded neighbor |
+| 有效 FOV 边界 | 三轴容差 1e−8。三线性模式在域外补零，样条模式在域内反射越界系数并对域外查询返回零 |
 | input masked smoothing 与 reference zero-padded Gaussian smoothing | 已实现 |
 | cubic B-spline field、bending regularization、SSD-weighted lambda | 已实现 |
 | LM stages | matrix-free analytic `JᵀJ` + FP64 PCG |
@@ -203,6 +206,7 @@ python -m fnit.fnirt \
 | `--estint`、`--applyrefmask` | `estimate_intensity`、`apply_reference_mask` | 各级逗号分隔的 0/1 |
 | `--warpres`、`--biasres` | `warp_resolution_mm`、`bias_resolution_mm` | `x,y,z`，单位 mm；TBSS 的 `--warpres` 覆盖全部级别 |
 | `--jacrange` | `jacobian_range` | 最小值、最大值 |
+| `--interp` | `image_interpolation` | 默认 `linear`，可选 `spline`。适用于估场阶段和 `iout`，不改变位移样条阶数 |
 | `--intmod`、`--intorder` | `intensity_model`、`intensity_order` | 当前支持 `global_linear` 或 `global_non_linear_with_bias`；后者的 `intorder` 为系数个数 2–5，最高次数为 `intorder−1` |
 | `--biaslambda`、`--ssqlambda` | `bias_regularization`、`ssd_weighted_lambda` | 正则化数值、0/1 |
 | `--imprefm`、`--impinm`、`--minmet` | `implicit_reference_mask`、`implicit_input_mask`、`minimization_methods` | 0/1、`lm` 或 `scg`；优化器可写各级列表 |
@@ -455,3 +459,7 @@ intensity model 或通用 `--inwarp`。TBSS 预设在直接配准时可选，dMR
 
 <!-- 旧版文档锚点兼容 -->
 <a id="1-功能简介"></a> <a id="2-python-调用输入输出与参数"></a> <a id="选择预设"></a> <a id="配置与覆盖规则"></a> <a id="pythongm-专用预设"></a> <a id="python-与命令行t1w-专用预设"></a> <a id="输出结构与坐标"></a> <a id="算法对应与数值边界"></a> <a id="gpu-执行方式"></a> <a id="cpu-执行方式"></a> <a id="3-命令行调用"></a> <a id="命令行无配置默认值"></a> <a id="命令行gm-专用预设"></a> <a id="t1w-六级预设"></a> <a id="4-原软件调用"></a> <a id="5-最新真实数据精度耗时与脑图"></a> <a id="2026-10-04最新-v27-的同-cpu-预算官方对照"></a> <a id="2026-10-02同输入无损复用"></a> <a id="t1w-专用预设当前-gpu-修复版"></a> <a id="其他预设的独立验证"></a> <a id="6-最近版本与-benchmark-记录"></a> <a id="7-参考文献原实现与许可"></a> <a id="支持范围与许可"></a> <a id="参考文献"></a>
+
+### 世界坐标输出修复
+
+估场可以继续使用 TF32。写出 `pull_transform` 时，高精度计算两组仿射坐标的差，再将毫米位移存为 float32，避免大体素坐标先被舍入。详见[同系数 10 例实测、脑内 Jacobian、误差与耗时](../../validation/fnirt/image_spline/coordinates/README.md)。

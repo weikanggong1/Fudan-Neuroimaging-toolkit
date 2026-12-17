@@ -30,6 +30,9 @@ class TBSSConfig:
 
     skeleton_threshold: float = 2000.0
     fnirt: FNIRTConfig = TBSSFNIRTConfig()
+    cuda_masks: bool = False
+    tensor_only: bool = False
+    oxford_roi: bool = False
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,7 @@ class TBSSResult:
     preprocessed_fa: nib.Nifti1Image
     registration_weight: nib.Nifti1Image
     qc: dict
+    skeleton_mask: nib.Nifti1Image | None = None
 
     def save(self, output_dir, *, overwrite=False):
         output_dir = Path(output_dir).expanduser()
@@ -53,6 +57,8 @@ class TBSSResult:
             output_dir / "dti_FA_to_MNI_warp.nii.gz": self.coefficients,
             output_dir / "dti_FA_to_MNI_jacobian.nii.gz": self.jacobian,
         }
+        if self.skeleton_mask is not None:
+            fixed[output_dir / "skeleton_mask.nii.gz"] = self.skeleton_mask
         maps = {
             **{standard_dir / f"{name}.nii.gz": image for name, image in self.standard_maps.items()},
             **{skeleton_dir / f"{name}.nii.gz": image for name, image in self.skeleton_maps.items()},
@@ -99,15 +105,37 @@ def _image_like(data, reference, *, dtype=np.float32):
     return nib.Nifti1Image(np.asarray(data, dtype=dtype), reference.affine, header)
 
 
-def preprocess_fa(image):
+def preprocess_fa(image, *, cuda_masks_device=None, oxford_roi=False):
     """Port ``bb_tbss_1_preproc`` for one FA image."""
     source = nib.load(os.fspath(image)) if isinstance(image, (str, os.PathLike)) else image
     values = np.asarray(source.dataobj, dtype=np.float32)
     if values.ndim != 3:
         raise ValueError("FA must be one 3D image")
+    if cuda_masks_device is not None:
+        if torch.device(cuda_masks_device).type != "cuda":
+            raise ValueError("cuda_masks_device must identify a CUDA device")
+        from torch.nn.functional import max_pool3d, pad
+        fa = torch.as_tensor(values, device=cuda_masks_device).clamp_max(1)
+        mask = (fa != 0).float()[None, None]
+        # The Oxford ROI starts at one and has full image extents. FSL
+        # erosion ignores neighbours outside the grid, leaving upper faces.
+        if oxford_roi:
+            support = -max_pool3d(-mask, 3, stride=1, padding=1)
+        else:
+            support = -max_pool3d(-pad(mask, (1,) * 6), 3, stride=1)
+        clean = fa * support[0, 0]
+        if oxford_roi:
+            clean[0, :, :] = 0
+            clean[:, 0, :] = 0
+            clean[:, :, 0] = 0
+        brain = (clean != 0).float()[None, None]
+        dilated = max_pool3d(brain, 5, stride=1, padding=2)
+        weight = (1 - dilated + brain)[0, 0].byte()
+        return (_image_like(clean.cpu().numpy(), source),
+                _image_like(weight.cpu().numpy(), source, dtype=np.uint8))
     values = np.minimum(values, 1.0)
     support = binary_erosion(
-        values != 0, structure=np.ones((3, 3, 3), dtype=bool), border_value=0
+        values != 0, structure=np.ones((3, 3, 3), dtype=bool), border_value=int(oxford_roi)
     )
     values *= support
     for axis in range(3):
@@ -116,7 +144,8 @@ def preprocess_fa(image):
         start[axis] = 0
         end[axis] = -1
         values[tuple(start)] = 0
-        values[tuple(end)] = 0
+        if not oxford_roi:
+            values[tuple(end)] = 0
     brain = values != 0
     dilated = binary_dilation(
         brain, structure=np.ones((3, 3, 3), dtype=bool), iterations=2
@@ -124,6 +153,24 @@ def preprocess_fa(image):
     # Exact fslmaths expression: abs(dilated - 1) + original mask.
     weight = np.abs(dilated.astype(np.int16) - 1) + brain.astype(np.int16)
     return _image_like(values, source), _image_like(weight, source, dtype=np.uint8)
+
+
+def _tensor_inputs(maps):
+    """Validate one native grid before preparing any registration."""
+    images = {}
+    for name, source in maps.items():
+        image = nib.load(os.fspath(source)) if isinstance(source, (str, os.PathLike)) else source
+        if image.ndim == 4 and image.shape[-1] == 1:
+            image = nib.funcs.squeeze_image(image)
+        if image.ndim != 3:
+            raise ValueError(f"{name} must be a 3D map or one-frame 4D image")
+        if images:
+            first = next(iter(images.values()))
+            if image.shape != first.shape or not np.allclose(
+                    image.affine, first.affine, atol=1e-5, rtol=0):
+                raise ValueError("DTI maps must share a native grid")
+        images[name] = image
+    return images
 
 
 class TorchTBSS:
@@ -134,13 +181,25 @@ class TorchTBSS:
         self.config = TBSSConfig() if config is None else config
 
     def __call__(self, maps, fa_reference, fa_skeleton):
-        missing = [name for name in ("FA", "L1", "L2", "L3", "MO", "MD", "ICVF", "OD", "ISOVF") if name not in maps]
-        if missing:
-            raise ValueError(f"missing diffusion map: {missing[0]}")
+        required = ("FA", "L1", "L2", "L3", "MO", "MD")
+        if not self.config.tensor_only:
+            required += ("ICVF", "OD", "ISOVF")
+        for name in required:
+            if name not in maps:
+                raise ValueError(f"missing diffusion map: {name}")
+        if self.config.tensor_only:
+            if set(maps) != set(required):
+                raise ValueError("tensor_only expects exactly FA, L1, L2, L3, MO, MD")
+            maps = _tensor_inputs(maps)
+        if self.config.cuda_masks and self.device.type != "cuda":
+            raise ValueError("cuda_masks requires a CUDA device")
         started = time.perf_counter()
         if self.device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(self.device)
-        preprocessed, weight = preprocess_fa(maps["FA"])
+        preprocessed, weight = preprocess_fa(
+            maps["FA"], cuda_masks_device=self.device if self.config.cuda_masks else None,
+            oxford_roi=self.config.oxford_roi
+        )
         reference = nib.load(os.fspath(fa_reference))
         skeleton = nib.load(os.fspath(fa_skeleton))
         if reference.shape[:3] != skeleton.shape[:3] or not np.allclose(
@@ -182,24 +241,33 @@ class TorchTBSS:
             if values.ndim != 3:
                 raise ValueError(f"{name} must be a 3D map or one-frame 4D image")
             standard[name] = _image_like(values, reference)
-        valid_mask = (
-            np.asarray(standard["FA"].dataobj, dtype=np.float32) != 0
-        ) & (np.asarray(reference.dataobj, dtype=np.float32) != 0)
-        standard["FA"] = _image_like(
-            np.asarray(standard["FA"].dataobj, dtype=np.float32) * valid_mask,
-            reference,
-        )
-        skeleton_mask = (
-            np.asarray(skeleton.dataobj, dtype=np.float32)
-            >= self.config.skeleton_threshold
-        ) & valid_mask
+        def values_for_mask(image):
+            array = np.asarray(image.dataobj, dtype=np.float32)
+            if self.config.cuda_masks:
+                return torch.as_tensor(array, device=self.device)
+            return array
+
+        def masked(image, mask):
+            value = values_for_mask(image) * mask
+            if self.config.cuda_masks:
+                value = value.cpu().numpy()
+            return _image_like(value, reference)
+
+        valid_mask = ((values_for_mask(standard["FA"]) != 0)
+                      & (values_for_mask(reference) != 0))
+        standard["FA"] = masked(standard["FA"], valid_mask)
+        skeleton_mask = ((values_for_mask(skeleton) >= self.config.skeleton_threshold)
+                         & valid_mask)
         skeletonised = {
-            name: _image_like(
-                np.asarray(image.dataobj, dtype=np.float32) * skeleton_mask,
-                reference,
-            )
+            name: masked(image, skeleton_mask)
             for name, image in standard.items()
         }
+        saved_mask = None
+        if self.config.tensor_only:
+            support = skeleton_mask.cpu().numpy() if self.config.cuda_masks else skeleton_mask
+            if not support.any():
+                raise ValueError("empty FA skeleton")
+            saved_mask = _image_like(support, reference, dtype=np.uint8)
         elapsed = time.perf_counter() - started
         return TBSSResult(
             standard,
@@ -222,9 +290,12 @@ class TorchTBSS:
                 "reference_commit": UKB_PIPELINE_COMMIT,
                 "standard_grid": "FMRIB58_FA_1mm (MNI152 space)",
                 "maps": list(standard),
+                "tensor_only": self.config.tensor_only,
+                "cuda_masks": self.config.cuda_masks,
+                "oxford_roi": self.config.oxford_roi,
                 "skeleton_threshold": self.config.skeleton_threshold,
                 "ukb_preprocessing_contract": True,
-                "ukb_output_contract": True,
+                "ukb_output_contract": not self.config.tensor_only,
                 "oxford_subsampling_fwhm_lambda_iteration_values_combined": True,
                 "official_oxford_three_process_execution": False,
                 "official_oxford_three_process_handoff": True,
@@ -247,6 +318,7 @@ class TorchTBSS:
                 "fnirt": nonlinear.qc,
                 "elapsed_seconds": elapsed,
             },
+            saved_mask,
         )
 
     def run(self, *args, output_dir, overwrite=False, **kwargs):

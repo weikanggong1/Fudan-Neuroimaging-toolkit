@@ -12,7 +12,7 @@
 
 ## 1. 功能简介
 
-FNIT提供12自由度CorRatio仿射配准、6自由度NormMI刚体配准和已知矩阵重采样。默认执行完整角度搜索及8/4/2/1mm多层优化，输出固定三线性插值。生产不启动FSL；CUDA 默认使用快速搜索和融合重采样，需要主页 Conda 环境中的 Triton 和 Numba。CPU 不依赖 Triton。
+FNIT提供12自由度CorRatio仿射配准、6自由度CorRatio或NormMI刚体配准和已知矩阵重采样。默认执行完整角度搜索及8/4/2/1mm多层优化，输出固定三线性插值。生产不启动FSL；CUDA 默认使用快速搜索和融合重采样，需要主页 Conda 环境中的 Triton 和 Numba。CPU 不依赖 Triton。
 
 图像和代价使用float32，矩阵及NMI直方图保留float64。CUDA默认允许TF32；坐标与采样中保留已验证的FP32计算。输出的`.mat`为input→reference的FSL scaled-mm矩阵，world-RAS正向/逆向矩阵分别通过结果属性取得。
 
@@ -47,7 +47,7 @@ registration_result = FNIT_flirt(
 | `init` | 否 | 路径 / (4,4)数组 / None | `None` | 优化初值；applyxfm时直接应用的矩阵。 |
 | `inweight` | 否 | 路径 / NIfTI / None | `None` | input同网格连续权重，仅12/corratio。 |
 | `refweight` | 否 | 路径 / NIfTI / None | `None` | reference同网格连续权重，仅12/corratio。 |
-| `dof` | 否 | int | `12` | 12/corratio为仿射；6/normmi为刚体。 |
+| `dof` | 否 | int | `12` | 12/corratio 为仿射。6/corratio 和 6/normmi 均为刚体。 |
 | `cost` | 否 | str | `'corratio'` | corratio或normmi，与dof配对。 |
 | `applyxfm` | 否 | bool | `False` | 直接应用init或qform/sform，不估计矩阵。 |
 | `usesqform` | 否 | bool | `False` | applyxfm时按世界坐标对齐；不能同时传init。 |
@@ -251,3 +251,23 @@ CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；该次文档基线 ma
 
 <!-- 旧版文档锚点兼容 -->
 <a id="cpu-执行"></a> <a id="输入"></a> <a id="python-单被试调用"></a> <a id="返回值与磁盘输出"></a> <a id="命令行调用"></a> <a id="已知线性变换mni152-分辨率转换"></a> <a id="mat-坐标约定"></a> <a id="gpu-批量执行"></a> <a id="重跑性能与精度对照"></a> <a id="真实数据测量"></a> <a id="2026-10-04-cpu-官方对照"></a> <a id="2026-10-04-gpu-完整回归v25与当前-flirt-源码相同"></a> <a id="本次定位与修复"></a> <a id="此前-gpu-修复的速度与精度"></a> <a id="profile-与保留的参考路径"></a> <a id="其他已验证数据与重采样路径"></a> <a id="公开-openneuro-示例"></a> <a id="本轮-cpu-输出"></a> <a id="此前-gpu-输出"></a> <a id="结果解释"></a> <a id="最近更新"></a> <a id="参考文献与原实现"></a>
+
+### 6 自由度相关比配准
+
+原有的相关比代价函数现在也可以用于 6 自由度刚体约束。默认的 12 自由度仿射和 6 自由度归一化互信息路径保留。当前刚体路径不接收权重图。
+
+```python
+from fnit import FNIT_flirt
+
+# 输入是三维平均 EPI 和同一人的 T1w。输出图采用 T1w 的采样网格。
+result = FNIT_flirt("mean_func.nii.gz", "T1w.nii.gz", dof=6, cost="corratio",
+                    output="epi_to_t1.nii.gz", omat="epi_to_t1.mat", device="cuda:0")
+```
+
+```bash
+# 先运行 FNIT，再在独立目录中以 FSL 核对矩阵和重采样结果。
+FNIT_flirt -in mean_func.nii.gz -ref T1w.nii.gz -dof 6 -cost corratio -omat fnit.mat -out fnit.nii.gz
+flirt -in mean_func.nii.gz -ref T1w.nii.gz -dof 6 -cost corratio -omat original.mat -out original.nii.gz
+```
+
+[十例精度、耗时、矩阵差与误差脑图](../../validation/feat/README.md)。角度搜索可能落入不同局部最优。建议同时检查仿射矩阵的位移和重采样后的影像。

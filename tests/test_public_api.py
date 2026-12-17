@@ -19,6 +19,8 @@ import pytest
     ("synthseg_parc", ("SynthSeg", "SynthSegResult")),
     ("synthsr", ("SynthSR", "SynthSRResult", "SynthSRImage")),
     ("first", ("FNIT_first",)),
+    ("feat", ("FNIT_bold_reference", "FNIT_feat_scaling")),
+    ("dmri_pipeline", ("FNIT_tbss_dti",)),
     ("sienax", ("FNIT_sienax",)),
     ("fast", ("TorchFAST", "FASTResult", "FASTConfig", "FASTTensorResult", "segment_t1")),
     ("flirt", ("FLIRTResult", "TorchFLIRT",

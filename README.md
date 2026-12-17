@@ -93,6 +93,9 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_WMHSynthSeg](docs/wmh_synthseg/README.md) | FreeSurfer `mri_WMHsynthseg` | 分割脑结构和白质高信号。 |
 | [FNIT_fslfast](docs/fast/README.md) | FSL `fast` | 估计脑组织标签、部分体积分数和偏置场。 |
 | [FNIT_first](docs/first/README.md) | FSL `run_first_all -b` | 在 1 mm 去偏脑图上拟合 15 个皮层下结构，输出标签、网格和体积。 |
+| [FNIT_tbss_dti](src/fnit/dmri_pipeline/TBSS_DTI.md) | flirt + fnirt + tbss_skeleton | DTI 六图配准与骨架采样 |
+| [FNIT_bold_reference](docs/feat/README.md) | mcflirt | 选取 20 卷并生成运动校正均值 |
+| [FNIT_feat_scaling](docs/feat/README.md) | bet2 + fslstats | 从严格时间掩膜估计乘数 |
 | [FNIT_sienax](docs/sienax/README.md) | FSL `bet -s`、`pairreg` 和组织体积积分 | 复用预先对齐的 FAST 部分容积图，计算五项组织体积和颅骨缩放系数。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
@@ -151,3 +154,5 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 - [代码与依赖归属](THIRD_PARTY_NOTICES.md)
 
 外部模型、模板和原始软件分别遵循原作者许可；Git 仓库和安装包不包含模型权重。
+
+[20 卷参考与 FEAT 强度标定](docs/feat/README.md) · [三次样条估场](docs/fnirt/README.md) · [单壳六图 TBSS](src/fnit/dmri_pipeline/TBSS_DTI.md)

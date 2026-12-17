@@ -88,7 +88,7 @@ def test_run_flirt_accepts_rigid_normmi_profile(tmp_path, monkeypatch):
 
 def test_run_flirt_rejects_unsupported_and_dangerous_contracts(tmp_path):
     with pytest.raises(NotImplementedError, match="supported profiles"):
-        standalone.run_flirt("in.nii.gz", "ref.nii.gz", omat=tmp_path / "x", dof=6)
+        standalone.run_flirt("in.nii.gz", "ref.nii.gz", omat=tmp_path / "x", dof=7)
     with pytest.raises(NotImplementedError, match="supported profiles"):
         standalone.run_flirt(
             "in.nii.gz", "ref.nii.gz", omat=tmp_path / "x", cost="normcorr"

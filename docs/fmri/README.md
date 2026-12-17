@@ -462,3 +462,5 @@ NRMSE以各对参照端RMS归一；FNIT API与冷容器时钟边界不同，见[
 | MNI6-2mm T1w / mask / dseg | 标准目标及surface皮层下轴 | [TemplateFlow](https://github.com/templateflow/tpl-MNI152NLin6Asym) | 1,412,252 / 28,557 / 25,762 B | 见[发布目录](../../src/fnit/_release_asset_catalog.json) | 按逐资源许可；已发布项优先固定Release，保留官方来源回退。 |
 
 资源安装和离线核验见[统一安装说明](../ASSETS.md)与[模型权重手册](../WEIGHTS.md)。
+
+[无单独参考图时的 20 卷配准与严格强度标定](../feat/README.md)
