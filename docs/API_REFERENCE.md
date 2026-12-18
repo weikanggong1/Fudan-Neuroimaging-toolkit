@@ -2,7 +2,7 @@
 
 ## 1. 功能与命名策略
 
-下面 39 个主入口沿用 0.17.0 引入的 `FNIT_` 命名方式。
+下面 40 个主入口沿用 0.17.0 引入的 `FNIT_` 命名方式。
 `from fnit import FNIT_flirt` 与 `from fnit.flirt import FNIT_flirt` 指向同一对象。
 函数直接执行，模型／pipeline 类先构造再调用或使用 `.run()` / `.run_bids()`。
 配置类和结果类型保留原名。旧计算入口保留显式导入兼容，当前推荐入口以本表为准。
@@ -44,6 +44,7 @@ flowchart LR
 | `FNIT_bold_reference` | `fnit.feat.FNIT_bold_reference` | 函数 | `mcflirt` | [选取 20 卷并生成运动校正均值](feat/README.md) |
 | `FNIT_feat_scaling` | `fnit.feat.FNIT_feat_scaling` | 函数 | `bet2 + fslstats` | [从严格时间掩膜估计乘数](feat/README.md) |
 | `FNIT_Head_fnit` | `fnit.head_fnit.FNIT_Head_fnit` | 函数 | Oxford BIP 与 TOF 血管增强 | [多模态 BIDS 预处理](head_fnit/README.md) |
+| `FNIT_Head_orig` | `fnit.head_orig.FNIT_Head_orig` | 函数 | 原软件对照结果与质控 | [HEAD 统一输出](head_orig/README.md) |
 | `FNIT_sienax` | `fnit.sienax.FNIT_sienax` | 函数 | `bet -s`、`pairreg` 与 FAST 积分 | [接口和验证](sienax/README.md) |
 | `FNIT_fs_segment_subregions` | `fnit.gems.FNIT_fs_segment_subregions` | 函数 | `segment_subregions` | [输入、参数、输出与benchmark](subregions/README.md) |
 | `FNIT_mri_robust_register` | `fnit.robust_register.FNIT_mri_robust_register` | 函数 | `mri_robust_register` | [输入、参数、输出与benchmark](robust_register/README.md) |
@@ -130,12 +131,12 @@ noddi_model = FNIT_noddi(
   `FNIT_dMRIPipeline`、`FNIT_UKBconnectomePipeline` 是原有pipeline类，保留 `.run_bids()`。
 
 三项method接口的每个参数、结构、完整变量名示例和输出见[方法说明](API_METHODS.md)。
-39 个入口的签名与默认值见[签名清单](API_SIGNATURES.json)。
+40 个入口的签名与默认值见[签名清单](API_SIGNATURES.json)。
 各feature页仍给出每个参数、输出shape/dtype/单位/坐标和已有真实验证。
 
 ## 3. 命令行
 
-安装项目及主页的 Conda 依赖后，可直接调用 39 个同名命令，也可使用 `fnit FNIT_<name>`。
+安装项目及主页的 Conda 依赖后，可直接调用 40 个同名命令，也可使用 `fnit FNIT_<name>`。
 不启动原软件命令；旧CLI解析器和科学参数继续复用。
 
 ```bash
@@ -152,6 +153,7 @@ FNIT_tbss_dti --help
 FNIT_bold_reference --help
 FNIT_feat_scaling --help
 FNIT_Head_fnit --help
+FNIT_Head_orig --help
 FNIT_sienax --help
 FNIT_noddi --method classic --help
 FNIT_melodic --input-bold /data/bold.nii.gz --brain-mask /data/mask.nii.gz \

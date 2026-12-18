@@ -22,6 +22,7 @@ import pytest
     ("feat", ("FNIT_bold_reference", "FNIT_feat_scaling")),
     ("dmri_pipeline", ("FNIT_tbss_dti",)),
     ("head_fnit", ("FNIT_Head_fnit",)),
+    ("head_orig", ("FNIT_Head_orig",)),
     ("sienax", ("FNIT_sienax",)),
     ("fast", ("TorchFAST", "FASTResult", "FASTConfig", "FASTTensorResult", "segment_t1")),
     ("flirt", ("FLIRTResult", "TorchFLIRT",

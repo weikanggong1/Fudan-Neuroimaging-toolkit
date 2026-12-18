@@ -13,6 +13,8 @@
 
 [两次访视的配对结果及 TOF 对照](head_fnit/README.md#验证)。TOF 以独立配准和同算法 CPU 计算为参照。
 
+[原软件参考流程与统一输出验证](head_orig/README.md#验证)。含 TOF 作者模型的实测对照、MNI 网格和质控图核验。
+
 ## fMRI 与群体分析
 
 | 子功能 | 最新 CPU 结果 | 最新 GPU 结果 | 精度范围与公开记录 |
