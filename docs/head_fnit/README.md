@@ -1,10 +1,12 @@
 # FNIT_Head_fnit
 
+静息态默认回归 WM、CSF、6 个刚体参数和 6 个一阶差分。MNI、fsLR、CIFTI 和 FC、振幅都基于回归后时序。批次请使用新目录。详见[模型、文件位置与两例验证](../head_regress/README.md)。
+
 联影 HEAD 可从[原始 DICOM 转换](DICOM.md)开始，或在[既有 BIDS 的独立副本中补录私有字段](UIH.md)。QSM 全程使用 ppb。查看[QSM 图和区域验证](QSM_VALIDATION.md)、[T1 初始化](T1_AFFINE.md)和[逆场与血管连通性复核](T1_VERIFICATION.md)。
 
 补充接口说明见[ASL 配对和校准](../head_asl/README.md)及[QSM 定量核验](../head_qsm/README.md)。
 
-从一次 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注和三维 TOF 血管影像。生产计算使用 FNIT、PyTorch 和自有数值实现。默认启用 TF32，保留原始浮点精度配置。没有梯度非线性校正，静息态采用非激进 ICA-AROMA。目标是便于复核和复用各模态处理步骤。不同采集、软件和算法的结果仍有差异。
+从一次 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注和三维 TOF 血管影像。生产计算使用 FNIT、PyTorch 和自有数值实现。默认启用 TF32，保留原始浮点精度配置。没有梯度非线性校正，静息态保留非激进 ICA-AROMA，在高通后联合回归两种组织信号与 12 列头动。目标是便于复核和复用各模态处理步骤。不同采集、软件和算法的结果仍有差异。
 
 ```mermaid
 flowchart TD
@@ -19,9 +21,10 @@ flowchart TD
     D --> W[三级 FA 配准 / TBSS / BEDPOSTX / AutoPtx]
     S --> U[静息态 BOLD 运动和畸变校正 / BBR / ICA-AROMA]
     P --> C[皮层采样 / MSMSulc / 可选 MSMAll 和 DeDrift]
-    U --> C
+    U --> H[高通及 WM、CSF 和 12 项头动回归]
+    H --> C
     C --> N[表面与体积网络和双回归]
-    U --> N
+    H --> N
     S --> G[多回波拟合 / 厂商 SWI 和 ppb QSM / CSF 归零]
     S --> E[ASL 配对或厂商图]
     S --> V[可选三维 TOF 到 T1]

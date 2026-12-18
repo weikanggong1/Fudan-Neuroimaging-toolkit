@@ -198,6 +198,8 @@ def main():
         print('Verified HCP strain support',path)
     if 'noddi' in want:
         sp.run([env['AMICO_PYTHON'],'-B','-c','import amico; print("AMICO",amico.__version__,amico.models.NODDI().maps_name)'],env=dict(os.environ,PYTHONPATH=str(tools/'amico_py311')),check=True)
+    if 'bold' in want or 'surface' in want:
+        import fnit.head_regress as regression
     if 'bold' in want:
         sp.run([env['AROMA_PYTHON'],env['AROMA_DIR']/'ICA_AROMA.py','-h'],env=dict(os.environ,PYTHONPATH=str(tools/'aroma_py39')),stdout=sp.DEVNULL,check=True)
     programs={'asl':'bet flirt mcflirt oxford_asl basil fabber','asl_reg':'flirt convert_xfm applywarp fslmaths','anat':'bet robustfov fast first run_first_all pairreg fslstats flirt fnirt convertwarp invwarp applywarp','bianca':'bianca make_bianca_mask bianca_perivent_deep distancemap fslstats','freesurfer':'recon-all mri_info tcsh',
@@ -229,7 +231,7 @@ def main():
     owner.write_text(json.dumps(dict(host=os.uname().nodename,pid=os.getpid(),time=dt())))
     descr=root/'dataset_description.json'
     if not descr.exists():
-        desc={'Name':'HEAD MRI processing','DatasetType':'derivative','BIDSVersion':'1.11.1','GeneratedBy':[{'Name':'headpipe','Version':'3.4'}]}
+        desc={'Name':'HEAD MRI processing','DatasetType':'derivative','BIDSVersion':'1.11.1','GeneratedBy':[{'Name':'headpipe','Version':'3.5'}]}
         try:
             with descr.open('x') as f:json.dump(desc,f,indent=2)
         except FileExistsError:pass
@@ -243,6 +245,8 @@ def main():
     if qsm_file:
         sig['qsm']={'image':qsm_meta['SourceSHA256'],'sidecar':qsm_meta['SourceSidecarSHA256'],
                     'unit_reader':sha(units.__file__)}
+    if stage in ('bold','surface'):
+        sig['head_regress_sha256']=sha(regression.__file__)
     spec=meta/(stage+'.binding.json')
     if spec.exists() and js(spec)!=sig:fail('Inputs, code or setup changed. Select a separate --out.')
     if not spec.exists():spec.write_text(json.dumps(sig,indent=2)+'\n')
@@ -280,7 +284,7 @@ def main():
             if extras.is_dir():cmd+=['--supplemental',extras]
         elif step=='gre_reg':cmd=['bash',here/'gre_register.sh']
         elif step=='bold':
-            options['PYTHONPATH']=str(tools/'aroma_py39')
+            options['PYTHONPATH']=os.pathsep.join((str(Path(regression.__file__).resolve().parents[2]),str(tools/'aroma_py39')))
             cmd=['bash',here/'bold.sh']
         elif step=='fs_extra':cmd=['bash',here/'fs_extra.sh']
         elif step=='surface':cmd=['bash',here/'surface.sh']

@@ -122,6 +122,9 @@ def main():
     signature={'dictionary_sha256':private_digest, 't1_fnirt_mm':a.t1_fnirt_mm,'gradient_frame':a.gradient_frame,'asl_protocol':hashlib.sha256(protocol.read_bytes()).hexdigest() if protocol.is_file() else None,'session':str(session),'inputs':snapshot(session),'auxiliary':snapshot(extra/sub/ses),
         'tools':str(tools),'fsl':os.environ['FSLDIR'],'source':{p.name:hashlib.sha256(p.read_bytes()).hexdigest()
         for p in HERE.iterdir() if p.suffix in ['.py','.sh','.sha256']}}
+    if 'bold' in available or 'surface' in available:
+        import fnit.head_regress as regression
+        signature['head_regress_sha256']=hashlib.sha256(Path(regression.__file__).read_bytes()).hexdigest()
     binding=logs/'driver.json'
     if binding.exists():
         if json.loads(binding.read_text())!=signature:raise ValueError('Source or inputs changed. Use a fresh derivative root.')

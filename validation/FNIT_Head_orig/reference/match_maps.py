@@ -116,10 +116,7 @@ class Supplement:
             x=x.astype(np.int16)
         im=nb.Nifti1Image(x,ref.affine)
         im.set_sform(ref.affine,4);im.set_qform(ref.affine,4)
-        if key=='task-rest_desc-preAROMA_bold':
-            im.header.set_zooms([mm,mm,mm,nb.load(self.v/src).header.get_zooms()[3]])
-            im.header.set_xyzt_units('mm','sec')
-        else:im.header.set_xyzt_units('mm')
+        im.header.set_xyzt_units('mm')
         nb.save(im,p)
         h=digest(p)
         row=dict(group=group,label=key,resolution_mm=mm,shape='x'.join(map(str,x.shape)),
@@ -180,48 +177,14 @@ class Supplement:
                     self.native('dwi/native/NODDI_RMSE.nii.gz',data(path),path)
             self.emit('dwi',name,np.where(support,self.warp(path,2,field=self.fa),0),src)
 
-    def series(self,source,mat):
-        """Resample contiguous, disjoint temporal blocks with one fixed transform."""
-        from concurrent.futures import ThreadPoolExecutor
-        image=nb.load(source)
-        check(len(image.shape)==4,'Expected a four-dimensional BOLD series')
-        nt=image.shape[-1]
-        if self.jobs==1:
-            return self.warp(source,2,'spline',mat)
-        signal=image.get_fdata(dtype=np.float32)
-        result=np.empty((*nb.load(self.ref[2]).shape,nt),np.float32)
-        def chunk(frames):
-            lo,stop=int(frames[0]),int(frames[-1])+1
-            src=self.tmp/f'in_{lo}.nii'
-            dst=self.tmp/f'out_{lo}.nii.gz'
-            im=nb.Nifti1Image(signal[...,lo:stop],image.affine,image.header.copy())
-            im.set_data_dtype(np.float32)
-            nb.save(im,src)
-            self.run('applywarp','-i',src,'-r',self.ref[2],'-o',dst,'--interp=spline',
-                     '--datatype=float','-w',self.t1,'--rel','--premat='+str(mat))
-            y=nb.load(dst)
-            check(np.allclose(y.affine,nb.load(self.ref[2]).affine,atol=.001),'Temporal block grid')
-            part=data(dst)
-            if part.ndim==3:part=part[...,None]
-            check(part.shape==result[...,lo:stop].shape,'Temporal block length')
-            result[...,lo:stop]=part
-            print('Verified frames',lo,stop,flush=True)
-        with ThreadPoolExecutor(max_workers=self.jobs) as pool:
-            list(pool.map(chunk,np.array_split(np.arange(nt),min(self.jobs,nt))))
-        return result
-
     def functional(self):
         if 'bold' not in self.steps:return
+        # The regressed run is already exported by mni.py. Only add the 3D reference.
+        src='func/sbref_unwarped.nii.gz'
         ref=self.fsl/'data/standard/MNI152_T1_2mm_brain.nii.gz'
-        mask=data(ref)>0
-        folder=read(self.v/'func/qc.json')['work_dir']
-        check(Path(folder).name==folder,'Unsafe functional run name')
-        for src,key in [('func/sbref_unwarped.nii.gz','task-rest_sbref'),
-                        ('func/'+folder+'/scaled.nii.gz','task-rest_desc-preAROMA_bold')]:
-            mat=self.v/'func/func2t1.mat'
-            a=(self.series(self.v/src,mat) if key.endswith('_bold') else self.warp(self.v/src,2,'spline',mat))
-            a[~mask]=0
-            self.emit('func',key,a,src,'spline')
+        a=self.warp(self.v/src,2,'spline',self.v/'func/func2t1.mat')
+        a[data(ref)<=0]=0
+        self.emit('func','task-rest_sbref',a,src,'spline')
 
     def signal_regions(self, conditional=False):
         """Publish the registered descriptive table, adding reliable conditional fits if requested."""
@@ -374,7 +337,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('source','out','tools'):parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--task',choices=['anatomy','diffusion','functional','dual','perfusion'],required=True)
-    parser.add_argument('--jobs',type=int,default=1,help='Parallel time blocks for functional warping (1 to 12)')
+    parser.add_argument('--jobs',type=int,default=1,help='Retained for CLI compatibility. Functional mapping only adds the 3D reference.')
     parser.add_argument('--rmse',type=Path,help='Independent matching AMICO refit, if required')
     parser.add_argument('--blood-t1',type=float,help='Explicit conditional sensitivity parameter in seconds')
     parser.add_argument('--label-duration',type=float,help='Verified labeling duration in seconds')

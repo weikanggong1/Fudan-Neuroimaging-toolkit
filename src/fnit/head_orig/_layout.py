@@ -289,6 +289,11 @@ def voxel_maps(src, out, prefix, extra):
                        source=source, file=dst, sha256=h)
             side=dict(row=row, sha256=h, description=meta['Interpolation'],
                       affine=img.affine.tolist(), original=meta, original_file='mni/'+rel)
+            if item['label']=='AROMA':
+                binding=read(root/'func/qc.json').get('nuisance')
+                require(binding and meta.get('NuisanceRegression')==binding,
+                        'Regenerate BOLD with WM, CSF and motion regression before packaging')
+                side.update(nuisance=binding,description=meta.get('Note','Regressed BOLD'))
             if item['label'] in ('QSM','QSMvendor') and meta.get('Units')=='ppb':
                 require(meta.get('ImageSHA256')==h and meta.get('PhysicalUnitsConfirmed') is True
                         and meta.get('SignInverted') is False,'Unverified QSM units')
@@ -327,6 +332,7 @@ def add_supplements(src, out, folder, rows):
         require(group['receipt']==binding and group['source']==prefix and
                 group['task']==file.parent.name,'Wrong original visit')
         for rel,h in group['files'].items():
+            require('prearoma' not in rel.lower(),'Only regressed MNI time series may be exported')
             require(Path(relative(rel)).parts[0] in {'anat','perf','dwi','mni'},'Supplement folder')
             require(rel.endswith(('.nii.gz','.json','.tsv')) or rel=='perf/asl_signal_regions.csv',
                     'Supplement extension')
@@ -725,6 +731,12 @@ def write_native(src, out, prefix, supplemental, qc, rows):
         for name,h in manifest['files'].items():
             require(name==Path(name).name and name.endswith('.png'),'Unexpected QC file')
             publish(qc,name,'comparison/'+name,h)
+    if rows and (out/'func/networks').is_dir():
+        from fnit.head_regress.delivery import network_manifest
+        network_manifest(out)
+        for row in report:
+            if row[1].startswith('func/networks/') and row[1].endswith('_metadata.json'):
+                row[2]=sha(out/row[1])
     table(out/'validation/native_files.tsv',[['source','file','sha256'],*sorted(report)],'\t')
 
 
@@ -745,6 +757,9 @@ def verify(root):
     hashes={p:h for h,p in entries}
     for r in vox:
         require(hashes.get(r['file'])==r['sha256'],'Voxel checksum')
+    if receipt.get('bold_regression') is not None:
+        from fnit.head_regress.delivery import verify_delivery
+        require(verify_delivery(root)==receipt['bold_regression'],'BOLD regression receipt changed')
     return receipt
 
 
@@ -862,6 +877,10 @@ def convert(source, destination=None, *, mra=None, peer=None, qc=None, supplemen
         receipt.update(idp_sha256=meta['sha256'], qc_figures=figures, maps=Counter(r['group'] for r in index),
                        total_maps=len(index),series=series,
                        verified=datetime.datetime.now().astimezone().isoformat())
+        if 'bold' in locked['stages'] or 'surface' in locked['stages'] or any((out/'mni/func').glob('*_bold.nii.gz')):
+            from fnit.head_regress.delivery import verify_delivery
+            receipt['bold_regression']=verify_delivery(out)
+            require(receipt['bold_regression'], 'No regressed BOLD series')
         write(out/'validation/delivery.json',receipt)
         data=[sha(p)+'  '+p.relative_to(out).as_posix()+'\n' for p in sorted(out.rglob('*')) if p.is_file()]
         (out/'validation/files.sha256').write_text(''.join(data),encoding='utf-8')

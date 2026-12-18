@@ -20,10 +20,14 @@ STAGES={
     'gre.regions':('gre/regions_qc.json','gre/idps.json'),
     'dwi.core':('dwi/eddy.done.json','dwi/noddi.done.json','dwi/tbss.done.json'),
 
-    'func.motion':('func/motion_qc.json','func/motion_mats.npy'),
-    'func.volume':('func/volume_qc.json','func/clean_native.nii.gz','func/clean_mni.nii.gz'),
+    'func.motion':('func/motion_qc.json','func/motion_mats.npy','func/motion.par'),
+    'func.volume':('func/volume_qc.json','func/clean_native.nii.gz','func/clean_mni.nii.gz',
+                   'func/nuisance.tsv','func/nuisance.json','func/confounds.tsv','func/func_mask.nii.gz',
+                   'func/func2t1_world.mat','func/idps.json','func/func_mask_mni.nii.gz',
+                   'anat/T1_brain_pve_0.nii.gz','anat/T1_brain_pve_2.nii.gz'),
     'func.alignment':('func/alignment_qc.json',),
-    'func.surface':('func/surface_qc.json','func/surface/rest.91k.dtseries.nii'),
+    'func.surface':('func/surface_qc.json','func/surface/rest.91k.dtseries.nii','func/volume_qc.json',
+                    'func/nuisance.json','func/clean_native.nii.gz','func/clean_mni.nii.gz'),
     'dwi.alignment':('dwi/alignment.done.json',),
     'dwi.extended':('dwi/bedpost.done.json','dwi/autoptx.done.json')
 }
@@ -160,6 +164,10 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
             if pilot['bids_session']!=str(inp):raise ValueError('Pilot session mismatch')
             if steps=='all':
                 accepted=read(out/'validation/delivery.json')
+                if (out/'func/volume_qc.json').is_file():
+                    from fnit.head_regress import MODEL
+                    if read(out/'func/volume_qc.json').get('nuisance',{}).get('model')!=MODEL:
+                        raise ValueError('Legacy fMRI output. Select a new batch for nuisance regression.')
                 for section in ('main','mni'):
                     for key,value in read(out/'validation'/(section+'_sha256.json')).items():
                         path=out/key
@@ -187,6 +195,10 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
                  'inputs':{str(p):sha(p) for p in sorted(inputs) if p.is_file() and 'acq-MSH' not in p.name},
                  'code':{p.name:sha(p) for p in HERE.glob('*.py') if '_compare' not in p.name},
                  'schemas':{p.name:sha(p) for p in ms.files()}}
+        if any(inp.glob('func/*_task-rest_bold.nii.gz')):
+            from fnit import head_regress
+            binding['code']['head_regress']=sha(Path(head_regress.__file__))
+            binding['fmri_nuisance']=head_regress.MODEL
         if qsm:
             binding['code']['head_qsm/units.py']=sha(Path(units.__file__))
         binding.update(dwi_mni=dwi_mni,resources=str(first_root()),skips=applicable(inp,list(STAGES),assets,dwi_mni))
@@ -213,6 +225,12 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
             receipt=log/(name+'.json')
             outputs=[out/x for x in stage_outputs(name,acquisition)]
             reusable=True
+            if name=='mni.func':
+                stem=subject+'_'+session+'_space-MNI152_res-2_task-rest_desc-AROMA_bold'
+                outputs.extend(out/'mni/func'/(stem+ext) for ext in ('.nii.gz','.json'))
+                outputs.extend([out/'func/volume_qc.json',out/'func/clean_mni.nii.gz'])
+                if any((out/'mni/func').glob('*_desc-preAROMA_bold.*')):
+                    raise ValueError('Legacy BOLD output. Select a fresh batch.')
             if qsm and name=='gre.fit':
                 outputs.extend([vendor,out/'gre/QSM_vendor.json'])
             if qsm and name=='gre.regions':

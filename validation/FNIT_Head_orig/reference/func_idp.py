@@ -2,7 +2,7 @@
 
 Method references: UKB Resource 2006, categories 111, 106, 198; Oxford
 uk_biobank_pipeline_v_1.5 (41a97c95) and ukb_unconfound_v2 generate_initial_data.
-The HEAD inputs are AROMA-cleaned, not UKB FIX data.
+The HEAD inputs use ICA-AROMA, high-pass filtering and joint WM/CSF/12-motion regression.
 """
 from reference_config import field_number, field_text
 import hashlib
@@ -130,7 +130,7 @@ def score_runs(out, run, fsl, temp, q):
     # branch from the unsmoothed, motion-corrected, normalized time series.
     for cleaned in (True,False):
         im = native if cleaned else temp/"preclean.nii.gz"
-        note = ("HEAD，ICA-AROMA 非激进回归后高通，非 UKB FIX" if cleaned else
+        note = ("HEAD，ICA-AROMA 非激进回归、高通、WM 与 CSF 及 12 项运动参数联合回归" if cleaned else
                 "HEAD，运动和畸变校正后、AROMA 前，按 σ=50 s 重建高通序列")
         try:
             if not cleaned:
@@ -287,6 +287,7 @@ def bulk(out, fsl, dest, temp, dim, surf, img_path, tpl, good_file, nt, tr):
     tsout = dest/(prefix+"_timeseries.tsv")
     np.savetxt(tsout,x,delimiter="\t",comments="",fmt="%.10g",header="\t".join("IC%d"%g for g in good))
     info = dict(input=str(img_path.relative_to(out)),template=str(tpl),network_ids=list(ids),
+                nuisance=run_qc["nuisance"],input_sha256=reg.get("cifti_sha256") if surf else run_qc["nuisance"]["mni_sha256"],
                 components_1based=good.tolist(),tr_s=tr,n_volumes=nt,amplitude_ddof=1,
                 ridge_lambda=rho,ukb_reference_only_r_to_z_multipliers=list(constants),
                 calibration="UKB fixed multipliers are for 490 time points, TR 0.735 s. Use r and unscaled Fisher z for HEAD.",
@@ -350,6 +351,8 @@ def extract(out, resources, fields):
                      "sbref_unwarped.nii.gz","func2t1.mat","motion.par","confounds.tsv"):
             check(ready(f/name),"缺正式体积输出 "+name)
         q = js(f/"qc.json")
+        from bold_regression import verify, verify_surface
+        verify(f,q)
         check(re.fullmatch(r"run\.[A-Za-z0-9]+",q["work_dir"]),"无效 BOLD 工作目录")
         run = f/q["work_dir"]
         check(run.is_dir() and run.resolve().parent==f.resolve(),"运行目录不在正式 func 路径下")
@@ -372,6 +375,7 @@ def extract(out, resources, fields):
         sq=out/"surface/qc.json"
         check(not (out/"surface").is_symlink() and ready(sq) and ready(cifti),"等待正式 surface/qc.json 和 91k CIFTI")
         surfq=js(sq)
+        verify_surface(out/"surface",surfq,q)
         # Legacy surfaces can only be paired with legacy volumes. With the
         # FEAT intensity reference even identical frame counts are insufficient.
         if "bold_run" in surfq or "intensity_scaling" in q:
@@ -390,7 +394,7 @@ def extract(out, resources, fields):
     dest = out/"idp/func_bulk"
     cache = out/"idp/tmp/func_cache"
     cache.mkdir(parents=True,exist_ok=True)
-    base = [f/"qc.json",log]
+    base = [f/"qc.json",f/"nuisance.tsv",f/"nuisance.json",log]
     mats = [run/"motion.mat"/f"MAT_{i:04d}" for i in range(nt)]
     def score_motion():
         ref = nib.load(str(f/"sbref_unwarped.nii.gz"))

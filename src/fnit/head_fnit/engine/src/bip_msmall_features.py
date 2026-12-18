@@ -363,6 +363,9 @@ def pipeline(anat,func,assets,out,modes,register,initial_paths):
     hcp = assets/"hcppipelines"
     templates = hcp/"global/templates"
     verify(hcp,out)
+    from func_nuisance import verify_volume, verify_surface, surface_binding
+    evidence = verify_volume(func)
+    verify_surface(func, evidence)
     series = func/"surface/rest.91k.dtseries.nii"
     native = {h:load_hemi(h,anat,func,templates,out,"A" in modes) for h in "LR"}
     timing = {}
@@ -422,5 +425,6 @@ def pipeline(anat,func,assets,out,modes,register,initial_paths):
       registry="FNIT native MSMSulc and MSMAll, subject-specific WRN features",
       dedrift_reference='DeDriftMSMAllUKB' if modes=='CA_CAT' else None,
       architecture=('T1w/FLAIR' if (anat/'FLAIR.nii.gz').is_file() else 'T1w/T2w') if 'A' in modes else None,
+      nuisance=evidence,signal_sha256=surface_binding(out),
       series_sha256=sha(path),input_sha256=sha(series),steps=timing,
       projection=json.loads((out/"surface/projection.json").read_text())))

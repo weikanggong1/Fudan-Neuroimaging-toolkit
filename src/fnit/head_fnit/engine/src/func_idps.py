@@ -146,7 +146,10 @@ def network(args, path, dim, surf, tr):
         files.append(target.name)
     tsname=prefix+'_timeseries.tsv'
     np.savetxt(dest/tsname,x.cpu().numpy(),delimiter='\t',comments='',fmt='%.10g',header='\t'.join('IC%d'%i for i in good))
-    meta=dict(input=path.name,template=str(tpl),mask=str(maskfile) if maskfile else None,
+    from func_nuisance import digest
+    meta=dict(input=path.name,input_sha256=digest(path),
+              files_sha256={name:digest(dest/name) for name in files+[tsname]},
+              template=str(tpl),mask=str(maskfile) if maskfile else None,
               network_ids=list(ids),components_1based=good,tr_s=tr,n_volumes=len(x),
               amplitude_ddof=0,ridge_lambda=ridge,ukb_reference_only_r_to_z_multipliers=constants,
               calibration='UKB reference multipliers are not calibrated to HEAD. Use r and raw Fisher z.',

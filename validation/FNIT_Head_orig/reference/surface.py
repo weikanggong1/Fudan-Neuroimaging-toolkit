@@ -74,6 +74,8 @@ def main():
     mni=d/'clean_mni.nii.gz'
     mask=d/'func_mask.nii.gz'
     bold_qc=json.loads((d/'qc.json').read_text(encoding='utf-8'))
+    from bold_regression import verify, surface_binding
+    verify(d,bold_qc)
     run=d/bold_qc['work_dir']
     require(run.resolve().parent==d.resolve() and (run/'qc.json').samefile(d/'qc.json'),
             'BOLD run and published QC differ')
@@ -202,6 +204,7 @@ def main():
     varying=np.ptp(vals,axis=0)>0
     qc['temporal_coverage_by_structure']={name:float(varying[sl].mean()) for name,sl,_ in axis.iter_structures()}
     del vals, ci, axis
+    qc.update(nuisance=bold_qc['nuisance'],**surface_binding(work))
     (work/'qc.json').write_text(json.dumps(qc,indent=2,allow_nan=False)+'\n')
     shutil.rmtree(tmp)
     work.rename(final)

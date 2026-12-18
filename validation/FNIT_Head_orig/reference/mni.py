@@ -201,7 +201,12 @@ def generate(out,tools,stage,w):
                 info['T2star_inmask_max_abs_diff_ms']=float(np.max(abs(x[w.mask]-y[w.mask])))
     elif stage=='bold':
         f=out/'func';q=json.loads((f/'qc.json').read_text())
-        b=w.image('AROMA',nii(f,'clean_mni'),kind='series',unit='scaled signal',note='ICA-AROMA non-aggressive, high-pass filtered, 4D')
+        from bold_regression import verify
+        info['nuisance']=verify(f,q)
+        b=w.image('AROMA',nii(f,'clean_mni'),kind='series',unit='scaled signal',
+                  note='Non-aggressive ICA-AROMA, high-pass, WM/CSF and 12 motion regressors before mapping')
+        meta=b.with_name(b.name[:-7]+'.json')
+        dump(meta,dict(json.loads(meta.read_text()),NuisanceRegression=info['nuisance']))
         series=nb.load(b)
         if series.shape[-1]!=q['n_volumes'] or abs(series.header.get_zooms()[3]-q['tr_s'])>.0001:
             raise ValueError('TR or length changed')

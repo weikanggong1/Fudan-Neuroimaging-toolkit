@@ -283,7 +283,14 @@ def run(func,assets,out,stage='all'):
         torch.cuda.reset_peak_memory_stats(D)
         surface_qc = func/'surface_qc.json'
         geo = json.loads(surface_qc.read_text()) if gray and surface_qc.exists() else {}
-        meta=dict(branch=name,registration={key:geo.get(key,False) for key in ('MSMSulc','MSMAll','DeDrift')} if gray else 'MNI152',existing_fc_unchanged=True,denoising='Existing HEAD ICA-AROMA',
+        from func_nuisance import verify_volume, verify_surface
+        if gray:
+            evidence=geo.get('nuisance')
+            check(evidence and evidence.get('model')=='WM_CSF_12motion','Missing regressed cortical data')
+            verify_surface(func,evidence)
+        else:
+            evidence=verify_volume(func)
+        meta=dict(nuisance=evidence,branch=name,registration={key:geo.get(key,False) for key in ('MSMSulc','MSMAll','DeDrift')} if gray else 'MNI152',existing_fc_unchanged=True,denoising='ICA-AROMA, highpass, WM, CSF, 12 motion terms',
                   method='BIP 1.9.2-inspired two-stage regression; ICA-AROMA, see registration field. FSL numerical parity not verified.',
                   smoothing='Additional 4 mm FWHM mesh-edge approximation and separate subcortical structures' if gray
                             else '1.8 mm Gaussian sigma, zero padding, 3 sigma kernel radius',

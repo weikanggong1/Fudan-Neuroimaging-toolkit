@@ -134,6 +134,28 @@ def motion_pull(sb,path):
     vox=torch.linalg.inv(v)@torch.linalg.inv(mats)@v
     return vox,(aff@vox@torch.linalg.inv(aff)).cpu().numpy()
 
+def remove_nuisance(out,anat,sb,world,mask,clean):
+    """Estimate WM and CSF signals on the unwarped native EPI grid after ICA and HP."""
+    from fnit.head_regress import regress, save_design
+    from func_nuisance import digest
+    paths=[anat/'T1_brain_pve_2.nii.gz',anat/'T1_brain_pve_0.nii.gz']
+    brain=nb.load(anat/'T1_brain.nii.gz')
+    probabilities=[]
+    for path in paths:
+        tissue=nb.load(path)
+        check(tissue.ndim==3 and grid(tissue,brain),'Tissue probability map differs from T1 grid')
+        # BBR maps an output EPI world point to its input T1 world point.
+        probability=ntensor(sample(tissue,sb,world,interpolation='linear'))
+        probabilities.append(probability[mask])
+    adjusted,design,report=regress(clean,None,*probabilities,np.loadtxt(out/'motion.par'))
+    report.update(stage='After non-aggressive ICA-AROMA and highpass, before spatial projection',
+                  tissue_projection='T1 to unwarped EPI, linear interpolation with BBR',
+                  sources={p.name:digest(p) for p in paths+[out/'motion.par',out/'func2t1_world.mat',
+                                                           out/'func_mask.nii.gz']})
+    save_design(out,design,report)
+    return adjusted
+
+
 def volume(args,fb,fs,nbold,sb,tr):
     out,anat,assets=args.out,args.anat,args.assets
     meta=dict(n_volumes=nbold.shape[3],tr_s=tr,seconds_per_step={})
@@ -161,8 +183,6 @@ def volume(args,fb,fs,nbold,sb,tr):
     world=reg.moving_to_fixed_world
     np.savetxt(out/'func2t1_world.mat',world,fmt='%.12g')
     inv=np.linalg.inv(world)
-    def to_mni(img,interp='linear',mask=None):
-        return sample(img,ref,inv,pre_affine_pull_ras=pull,interpolation=interp,output_mask=mask)
     tmask=sample(anat/'T1_mask.nii.gz',sb,world,interpolation='nearest')
     mask=ntensor(tmask)>.5
     check(mask.any() and (skip_sdc or (torch.isfinite(shift[mask]).all() and shift[mask].std()>0)),'No fieldmap support')
@@ -198,28 +218,44 @@ def volume(args,fb,fs,nbold,sb,tr):
     mix,spec,image,ica=pica(sm,mask,out/'ica',sb)
     del sm
     mark('PICA')
-    ic_mni=to_mni(image)
+    ic_mni=sample(image,ref,inv,pre_affine_pull_ras=pull,interpolation='linear')
     noise,bad=aroma(mix,spec,ic_mni,tr,out/'motion.par',assets,out/'ica')
     del ic_mni,image
     check(len(bad)<mix.shape[1],'ICA-AROMA rejects all components. Review field and registration.')
     clean=highpass(denoise(data[mask],mix,noise),tr)
+    meta.update(ica=ica,aroma_motion_ics=bad,aroma_mode='nonaggr',ica_fwhm_mm=6.,hp_sigma_s=50.)
+    mark('AROMA_highpass')
+    return finish_volume(args,nbold,sb,world,data,mask,clean,ids,meta,mark)
+
+
+def finish_volume(args,nbold,sb,world,data,mask,clean,ids,meta,mark):
+    """Run the common post-ICA path before either volume or surface projection."""
+    from func_nuisance import volume_binding
+    out=args.out
+    ref=args.assets/'MNI152_T1_2mm_brain.nii.gz'
+    pull=args.anat/'T1_to_MNI_pullras_2mm.nii.gz'
+    inv=np.linalg.inv(world)
+    def to_mni(img,interp='linear',mask=None):
+        return sample(img,ref,inv,pre_affine_pull_ras=pull,interpolation=interp,output_mask=mask)
+    clean=remove_nuisance(out,args.anat,sb,world,mask,clean)
     ids.update(series_scores(clean,True))
     confounds(out,clean)
-    meta.update(ica=ica,aroma_motion_ics=bad,aroma_mode='nonaggr',ica_fwhm_mm=6.,hp_sigma_s=50.,
-                median_temporal_snr=1./ids[ms.key(861)],median_temporal_snr_before=1./ids[ms.key(860)])
+    meta.update(median_temporal_snr=1./ids[ms.key(861)],median_temporal_snr_before=1./ids[ms.key(860)])
     data[mask]=clean
+    data[~mask]=0
     cleanimg=save(data,nbold,out/'clean_native.nii.gz')
     del data,clean
-    mark('AROMA_highpass')
+    mark('WM_CSF_12motion')
     mni=to_mni(cleanimg,'spline',ref)
     mni_path=out/'clean_mni.nii.gz'
     nb.save(mni,mni_path)
     del mni
+    meta["nuisance"]=volume_binding(out)
     cov=ntensor(to_mni(out/'func_mask.nii.gz','nearest'))>.5
     std=reads(ref)>0
     meta['mni_mask_coverage']=float((std&cov).sum()/std.sum())
     save(cov.byte(),nb.load(ref),out/'func_mask_mni.nii.gz')
     mark('MNI')
-    meta['networks']=networks(args,mni_path,False,tr)
+    meta['networks']=networks(args,mni_path,False,meta['tr_s'])
     mark('UKB_networks')
     return ids,meta

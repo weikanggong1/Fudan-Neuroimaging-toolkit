@@ -124,6 +124,7 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
     ensure(staged.parent.name==session.parent.name+'-FNIT' and staged.name==session.name,'Wrong subject')
     ensure(staged.is_relative_to(Path(os.environ['O']).resolve()) and staged!=work and work!=session,'Staging must be in the FNIT run area')
     ensure(not staged.exists() or (staged/'.staging').exists(),'Unexpected staging tree')
+    ensure(not any((staged/'mni/func').rglob('*preAROMA*')), 'Legacy pre-AROMA output. Select a fresh stage.')
     staged.mkdir(parents=True,exist_ok=True)
     (staged/'.staging').touch()
     from concurrent.futures import ThreadPoolExecutor
@@ -135,6 +136,8 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
     msm=work/'msmall-v11'
     use_msmall=(msm/'surface_qc.json').is_file()
     if use_msmall:
+        from func_nuisance import verify_registered
+        verify_registered(work/'func',msm)
         meta=read(msm/'surface_qc.json')
         check=read(msm/'run_all.json')
         original=read(work/'func/surface_qc.json')
@@ -179,6 +182,8 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
         networks[k]=v.replace('.tsv','.csv')
         ensure((staged/networks[k]).is_file(),k)
     write(staged/'idp/networks.json',networks)
+    from fnit.head_regress.delivery import network_manifest
+    network_manifest(staged)
     for record in (work/'input_selection.json',work/'logs/skipped.json',work/'mra_selection.json'):
         if record.is_file():copy_checked(record,staged/'validation'/record.name)
     if (work/'mra/qc.json').is_file():
@@ -254,7 +259,9 @@ def verify(root,session):
         if r.split('/')[1] not in ['transforms','comparison']:ensure(r in registered,r)
     cifti=root/'mni/func/surface/rest.91k.dtseries.nii'
     if cifti.exists():series['CIFTI']=list(nb.load(cifti).shape)
-    return dict(subject=m['subject'],session=m['session'],schema=m['schema'],available=m['available'],scalar_available=m['scalar_available'],
+    from fnit.head_regress.delivery import verify_delivery
+    regression=verify_delivery(root)
+    return dict(bold_regression=regression,subject=m['subject'],session=m['session'],schema=m['schema'],available=m['available'],scalar_available=m['scalar_available'],
                 network_available=m['network_available'],idp_sha256=m['sha256'],maps=counts,total_maps=len(index),series=series,verified=datetime.datetime.now().astimezone().isoformat())
 
 def publish(root,session,base,namespace=Path()):

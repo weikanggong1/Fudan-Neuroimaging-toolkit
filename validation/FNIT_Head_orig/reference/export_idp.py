@@ -130,19 +130,20 @@ def publish(out,resources):
                      available=n,missing=nrows-n,by_group=counts,errors=errors,
                      notes=['Field IDs denote UKB analogues. This is a HEAD adaptation.',
                             'Available QSM medians use ppb relative to ventricular CSF. Scanner polarity preserved, physical direction unverified.',
-                            'Resting fMRI uses ICA-AROMA. Task activation is unavailable.',
+                            'Resting fMRI uses ICA-AROMA, high-pass filtering and WM/CSF/12-motion regression. Task activation is unavailable.',
                             '12 UKB resting-state bulk fields contribute 6591 rows. Edge values are signed r. Amplitude is sample SD. Other bulk objects and cohort flags are excluded.'])
         # Keep processing provenance outside the requested three-column CSV.
         def read_info(rel):
             p=out/rel
             return json.loads(p.read_text()) if p.is_file() else {}
-        summary['exporter_version']='3.4'
+        summary['exporter_version']='3.5'
         if any(item.get('units')=='ppb' for item in audit.values()):
             summary['QSMUnits']='ppb'
         fit=read_info('anat/qc.json').get('fnirt') if 'anat' in complete else None
         dwi=read_info('dwi/inputs.json') if 'dwi' in complete else {}
         bold=read_info('func/qc.json') if 'bold' in complete else {}
         summary['processing']={
+            'bold_nuisance':bold.get('nuisance'),
             't1_fit':fit or ('legacy_2mm' if 'anat' in complete else None),
             'sienax':'BIP_pairreg_FAST_v1' if 'sienax' in complete and any((out/'anat'/f/'ukb_reference.json').is_file() for f in ['sienax_ukb','sienax']) else None,
             'dwi_gradient_frame':dwi.get('gradient_frame','legacy_rotated' if dwi else None),

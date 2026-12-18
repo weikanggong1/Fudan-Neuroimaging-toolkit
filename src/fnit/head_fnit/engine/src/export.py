@@ -28,7 +28,7 @@ def note(k,g,ok):
     if g=='TBSS':return 'FNIT 单例标准骨架投影，JHU 48 区'
     if g=='AutoPtx':return 'FNIT BEDPOSTX 及概率追踪，Oxford 协议'
     if g=='dMRI':return 'FNIT NODDI 扩散序列'
-    if g.startswith('rest'):return 'FNIT 静息态，运动估计及 ICA-AROMA，见 func 记录'
+    if g.startswith('rest'):return 'FNIT 静息态，见 func 的运动估计、ICA-AROMA 与回归记录'
     if g=='FLAIR':return 'FNIT FLAIR 配准或 BIANCA 适配'
     return 'FNIT 结构像及分区统计'
 def network_groups():
@@ -206,6 +206,8 @@ def export(session,out,output=None,volumes=None):
                 if ok:raise ValueError('Single-shell NODDI forbidden')
                 audit[k]['method_or_reason']='单壳 DTI 不估计多壳 NODDI 参数'
             elif ok:audit[k]['method_or_reason']=audit[k]['method_or_reason'].replace('NODDI 扩散','单壳 DTI 扩散')
+    from func_nuisance import verify_export
+    nuisance=verify_export(out)
     networks={};netcounts=defaultdict(Counter)
     msm=out/'msmall-v11'
     final_surface=None
@@ -234,7 +236,7 @@ def export(session,out,output=None,volumes=None):
         write(file,'\ufeff'+b.getvalue());write(dest/'audit.json',audit);write(dest/'networks.json',networks)
         summary=dict(subject=session.parent.name,session=session.name,table=file.name,schema=len(fields)+len(expanded),available=len(vals)+good_networks,scalar_count=len(fields),scalar_available=len(vals),
                      missing=len(fields)+len(expanded)-len(vals)-good_networks,network_rows=len(expanded),network_available=good_networks,by_network=netcounts,by_group=groups,sha256=sha(file),fields_sha256=sha(table),sources=hashes,extra_sources=extra_sha,
-                     QSM_units='ppb' if qcsf else None,
+                     QSM_units='ppb' if qcsf else None,fmri_nuisance=nuisance,
                      warning='HEAD FNIT homologues. See the audit for QSM units and CSF referencing.')
         write(dest/'coverage.json',summary)
         print('table',summary['available'],summary['schema'],'scalar',len(vals),'network',good_networks,flush=True)

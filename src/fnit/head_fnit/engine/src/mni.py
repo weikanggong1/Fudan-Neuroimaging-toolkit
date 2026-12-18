@@ -36,6 +36,7 @@ def run(session,out,assets,stage):
     transform=None
     files=[];plans={}
     mapped_mask=None
+    nuisance=None
     def emit(label,source,method='trilinear',*,pre=None,make=None,desc='',discrete=False,inputs=(),qsm=None):
         source=Path(source)
         if not source.is_file():raise FileNotFoundError(source)
@@ -44,6 +45,7 @@ def run(session,out,assets,stage):
         path=dest/(stem+'.nii.gz');side=dest/(stem+'.json')
         key=[digest(Path(__file__)),method,capture(refpath),capture(source),*[capture(t) for t in inputs]]
         if qsm is not None:key.append(qsm)
+        if nuisance is not None:key.append(nuisance)
         if transform:key.append(capture(transform))
         if mapped_mask is not None:key.append(capture(brain_path))
         if pre is not None:key.append(np.asarray(pre).tolist())
@@ -51,6 +53,7 @@ def run(session,out,assets,stage):
             previous=read(side)
             current=(qsm is None or (previous.get('Units')=='ppb' and previous.get('QSMProvenance')==qsm['QSMProvenance']
                                       and previous.get('ImageSHA256')==previous.get('sha256')))
+            if nuisance is not None:current=current and previous.get('nuisance')==nuisance
             if current and previous.get('binding')==key and previous['sha256']==digest(path):
                 files.append(previous['row']);return
         if make is not None:
@@ -105,6 +108,7 @@ def run(session,out,assets,stage):
         if qsm is not None:
             from qsm_units import metadata
             details.update(metadata(path,qsm['QSMProvenance']))
+        if nuisance is not None:details['nuisance']=nuisance
         write(side,details)
         files.append(row)
         print(stage,label,row['shape'],nonzero,flush=True)
@@ -221,7 +225,12 @@ def run(session,out,assets,stage):
     elif stage=='func':
         folder=out/'func'
         pref='task-rest_'
-        emit(pref+'desc-AROMA_bold',folder/'clean_mni.nii.gz','identity')
+        from func_nuisance import verify_volume
+        if any(dest.glob('*_desc-preAROMA_bold.*')):
+            raise ValueError('Old unregressed standard-space BOLD found. Select a fresh batch.')
+        nuisance=verify_volume(folder)
+        emit(pref+'desc-AROMA_bold',folder/'clean_mni.nii.gz','identity',
+             desc='ICA-AROMA, highpass, WM, CSF, six rigid parameters and six first differences')
         brain_path=folder/'func_mask_mni.nii.gz'
         def bold_support(im):
             return ((arr(im)>.5)&(arr(nb.load(folder/'clean_mni.nii.gz')).abs().amax(-1)>0)).byte()
@@ -232,9 +241,9 @@ def run(session,out,assets,stage):
         world=folder/'func2t1_world.mat'
         inv=np.linalg.inv(np.loadtxt(world))
         brain=assets/'MNI152_T1_2mm_brain.nii.gz'
-        for k,label in [('scaled','desc-preAROMA_bold'),('sbref_unwarped','sbref')]:
-            emit(pref+label,folder/(k+'.nii.gz'),'spline',inputs=[pull,world,brain],
-                 make=lambda im:sample(im,brain,inv,pre_affine_pull_ras=pull,interpolation='spline',output_mask=brain))
+        nuisance=None
+        emit(pref+'sbref',folder/'sbref_unwarped.nii.gz','spline',inputs=[pull,world,brain],
+             make=lambda im:sample(im,brain,inv,pre_affine_pull_ras=pull,interpolation='spline',output_mask=brain))
         mapped_mask=keep
         def statistic(im,mean):
             x=arr(im)

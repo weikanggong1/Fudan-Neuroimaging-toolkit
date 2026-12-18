@@ -58,6 +58,9 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
     elif not (assets/'oxford_dedrift').is_dir():msm_skip='Missing Oxford UKB DeDrift templates'
     elif not (assets/'hcppipelines/global/templates/MSMAll').is_dir():msm_skip='No HCP MSMAll atlas'
     elif not (msm_path/'_fusion_native.so').is_file():msm_skip='FNIT fusion extension not built'
+    if request['func'] and 'func.volume' not in stages:
+        from fnit.head_regress import MODEL
+        request['fmri_nuisance']=MODEL
     request['msmall']=msm_skip or 'CA_CAT'
     request['dwi_mni']=dwi_mni
     if msm_skip:request['skipped']['MSMAll']=msm_skip
@@ -119,7 +122,10 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
         if msm_skip is None:
             surface=work/'msmall-v11'
             os.environ['FNIT_MSM_EXTENSION']=str(msm_path)
-            if not (surface/'run_all.json').is_file():
+            if (surface/'run_all.json').is_file():
+                from func_nuisance import verify_registered
+                verify_registered(work/'func',surface)
+            else:
                 execute('MSMAll','src/bip_msmall.py','--anat',work/'anat','--func',work/'func',
                         '--assets',assets,'--out',surface,'--stage','all','--modes','CA_CAT')
             execute('MSMAll_QC','bench/msmall_qc.py','--func',work/'func','--msmall',surface,'--out',work/'comparison/msmall')

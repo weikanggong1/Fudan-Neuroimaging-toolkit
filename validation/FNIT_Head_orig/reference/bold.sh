@@ -39,7 +39,7 @@ done
 "$APY" -c 'import sys,numpy,future,past; assert sys.version_info.major == 3'
 root="$OUT/func"
 mkdir -p "$root"
-products=(boldref_unwarped.nii.gz boldref_unwarped.json clean_native.nii.gz clean_mni.nii.gz func2t1.mat func_mask.nii.gz sbref_unwarped.nii.gz motion.par confounds.tsv qc.json)
+products=(boldref_unwarped.nii.gz boldref_unwarped.json clean_native.nii.gz clean_mni.nii.gz func2t1.mat func_mask.nii.gz sbref_unwarped.nii.gz motion.par confounds.tsv nuisance.tsv nuisance.json qc.json)
 for f in "${products[@]}"; do
     [[ ! -e "$root/$f" && ! -L "$root/$f" ]] || die "existing result $root/$f; choose a fresh OUT"
 done
@@ -221,13 +221,24 @@ done
 den=aroma/denoised_func_data_nonaggr.nii.gz
 [[ -s "$den" && -s aroma/feature_scores.txt && -e aroma/classified_motion_ICs.txt ]] || die 'ICA-AROMA incomplete'
 fslmaths "$den" -Tmean den_mean -odt float
-fslmaths "$den" -bptf "$hp_sigma" -1 -add den_mean -mas func_mask clean_native -odt float
+fslmaths "$den" -bptf "$hp_sigma" -1 -add den_mean -mas func_mask post_aroma_hp -odt float
+# FAST tissue probabilities use the same inverse FLIRT matrix as mask_from_t1.
+for tissue in wm csf; do
+    index=2
+    if [[ $tissue == csf ]]; then index=0; fi
+    applywarp --ref=func_mask --in="$OUT/anat/fast/T1_brain_pve_$index.nii.gz" \
+        --premat=t12func.mat --interp=trilinear --datatype=float --out="${tissue}_pve"
+done
+"$PY" "$here/bold_regression.py"
 applywarp --in=clean_native --ref="$MNI2" --premat=func2t1.mat --warp="$T12MNI" --rel \
     --interp=spline --out=mni_unmasked
 fslmaths mni_unmasked -mas "$MNI2" clean_mni -odt float
 applywarp --in=func_mask --ref="$MNI2" --premat=func2t1.mat --warp="$T12MNI" --rel --interp=nn --out=mni_mask
-"$PY" - <<'PY'
+"$PY" - "$here" <<'PY'
 from pathlib import Path
+import sys
+sys.path.insert(0,sys.argv[1])
+from bold_regression import binding
 import json,os,nibabel as nb,numpy as np
 def check(ok,text):
     if not ok: raise RuntimeError(text)
@@ -277,6 +288,7 @@ q=dict(n_volumes=int(nt),tr_s=float(n.header.get_zooms()[3]),sdc=os.environ['BOL
        work_dir=Path.cwd().name,manual_qc='Review BBR boundaries, SDC polarity, dropout, ICA components and MNI overlap.')
 ref_meta=json.loads(Path('reference.json').read_text())
 q.update(ref_meta)
+q["nuisance"]=binding(Path.cwd())
 q["intensity_scaling"]=json.loads(Path("intensity_scaling.json").read_text())
 q['mask_dice_reference_t1']=q['mask_dice_sbref_t1']
 ref_meta.update(sdc=os.environ['BOLD_SDC'],description='Unwarped derivative registration target. See reference_source for acquisition provenance.')

@@ -104,6 +104,8 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。沿白质面展开个体球面，在折叠图谱上配准。[DU15、MSC 球面和个体网络配对验证](docs/recon_all/SPHERE_MSHBM.md)。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |
 
+两套 HEAD 流程默认对静息态信号进行 [WM、CSF 和 12 项头动回归](docs/head_regress/README.md)。MNI 和 fsLR 使用同一次回归的结果。
+
 HEAD 数据转换可参考[联影 DICOM 的 ASL 配对与标定核查](docs/head_asl/README.md)及[QSM 的 ppb 核验](docs/head_qsm/README.md)。
 
 ### 功能 MRI

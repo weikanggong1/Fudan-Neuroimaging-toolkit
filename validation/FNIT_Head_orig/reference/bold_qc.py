@@ -285,6 +285,9 @@ def report_visit(args,root):
     a=root/"anat"
     require(not any(d==qc or d in qc.parents for d in (f,a)), "Keep QC outside func and anat")
     q=read_json(f/"qc.json")
+    if "nuisance" in q:
+        from bold_regression import verify
+        verify(f,q)
     require(re.fullmatch(r"run\.[A-Za-z0-9]+",q["work_dir"]), "Unexpected run directory")
     run=f/q["work_dir"]
     require(run.is_dir() and (f/"qc.json").samefile(run/"qc.json"),"Run and published QC do not match")
@@ -388,6 +391,7 @@ def report_visit(args,root):
         ("Temporal SNR   /   BOLD reference mask",native_tsnr,sbmask,mask,"magma"),
         ("Mean MNI BOLD   /   template brain",standard_mean,atlas,checkmask,"gray"),
         ("Subject T1 in MNI   /   functional coverage",mni_t1,projected,atlas,"gray")])
+    summary["nuisance"]=q.get("nuisance")
     plots(plt,qc,tr,fd,{k:(v[0],v[1]) for k,v in records.items()},samples["clean_native"])
     vals=[np.arange(nt),np.arange(nt)*tr,np.r_[np.nan,fd[1:]]]
     header=["volume_0based","time_seconds","fd_mm"]

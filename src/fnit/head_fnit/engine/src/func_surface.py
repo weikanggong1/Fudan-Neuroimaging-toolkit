@@ -9,7 +9,7 @@ from fnit.recon_all.mesh_wm_labels_gpu import closest
 from fnit.recon_all.mesh_metrics_gpu import _areas
 from fnit.msm._ordered_sparse import adaptive_values,_group_table
 from func import D, check, grid, put, reads
-from func_idps import networks,confounds
+from func_idps import networks
 
 def geometry(path):
     if path.name.endswith('.gii'):
@@ -241,6 +241,8 @@ def hemisphere(args,h,atlas,model,data,mask,tkr_to_t1,t1_to_vox,tr):
     return sm,qc
 
 def surface(args,fb,fs,nbold,sb,tr):
+    from func_nuisance import verify_volume, surface_binding
+    evidence=verify_volume(args.out)
     folder=args.out/'surface'
     for name in ('native','fsaverage','fsLR32k'):
         (folder/name).mkdir(exist_ok=True,parents=True)
@@ -260,7 +262,7 @@ def surface(args,fb,fs,nbold,sb,tr):
     check(np.allclose(axis.affine,mni_ref.affine,atol=1.e-3) and tuple(axis.volume_shape)==mni_ref.shape[:3],'CIFTI MNI lattice')
     data=reads(native)
     mask=reads(maskfile)>.5
-    confounds(args.out,data[mask])
+
     values=data.new_zeros(len(axis),data.shape[-1])
     qc=dict(TR_s=tr,frames=data.shape[-1],method='FNIT sphere.reg to fsLR via FS bridge',
             MSMAll=False,MSMSulc=False,DeDrift=False,template=str(tmpl),hemispheres={},
@@ -293,6 +295,7 @@ def surface(args,fb,fs,nbold,sb,tr):
     ci.nifti_header.set_intent('NIFTI_INTENT_CONNECTIVITY_DENSE_SERIES')
     nb.save(ci,dt)
     check(nb.load(dt).header.get_axis(1)==axis,'Saved CIFTI axis changed')
+    qc.update(nuisance=evidence,signal_sha256=surface_binding(args.out,native=True))
     qc['networks']=networks(args,dt,True,tr)
     put(folder/'qc.json',qc)
     return {},qc
