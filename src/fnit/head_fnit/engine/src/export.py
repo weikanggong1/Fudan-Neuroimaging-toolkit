@@ -24,7 +24,7 @@ def note(k,g,ok):
     if g=='FreeSurfer':return 'FNIT 原生重建及统计，部分对应 FreeSurfer'
     if g=='SWI_QSM':
         if k==ms.number(855):return 'FNIT GRE 至 T1 配准代价'
-        return ('QSM 侧脑室 CSF 归零，保留厂商单位，未核实绝对尺度与符号' if ms.number(105)<=k<=ms.number(120) else '多回波 T2*，ms')+('，黑质图谱' if ms.number(119)<=k<=ms.number(122) else '，FNIT aseg 分区')
+        return ('QSM 侧脑室 CSF 归零后中位数，ppb，保留输入符号' if ms.number(105)<=k<=ms.number(120) else '多回波 T2*，ms')+('，黑质图谱' if ms.number(119)<=k<=ms.number(122) else '，FNIT 皮层下分区')
     if g=='TBSS':return 'FNIT 单例标准骨架投影，JHU 48 区'
     if g=='AutoPtx':return 'FNIT BEDPOSTX 及概率追踪，Oxford 协议'
     if g=='dMRI':return 'FNIT NODDI 扩散序列'
@@ -83,14 +83,28 @@ def export(session,out,output=None,volumes=None):
     if len(fields)!=schema['counts']['scalar']:raise ValueError('Scalar schema')
     vals={};source={};hashes={}
     qcsf=read(out/'gre/qsm_reference.json') if (out/'gre/qsm_reference.json').exists() else {}
+    if qcsf:
+        from qsm_units import check_reference
+        check_reference(out/'gre',qcsf)
     perf=read(out/'perf/fit_qc.json') if (out/'perf/fit_qc.json').exists() else {}
     for mod in ('anat','dwi','func','gre','perf/confirmed'):
-        if mod=='perf/confirmed' and not perf.get('calibrated'):continue
+        if mod=='perf/confirmed':
+            if not (perf.get('calibrated') or perf.get('att_verified')):continue
+            region_folder='confirmed' if perf.get('calibrated') else 'conditional'
+            regions=out/'perf'/region_folder/'region_qc.json'
+            if not regions.is_file():continue
+            record=read(regions)
+            if record.get('fit_sha256')!=sha(out/'perf/fit_qc.json'):continue
+            if record.get('idps_sha256')!=sha(out/mod/'idps.json'):
+                raise ValueError('ASL IDPs no longer match the verified region summaries')
         file=out/mod/'idps.json'
         if not file.is_file():continue
         payload=file.read_bytes()
         hashes[mod]=hashlib.sha256(payload).hexdigest()
         for k,v in json.loads(payload).items():
+            if mod=='perf/confirmed' and (not ms.number(7)<=int(k)<=ms.number(56) or
+                    not perf.get('calibrated' if int(k)<=ms.number(31) else 'att_verified')):
+                raise ValueError('Unverified ASL IDP '+k)
             if mod=='func' and k=='echo_time_ms' and k not in fields:continue  # pilot-only TE, outside frozen schema
             if ms.number(105)<=int(k)<=ms.number(120):
                 if not qcsf:continue
@@ -165,7 +179,9 @@ def export(session,out,output=None,volumes=None):
         audit[k]=dict(group=g,available=ok,source=source.get(k),method_or_reason=note(int(k),g,ok))
         if th3 and ok and '_volume_' in r['fmrib_name'] and r['fmrib_name'].startswith(('aparc-Desikan_', 'aparc-DKTatlas_', 'aparc-a2009s_', 'BA-exvivo_')):
             audit[k]['method_or_reason']='FNIT TH3，按 cortex 掩膜汇总每个分区的顶点体积，单位 mm³，取整'
-        if ms.number(105)<=int(k)<=ms.number(120) and not ok:audit[k]['method_or_reason']='未通过 QSM 侧脑室 CSF 归零或无可用 QSM 图'
+        if ms.number(105)<=int(k)<=ms.number(120):
+            audit[k]['units']='ppb'
+            if not ok:audit[k]['method_or_reason']='未通过 QSM 侧脑室 CSF 归零或无可用 QSM 图'
         if source.get(k)=='FNIT_first':audit[k]['method_or_reason']='FNIT FIRST 15 个形状模型，最终标签按原空间体素体积求和'
         if source.get(k)=='FNIT_skull':audit[k]['method_or_reason']='FNIT 颅骨配准缩放系数及 BIP 体积定义，详见 anat/skull'
         if source.get(k)=='BIP_FAST':audit[k]['method_or_reason']='BIP 1.9.2 非头颅归一化体积，FAST 部分容积求和，详见 anat/tissue'
@@ -173,10 +189,14 @@ def export(session,out,output=None,volumes=None):
         if int(k)==ms.number(1037) and ok:audit[k]['method_or_reason']='按 FreeSurfer 6.0 旧版独立定义重算的 FNIT 表面体积，见 volume_surface_qc.json'
         if int(k)==ms.number(1037) and not ok:audit[k]['method_or_reason']='此项需由独立的表面体积算法计算，缺测时保留空值'
         if g=='ASL':
-            if ok:why='标定参数已核对，FNIT 多延迟拟合后按区域逆方差加权'
-            elif perf.get('signal')=='vendor':why='仅有厂商减影与灌注图，缺少多延迟原始配对及标定，描述统计见 perf/conditional/regions.csv'
-            elif perf.get('signal')=='relative':why='已做条件拟合，标记方式、背景抑制、效率和 M0 缩放待核实，见 perf/conditional/regions.csv'
-            elif perf.get('calibrated'):why='有效区或拟合精度不足，见 perf/confirmed/regions.csv'
+            att=int(k)>=ms.number(32)
+            audit[k]['units']='s' if att else 'mL/100 g/min'
+            if ok:why='FNIT 多延迟拟合所需参数已核对，按区域逆方差加权'
+            elif perf.get('signal')=='vendor':
+                why='缺少多延迟配对，无法估计 ATT' if att else '厂商灌注图单位、比例及方差未核实，描述值见 perf/asl_signal_regions.csv'
+            elif perf.get('att_verified' if att else 'calibrated'):why='有效区或拟合精度不足，见对应区域质控记录'
+            elif perf.get('signal')=='relative':
+                why=('缺少已核实的标记方案及血液 T1，条件 ATT 另列' if att else '有效标记效率和 M0 比例等未核实，相对灌注另列')+'，见 perf/asl_signal_regions.csv'
             else:why='无可用配对或本次未运行 ASL，见处理日志'
             audit[k]['method_or_reason']=why
         if int(k)==ms.number(2297):audit[k]['method_or_reason']='未定义可比的原版软件版本'
@@ -214,7 +234,8 @@ def export(session,out,output=None,volumes=None):
         write(file,'\ufeff'+b.getvalue());write(dest/'audit.json',audit);write(dest/'networks.json',networks)
         summary=dict(subject=session.parent.name,session=session.name,table=file.name,schema=len(fields)+len(expanded),available=len(vals)+good_networks,scalar_count=len(fields),scalar_available=len(vals),
                      missing=len(fields)+len(expanded)-len(vals)-good_networks,network_rows=len(expanded),network_available=good_networks,by_network=netcounts,by_group=groups,sha256=sha(file),fields_sha256=sha(table),sources=hashes,extra_sources=extra_sha,
-                     warning='HEAD FNIT homologues; CSF-referenced QSM in scanner units. Consult audit before use.')
+                     QSM_units='ppb' if qcsf else None,
+                     warning='HEAD FNIT homologues. See the audit for QSM units and CSF referencing.')
         write(dest/'coverage.json',summary)
         print('table',summary['available'],summary['schema'],'scalar',len(vals),'network',good_networks,flush=True)
         missing=io.StringIO()

@@ -144,6 +144,16 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
     log=out/'logs';log.mkdir(parents=True,exist_ok=True)
     from directory_lock import directory_lock
     with directory_lock(out/'.driver.lock'):
+        from fnit.head_qsm import units
+        from qsm_units import checked,scanner_files
+        qsm=scanner_files(sup/'scanner') if sup else []
+        if len(qsm)>1:raise ValueError('Ambiguous QSM input')
+        vendor=out/'gre/QSM_vendor.nii.gz'
+        if vendor.exists() and (steps=='export' or (out/'.pilot.json').is_file()):
+            provenance=checked(vendor)['QSMProvenance']
+            if sup and (not qsm or sha(qsm[0])!=provenance['SourceSHA256']
+                        or sha(units.sidecar(qsm[0]))!=provenance['SourceSidecarSHA256']):
+                raise ValueError('QSM inputs changed. Use a fresh batch.')
         if (out/'.pilot.json').is_file():
             from export import read
             pilot=read(out/'.pilot.json')
@@ -177,6 +187,8 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
                  'inputs':{str(p):sha(p) for p in sorted(inputs) if p.is_file() and 'acq-MSH' not in p.name},
                  'code':{p.name:sha(p) for p in HERE.glob('*.py') if '_compare' not in p.name},
                  'schemas':{p.name:sha(p) for p in ms.files()}}
+        if qsm:
+            binding['code']['head_qsm/units.py']=sha(Path(units.__file__))
         binding.update(dwi_mni=dwi_mni,resources=str(first_root()),skips=applicable(inp,list(STAGES),assets,dwi_mni))
         if single:
             binding['code']['bench/dti_single.py']=sha(SINGLE_DTI)
@@ -200,7 +212,20 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
             mod,stage=name.split('.')
             receipt=log/(name+'.json')
             outputs=[out/x for x in stage_outputs(name,acquisition)]
-            if receipt.exists() and all(p.is_file() and p.stat().st_size for p in outputs):
+            reusable=True
+            if qsm and name=='gre.fit':
+                outputs.extend([vendor,out/'gre/QSM_vendor.json'])
+            if qsm and name=='gre.regions':
+                outputs=[out/'gre/regions_qc.json',out/'gre/base_idps.json']
+                combined=out/'gre/idps.json'
+                if outputs[1].is_file() and combined.is_file():
+                    values=json.loads(combined.read_text())
+                    reusable=all(values.get(k)==v for k,v in json.loads(outputs[1].read_text()).items())
+                else:reusable=False
+            if qsm and name=='mni.gre':
+                stem=subject+'_'+session+'_space-MNI152_res-1_desc-scanner_QSM'
+                outputs.extend(out/'mni/gre'/(stem+ext) for ext in ('.nii.gz','.json'))
+            if reusable and receipt.exists() and all(p.is_file() and p.stat().st_size for p in outputs):
                 d=json.loads(receipt.read_text())
                 if d.get('ok') and all(d['sha256'].get(str(p))==sha(p) for p in outputs):
                     print('verified',name,flush=True)

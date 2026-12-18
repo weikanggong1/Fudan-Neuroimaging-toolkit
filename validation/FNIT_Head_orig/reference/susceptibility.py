@@ -172,8 +172,12 @@ def auxiliary(folder, ref):
                 continue
             image = load3d(p)
             same = image.shape == ref.shape and np.allclose(image.affine, ref.affine, rtol=0, atol=1e-3)
-            summary.append(dict(file=p.name, source="scanner", aligned_grid=bool(same),
-                                units_confirmed=False, used_for_fitting=False))
+            entry=dict(file=p.name, source="scanner", aligned_grid=bool(same), used_for_fitting=False)
+            if p.name.endswith('_QSM.nii.gz'):
+                entry['unit_provenance']='QSM_vendor.json'
+            else:
+                entry['units_confirmed']=False
+            summary.append(entry)
     return summary
 
 

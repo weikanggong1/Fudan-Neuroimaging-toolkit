@@ -104,7 +104,7 @@ def _fit(directory, data, options):
 
 
 def reference(directory, samples):
-    """Return (central Gaussian mean in scanner units, JSON-compatible QC)."""
+    """Return the central Gaussian mean in the input units and the fit diagnostics."""
     import numpy as np
     values = np.asarray(samples).ravel()
     finite = np.isfinite(values)

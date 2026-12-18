@@ -10,9 +10,12 @@ import nibabel as nb
 def main(out,qc):
     root=out/'mni'
     with (root/'voxelwise.tsv').open() as f:
-        files={r['label'].lower():root/r['relative_path'] for r in csv.DictReader(f,delimiter='\t')}
+        entries={r['label'].lower():r for r in csv.DictReader(f,delimiter='\t')}
+        files={k:root/r['relative_path'] for k,r in entries.items()}
+    unit=entries.get('qsm',{}).get('units','')
+    qsm_title='QSM (ppb)' if unit=='ppb' else 'QSM (unverified)'
     show=[('T1w','T1w','gray',None),('T2w','T2w','gray',None),('FLAIR','FLAIR','gray',None),
-          ('SWI','SWI','gray',None),('QSM','QSM (scanner units)','gray',(-85,120)),
+          ('SWI','SWI','gray',None),('QSM',qsm_title,'gray',(-85,120)),
           ('T2star','T2* (ms)','viridis',(0.,70.)),('R2star','R2* (1/s)','magma',(0.,75.)),
           ('ASLReference','ASL reference','gray',None),('ASLDeltaM01','ASL difference 1','magma',None),
           ('ASLCBF','CBF','magma',None),('ASLATT','ATT','viridis',None),

@@ -1,4 +1,4 @@
-"""Ventricular reference for susceptibility maps, in native scanner units."""
+"""Ventricular reference for susceptibility maps, in ppb."""
 import math
 import torch
 

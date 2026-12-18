@@ -203,6 +203,16 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
 
 def verify(root,session):
     m=read(root/'idp/coverage.json')
+    if (root/'gre/QSM_vendor.nii.gz').is_file():
+        from qsm_units import checked,check_reference
+        provenance=checked(root/'gre/QSM_vendor.nii.gz')['QSMProvenance']
+        if (root/'gre/qsm_reference.json').is_file():
+            check_reference(root/'gre',read(root/'gre/qsm_reference.json'))
+            ensure(m.get('QSM_units')=='ppb','QSM table units')
+        for image in (root/'gre').glob('QSM*_to_T1.nii.gz'):
+            if image.name=='QSM_reference_mask_to_T1.nii.gz':continue
+            ref='CSF' if image.name.startswith('QSM_csf') else 'vendor'
+            ensure(checked(image,ref)['QSMProvenance']==provenance,'QSM provenance mismatch')
     ensure(m['subject']==session.parent.name and m['session']==session.name,'Visit mismatch')
     f=root/'idp'/m['table']
     ensure(f.suffix=='.csv' and digest(f)==m['sha256'],'Invalid IDP table')
@@ -232,6 +242,10 @@ def verify(root,session):
         ensure(im.shape[:3]==((91,109,91) if mm==2 else (182,218,182)),r)
         ensure(np.allclose(im.affine,[[-mm,0,0,90],[0,mm,0,-126],[0,0,mm,-72],[0,0,0,1]],atol=.0001),r)
         ensure(digest(f)==r['sha256'],r['file'])
+        if r['label'] in ('desc-scanner_QSM','desc-CSFreferenced_QSM'):
+            ensure((root/'gre/QSM_vendor.nii.gz').is_file(),'Missing native QSM')
+            ref='CSF' if r['group']=='qsm' else 'vendor'
+            ensure(checked(f,ref)['QSMProvenance']==provenance,'MNI QSM provenance mismatch')
         if im.ndim==4:series[r['label']]=list(im.shape)
         counts[r['group']]+=1
     for f in (root/'mni').rglob('*.nii.gz'):

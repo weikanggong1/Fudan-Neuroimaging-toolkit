@@ -1,4 +1,4 @@
-"""FNIT internal validation of zero-referenced QSM, in scanner units."""
+"""FNIT internal validation of zero-referenced QSM, in ppb."""
 import torch,numpy as np,nibabel as nb, argparse
 import matplotlib
 matplotlib.use('Agg')
@@ -13,6 +13,8 @@ def check_csf(work,out):
     out.mkdir(exist_ok=True,parents=True)
     g=work/'gre'
     d=read(g/'qsm_reference.json')
+    from qsm_units import check_reference
+    check_reference(g,d)
     def readvol(key):return arr(nb.load(g/(key+'.nii.gz')))
     x=readvol('QSM_vendor');y=readvol('QSM_csf')
     mask=readvol('QSM_reference_mask_to_T1')>.5
@@ -27,14 +29,14 @@ def check_csf(work,out):
     rows=[]
     for k,values in d['fields'].items():
         check(values['after']==fields[k] and values['before'] is not None,k)
-        rows.append(dict(field_id=k,**values,offset=d['offset'],units='scanner units'))
+        rows.append(dict(field_id=k,**values,offset=d['offset'],units='ppb'))
     check(len(rows)==16,'Expected 16 regions')
     table(out/'qsm_csf.csv',rows)
     print('CSF',len(rows),d['reference_voxels'],float(raw),float(zero),float(error),max(abs(v['interpolation_difference']) for v in rows),flush=True)
     x,y=raw_t1,readvol('QSM_csf_to_T1')
     k=int(mask.sum((0,1)).argmax())
     fig,axes=plt.subplots(1,3,figsize=(12,4.2),layout='constrained')
-    for a,z,label in zip(axes,[x,y],['Original scanner map','CSF-referenced map']):
+    for a,z,label in zip(axes,[x,y],['Vendor map (ppb)','CSF-referenced map (ppb)']):
         a.imshow(z[:,:,k].T.flip(0).cpu().numpy(),cmap='gray',vmin=-110,vmax=160)
         a.contour(mask[:,:,k].T.flip(0).cpu().numpy(),levels=[.5],colors=['#FFAA31'],linewidths=.8)
         a.set_axis_off();a.set_title(label)
@@ -42,8 +44,8 @@ def check_csf(work,out):
     for v,label,c in zip((x,y),('Original','Referenced'),('#778397','#087F71')):
         ax.hist(v[mask].cpu().numpy(),bins=60,range=(-110,160),density=True,histtype='step',lw=1.6,label=label,color=c)
     ax.axvline(0,ls=':',color='black');ax.axvline(float(raw),ls='--',color='#C6720C')
-    ax.set_xlabel('Scanner units');ax.set_title('Lateral ventricles');ax.legend(frameon=False)
-    fig.suptitle('QSM    /    CSF reference: %.3f    /    %d voxels    /    slice %d'%(float(raw),int(mask.sum()),k))
+    ax.set_xlabel('QSM (ppb)');ax.set_title('Lateral ventricles');ax.legend(frameon=False)
+    fig.suptitle('QSM    /    CSF reference %.3f ppb    /    %d voxels    /    slice %d'%(float(raw),int(mask.sum()),k))
     fig.savefig(out/'qsm_csf.png',dpi=150);plt.close(fig)
 
 if __name__=='__main__':

@@ -91,19 +91,32 @@ def fit(a):
     outputs.update(magnitude_echo1=e1,valid_echo_count=count,fit_mask=mask.byte(),
                    magnitude_rms=torch.where(ok,y,0.).square().mean(1).sqrt())
     for k,x in outputs.items():put(x,ref,a.out/(k+'.nii.gz'))
+    from qsm_units import metadata,scanner_files,source
     vendor=[]
+    conversion=None
     if a.supplemental:
         for suffix,name in [('QSM','QSM_vendor'),('SWIcombined','SWI_vendor')]:
-            files=list((a.supplemental/'scanner').glob('*_'+suffix+'.nii.gz'))
+            files=(scanner_files(a.supplemental/'scanner') if suffix=='QSM'
+                   else list((a.supplemental/'scanner').glob('*_'+suffix+'.nii.gz')))
             if not files:continue
             if len(files)!=1 or files[0].name.split('_')[0:2]!=p[0].name.split('_')[0:2]:raise ValueError('Ambiguous auxiliary inputs')
-            v=tensor(image(files[0],ref))
+            im=image(files[0],ref)
+            if suffix=='QSM':
+                data,conversion=source(files[0])
+                v=torch.as_tensor(np.ascontiguousarray(data,dtype=np.float32),device='cuda')
+            else:
+                v=tensor(im)
             if not v.isfinite().all():raise ValueError(suffix)
-            put(v,ref,a.out/(name+'.nii.gz'))
+            target=a.out/(name+'.nii.gz')
+            put(v,ref,target)
+            if suffix=='QSM':
+                dump(a.out/'QSM_vendor.json',metadata(target,conversion))
             vendor.append(name)
+    if conversion is None and (a.out/'QSM_vendor.nii.gz').exists():
+        raise ValueError('QSM is absent but the output contains an older map. Use a fresh batch.')
     return dict(echo_times_s=te.tolist(),fitted_voxels=int(mask.sum()),candidate_voxels=len(use),
                 first_echo_cutoff=cutoff,fit_R2_median=float(percentile(result[mask,-1],.5)),
-                vendor=vendor,QSM_units='scanner values, uncalibrated',files=[x.name for x in p])
+                vendor=vendor,QSM_units='ppb' if conversion else None,QSMProvenance=conversion,files=[x.name for x in p])
 
 def main():
     parser=argparse.ArgumentParser()

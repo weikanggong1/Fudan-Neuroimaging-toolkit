@@ -9,6 +9,7 @@ from export import read,write
 from gre import image,put
 
 from qsm_mixture import centre
+from qsm_units import checked,metadata
 
 @torch.no_grad()
 def run(session,work,assets):
@@ -21,7 +22,11 @@ def run(session,work,assets):
     path=g/'QSM_vendor.nii.gz'
     if not path.is_file():print('QSM not available');return
     src=image(path);t=image(an/'T1.nii.gz')
-    check(read(g/'regions_qc.json')['pass'],'GRE registration QC')
+    rec=read(g/'regions_qc.json')
+    check(rec['pass'],'GRE registration QC')
+    native=checked(path)
+    provenance=native['QSMProvenance']
+    check(rec.get('QSMProvenance')==provenance,'Stale GRE registration, rerun in a fresh batch')
     from gre_regions import axes
     from anat_extended import ventricle_inputs
     from fnit._world_resampling import resample_world_image
@@ -57,18 +62,22 @@ def run(session,work,assets):
     again,_=centre(samples.double()-offset)
     check(abs(float(again))<1.e-4,'CSF not centered')
     detail=dict(method='BIANCA ventricular mask on T1 after 1 mm spherical erosion, Gaussian with positive and negative inverse-gamma tails',
-       scanner_units=True,absolute_scale_verified=False,sign_inverted=False,source_sha256=digest(path),offset=float(offset),
+       Units='ppb',units='ppb',QSMProvenance=provenance,PhysicalPolarityConfirmed=provenance['PhysicalPolarityConfirmed'],
+       sign_inverted=False,source_sha256=native['ImageSHA256'],offset=float(offset),
        reference_voxels=int(roi.sum()),voxel_count_T1=int(csf.sum()),raw_median=float(samples.double().quantile(.5)),
        zero_refit=float(again),model=info,source_grid=list(src.shape),fields={},ventricles_sha256=digest(vent))
     print('reference',detail,flush=True)
     put(raw_t1,t,g/'QSM_raw_spline_to_T1.nii.gz')
+    write(g/'QSM_raw_spline_to_T1.json',metadata(g/'QSM_raw_spline_to_T1.nii.gz',provenance))
     put(roi.byte(),t,g/'QSM_reference_mask_to_T1.nii.gz')
     put(covered.byte(),src,g/'QSM_support_mask.nii.gz')
     put(corr,src,g/'QSM_csf.nii.gz')
     check(torch.equal(arr(image(g/'QSM_csf.nii.gz',src)),corr),'QSM readback')
     detail['native_s']=time.perf_counter()-start
-    ids=read(g/'idps.json')
-    original=read(g/'qsm_reference.json')['fields'] if (g/'qsm_reference.json').is_file() else {}
+    ids=read(g/'base_idps.json')
+    corrected=metadata(g/'QSM_csf.nii.gz',provenance,'CSF')
+    corrected.update(offset=detail['offset'],source=path.name,details='qsm_reference.json')
+    detail['csf_sha256']=corrected['ImageSHA256']
     dest=work/'mni/qsm';dest.mkdir(exist_ok=True,parents=True)
     files=[]
     mapping_start=time.perf_counter()
@@ -84,6 +93,7 @@ def run(session,work,assets):
         detail[space+'_valid_fraction']=float(valid.sum()/brain_mask.sum())
         if space=='T1':
             put(values,t,g/'QSM_csf_to_T1.nii.gz')
+            write(g/'QSM_csf_to_T1.json',dict(metadata(g/'QSM_csf_to_T1.nii.gz',provenance,'CSF'),offset=float(offset)))
             masks=((i,seg==code) for i,code in enumerate([10,49,11,50,12,51,13,52,17,53,18,54,26,58]))
         else:
             label='desc-QSMcoverage_mask'
@@ -109,7 +119,8 @@ def run(session,work,assets):
             row=dict(group='qsm',label=label,resolution_mm=1,shape='x'.join(map(str,ref.shape)),voxel_count_nonzero=int(torch.count_nonzero(values)),
                   interpolation='spline and nearest-neighbour support',source='gre/QSM_csf.nii.gz',file='mni/qsm/'+target.name,sha256=digest(target))
             files.append(row)
-            write(dest/(stem+'.json'),dict(row=row,sha256=row['sha256'],units='scanner units',reference='lateral ventricular CSF',offset=float(offset),absolute_scale_verified=False))
+            write(dest/(stem+'.json'),dict(metadata(target,provenance,'CSF'),row=row,sha256=row['sha256'],
+                                           reference_region='lateral ventricular CSF',offset=float(offset)))
             masks=((14+i,arr(image(assets/('SN_mask_'+side+'.nii.gz'),ref))>0) for i,side in enumerate(['Left','Right']))
         for i,m in masks:
             if i<14:m=F.max_pool3d((~m).float()[None,None],(3,3,1),1,(1,1,0))[0,0]==0
@@ -127,12 +138,9 @@ def run(session,work,assets):
     write(dest/'manifest.json',dict(files=files,seconds=detail['MNI1_s'],template='MNI152_T1_1mm.nii.gz'))
     torch.cuda.synchronize()
     detail.update(seconds=time.perf_counter()-start,peak_bytes=torch.cuda.max_memory_allocated())
+    write(g/'QSM_csf.json',corrected)
     write(g/'qsm_reference.json',detail)
     write(g/'idps.json',ids)
-    rec=read(g/'regions_qc.json')
-    rec.update(qsm='Lateral ventricular CSF zero reference; stored units, scale and sign not independently calibrated',qsm_qc='qsm_reference.json')
-    write(g/'regions_qc.json',rec)
-    write(g/'QSM_csf.json',dict(reference='CSF',offset=detail['offset'],units='scanner units',source=path.name,details='qsm_reference.json'))
     print('CSF done',detail['seconds'],detail['peak_bytes'],flush=True)
     index(work)
 if __name__=='__main__':

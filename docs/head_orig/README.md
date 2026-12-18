@@ -1,5 +1,7 @@
 # FNIT_Head_orig
 
+联影原始数据先做 [DICOM、ASL 配对与校准核查](../head_asl/README.md) 和 [QSM 的 ppb 核验](../head_qsm/README.md)。两套流程从同一份 BIDS 及 supplemental 读取已核验的输入。未确认校准的 ASL 定量项保留 `nan`，独立信号统计见 `perf/asl_signal_regions.csv`。
+
 对同一次 BIDS 访视，研究者可以并列查看原软件结果和 [FNIT_Head_fnit 的 PyTorch 结果](../head_fnit/README.md)。两者使用相同的模态目录、体素图命名、表格列和质控入口。软件实现、配准目标和部分指标定义仍有差异。
 
 [从 BIDS 运行原软件](../../validation/FNIT_Head_orig/USAGE.md) · [软件与本地资源](../../validation/FNIT_Head_orig/reference/CONFIGURATION.md) · [TOF 数据与算法](../../validation/FNIT_Head_orig/reference/MRA.md)
@@ -83,7 +85,7 @@ python -B "$driver" --subject "$SUBJECT" --session "$SESSION" --cpus 16 --execut
 | 全脑 T1w、可用的全脑 T2w 和 FLAIR | 不做 GDC。T1 配准和组织分割，FLAIR 刚体配准与 BIANCA，FreeSurfer 皮层与深部亚区。原空间图和重建在 anat/。 |
 | 多壳 NODDI 或符合条件的单壳 DTI64 | NIfTI、bval、bvec、扫描 JSON 与反向 b0。TOPUP、EDDY、张量、可用时的 AMICO、BEDPOSTX、AutoPtx 与 TBSS。常规 DWI 跳过。原空间结果在 dwi/。 |
 | 静息态 BOLD | 四维时序与可用场图或反向编码信息。体积使用 ICA-AROMA，皮层采用 MSMSulc 与 fsLR。func/ 含原空间参考和网络结果，标准表面时间序列在 mni/func/surface/。 |
-| 多回波幅度、厂商 SWI 和 QSM | gre/ 含衰减拟合、R2*、T2* 及厂商图。QSM 用脑室 CSF 归零，保留来源尺度，按区取中位数。 |
+| 多回波幅度、厂商 SWI 和 QSM | gre/ 含衰减拟合、R2*、T2* 及厂商图。QSM 统一成 ppb 后按脑室 CSF 归零，按区取中位数。 |
 | ASL | perf/ 含差分、配准、可用的延迟或厂商图。条件模型只在显式给出参数时拟合。未校准时不填写定量表型。 |
 | 三维 TOF | mra/ 含原图、响应、血管候选、骨架、变换、度量和投影。缺少原图时在 validation/skipped.json 留记录。 |
 

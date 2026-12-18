@@ -75,6 +75,10 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
     from directory_lock import directory_lock
     with directory_lock(work/'.pipeline.lock'):
         paths=[p for p in sorted(scanner.glob('*/*')) if p.is_file() and ('ASL' in p.name or 'asl' in p.name or 'm0scan' in p.name)]
+        if info:
+            from fnit.head_asl import bind as asl_binding, signals
+            paths.extend([Path(asl_binding.__file__),Path(signals.__file__),BASE/'bench/perf_qc.py'])
+            if (scanner/'asl_dicom.json').is_file():paths.append(scanner/'asl_dicom.json')
         if calibration:paths.append(calibration)
         if mra['status']=='selected':
             paths.extend([Path(mra['source']),BASE/'src/mra.py',BASE/'src/tof_select.py',BASE/'src/vessels.py',

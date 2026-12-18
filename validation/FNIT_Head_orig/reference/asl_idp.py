@@ -7,7 +7,7 @@ Use Oxford reports when the input grids, registration, maps and masks match.
 Otherwise apply the equivalent non-PVC ROI definitions to HEAD native maps.
 No intensity calibration, background-suppression or labelling assumptions here.
 """
-from reference_config import field_number
+from reference_config import CONFIGURED, field_number
 import csv
 import json
 import os
@@ -32,7 +32,7 @@ ROIS = (
     'Right_Putamen', 'Left_Putamen', 'Right_Thalamus', 'Left_Thalamus',
 )
 FIELDS = {str(base+i): (measure, i) for base, measure in ((field_number('flow_begin'), 'cbf'), (field_number('transit_begin'), 'att'))
-          for i in range(len(ROIS))}
+          for i in range(len(ROIS))} if CONFIGURED else {}
 UNITS = {'cbf': 'mL/100g/min', 'att': 's'}
 CUSTOM = {
     'MNI_seg_max_prob_masked_RandL': range(2, 12),
@@ -254,6 +254,116 @@ def _regions(out, resources, refpath, tmp, requested):
         except Exception as e:
             errors.update({i: str(e) for i in keys})
     return masks, errors
+
+
+def signal_regions(out, resources, destination, *, conditional=False):
+    """Standalone descriptive means. No field IDs and no assumed calibration."""
+    from fnit.head_asl.signals import signal_rows, write_signals
+    from mni_asl import inputs, sha
+
+    out, resources, dest = map(Path, (out, resources, destination))
+    dest.mkdir(parents=True, exist_ok=True)
+    src, reg = out/'asl', out/'asl_reg'
+    qa, qc = _json(reg/'qc.json'), _json(src/'qc.json')
+    if (qa.get('pass') is not True or any(qa.get(k) != v for k, v in inputs(out).items())
+            or qa['matrix_sha256'] != sha(reg/'asl_to_t1.mat')
+            or qa['valid_mask_sha256'] != sha(reg/'valid_brain.nii.gz')):
+        raise ValueError('Invalid or changed ASL registration')
+    pair = np.loadtxt(reg/'t1_to_asl.mat') @ np.loadtxt(reg/'asl_to_t1.mat')
+    if pair.shape != (4, 4) or not np.allclose(pair, np.eye(4), atol=.001, rtol=0):
+        raise ValueError('Inconsistent ASL/T1 transforms')
+    refpath = src/'reference.nii.gz'
+    ref = nb.load(refpath)
+    support = _mask(reg/'valid_brain.nii.gz', ref) & _mask(src/'mask.nii.gz', ref)
+    delays = qc['pld_s']
+    dm = nb.load(src/'deltam.nii.gz').get_fdata(dtype=np.float32)
+    if dm.ndim == 3:
+        dm = dm[..., None]
+    raw = qc['mode'] == 'pairs'
+    m0 = _image(refpath, ref) if raw and qc['reference_type'] == 'M0' else None
+    outside = 0
+    if m0 is not None and (src/'m0_to_asl.mat').is_file():
+        # FLIRT may fill out-of-FOV samples with a positive background value.
+        # They are not observed M0, even when they pass a simple M0 > 0 check.
+        acquired = _m0_support(nb.load(src/'m0_original.nii.gz'), ref, np.loadtxt(src/'m0_to_asl.mat'))
+        outside = int(np.count_nonzero(support & ~acquired))
+        m0 = np.where(acquired, m0, np.nan)
+    vendor = _image(src/'vendor_cbf.nii.gz', ref) if 'vendor_cbf' in qa['images'] else None
+    vendor_delay = qc.get('dicom_audit', {}).get('series', {}).get('cbf', {}).get('delays_s', [])
+    if vendor is not None and vendor_delay and vendor_delay != delays:
+        raise ValueError('Vendor CBF and subtraction DICOM delays differ')
+    if conditional:
+        fit = _json(dest/'fit_qc.json')
+        if not raw or fit.get('conditional') is not True or fit.get('calibrated') is not False:
+            raise ValueError('Expected a conditional multi-delay profile fit')
+        reliable = _image(dest/'reliable.nii.gz', ref)
+        if not np.isin(reliable, (0, 1)).all():
+            raise ValueError('Invalid conditional reliability mask')
+        fitted = {key: _image(dest/(key+'.nii.gz'), ref) for key in ('relative', 'ATT')}
+    # Keep the exact native ASL masks from registration for the optional
+    # profile fit. Older reference visits may not have this cache.
+    cache = reg/'asl_signal_masks.npz'
+    if conditional and cache.is_file():
+        receipt = _json(reg/'asl_signal_regions.json')
+        if (receipt.get('masks_sha256') != sha(cache)
+                or receipt.get('registration_sha256') != sha(reg/'qc.json')):
+            raise ValueError('ASL region masks changed after registration')
+        with np.load(cache, allow_pickle=False) as saved:
+            regions = saved['regions']
+        if regions.shape != (len(ROIS), *ref.shape) or regions.dtype != np.bool_:
+            raise ValueError('ASL region mask geometry')
+        unavailable = receipt['unavailable_regions']
+    else:
+        with TemporaryDirectory(prefix='.asl-regions-', dir=dest) as scratch:
+            masks, errors = _regions(out, resources, refpath, Path(scratch), set(range(len(ROIS))))
+        regions = np.zeros((len(ROIS), *ref.shape), dtype=bool)
+        for i, mask in masks.items():
+            if i not in errors:
+                regions[i] = support & mask
+        unavailable = [ROIS[i] for i in sorted(errors)]
+        if dest == reg:
+            np.savez_compressed(cache, regions=regions)
+    rows = []
+    for i, name in enumerate(ROIS):
+        # Always retain the row when a template or adequate coverage is missing.
+        selected = regions[i] & support
+        for j, delay in enumerate(delays):
+            source = 'pld_means.nii.gz' if len(delays) > 1 else 'deltam.nii.gz'
+            rows.extend(signal_rows(name, selected, dm[..., j], source, delay, m0))
+        if vendor is not None:
+            rows.extend(signal_rows(name, selected, vendor, 'vendor.nii.gz',
+                                    vendor_delay[0] if vendor_delay else None, measure='vendor_CBF'))
+        if conditional:
+            for key, image in fitted.items():
+                rows.extend(signal_rows(name, selected & (reliable > 0), image, key+'.nii.gz',
+                                        measure='conditional_'+key))
+    table = dest/'asl_signal_regions.csv'
+    write_signals(table, rows)
+    report = dict(grid='native ASL', statistic='arithmetic mean', minimum_voxels=10,
+                  coverage='ASL mask intersected with registered T1 brain',
+                  ratio='Mean of voxelwise deltaM/M0 for finite positive M0 within the source grid' if m0 is not None else None,
+                  m0_outside_grid_voxels=outside,
+                  reference_type=qc['reference_type'], signal=qc['signal'], pld_s=delays,
+                  quantitative=False, used_for_IDP=False, conditional=conditional,
+                  conditional_mask='reliable.nii.gz' if conditional else None,
+                  dicom_audit_sha256=qc.get('dicom_audit_sha256'),
+                  registration_sha256=sha(reg/'qc.json'),
+                  masks_sha256=sha(cache) if cache.is_file() else None,
+                  unavailable_regions=unavailable,
+                  rows=len(rows), finite=sum(int(np.isfinite(r['Value'])) for r in rows),
+                  table_sha256=sha(table))
+    table.with_suffix('.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
+    return report
+
+
+def _m0_support(moving, reference, moving_to_reference):
+    """Locate target voxel centres with complete trilinear support in M0."""
+    from mni_asl import axes
+    to_voxel = np.linalg.inv(axes(moving)) @ np.linalg.inv(moving_to_reference) @ axes(reference)
+    ijk = np.indices(reference.shape, dtype=np.float64).reshape(3, -1)
+    xyz = to_voxel[:3, :3] @ ijk + to_voxel[:3, 3:4]
+    last = np.asarray(moving.shape)[:, None] - 1
+    return ((xyz >= -1e-6) & (xyz <= last + 1e-6)).all(axis=0).reshape(reference.shape)
 
 
 def _stat(values, variance, eligible, measure, index):

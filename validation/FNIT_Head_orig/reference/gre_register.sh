@@ -13,7 +13,9 @@ import hashlib,os,json,numpy as np,nibabel as nb
 g=Path(os.environ['OUT'])/'gre'
 p=json.loads((g/'provenance.json').read_text())
 for name,meta in p['ScannerMaps'].items():
-    if hashlib.sha256((g/(name+'.nii.gz')).read_bytes()).hexdigest()!=meta['SourceSHA256']:
+    if name=='QSM_vendor' and (meta.get('Units')!='ppb' or not meta.get('UnitsConfirmed')):
+        raise ValueError('QSM in verified ppb required before registration')
+    if hashlib.sha256((g/(name+'.nii.gz')).read_bytes()).hexdigest()!=meta.get('OutputSHA256',meta['SourceSHA256']):
         raise ValueError('Mismatched '+name)
 a=nb.load(g/'magnitude_rms.nii.gz')
 for name in p['ScannerMaps']:

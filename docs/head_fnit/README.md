@@ -1,5 +1,7 @@
 # FNIT_Head_fnit
 
+联影原始数据先做 [DICOM、ASL 配对与校准核查](../head_asl/README.md) 和 [QSM 的 ppb 核验](../head_qsm/README.md)。两套流程从同一份 BIDS 及 supplemental 读取已核验的输入。未确认校准的 ASL 定量项保留 `nan`，独立信号统计见 `perf/asl_signal_regions.csv`。
+
 从一次 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注和三维 TOF 血管影像。生产计算使用 FNIT、PyTorch 和自有数值实现。默认启用 TF32，保留原始浮点精度配置。没有梯度非线性校正，静息态采用非激进 ICA-AROMA。目标是便于复核和复用各模态处理步骤。不同采集、软件和算法的结果仍有差异。
 
 ```mermaid
@@ -44,7 +46,7 @@ flowchart TD
 | 结构 | 全脑 T1w、可选 T2w 和 FLAIR。使用 MNI152 T1 1/2 mm 模板及掩膜、`oxford_t1/` 的 BIP 配置与 GD7 掩膜、`synthstrip.1.pt`、`meshdata/`、`meshweights/`、GEMS 图谱、BIANCA 训练数据。以 `FNIT_FIRST_RESOURCES` 指向含 FIRST 模型的 data 目录。 |
 | 扩散 | 同序四维 NIfTI、bval、bvec、相位编码、读出时间和可匹配反相 b0。优先符合协议的多壳数据，支持符合条件的单壳张量，排除常规 MSH。单壳不拟合 NODDI。需要 FMRIB58 FA、标准骨架、JHU 图谱和 `bb_autoPtx/` 协议。 |
 | 静息态 | task-rest BOLD、TR、匹配的 Hz 场或反相数据。无独立 SBRef 时至少需要 20 帧。需要网络模板、ICA 掩膜和表面模板。MSMAll 使用 `hcppipelines/global/templates/MSMAll`、`oxford_dedrift/`，以及 `FNIT_MSM_EXTENSION` 指向的 FNIT 扩展目录，内有 `_fusion_native.so` 和经核验的 `_fusion_native.sha256`。 |
-| 磁敏感 | 至少四个同网格 MEGRE 幅度回波，EchoTime 为秒。使用补充目录的同网格厂商 SWI、QSM 图。T2* 为 ms，R2* 为 Hz。脑室 CSF 归零保留厂商尺度，未提供相位反演。 |
+| 磁敏感 | 至少四个同网格 MEGRE 幅度回波，EchoTime 为秒。使用补充目录的同网格厂商 SWI、QSM 图。T2* 为 ms，R2* 为 Hz。QSM 在脑室 CSF 归零前统一为 ppb，沿用厂商数值方向。 |
 | ASL | 成对原始 ASL、aslcontext.tsv 和 M0，或同几何厂商图。定量值依赖采集参数和配对验证。参数未定时保存条件结果，正式量化项保留 nan。 |
 | TOF | `anat/*_angio.nii[.gz]` 三维幅度原图。acq 或采集说明需能确认 TOF。排除相位、派生图、投影、非三维及未确认对比度。存在多套时用 `--pick mra=文件名` 或按 run 选择。缺少全脑 T1 时记录原因。模型需放在资源根下的 `mra/VesselBoost/manual_0429`，见[获取和校验方法](MRA.md)。 |
 | 导出 | 使用[本地测量字典](SCHEMA.md)。公开包不含部署表、权重或原始影像。可按说明创建匿名表，未配置的解剖映射会保留空值。独立 TOF 分支无需测量字典。 |

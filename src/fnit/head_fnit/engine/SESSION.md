@@ -20,8 +20,9 @@
 
 - `mni/voxel_files.tsv` 给出标准空间图像、空间分辨率和文件校验值。扩散、骨架、纤维束和静息态功能像为 2 mm。标准灰坐标序列在 `mni/func/surface/rest.91k.dtseries.nii`。变换和系数保留在估计网格中。已非线性映射的扩散序列仅用于体素对照，请在原空间拟合模型。单壳 DTI 不生成多壳 NODDI 参数。
 - `anat/`、`dwi/`、`gre/`、`func/`、`perf/` 存放各模态原空间结果。T1 采用 1 mm 估场，未做梯度非线性校正。存在配套 FLAIR 时，可在 T1 重建后细化软脑膜面。静息态功能像采用非激进 ICA-AROMA 去噪。
-- `gre/QSM_vendor.nii.gz` 保留厂商原图，`gre/QSM_csf.nii.gz` 使用脑室脑脊液作为零点。区域汇总来自后者。结果保留扫描仪尺度，不能直接当作 ppb。请结合 `gre/qsm_reference.json` 和 `comparison/qsm_csf.png` 核查取样。
-- ASL 请先检查 `perf/fit_qc.json` 的 `signal` 和 `calibrated`。缺少校准时，`perf/conditional/regions.csv` 仅列出条件估计或厂商描述值，单位见 `units`。无原始多延迟配对时不能估计 ATT。
+- `gre/QSM_vendor.nii.gz` 保存已统一到 ppb 的厂商图。输入为 ppb 时保留数值，为 ppm 时乘以 1,000。原始文件保留在输入目录。确认单位和来源可查看 `gre/QSM_vendor.json` 的 `Units` 与 `QSMProvenance`。`gre/QSM_csf.nii.gz` 以侧脑室脑脊液为零点。区域中位数、参考值及标准空间磁化率图均使用 ppb。未采集 QSM 或归零尚未完成时，主表内的对应项目为 `nan`。保留输入符号，未独立标定物理极性。请结合 `gre/qsm_reference.json` 和 `comparison/qsm_csf.png` 核查取样。
+- ASL 请先检查 `perf/fit_qc.json` 的 `signal`、`calibrated` 和 `att_verified`。前者说明信号来源，后两项分别决定能否发布 CBF 和 ATT。缺少核准参数时，主表相应位置为 `nan`。`perf/conditional/regions.csv` 保留条件拟合及其逆方差加权均值，厂商图只给描述性均值。
+- `perf/asl_signal_regions.csv` 逐区报告 5 个延迟的控制减标记信号及逐体素除以正 M0 后的均值，或单延迟厂商减影和未经标定的灌注信号。表中 `PLD_s` 来自各自序列的秒值，跨延迟拟合及未知延迟记作 `nan`。`Nvoxels` 统计 T1 网格内可用的体素数，少于 10 个时值为 `nan`。条件 ATT 与相对灌注仅在可靠拟合掩膜内作算术平均。无多延迟配对时不估计 ATT。
 
 ## TOF 血管成像
 

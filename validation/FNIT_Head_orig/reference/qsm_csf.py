@@ -5,6 +5,7 @@ import nibabel as nb
 import numpy as np
 from scipy import ndimage as ndi
 from finish_mni import resolve
+from gre_scanner import ppb_proof
 
 def sha(p):
     h=hashlib.sha256()
@@ -30,17 +31,19 @@ def generate(root,tools):
     root=Path(root).resolve();tools=Path(tools).resolve()
     raw=root/'gre/QSM_vendor.nii.gz'
     if not raw.exists():return
+    proof=ppb_proof(raw.parent)
     a=root/'anat'; reg=root/'gre_reg'
     std=Path(os.environ['FSLDIR'])/'data/standard'
     matrix=reg/'gre_to_t1.mat'
     t1=a/'T1.nii.gz'
     tmask=a/'T1_mask.nii.gz'
     warp=resolve(root,'anat/T1_to_MNI_warp.nii.gz')
-    sig={p.name:sha(p) for p in [raw,matrix,warp,tmask,a/'fast/T1_brain_pve_0.nii.gz',resolve(root,'anat/MNI_to_T1_warp.nii.gz')]}
+    sig={p.name:sha(p) for p in [raw,raw.parent/'QSM_vendor.json',matrix,warp,tmask,a/'fast/T1_brain_pve_0.nii.gz',resolve(root,'anat/MNI_to_T1_warp.nii.gz')]}
     report=reg/'csf_reference.json'
     if report.exists():
         old=json.loads(report.read_text())
-        require(old['source_sha256']==sig,'Source changed since CSF referencing')
+        require(old['source_sha256']==sig and old.get('units')=='ppb' and old.get('physical_units_confirmed') is True,
+                'Source or units changed since CSF referencing')
         for name,digest in old['output_sha256'].items():require(sha(resolve(root,'gre_reg/'+name))==digest,name)
         return old
     from qsm_templates import reference
@@ -72,7 +75,7 @@ def generate(root,tools):
         value,model=reference(tools/'idp/qsm',sample)
         value=float(value)
         require(np.isfinite(value) and sample.min()<=value<=sample.max(),'Invalid ventricular reference')
-        print('Ventricles',len(sample),'CSF offset',value,flush=True)
+        print('Ventricles',len(sample),'CSF offset (ppb)',value,flush=True)
         im=nb.load(raw);x=data(raw,im)
         nonzero=x!=0
         source=result('QSMcsf');support=result('QSMcsfCoverage')
@@ -97,12 +100,22 @@ def generate(root,tools):
             save(z,keep.astype(np.uint8),target)
             save(q,np.where(keep,y,0).astype(np.float32),target)
             coverage[space]=dict(valid_voxels=int(keep.sum()),brain_fraction=float(keep.sum()/brain.sum()))
+        for stem in ('QSMcsf','QSMcsf_to_T1','QSM_vendor_to_T1'):
+            image=(reg if stem=='QSM_vendor_to_T1' else tmp)/(stem+'.nii.gz')
+            if not image.exists():continue
+            meta=dict(Units='ppb',SignInverted=False,PhysicalPolarityConfirmed=False,ImageSHA256=sha(image),
+                      CSFReferenced=stem.startswith('QSMcsf'),SourceSHA256=proof['OutputSHA256'])
+            if meta['CSFReferenced']:meta['CSFReferenceValue']=value
+            side=tmp/(stem+'.json')
+            side.write_text(json.dumps(meta,indent=2,allow_nan=False)+'\n')
+            paths.append(side)
         audit=dict(reference_value=value,reference_region='Ventricular CSF, make_bianca_mask, 1 mm spherical erosion',
                    operation='native QSM minus CSF reference on nonzero scanner support, spline to T1 and MNI1',
                    source_sha256=sig,voxel_count=len(sample),ventricle_count=int(roi.sum()),
                    sample_percentiles_01_25_50_75_99=np.percentile(sample,[1,25,50,75,99]).tolist(),
-                   model=model,coverage=coverage,units='original scanner units',physical_units_confirmed=False,
-                   sign_confirmed=False,output_sha256={p.name:sha(p) for p in paths})
+                   model=model,coverage=coverage,units='ppb',physical_units_confirmed=True,
+                   unit_source=proof['UnitSource'],input_units=proof['SourceUnits'],scale_to_ppb=proof['ScaleToPPB'],
+                   sign_inverted=False,sign_confirmed=False,output_sha256={p.name:sha(p) for p in paths})
         (tmp/report.name).write_text(json.dumps(audit,indent=2,allow_nan=False,ensure_ascii=False)+'\n')
         for p in paths:
             dest=reg/p.name

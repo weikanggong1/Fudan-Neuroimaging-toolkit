@@ -110,3 +110,116 @@ def test_precise_nearest_center(device):
     with pytest.raises(ValueError,match="requires float64"):
         resample_world_image(target,target,np.eye(4),interpolation="nearest-center",
                              boundary="periodic",device=device)
+
+
+def test_head_qsm_ppb_provenance_and_stale_csf(tmp_path):
+    from fnit.head_fnit.engine.src.qsm_units import checked, check_reference, metadata, source
+
+    # Physical units apply to decoded values. Negative voxels retain their sign.
+    values = np.arange(-4, 4, dtype=np.float32).reshape((2, 2, 2))
+    scanner = tmp_path / "scanner_QSM.nii.gz"
+    nb.save(nb.Nifti1Image(values / 1000, np.eye(4)), scanner)
+    unit_file = tmp_path / "scanner_QSM.json"
+    with pytest.raises(ValueError, match="DICOM"):
+        source(scanner)
+    unit_file.write_text(json.dumps({"Units": "ppm"}))
+    data, info = source(scanner)
+    assert info["SourceUnits"] == "ppm" and info["ScaleToPPB"] == 1000
+    np.testing.assert_allclose(data, values)
+    records = {}
+    for name, reference, array in (("QSM_vendor", "vendor", data), ("QSM_csf", "CSF", data - 2)):
+        path = tmp_path / (name + ".nii.gz")
+        nb.save(nb.Nifti1Image(array, np.eye(4)), path)
+        record = metadata(path, info, reference)
+        if reference == "CSF":
+            record["offset"] = 2.0
+        (tmp_path / (name + ".json")).write_text(json.dumps(record))
+        records[name] = record
+        assert checked(path, reference)["Units"] == "ppb"
+        np.testing.assert_array_equal(source(path)[0], array)
+    qc = dict(Units="ppb", units="ppb", QSMProvenance=info, offset=2.0,
+              source_sha256=records["QSM_vendor"]["ImageSHA256"],
+              csf_sha256=records["QSM_csf"]["ImageSHA256"])
+    check_reference(tmp_path, qc)
+    with pytest.raises(ValueError, match="Stale QSM"):
+        check_reference(tmp_path, dict(qc, units="ppm"))
+    nb.save(nb.Nifti1Image(data + 1, np.eye(4)), tmp_path / "QSM_vendor.nii.gz")
+    with pytest.raises(ValueError, match="unverified ppb"):
+        check_reference(tmp_path, qc)
+
+
+def test_head_qsm_required_units_and_staging(tmp_path, monkeypatch):
+    engine = Path(importlib.import_module("fnit.head_fnit").__file__).parent / "engine"
+    monkeypatch.syspath_prepend(str(engine / "src"))
+    from bids_stage import choose_scans, materialize
+
+    bids, sup, subject = tmp_path / "bids", tmp_path / "extra", "sub-unit"
+    anat = bids / subject / "anat"
+    scanner = sup / subject / "scanner"
+    for folder in (anat, scanner):
+        folder.mkdir(parents=True)
+    image = nb.Nifti1Image(np.ones((3, 3, 3), np.float32), np.eye(4))
+    for i in range(1, 5):
+        stem = f"{subject}_echo-{i}_part-mag_MEGRE"
+        nb.save(image, anat / (stem + ".nii.gz"))
+        (anat / (stem + ".json")).write_text(json.dumps({"EchoTime": .005 * i}))
+    assert "QSM" in choose_scans(bids, subject, None, sup)[0]["skipped"]
+    nb.save(image, scanner / (subject + "_QSM.nii.gz"))
+    with pytest.raises(ValueError, match="DICOM"):
+        choose_scans(bids, subject, None, sup)
+    (scanner / (subject + "_QSM.json")).write_text(json.dumps({"Units": "ppb"}))
+    plan, items = choose_scans(bids, subject, None, sup)
+    assert plan["ready"]["QSM"]["ScaleToPPB"] == 1
+    _, staged = materialize(plan, items, tmp_path / "stage")
+    materialize(plan, items, tmp_path / "stage")
+    sidecar = next(staged.glob("*/*/scanner/*_QSM.json"))
+    sidecar.write_text(json.dumps({"Units": "ppm"}))
+    with pytest.raises(ValueError, match="Staged QSM changed"):
+        materialize(plan, items, tmp_path / "stage")
+
+
+@pytest.mark.parametrize("backend", [np.asarray, torch.as_tensor])
+def test_asl_signal_statistics(backend, tmp_path):
+    from fnit.head_asl.signals import signal_rows, write_signals
+
+    data = np.arange(-3, 9, dtype=np.float32).reshape(2, 2, 3)
+    m0 = np.arange(12, dtype=np.float32).reshape(data.shape)
+    m0[0, 0, 1] = np.nan
+    valid = np.ones_like(data, dtype=bool)
+    rows = signal_rows("roi", backend(valid), backend(data), "delta.nii.gz", 1.5, backend(m0))
+    assert [x["Nvoxels"] for x in rows] == [12, 10]
+    assert rows[0]["Value"] == pytest.approx(data.mean())
+    assert rows[1]["Value"] == pytest.approx(np.mean(data[m0 > 0] / m0[m0 > 0]))
+    assert rows[1]["Units"] == "ratio"
+    missing = signal_rows("roi", backend(data > 0), backend(data), "vendor.nii.gz", measure="vendor_CBF")
+    assert np.isnan(missing[0]["Value"])
+    write_signals(tmp_path/"table.csv", rows + missing)
+    text = (tmp_path/"table.csv").read_text()
+    assert "vendor_CBF,nan,nan,unconfirmed scanner units,8" in text
+    with pytest.raises(ValueError, match="3D"):
+        signal_rows("roi", valid, data[..., 0], "wrong")
+    with pytest.raises(ValueError, match="binary"):
+        signal_rows("roi", data, data, "wrong")
+
+
+def test_asl_verified_att_has_separate_calibration_scope(tmp_path, monkeypatch):
+    import hashlib
+
+    engine = Path(importlib.import_module("fnit.head_fnit").__file__).parent/"engine"
+    monkeypatch.syspath_prepend(str(engine/"src"))
+    from bids_optional import _calibrated
+
+    asl, m0 = tmp_path/"asl", tmp_path/"m0"
+    asl.write_bytes(b"asl")
+    m0.write_bytes(b"m0")
+    record = dict(verified=True, source_sha256=hashlib.sha256(asl.read_bytes()).hexdigest(),
+                  m0_sha256=hashlib.sha256(m0.read_bytes()).hexdigest(),
+                  labeling="PCASL", blood_t1_s=1.7, background_suppression=False)
+    with pytest.raises(ValueError, match="efficiency"):
+        _calibrated(record, asl, m0, {})
+    assert _calibrated(dict(record, scope="ATT"), asl, m0, {})["scope"] == "ATT"
+    with pytest.raises(ValueError, match="背景抑制"):
+        _calibrated(dict(record, scope="ATT"), asl, m0, {"BackgroundSuppression": True})
+    m0.write_bytes(b"other")
+    with pytest.raises(ValueError, match="摘要"):
+        _calibrated(dict(record, scope="ATT"), asl, m0, {})

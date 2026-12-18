@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -222,6 +223,21 @@ class Supplement:
             a[~mask]=0
             self.emit('func',key,a,src,'spline')
 
+    def signal_regions(self, conditional=False):
+        """Publish the registered descriptive table, adding reliable conditional fits if requested."""
+        from asl_idp import signal_regions
+        source=self.v/'asl_reg/asl_signal_regions.csv'
+        folder=self.root/'perf'
+        if not source.is_file() or conditional:
+            signal_regions(self.v,self.tools,folder,conditional=conditional)
+            return
+        report=read(source.with_suffix('.json'))
+        check(report['table_sha256']==digest(source) and
+              report['registration_sha256']==digest(self.v/'asl_reg/qc.json'),'ASL signal table changed')
+        folder.mkdir(parents=True,exist_ok=True)
+        for item in (source,source.with_suffix('.json')):
+            shutil.copyfile(item,folder/item.name)
+
     def perfusion(self):
         if 'asl_reg' not in self.steps:return
         a=self.v/'asl'
@@ -240,7 +256,10 @@ class Supplement:
             if not self.blood_t1 or not self.duration:
                 save(self.root/'perf/fit_qc.json',dict(calibrated=False,signal='difference',
                      reason='No conditional model parameters specified'))
+                self.signal_regions()
                 return
+            verified=read(a/'qc.json').get('model',{}).get('LabelingDuration')
+            check(verified is None or np.isclose(verified,self.duration),'Conditional duration conflicts with acquisition')
             import torch
             from fnit.head_fnit.engine.src.asl_model import _design,_fit_block
             torch.set_num_threads(2)
@@ -280,6 +299,7 @@ class Supplement:
             info['reason']='No raw paired time series. No ATT or absolute calibration.'
         info.update(valid_voxels=int(valid.sum()))
         save(self.root/'perf/fit_qc.json',info)
+        self.signal_regions(conditional=bool(cond))
         vp=self.native('perf/valid_mask.nii.gz',valid,ref)
         for standard in (True,False):
             target=self.ref[1] if standard else self.v/'anat/T1.nii.gz'

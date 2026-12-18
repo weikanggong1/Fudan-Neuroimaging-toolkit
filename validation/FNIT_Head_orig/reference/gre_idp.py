@@ -1,4 +1,4 @@
-"""GRE scalar measures. Native vendor values retain their original scale."""
+"""GRE scalar measures with validated ppb susceptibility and millisecond T2*."""
 from reference_config import CONFIGURED, field_number, field_text
 from pathlib import Path
 import json,sys,os,subprocess
@@ -53,6 +53,11 @@ def csf_source(out):
         return None
     if not record.is_file():raise ValueError('CSF-referenced QSM missing')
     info=json.loads(record.read_text())
+    from gre_scanner import ppb_proof
+    ppb_proof(raw.parent)
+    if (info.get('units')!='ppb' or info.get('physical_units_confirmed') is not True
+            or info['source_sha256'].get('QSM_vendor.json')!=sha(raw.parent/'QSM_vendor.json')):
+        raise ValueError('Missing or stale ppb provenance for CSF-referenced QSM')
     offset=float(info['reference_value'])
     if not np.isfinite(offset) or sha(raw)!=info['source_sha256'][raw.name]:
         raise ValueError('Invalid CSF reference or changed input QSM')
@@ -96,11 +101,14 @@ def check(out):
     q=img(qa,t)[1] if qa.exists() else None
     limits=(0,1)
     if q is not None:
+        from gre_scanner import ppb_proof
+        ppb_proof(out/'gre')
+        qc['QSM_units']='ppb'
         qc['QSM_nonzero_in_T1_mask']=int((m & (q!=0)).sum())
         qc['QSM_nonzero_inside_fraction']=float((m & (q!=0)).sum()/max((q!=0).sum(),1))
         if qc['QSM_nonzero_in_T1_mask']:
             limits=np.percentile(q[m & (q!=0)],[.5,99.5])
-            qc['QSM_scanner_units_percentiles_0p5_99p5']=limits.tolist()
+            qc['QSM_ppb_percentiles_0p5_99p5']=limits.tolist()
     swi=reg/'SWI_vendor_to_T1.nii.gz'
     if swi.is_file():
         s=img(swi,t)[1]
@@ -112,7 +120,7 @@ def check(out):
     for j,offset in enumerate([-22,-7,8,23]):
         k=int(np.clip(center[2]+offset/t.header.get_zooms()[2],0,t.shape[2]-1))
         for i,(v,name,l,u) in enumerate([(b,'T1w',0,np.percentile(b[m],99)),(g,'GRE RMS',0,np.percentile(g[m],99)),
-            (z,'T2* ms',5,90),(q,'QSM vendor',*limits)]):
+            (z,'T2* ms',5,90),(q,'QSM vendor (ppb)',*limits)]):
             ax=axs[i,j];ax.axis('off')
             if v is None:continue
             sl=np.where(m[:,:,k],v[:,:,k],np.nan).T
@@ -169,7 +177,8 @@ def extract(out,resources,fields):
             region(T2IDS[i],z,roi,valid,name+f'，{field:g} T，{ne} 回波 T2* 中位数，ms'+('，完整解剖掩膜' if i>=14 else ''))
             if q is not None:
                 if i<14:roi=ndi.binary_erosion(roi,structure=np.ones((3,3,1),bool))
-                region(QIDS[i],q,roi,covered,name+f'，{field:g} T，{ne} 回波，侧脑室 CSF 归零后中位数，减去 {offset:.8g}，单位及方向未核实'+('，无正值筛选' if i>=14 else '，平面内腐蚀 1 次'))
+                region(QIDS[i],q,roi,covered,name+f'，{field:g} T，{ne} 回波，侧脑室 CSF 归零后中位数，减去 {offset:.8g} ppb，保留厂商方向，物理极性未独立核实'+('，无正值筛选' if i>=14 else '，平面内腐蚀 1 次'))
+                audit[str(QIDS[i])]['units']='ppb'
             else:result[str(QIDS[i])]=(None,'无扫描仪 QSM 图')
     (out/'idp'/'gre_regions.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2)+'\n')
     return {k:v for k,v in result.items() if k in fields}

@@ -1,10 +1,10 @@
 """FNIT GRE registration and regional measurements."""
 import measurement_schema as ms
 import torch,numpy as np
-import torch.nn.functional as F
 from fnit.applywarp import TorchApplyWarp
 from fnit.flirt.core import TorchFLIRT
 from gre import image,tensor,put,dump
+from qsm_units import checked,metadata
 from anat_extended import measurecost1
 def axes(x):
     mm=np.diag([*x.header.get_zooms()[:3],1.])
@@ -33,6 +33,8 @@ def regions(a):
     m=tensor(sample(mask,M,premat=np.linalg.inv(A),interpolation='trilinear').image)>.5
     put((m&(tensor(read('fit_mask'))>0)).byte(),M,src/'valid_brain.nii.gz')
     b=put(tensor(M)*m,M,src/'magnitude_brain.nii.gz')
+    qsm=src/'QSM_vendor.nii.gz'
+    info=checked(qsm)['QSMProvenance'] if qsm.is_file() else None
     ids={}
     qc=dict(rotation_deg=angle,center_shift_mm=shift,rois={})
     def add(k,x,roi,valid):
@@ -48,7 +50,10 @@ def regions(a):
             if space=='MNI1' and k not in ('T2star_ms','QSM_vendor','valid_brain'):continue
             if not (src/(k+'.nii.gz')).exists():continue
             r=sample(read(k),ref,premat=A,interpolation='nearest' if k=='valid_brain' else 'trilinear',**opts)
-            r.save(src/(k+'_to_'+space+'.nii.gz'))
+            projected=src/(k+'_to_'+space+'.nii.gz')
+            r.save(projected)
+            if k=='QSM_vendor':
+                dump(projected.with_suffix('').with_suffix('.json'),metadata(projected,info))
             values[k]=tensor(r.image)
         if space=='T1':
             ids[ms.key(855)]=float(measurecost1(read('magnitude_echo1_to_T1'),read('T1_brain',an),mask,np.eye(4)))
@@ -56,12 +61,8 @@ def regions(a):
         t=values['T2star_ms']
         valid=(values['valid_brain']>.5)&(t>0)
         q=values.get('QSM_vendor')
-        if q is not None:
-            nonzero=(q!=0).float()[None,None]
-            covered=(-F.max_pool3d(-F.max_pool3d(nonzero,3,1,1),3,1,1))[0,0]>.5
-            if space=='T1':
-                covered&=brain
-                qc['qsm_inside']=float(((q!=0)&brain).sum()/(q!=0).sum().clamp_min(1))
+        if q is not None and space=='T1':
+            qc['qsm_inside']=float(((q!=0)&brain).sum()/(q!=0).sum().clamp_min(1))
         if space=='T1':
             qc['coverage']=float((valid&brain).sum()/brain.sum())
             qc['pass']=bool(qc['coverage']>.55 and shift<15 and angle<12 and qc.get('qsm_inside',1)>.75)
@@ -79,9 +80,10 @@ def regions(a):
             masks=((14+i,tensor(image(a.assets/('SN_mask_'+s+'.nii.gz'),ref))>0) for i,s in enumerate(['Left','Right']))
         for i,roi in masks:
             add(ms.number(151)+i if i<14 else ms.number(121)+i-14,t,roi,valid)
-            if q is not None:
-                if i<14:roi=F.max_pool3d((~roi).float()[None,None],(3,3,1),1,(1,1,0))[0,0]==0
-                add(ms.number(105)+i,q,roi,covered)
+    # QSM fields must remain unavailable until the CSF stage finishes.
+    # Cache the immutable measurements separately from the combined final table.
+    if info:dump(src/'base_idps.json',ids)
     dump(src/'idps.json',ids)
-    qc.update(n_fields=len(ids),qsm='scanner units; no CSF referencing')
+    qc.update(n_fields=len(ids),qsm='ppb, see qsm_reference.json for CSF correction' if info else None,
+              QSMProvenance=info)
     return qc

@@ -232,6 +232,10 @@ def tables(source, out, subject, session):
                 by_network=nets, by_group=groups, sha256=sha(dst/filename),
                 fields_sha256=coverage['fields_sha256'], sources=hashes, extra_sources={},
                 warning='HEAD original software. IDP values and missingness are unchanged. See audit.json.')
+    if coverage.get('QSMUnits')=='ppb':
+        require(any(entry.get('units')=='ppb' and entry.get('available') for entry in audit.values()),
+                'Missing QSM unit evidence in IDP audit')
+        meta['QSMUnits']='ppb'
     write(dst/'coverage.json', meta)
     write(dst/'export_time.json', {'seconds': time.monotonic()-start, 'operation': 'layout conversion'})
     return meta, rows
@@ -283,8 +287,16 @@ def voxel_maps(src, out, prefix, extra):
             row = dict(group=group, label=key, resolution_mm=mm, shape=shape,
                        voxel_count_nonzero=int(meta['nonzero']), interpolation=meta['Interpolation'],
                        source=source, file=dst, sha256=h)
-            write(out/(dst[:-7]+'.json'), dict(row=row, sha256=h, description=meta['Interpolation'],
-                  affine=img.affine.tolist(), original=meta, original_file='mni/'+rel))
+            side=dict(row=row, sha256=h, description=meta['Interpolation'],
+                      affine=img.affine.tolist(), original=meta, original_file='mni/'+rel)
+            if item['label'] in ('QSM','QSMvendor') and meta.get('Units')=='ppb':
+                require(meta.get('ImageSHA256')==h and meta.get('PhysicalUnitsConfirmed') is True
+                        and meta.get('SignInverted') is False,'Unverified QSM units')
+                side.update(Units='ppb',ImageSHA256=h,UnitsConfirmed=True,PhysicalPolarityConfirmed=False,
+                            SignInverted=False,CSFReferenced=item['label']=='QSM',UnitSource=meta['UnitSource'])
+                if item['label']=='QSM':
+                    side.update(CSFReferenceValue=meta['CSFReferenceValue'],CSFReferenceUnits='ppb')
+            write(out/(dst[:-7]+'.json'),side)
             index.append(row)
     if extra:
         require(sum(r['group']=='mra' for r in index) == len(MRA), 'Missing MRA maps')
@@ -316,7 +328,8 @@ def add_supplements(src, out, folder, rows):
                 group['task']==file.parent.name,'Wrong original visit')
         for rel,h in group['files'].items():
             require(Path(relative(rel)).parts[0] in {'anat','perf','dwi','mni'},'Supplement folder')
-            require(rel.endswith(('.nii.gz','.json','.tsv')), 'Supplement extension')
+            require(rel.endswith(('.nii.gz','.json','.tsv')) or rel=='perf/asl_signal_regions.csv',
+                    'Supplement extension')
             copy_independent(safe(file.parent,rel),out/rel,h)
         for r in group['rows']:
             name=r['file']
@@ -347,10 +360,14 @@ def overview(out, index):
         if row:
             return nb.load(out/row['file']).get_fdata(dtype=np.float32)
     mask=load('anat','desc-brain_mask')
+    qsm_title='QSM / CSF'
+    qsm=by_key.get(('qsm','desc-CSFreferenced_QSM'))
+    if qsm and read(out/(qsm['file'][:-7]+'.json')).get('Units')=='ppb':
+        qsm_title+=' (ppb)'
     columns=[('anat','T1w','T1w'),('anat','T2w','T2w'),('anat','FLAIR','FLAIR + WMH'),
              ('dwi','model-dti_FAmap','FA'),('dwi','model-dti_MDmap','MD'),
              ('dwi','model-NODDI_ICVFmap','ICVF'),('gre','desc-scanner_SWI','SWI'),
-             ('gre','R2starmap','R2*'),('qsm','desc-CSFreferenced_QSM','QSM / CSF'),
+             ('gre','R2starmap','R2*'),('qsm','desc-CSFreferenced_QSM',qsm_title),
              ('func','task-rest_desc-mean_map','BOLD mean'),('func','task-rest_desc-tSNR_map','BOLD tSNR'),
              ('perf','meanDeltaM','ASL difference'),('mra','angio','TOF + vessels')]
     available=[c for c in columns if c[:2] in by_key]
@@ -481,6 +498,8 @@ NATIVE = {
     'mni/transforms/tbss/FA_to_MNI_warp': 'mni/transforms/dwi/registration/dti_FA_to_MNI_warp',
 }
 EXACT = {
+    'gre_reg/QSMcsf.json':'gre/QSM_csf.json',
+    'gre_reg/QSMcsf_to_T1.json':'gre/QSM_csf_to_T1.json',
     'bianca/wmh_volume.tsv': 'anat/wmh_volume.tsv',
     'dwi/index.txt': 'dwi/eddy/eddy_index.txt', 'dwi/acqparams.txt': 'dwi/topup/acqparams.txt',
     'dwi/topup_movpar.txt': 'dwi/topup/fieldmap_out_movpar.txt',
@@ -637,6 +656,18 @@ def write_native(src, out, prefix, supplemental, qc, rows):
     csf=src/'gre_reg/csf_reference.json'
     if csf.is_file():
         ref=read(csf)
+        if ref.get('units')=='ppb':
+            proof=read(out/'gre/QSM_vendor.json')
+            require(ref.get('physical_units_confirmed') is True and proof.get('Units')=='ppb'
+                    and proof.get('UnitsConfirmed') is True
+                    and ref['source_sha256']['QSM_vendor.json']==sha(out/'gre/QSM_vendor.json')
+                    and ref['source_sha256']['QSM_vendor.nii.gz']==proof['ImageSHA256']==sha(out/'gre/QSM_vendor.nii.gz'),
+                    'CSF source or ppb provenance changed')
+            for stem in ('QSM_csf','QSM_csf_to_T1'):
+                side=read(out/'gre'/(stem+'.json'))
+                require(side.get('Units')=='ppb' and side.get('CSFReferenceValue')==ref['reference_value']
+                        and side.get('ImageSHA256')==sha(out/'gre'/(stem+'.nii.gz')),
+                        'CSF ppb image or sidecar mismatch')
         ref.update(offset=ref['reference_value'],reference_voxels=ref['voxel_count'],
                    fields={k:dict(after=float(v)) for k,n,v in rows
                            if n.startswith('Median magnetic susceptibility') and v!='nan'})

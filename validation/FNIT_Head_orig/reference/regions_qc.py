@@ -38,13 +38,18 @@ def plot(out,qc):
     qc.mkdir(exist_ok=True,parents=True)
     v=medians(out)
     qsm=out/'gre_reg/QSMcsf_to_T1.nii.gz'
+    qsm_title='QSM'
     if qsm.is_file():
         record=json.loads((out/'gre_reg/csf_reference.json').read_text(encoding='utf8'))
         offset=float(record['reference_value'])
         if not np.isfinite(offset):
             raise ValueError('Invalid ventricular CSF reference')
-        qsm_note=(f'QSM shows scanner values minus the ventricular CSF reference ({offset:.6g}). '
-                  'Physical units and sign convention remain unverified.')
+        if record.get('units')=='ppb' and record.get('physical_units_confirmed') is True:
+            qsm_title='QSM (ppb)'
+            qsm_note=(f'QSM in ppb after subtraction of the ventricular CSF reference ({offset:.6g} ppb). '
+                      'Original polarity retained. Physical sign not independently verified.')
+        else:
+            qsm_note='Archived QSM with unverified units and polarity.'
     else:
         if any(np.isfinite(v[k]) for k in range(field_number('chi_begin'),field_number('decay_extra'))):
             raise ValueError('QSM medians present without a CSF-referenced T1-space image')
@@ -78,7 +83,7 @@ def plot(out,qc):
     text(.035,.907,f'HEAD   /   {field:g} T   /   {len(echoes)} echoes     •     T1 space     •     Axial slices, neurological orientation     •     L on image left',11,muted)
     cols=[('T1w','anat/T1_brain','gray',None),('SWI','gre_reg/SWI_vendor_to_T1','gray',None),
           ('R2*  /  s⁻¹','gre_reg/R2star_Hz_to_T1','magma',(0,75)),('T2*  /  ms','gre_reg/T2star_ms_to_T1','viridis',(0,70)),
-          ('QSM','gre_reg/QSMcsf_to_T1','gray',None)]
+          (qsm_title,'gre_reg/QSMcsf_to_T1','gray',None)]
     for j,(title,file,cm,bounds) in enumerate(cols):
         if not (out/(file+'.nii.gz')).is_file():continue
         data=read(file)
@@ -99,7 +104,7 @@ def plot(out,qc):
             if i==0:ax.set_title(title,color=fg,size=9.7,pad=7)
             if j==0:ax.text(-.05,.5,'z = '+str(k),ha='right',va='center',rotation=90,color=muted,size=8,transform=ax.transAxes)
     text(.686,.845,'Regional medians',15,weight='bold')
-    text(.84,.8,'QSM',11,colors[0],weight='bold',ha='center')
+    text(.84,.8,qsm_title,11,colors[0],weight='bold',ha='center')
     text(.93,.8,'T2* (ms)',11,colors[0],weight='bold',ha='center')
     for x,s in zip([.815,.861,.907,.953],['L','R','L','R']):text(x,.764,s,9,muted,ha='center')
     for i,name in enumerate(names):

@@ -23,6 +23,12 @@ python -B "$REF/pipeline.py" --subject "$SUBJECT" --session "$SESSION" --steps a
 
 全脑 T1 以 `_acq-wholebrain_T1w.nii.gz` 结尾。可选 3D TOF 以 `_acq-TOF_angio.nii.gz` 结尾，附同名 JSON。仅使用原始体数据，跳过投影和定位图。其余匹配规则及依赖检查见 `pipeline.py` 和 `worker.py`。
 
+## QSM 单位
+
+原软件环境需能导入同一版本的 `fnit.head_qsm.units`。把已核验的 QSM 和同名 JSON 放入 `supplemental/sub-<participant>/ses-<visit>/scanner/`，文件名以 `_QSM.nii.gz` 结尾。联影原始数据请先用 `python -m fnit.head_qsm --help` 查看 DICOM 转换参数。预检会核对图像、单位和可用的校验记录。缺图可跳过，有图却无可信单位时会提示重新转换。
+
+JSON 的 `Units` 描述 NIfTI 头部缩放生效后的数值。ppb 输入按字节复制，明确标为 ppm 的输入乘 1,000 后以 float32 保存。转换只做一次，不改变正负方向。来源哈希和保存后的哈希分别记录在 `gre/QSM_vendor.json` 的 `SourceSHA256` 和 `OutputSHA256`。侧脑室参考值、归零图、T1 与 MNI 空间的磁化率图和区域中位数统一使用 ppb，覆盖掩膜保持二值。物理极性仍需独立核实。未标定的旧归档不会自动补写 ppb。
+
 ## 外部资源
 
 - 主环境使用 Python、NumPy、SciPy、nibabel 和 Matplotlib。TOF 另需支持受限权重加载的 PyTorch 及 scikit-image。各分支在 worker 中预检相应命令和本地资源。

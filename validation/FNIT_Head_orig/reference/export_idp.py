@@ -94,6 +94,8 @@ def publish(out,resources):
         counts[r['group']]['available' if available else 'missing']+=1
         rows.append([k,title(r),value])
         audit[k]=dict(group=r['group'],available=available,method_or_reason=why)
+        if available and field_number('chi_begin')<=int(k)<field_number('decay_extra'):
+            audit[k]['units']='ppb'
     for k,r in allrows.items():
         if r['kind']!='bulk' or k not in status:continue
         paths=list((d/'func_bulk').glob(k+'_*.tsv'))
@@ -127,14 +129,16 @@ def publish(out,resources):
                      table=name,sha256=sha(tmp/name),fields_sha256=sha(dictionary),schema=nrows,scalar_rows=len(scalar),network_check=rest_audit,
                      available=n,missing=nrows-n,by_group=counts,errors=errors,
                      notes=['Field IDs denote UKB analogues. This is a HEAD adaptation.',
-                            'QSM referenced to ventricular CSF. Units and sign of the vendor reconstruction remain unverified.',
+                            'Available QSM medians use ppb relative to ventricular CSF. Scanner polarity preserved, physical direction unverified.',
                             'Resting fMRI uses ICA-AROMA. Task activation is unavailable.',
                             '12 UKB resting-state bulk fields contribute 6591 rows. Edge values are signed r. Amplitude is sample SD. Other bulk objects and cohort flags are excluded.'])
         # Keep processing provenance outside the requested three-column CSV.
         def read_info(rel):
             p=out/rel
             return json.loads(p.read_text()) if p.is_file() else {}
-        summary['exporter_version']='3.3'
+        summary['exporter_version']='3.4'
+        if any(item.get('units')=='ppb' for item in audit.values()):
+            summary['QSMUnits']='ppb'
         fit=read_info('anat/qc.json').get('fnirt') if 'anat' in complete else None
         dwi=read_info('dwi/inputs.json') if 'dwi' in complete else {}
         bold=read_info('func/qc.json') if 'bold' in complete else {}

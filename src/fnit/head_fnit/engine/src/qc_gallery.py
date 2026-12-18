@@ -67,7 +67,7 @@ def _overview(root, output):
         ("dwi","desc-eddy_b0","Corrected b0"), ("dwi","model-dti_FAmap","DTI  /  FA"),
         ("dwi","model-dti_MDmap","DTI  /  MD"), ("dwi","model-NODDI_ICVFmap","NODDI  /  ICVF"),
         ("gre","desc-scanner_SWI","SWI"), ("gre","R2starmap","R2*"),
-        ("qsm","desc-CSFreferenced_QSM","QSM  /  CSF reference"), ("perf","M0","ASL  /  M0"),
+        ("qsm","desc-CSFreferenced_QSM","QSM  /  CSF (ppb)"), ("perf","M0","ASL  /  M0"),
         ("func","task-rest_desc-mean_map","Rest  /  mean"),
         ("func","task-rest_desc-tSNR_map","Rest  /  tSNR"),
         ("func","task-rest_desc-std_map","Rest  /  SD"), ("mra","angio","TOF  /  MIP"),

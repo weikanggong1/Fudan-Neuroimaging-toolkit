@@ -1,5 +1,5 @@
 """HEAD multi-delay ASL or scanner-only branch. Native Torch FNIT."""
-import argparse,csv,io,json,time
+import argparse,csv,hashlib,json,time
 from pathlib import Path
 import torch,nibabel as nb,numpy as np
 from export import read,write
@@ -32,6 +32,14 @@ def select(session,sup):
         return dict(m0=one(folder,'*_ASLM0.nii.gz'),native=one(folder,'*_ASLsubtraction.nii.gz'),vendor=one(folder,'*_ASLcbf.nii.gz'))
     return None
 
+def source_record(info):
+    record={k:dict(name=p.name,sha256=digest(p)) for k,p in info.items() if isinstance(p,Path)}
+    if 'asl' in info:
+        record['pairs']=[list(pair) for pair in info['pairs']]
+        record['metadata_sha256']=hashlib.sha256(json.dumps(info['meta'],sort_keys=True).encode()).hexdigest()
+    return record
+
+
 def register(info,an,d):
     from asl_registration import register_asl
     if 'asl' in info:
@@ -39,12 +47,12 @@ def register(info,an,d):
         write(d/'pairs.csv','control_index0,label_index0,pld_s\n'+''.join(f'{i},{j},{t}\n' for i,j,t in rows))
         register_asl(info['m0'],an,d,asl=info['asl'],pairs=[r[:2] for r in rows])
     else:register_asl(info['m0'],an,d,native=info['native'])
-    write(d/'sources.json',{k:dict(name=p.name,sha256=digest(p)) for k,p in info.items() if isinstance(p,Path)})
+    write(d/'sources.json',source_record(info))
 
 def fit(info,an,d,assets,session,calibration):
     from asl_model import fit_asl
     from fnit.applywarp import TorchApplyWarp
-    check(read(d/'sources.json')=={k:dict(name=p.name,sha256=digest(p)) for k,p in info.items() if isinstance(p,Path)},'ASL source changed')
+    check(read(d/'sources.json')==source_record(info),'ASL source changed. Rerun registration.')
     ref=nb.load(d/'M0_aligned.nii.gz');m0=arr(ref)
     mask=arr(nb.load(d/'registration_valid_mask.nii.gz'))>.5
     def save(path,v,template=ref,standard=False):
@@ -73,27 +81,32 @@ def fit(info,an,d,assets,session,calibration):
         save_native('pld_sd',torch.stack([g.std(-1) for g in groups],-1))
         dm=delta.mean(-1)
         options=dict(label_duration_s=info['meta']['LabelingDuration'])
+        absolute=False
         if calibration:
-            c=read(calibration)
-            check(c['source_sha256']==digest(info['asl']) and c['m0_sha256']==digest(info['m0']) and c['verified'] is True,'Calibration binding')
-            options.update({k:c[k] for k in ['labeling','blood_t1_s','background_suppression','efficiency','partition_ml_g','m0_scale']})
-            check(options['labeling'] in ('PCASL','CASL') and isinstance(options['background_suppression'],bool),'Calibration parameters')
-            options.update(m0=m0,conditional=False)
+            from bids_optional import _calibrated
+            c=_calibrated(calibration,info['asl'],info['m0'],dict(info['meta']))
+            options.update({k:c[k] for k in ('labeling','blood_t1_s','background_suppression')})
+            absolute=c.get('scope','CBF+ATT')=='CBF+ATT'
+            if absolute:
+                options.update({k:c[k] for k in ('efficiency','partition_ml_g','m0_scale')})
+                options.update(m0=m0)
+            options['conditional']=not absolute
         else:
             check(float(info['meta']['MagneticFieldStrength'])==5.,'Provide verified blood T1 outside this 5T protocol')
             options.update(labeling='CONTINUOUS_CONDITIONAL',blood_t1_s=1.971,conditional=True)
         result=fit_asl(delta,times,mask,**options)
         qc=result['meta']
-        check(qc['calibrated']==bool(calibration),'Incomplete calibration')
-        signal='CBF' if calibration else 'relative'
-        prefix='verified' if calibration else 'conditional'
+        check(qc['calibrated']==absolute,'Incomplete calibration')
+        signal='CBF' if absolute else 'relative'
+        prefix='verified' if absolute else 'conditional'
+        att_prefix='verified' if calibration else 'conditional'
         valid=result['valid']&mask
-        if calibration:valid&=result['cbf_valid']
+        if absolute:valid&=result['cbf_valid']
         check(valid.any(),'No valid ASL fit')
-        key='cbf' if calibration else 'flow_signal'
+        key='cbf' if absolute else 'flow_signal'
         maps.update({signal:(result[key],prefix+signal,qc['cbf_unit'] or qc['flow_signal_unit']),
                      signal+'_var':(result[key+'_sd']**2,prefix+signal+'Variance','squared signal units'),
-                     'ATT':(result['att_s'],prefix+'ATT','s'),'ATT_var':(result['att_sd_s']**2,prefix+'ATTVariance','s²'),
+                     'ATT':(result['att_s'],att_prefix+'ATT','s'),'ATT_var':(result['att_sd_s']**2,att_prefix+'ATTVariance','s²'),
                      'fit_R2':(result['r2'],prefix+'R2','1'),'reliable':(result['reliable'],prefix+'Reliable','binary')})
         for k in ('att_lo_s','att_hi_s','left_censored','right_censored','nonpositive','rmse','repeat_noise_sd'):
             save_native(k,result[k])
@@ -119,8 +132,17 @@ def fit(info,an,d,assets,session,calibration):
     maps['registration_valid_mask']=(mask,'registrationSupport','binary')
     maps['valid_mask']=(valid,'valid','binary')
     maps['deltam']=(dm,'meanDeltaM','input units')
-    qc.update(signal=signal,mask_voxels=int(mask.sum()))
-    write(d/'fit_qc.json',qc)
+    qc.update(signal=signal,mask_voxels=int(mask.sum()),att_verified=bool(calibration),
+              calibration_sha256=digest(calibration) if calibration else None,
+              sources_sha256=digest(d/'sources.json'))
+    if 'audit' in info:
+        audit=read(info['audit'])
+        qc.update(dicom_audit_sha256=digest(info['audit']),dicom_missing=audit.get('missing',[]),
+                  calibration_missing=audit.get('calibration_missing',[]))
+        if signal=='vendor':
+            for role,field in (('deltam','subtraction_pld_s'),('cbf','vendor_pld_s')):
+                delays=audit['series'][role]['delays_s']
+                if len(delays)==1:qc[field]=delays[0]
     print('Fit',qc,flush=True)
     for name,(v,_,_) in maps.items():
         if name not in ('M0_aligned','registration_valid_mask'):save_native(name,v)
@@ -163,8 +185,11 @@ def fit(info,an,d,assets,session,calibration):
                      voxel_count_nonzero=int(torch.count_nonzero(y)),interpolation=method,source='perf/'+name+'.nii.gz',
                      file='mni/perf/'+path.name,sha256=digest(path))
             files.append(row)
-            write(dest/(stem+'.json'),dict(row=row,sha256=row['sha256'],units=unit,calibrated=qc['calibrated'],signal=signal,metadata='perf/fit_qc.json'))
+            write(dest/(stem+'.json'),dict(row=row,sha256=row['sha256'],units=unit,calibrated=qc['calibrated'],att_verified=qc['att_verified'],signal=signal,metadata='perf/fit_qc.json'))
         if standard:write(dest/'manifest.json',dict(files=files,seconds=time.monotonic()-start,template='MNI152_T1_1mm.nii.gz'))
+    write(d/'fit_qc.json',qc)
+
+
 @torch.no_grad()
 def run(session,supplemental,work,assets,stage='all',calibration=None):
     torch.set_num_threads(2)
@@ -173,7 +198,18 @@ def run(session,supplemental,work,assets,stage='all',calibration=None):
     torch.cuda.set_per_process_memory_fraction(min(.90,14e9/torch.cuda.get_device_properties(0).total_memory))
     info=select(session,supplemental)
     if info is None:print('ASL unavailable');return
+    if (supplemental/'asl_dicom.json').is_file():
+        from fnit.head_asl.bind import verify_audit
+        verify_audit(supplemental,session)
+        info['audit']=supplemental/'asl_dicom.json'
     an=work/'anat';d=work/'perf';d.mkdir(exist_ok=True)
+    if (d/'sources.json').is_file():
+        check(read(d/'sources.json')==source_record(info),'Changed ASL sources. Select a fresh batch.')
+    if (d/'fit_qc.json').is_file():
+        previous=read(d/'fit_qc.json')
+        if stage!='regions' or calibration:
+            check(previous.get('calibration_sha256')==(digest(calibration) if calibration else None),
+                  'Changed ASL calibration. Select a fresh batch.')
     for step in ('register','fit','regions'):
         if stage not in (step,'all'):continue
         start=time.perf_counter()
@@ -182,7 +218,8 @@ def run(session,supplemental,work,assets,stage='all',calibration=None):
         if step=='regions':
             from asl_regions import run as summarize
             meta=read(d/'fit_qc.json')
-            summarize(an,d,assets,conditional=not meta['calibrated'],signal=meta['signal'])
+            check(meta['sources_sha256']==digest(d/'sources.json'),'ASL fit and inputs do not match')
+            summarize(an,d,assets,conditional=not meta['calibrated'],signal=meta['signal'],fit_meta=meta)
         torch.cuda.synchronize()
         timing=dict(seconds=time.perf_counter()-start,peak_bytes=torch.cuda.max_memory_allocated())
         write(d/(step+'_time.json'),timing);print(step,timing,flush=True)

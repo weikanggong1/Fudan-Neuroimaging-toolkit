@@ -52,6 +52,18 @@ def expand_time(v,n):
         return v
     return [v]*n
 
+def audit_input(data,extra,src):
+    """Accept only timing evidence tied to this visit's actual ASL images."""
+    from fnit.head_asl.bind import verify_audit
+    audit=verify_audit(extra,data)
+    if audit is None:return None
+    expected='paired' if src['mode']=='pairs' else 'scanner'
+    require(audit['mode']==expected,'DICOM and NIfTI ASL modes differ')
+    # verify_audit has checked hashes, volume roles and timings on the bound sidecars.
+    expected_files={p.name for key,p in src.items() if key!='mode' and p is not None}
+    require(expected_files<=set(audit['images_sha256']),'ASL inputs outside DICOM audit')
+    return audit
+
 def pairing(context,meta,n):
     with context.open(encoding='utf-8-sig') as f:labels=[x['volume_type'] for x in csv.DictReader(f,delimiter='\t')]
     require(len(labels)==n and set(labels)<={'control','label','m0scan','deltam'},'Expected control/label, deltam, or m0scan volumes')
@@ -118,7 +130,10 @@ def scanner(src,work,q,protocol):
         missing=['raw control/label pairs','verified CBF units, scaling and variance','multi-delay ATT'])
     if src.get('vendor'):
         im,v=read(src['vendor'])
-        require(v.ndim==3 and same(im,ref) and 'CBF' in js(side(src['vendor'])).get('ImageType',[]),'Nonmatching scanner CBF')
+        vendor=js(side(src['vendor']))
+        require(v.ndim==3 and same(im,ref) and 'CBF' in vendor.get('ImageType',[]),'Nonmatching scanner CBF')
+        if pld is not None and vendor.get('PostLabelingDelay') is not None:
+            require(vendor['PostLabelingDelay']==pld,'Inconsistent vendor CBF PLD')
         put(work/'vendor_cbf.nii.gz',v,ref)
         q['vendor_CBF']={'units':'unconfirmed scanner units','quantitative':False,'used_for_IDP':False}
 def raw(src,work,q,protocol):
@@ -281,6 +296,9 @@ def process(data,extra,folder,protocol=None):
     q=dict(mode=src['mode'],quantitative=False,estimated_ATT=False,missing=[],
         inputs={k:dict(file=p.name,sha256=sha(p)) for k,p in src.items() if k!='mode' and p},
         configuration_sha256=sha(protocol) if cfg else None)
+    audit=audit_input(data,extra,src)
+    if audit is not None:
+        q.update(dicom_audit=audit,dicom_audit_sha256=sha(extra/'asl_dicom.json'))
     with tempfile.TemporaryDirectory(dir=folder.parent,prefix='.asl-') as tmp:
         work=Path(tmp)/'results';work.mkdir()
         (raw if src['mode']=='pairs' else scanner)(src,work,q,cfg)

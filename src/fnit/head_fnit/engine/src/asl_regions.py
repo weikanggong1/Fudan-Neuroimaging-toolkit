@@ -1,5 +1,6 @@
 """CUDA summaries of T1-space FNIT ASL maps using the fixed Oxford BIP 1.9.2 ROIs."""
 import measurement_schema as ms
+from fnit.head_asl.signals import signal_rows, write_signals
 import argparse
 import csv
 import hashlib
@@ -223,9 +224,31 @@ def anatomy_checks(anat,ref,brain,gm,wm):
                     yield label+'_'+side,name+' label '+str(code),brain&(seg==code)
 
 
+def measured_signals(asl,ref,brain,meta,flow,transit):
+    # Registration support is independent of whether the kinetic fit succeeded.
+    coverage=brain&(load_tensor(asl/'registration_valid_mask_to_T1.nii.gz',ref)>.5)
+    def image(stem):
+        path=asl/(stem+'_to_T1.nii.gz')
+        return load_tensor(path,ref),path.name
+    if meta['signal']=='vendor':
+        sub,name=image('deltam')
+        yield coverage,sub,name,meta.get('subtraction_pld_s'),None,'deltaM'
+        yield coverage,flow['values'],'vendor_to_T1.nii.gz',meta.get('vendor_pld_s'),None,'vendor_CBF'
+        return
+    m0,_=image('M0_aligned')
+    for delay in meta['pld_s']:
+        sub,name=image('deltam_'+str(round(1000*delay))+'ms')
+        yield coverage,sub,name,delay,m0,'deltaM'
+    if not meta['calibrated']:
+        reliable=coverage&(image('reliable')[0]>.5)
+        yield reliable,flow['values'],'relative_to_T1.nii.gz',None,None,'conditional_relative'
+        if not meta['att_verified']:
+            yield reliable,transit['values'],'ATT_to_T1.nii.gz',None,None,'conditional_ATT'
+
+
 @torch.no_grad()
 def run(anat_dir,asl_dir,assets,*,conditional=True,signal='CBF',flow=None,flow_var=None,
-        att=None,att_var=None,valid_mask=None,flow_precision=None,att_precision=None):
+        att=None,att_var=None,valid_mask=None,flow_precision=None,att_precision=None,fit_meta=None):
     """Read T1-aligned ASL maps. Only a confirmed calibrated run writes numbered IDPs."""
     start=time.monotonic()
     anat,asl,assets=map(Path,(anat_dir,asl_dir,assets))
@@ -260,19 +283,26 @@ def run(anat_dir,asl_dir,assets,*,conditional=True,signal='CBF',flow=None,flow_v
         transit=signal_map('ATT',location(att,'ATT'),att_var,att_precision,ref)
         transit['good']&=f['good']
     names=lookup(assets)
+    att_verified=fit_meta['att_verified'] if fit_meta is not None else not conditional
+    signals=list(measured_signals(asl,ref,brain,fit_meta,f,transit)) if fit_meta is not None else []
+    descriptions=[]
     qc=dict(conditional=conditional,signal=signal,bip_commit=BIP_COMMIT,device=DEVICE,
             templates={},absent_templates=[],grid='T1, not original ASL sampling',
             thresholds={'GM':.7,'WM':.9,'warped_probability':.5,'minimum_grid_voxels':10},
             input_mask_voxels=int(mask.sum()),brain_mask_voxels=int(brain.sum()),
             valid_in_brain=int(valid.sum()),weighting='inverse variance' if signal!='vendor' else 'none',
             source_units=UNITS[signal],ATT_units='s' if transit is not None else None,
-            calibration_confirmed=not conditional,official_software_equivalence_verified=False)
+            calibration_confirmed=not conditional,att_verified=att_verified,
+            official_software_equivalence_verified=False)
     rows,values,idps=[],{},{}
     for i,(roi,description,available) in enumerate(atlas_masks(anat,assets,ref,names,qc)):
         tissue=gm if i<15 else wm if i<19 else brain
         region=tissue if roi is None else tissue&roi
+        if available:
+            for support,data,source,delay,m0,measure in signals:
+                descriptions.extend(signal_rows(names[i],region&support,data,source,delay,m0,measure))
         for j,(modality,data) in enumerate(((signal,f),('ATT',transit))):
-            index=str(ms.number(7)+i+25*j)
+            index=ms.key(7+i+25*j)
             name=ms.row(7+i+25*j)["fmrib_name"]
             region_name=ms.row(7+i)["fmrib_name"].split("_", 3)[-1]
             key=SOURCES[modality]+'_'+region_name
@@ -284,7 +314,7 @@ def run(anat_dir,asl_dir,assets,*,conditional=True,signal='CBF',flow=None,flow_v
                 row.update(summarize(data,valid,region))
                 if row.get('value') is not None:
                     values[key]=row['value']
-                    if not conditional:
+                    if not conditional or (j==1 and att_verified):
                         idps[index]=row['value']
                         row['formal_value']=row['value']
                     elif row['status']=='computed':
@@ -293,8 +323,18 @@ def run(anat_dir,asl_dir,assets,*,conditional=True,signal='CBF',flow=None,flow_v
     rows.sort(key=lambda row:row['field_id'])
     save_table(out/'regions.tsv',rows)
     save_json(out/'regional_values.json',values)
-    if not conditional:
-        save_json(out/'idps.json',idps)
+    if signals:
+        write_signals(asl/'asl_signal_regions.csv',descriptions)
+        qc.update(signal_rows=len(descriptions),signal_rows_available=sum(math.isfinite(r['Value']) for r in descriptions),
+                  signal_source='asl_signal_regions.csv',signal_mean='arithmetic, ratio computed voxelwise with M0 > 0',
+                  signal_mask='T1 ROI and registration support, reliable fits for conditional signals')
+    if not conditional or att_verified:
+        confirmed=asl/'confirmed'
+        confirmed.mkdir(exist_ok=True)
+        save_json(confirmed/'idps.json',idps)
+        if fit_meta is not None:
+            qc['idps_sha256']=digest(confirmed/'idps.json')
+            qc['fit_sha256']=digest(asl/'fit_qc.json')
     exploratory=[]
     for label,source,region in anatomy_checks(anat,ref,brain,gm,wm):
         for data in (f,transit):

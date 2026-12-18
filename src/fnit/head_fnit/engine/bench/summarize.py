@@ -28,7 +28,7 @@ def scalar(folder):
 def family(k,row,params):
     group=row['group']; v=int(k)
     if group in ['TBSS','AutoPtx']:return params[k]
-    if ms.number(105)<=v<=ms.number(120):return 'QSM_scanner'
+    if ms.number(105)<=v<=ms.number(120):return 'QSM_ppb'
     if ms.number(151)<=v<=ms.number(164) or v in [ms.number(121),ms.number(122)]:return 'T2star_ms'
     if group=='FreeSurfer':
         f=row['fmrib_name']
@@ -74,10 +74,15 @@ def compare(o,ref,dest):
         if ms.number(125)<=int(k)<=ms.number(135):
             basis='FNIT tissue volumes with skull scaling and the corresponding reference table entries'
         if ms.number(58)<=int(k)<=ms.number(75):basis='DSE, definition and quantiles may differ'
-        if ms.number(105)<=int(k)<=ms.number(120) and math.isfinite(b):
-            if not (ref/'gre_reg/csf_reference.json').is_file():raise ValueError('Reference CSF reference absent')
-            if math.isfinite(a) and (not qcsf or a!=qcsf['fields'][k]['after']):raise ValueError('Invalid FNIT QSM')
-            basis='Both CSF referenced in scanner units'
+        if ms.number(105)<=int(k)<=ms.number(120):
+            if math.isfinite(a) and (qcsf.get('Units')!='ppb' or a!=qcsf['fields'][k]['after']):
+                raise ValueError('Invalid FNIT QSM in ppb')
+            if math.isfinite(b):
+                record=ref/'gre_reg/csf_reference.json'
+                if not record.is_file():record=ref/'gre/qsm_reference.json'
+                if not record.is_file() or read(record).get('units')!='ppb':
+                    raise ValueError('Reference QSM requires verified CSF-referenced ppb values')
+                basis='CSF referenced in ppb'
         good=math.isfinite(a);ready=math.isfinite(b)
         group=row['group'];fam=family(k,row,params)
         v=int(k)
@@ -89,7 +94,7 @@ def compare(o,ref,dest):
             feature=row['fmrib_name'].lower()
             if 'thick' in feature:fam='thickness'
             elif 'area' in feature:fam='area'
-        unit='scanner units' if fam=='QSM_scanner' else 'ms' if fam=='T2star_ms' else row['units']
+        unit='ppb' if fam=='QSM_ppb' else 'ms' if fam=='T2star_ms' else row['units']
         count=groups[group];count['fields']+=1;count['fnit']+=int(good);count['reference']+=int(ready);count['paired']+=int(good and ready)
         status='paired' if good and ready else ('fnit_only' if good else 'reference_only' if ready else 'neither')
         if status=='paired':series[group,fam,unit].append((a,b))

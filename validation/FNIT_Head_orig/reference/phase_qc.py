@@ -105,7 +105,9 @@ def run(args):
     require((np.diff(te)>0).all() and np.allclose(te[2:]-te[:-2], .0057, atol=1e-7, rtol=0),
             "This audit expects six lag-two intervals of 5.7 ms")
     dp_file = supplemental / "scanner" / (prefix+"_DeltaP.nii.gz")
-    qs_file = supplemental / "scanner" / (prefix+"_QSM.nii.gz")
+    from gre_scanner import ppb_proof
+    ppb_proof(gre)
+    qs_file = gre / "QSM_vendor.nii.gz"
     delta, qsm = read(dp_file, ref), read(qs_file, ref)
     dp_meta = sidecar(dp_file)
     if "EchoTime" in dp_meta:
@@ -150,7 +152,8 @@ def run(args):
         limitations=["No absolute phase sign, units, filtering status or QSM validity established.",
                      "QSM values are not phase differences. Nonzero QSM support is a sensitivity subset only.",
                      "Large dispersion can reflect noise, not only wrapping. No automatic calibration is selected."],
-        coordinates="NIfTI-scaled stored values, no resampling or interpolation",
+        coordinates="NIfTI-scaled phase and DeltaP, QSM in ppb, no resampling or interpolation",
+        QSMUnits="ppb",
         acquisition=dict(echo_times_s=times, field_T=fields[0], delay_s=.0057,
                          pairs=[[i,i+2] for i in range(1,7)], delta_echo_time_s=dp_meta.get("EchoTime")),
         masks=dict(fit_voxels=int(fit.sum()), valid_voxels=len(voxels),

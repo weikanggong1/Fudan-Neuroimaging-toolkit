@@ -60,8 +60,9 @@ def compare(work,reference,out):
     if meta['signal']=='vendor':show.append(('scannerCBF','Scanner CBF image, stored units','magma'))
     else:
         s='conditional' if not meta['calibrated'] else 'verified'
+        att='verified' if meta.get('att_verified',meta['calibrated']) else 'conditional'
         show.extend([(s+meta['signal'],'Relative perfusion, signal/s' if s=='conditional' else 'CBF, mL/100g/min','inferno'),
-                     (s+'ATT',s+' ATT, s','viridis'),(s+'R2','R² on delay means','plasma'),(s+'Reliable','Strict fit mask','gray')])
+                     (att+'ATT',att+' ATT, s','viridis'),(s+'R2','R² on delay means','plasma'),(s+'Reliable','Strict fit mask','gray')])
     fig,axes=plt.subplots(len(show),1,figsize=(12,2.3*len(show)),layout='constrained',facecolor='#111923')
     for (k,label,cm),axis in zip(show,axes):
         v=data(series[k])

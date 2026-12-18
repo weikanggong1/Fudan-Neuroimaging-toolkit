@@ -1,5 +1,7 @@
 # FNIT_Head_orig 原软件对照入口
 
+联影原始数据先做 [DICOM、ASL 配对与校准核查](../../docs/head_asl/README.md) 和 [QSM 的 ppb 核验](../../docs/head_qsm/README.md)。两套流程从同一份 BIDS 及 supplemental 读取已核验的输入。未确认校准的 ASL 定量项保留 `nan`，独立信号统计见 `perf/asl_signal_regions.csv`。
+
 本入口将同一 BIDS 访视交给独立安装的原软件，归档通过后补充可计算的对照图，最后调用已安装的 `fnit.head_orig.FNIT_Head_orig` 输出统一目录和质控图册。原软件命令只在本验证工作流运行。
 
 ```text

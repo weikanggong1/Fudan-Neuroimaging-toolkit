@@ -11,6 +11,8 @@
 
 ## HEAD 多模态预处理
 
+[联影 ASL 的全目录核查及区域统计](head_asl/README.md) · [QSM 体素、单位和区域验证](head_qsm/README.md)
+
 [两次访视的配对结果及 TOF 对照](head_fnit/README.md#验证)。[TOF 单独对照 FNIT_Head_orig](head_fnit/MRA.md#验证)，分开报告独立配准和相同变换。
 
 [原软件参考流程与统一输出验证](head_orig/README.md#验证)。含 TOF 作者模型的实测对照、MNI 网格和质控图核验。

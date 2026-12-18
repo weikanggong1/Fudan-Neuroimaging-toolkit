@@ -98,6 +98,9 @@ def _check(out,tools=None):
         import numpy as np
         import nibabel as nb
         csf=json.loads((out/'gre_reg/csf_reference.json').read_text())
+        from gre_idp import csf_source
+        require(csf_source(out) is not None and summary.get('QSMUnits')=='ppb','Unverified QSM units')
+        checks['QSMUnits']='ppb'
         off=float(csf['reference_value'])
         checks['CSF_offset']=off
         src=nb.load(out/'gre/QSM_vendor.nii.gz')

@@ -36,19 +36,22 @@ def run(session,out,assets,stage):
     transform=None
     files=[];plans={}
     mapped_mask=None
-    def emit(label,source,method='trilinear',*,pre=None,make=None,desc='',discrete=False,inputs=()):
+    def emit(label,source,method='trilinear',*,pre=None,make=None,desc='',discrete=False,inputs=(),qsm=None):
         source=Path(source)
         if not source.is_file():raise FileNotFoundError(source)
         im=nb.load(source)
         stem=f'{prefix}_space-MNI152_res-{mm}_{label}'
         path=dest/(stem+'.nii.gz');side=dest/(stem+'.json')
         key=[digest(Path(__file__)),method,capture(refpath),capture(source),*[capture(t) for t in inputs]]
+        if qsm is not None:key.append(qsm)
         if transform:key.append(capture(transform))
         if mapped_mask is not None:key.append(capture(brain_path))
         if pre is not None:key.append(np.asarray(pre).tolist())
         if path.exists() and side.exists():
             previous=read(side)
-            if previous.get('binding')==key and previous['sha256']==digest(path):
+            current=(qsm is None or (previous.get('Units')=='ppb' and previous.get('QSMProvenance')==qsm['QSMProvenance']
+                                      and previous.get('ImageSHA256')==previous.get('sha256')))
+            if current and previous.get('binding')==key and previous['sha256']==digest(path):
                 files.append(previous['row']);return
         if make is not None:
             data=make(im)
@@ -97,8 +100,12 @@ def run(session,out,assets,stage):
                  voxel_count_nonzero=nonzero,interpolation=method,source=str(source.relative_to(out)),
                  file=str(path.relative_to(out)),sha256=digest(tmp))
         tmp.replace(path)
-        write(side,dict(row=row,binding=key,sha256=row['sha256'],template=refpath.name,affine=ref.affine.tolist(),
-                        axes='LAS',description=desc,zooms=[float(v) for v in saved.header.get_zooms()]))
+        details=dict(row=row,binding=key,sha256=row['sha256'],template=refpath.name,affine=ref.affine.tolist(),
+                     axes='LAS',description=desc,zooms=[float(v) for v in saved.header.get_zooms()])
+        if qsm is not None:
+            from qsm_units import metadata
+            details.update(metadata(path,qsm['QSMProvenance']))
+        write(side,details)
         files.append(row)
         print(stage,label,row['shape'],nonzero,flush=True)
         return path
@@ -172,8 +179,13 @@ def run(session,out,assets,stage):
             if k.endswith('vendor') and not p.is_file():continue
             quantitative=k in ('T2star_ms','R2star_Hz','fit_r_squared','fit_rmse','S0')
             mapped_mask=fit if quantitative else coverage
-            emit(name,p,pre=np.loadtxt(mat),inputs=[mat,fit_path],
-                 desc={'T2star_ms':'ms','R2star_Hz':'1/s','QSM_vendor':'Scanner scale. Not referenced to CSF. Not calibrated in ppb.'}.get(k,k))
+            qsm=None
+            if k=='QSM_vendor':
+                from qsm_units import checked
+                qsm=checked(p)
+                check(qsm['QSMProvenance']==read(folder/'regions_qc.json').get('QSMProvenance'),'Stale GRE QSM source')
+            emit(name,p,pre=np.loadtxt(mat),inputs=[mat,fit_path],qsm=qsm,
+                 desc={'T2star_ms':'ms','R2star_Hz':'1/s','QSM_vendor':'QSM in ppb before CSF referencing.'}.get(k,k))
     elif stage in ('dwi','tracts'):
         folder=out/'dwi'
         sources=read(folder/'model_sources.json')
@@ -246,6 +258,9 @@ def index(out):
     for r in rows:
         path=out/r['file']
         if not path.is_file() or digest(path)!=r['sha256']:raise ValueError('Changed volume '+str(path))
+        if r['label'] in ('desc-scanner_QSM','desc-CSFreferenced_QSM'):
+            from qsm_units import checked
+            checked(path,'CSF' if r['group']=='qsm' else 'vendor')
         tab.writerow(r)
     write(d/'voxel_files.tsv',buf.getvalue())
     print('verified mapped files',len(rows))

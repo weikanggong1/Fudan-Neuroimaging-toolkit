@@ -127,20 +127,36 @@ def main():
     protocol=tools/'head_protocols'/(sub+'_'+ses+'_aslmodel.json')
     if 'asl' in want:
         import asl
+        from fnit.head_asl import bind, signals
         acq=asl.discover(data,extras)
         if not acq:fail('No usable perfusion input')
+        audit=asl.audit_input(data,extras,acq)
         if acq['mode']=='pairs':
             n=nb.load(acq['image'])
             rows,_,_=asl.pairing(acq['context'],asl.js(asl.side(acq['image'])),n.shape[3])
             print('ASL',len(rows),'differences; PLD (s)',sorted(set(r[0] for r in rows)))
         else:print('ASL scanner subtraction and M0 only')
         if protocol.exists() and asl.js(protocol).get('SourceSHA256')!=asl.sha(acq['image']):fail('ASL protocol mismatch')
-    if 'gre_reg' in want and any((extras/'scanner').glob('*_QSM.nii.gz')):
+    qsm_file=None
+    if 'gre' in want and any((extras/'scanner').glob('*_QSM.nii.gz')):
+        from fnit.head_qsm import units
+        qsm_files=list((extras/'scanner').glob('*_QSM.nii.gz'))
+        if len(qsm_files)!=1:fail('Expected one QSM reconstruction')
+        qsm_file=qsm_files[0]
+        if not qsm_file.name.startswith(sub+'_'+ses+'_'):fail('QSM subject or visit mismatch')
+        qsm_values,qsm_meta=units.load_ppb(qsm_file)
+        del qsm_values
+        print('QSM',qsm_meta['SourceUnits'],'to ppb. Factor',qsm_meta['ScaleToPPB'])
+    if 'gre_reg' in want and qsm_file:
         from qsm_templates import verify
         verify(tools/'idp/qsm')
         if not shutil.which('make_bianca_mask'):fail('Missing FSL make_bianca_mask')
     if 'gre' in want:
         _,ref,rr=discover(data);print('MEGRE:',ref.shape,[round(z['TE_s']*1000,4) for z in rr],'ms')
+        if qsm_file:
+            image=nb.load(qsm_file)
+            if image.shape!=ref.shape or not np.allclose(image.affine,ref.affine,rtol=0,atol=.001):
+                fail('QSM geometry mismatch')
     if 'dwi' in want:
         emit('DWI',one(data/'dwi',f'*_acq-{label}_dwi.nii.gz'));emit('REV',one(data/'fmap',f'*_acq-{label}_dir-*_epi.nii.gz'))
         im,rev,b,v,shell,*_=load_inputs()
@@ -213,14 +229,20 @@ def main():
     owner.write_text(json.dumps(dict(host=os.uname().nodename,pid=os.getpid(),time=dt())))
     descr=root/'dataset_description.json'
     if not descr.exists():
-        desc={'Name':'HEAD MRI processing','DatasetType':'derivative','BIDSVersion':'1.11.1','GeneratedBy':[{'Name':'headpipe','Version':'3.3'}]}
+        desc={'Name':'HEAD MRI processing','DatasetType':'derivative','BIDSVersion':'1.11.1','GeneratedBy':[{'Name':'headpipe','Version':'3.4'}]}
         try:
             with descr.open('x') as f:json.dump(desc,f,indent=2)
         except FileExistsError:pass
     sig={'t1_fnirt_mm':a.t1_fnirt_mm,'gradient_frame':a.gradient_frame,'bids':str(bids),'session':str(data),'anat_mm':a.anat_mm,'sdc':a.sdc,'surface_reg':a.surface_reg,
          'FSL':str(fsl),'FreeSurfer':str(fs),'tools':str(tools),'code':{f.name:sha(f) for f in here.iterdir() if f.suffix in ('.py','.sh')},
          'supplemental':str(extras),'inputs':{str(f.relative_to(data)):[f.stat().st_size,f.stat().st_mtime_ns] for f in data.rglob('*') if f.is_file()}}
-    if 'asl' in want:sig['asl_protocol']=sha(protocol) if protocol.is_file() else None
+    if 'asl' in want:
+        sig['asl_protocol']=sha(protocol) if protocol.is_file() else None
+        sig['asl_dicom']=sha(extras/'asl_dicom.json') if audit is not None else None
+        sig['asl_readers']=[sha(bind.__file__),sha(signals.__file__)]
+    if qsm_file:
+        sig['qsm']={'image':qsm_meta['SourceSHA256'],'sidecar':qsm_meta['SourceSidecarSHA256'],
+                    'unit_reader':sha(units.__file__)}
     spec=meta/(stage+'.binding.json')
     if spec.exists() and js(spec)!=sig:fail('Inputs, code or setup changed. Select a separate --out.')
     if not spec.exists():spec.write_text(json.dumps(sig,indent=2)+'\n')
@@ -238,6 +260,8 @@ def main():
                 validate_mra_native(out, js(receipt))
             required(resolve(out,checks[step])); print('Already finished:',step);continue
         options=dict(os.environ)
+        if step in ('asl','asl_reg'):
+            options['PYTHONPATH']=str(Path(bind.__file__).resolve().parents[2])
         if step in ['anat','bianca','freesurfer']:
             cmd=['bash',here/'anatomy.sh',step]
         elif step in ['dwi','noddi','bedpost','tbss','autoptx']:
@@ -250,6 +274,8 @@ def main():
             cmd=[sys.executable,here/'mra.py','--session',data,'--out',out/'mra',
                  '--tools',tools,'--threads',str(min(8,a.threads))]
         elif step=='gre':
+            if qsm_file:
+                options['PYTHONPATH']=str(Path(units.__file__).resolve().parents[2])
             cmd=[sys.executable,here/'susceptibility.py','--session',data,'--out',out/'gre']
             if extras.is_dir():cmd+=['--supplemental',extras]
         elif step=='gre_reg':cmd=['bash',here/'gre_register.sh']

@@ -346,13 +346,17 @@ def _calibrated(calibration,path,m0,meta):
     _need(meta.get('ArterialSpinLabelingType') in (None,'',method),'ASL 标记类型与标定记录冲突')
     _need(meta.get('BackgroundSuppression') is None or meta['BackgroundSuppression'] is bs,
           'ASL 背景抑制与标定记录冲突')
-    for key in ('blood_t1_s','efficiency','partition_ml_g','m0_scale'):
+    scope=c.get('scope','CBF+ATT')
+    _need(scope in ('CBF+ATT','ATT'),'ASL 标定范围仅支持 CBF+ATT 或 ATT')
+    keys=('blood_t1_s',) if scope=='ATT' else ('blood_t1_s','efficiency','partition_ml_g','m0_scale')
+    for key in keys:
         x=_number(c.get(key),key)
         _need(x>0 and (key!='efficiency' or x<=1) and (key!='blood_t1_s' or x<10),
               f'无效的 ASL 标定参数 {key}')
     _need(c.get('source_sha256')==_sha(path) and c.get('m0_sha256')==_sha(m0),
           'ASL 标定记录与所选原图或 M0 摘要不一致')
     meta.update(ArterialSpinLabelingType=method,BackgroundSuppression=bs)
+    return c
 
 
 def _asl(session,metadata,calibration):

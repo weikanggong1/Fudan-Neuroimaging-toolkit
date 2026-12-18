@@ -152,29 +152,45 @@ def generate(out,tools,stage,w):
         w.image('BIANCA',nii(out/'bianca','bianca_probability'),warp,kind='fraction',unit='fraction')
     elif stage=='gre_reg':
         reg=out/'gre_reg';g=out/'gre';pre=reg/'gre_to_t1.mat'
+        if nii(g,'QSM_vendor').exists():
+            from gre_scanner import ppb_proof
+            proof=ppb_proof(g)
+            rec=json.loads((reg/'csf_reference.json').read_text())
+            if (rec.get('units')!='ppb' or rec.get('physical_units_confirmed') is not True
+                    or rec['source_sha256'].get('QSM_vendor.json')!=sha(g/'QSM_vendor.json')
+                    or rec['source_sha256'].get('QSM_vendor.nii.gz')!=proof['OutputSHA256']):
+                raise ValueError('QSM units or reference changed before MNI export')
         # Map each native GRE image once. Never resample wrapped phase.
         m=w.image('GREcoverage',nii(reg,'mask_from_T1'),warp,pre,kind='mask')
         w.mask=np.asanyarray(nb.load(m).dataobj)>0
         valid=w.image('T2starFit',nii(reg,'valid_brain'),warp,pre,kind='mask')
         for label,name,unit in [('MagnitudeEcho1','magnitude_echo1','a.u.'),('MagnitudeRMS','magnitude_rms','a.u.'),
-                                ('SWI','SWI_vendor','a.u.'),('QSMvendor','QSM_vendor','scanner units')]:
+                                ('SWI','SWI_vendor','a.u.'),('QSMvendor','QSM_vendor','ppb')]:
             p=nii(g,name)
             if p.is_file():
-                note='Uncalibrated vendor reconstruction. Not CSF referenced or converted to ppb.' if label=='QSMvendor' else 'Scanner-space GRE source mapped into MNI'
-                w.image(label,p,warp,pre,unit=unit,note=note)
+                note='Scanner reconstruction in ppb before CSF referencing.' if label=='QSMvendor' else 'Scanner-space GRE source mapped into MNI'
+                f=w.image(label,p,warp,pre,unit=unit,note=note)
+                if label=='QSMvendor':
+                    side=f.with_name(f.name[:-7]+'.json')
+                    meta=json.loads(side.read_text())
+                    meta.update(PhysicalUnitsConfirmed=True,SignConfirmed=False,SignInverted=False,
+                                UnitSource=proof['UnitSource'],CSFReferenced=False,ImageSHA256=w.rows[-1]['sha256'])
+                    dump(side,meta)
         if nii(g,'QSM_vendor').exists():
             from finish_mni import resolve
-            rec=json.loads((reg/'csf_reference.json').read_text())
             info['csf_reference']=rec
             w.mask=None
             for key,label,kind in [('QSMcsfCoverage','QSMcoverage','mask'),('QSMcsf','QSM','continuous')]:
                 p=resolve(out,'gre_reg/'+key+'_to_MNI1.nii.gz')
                 if sha(p)!=rec['output_sha256'][p.name]:raise ValueError('Unverified QSM map')
-                note='Ventricular CSF reference. Vendor units and sign unverified. Native-to-MNI transform with '+('nearest-neighbour sampling.' if kind=='mask' else 'spline interpolation.')
-                f=w.image(label,p,kind=kind,unit='binary' if kind=='mask' else 'scanner units',note=note)
+                note='Ventricular CSF reference in ppb. Original sign retained. Native-to-MNI transform with '+('nearest-neighbour sampling.' if kind=='mask' else 'spline interpolation.')
+                f=w.image(label,p,kind=kind,unit='binary' if kind=='mask' else 'ppb',note=note)
                 side=f.with_name(f.name[:-7]+'.json')
                 meta=json.loads(side.read_text())
-                meta.update(CSFReferenceValue=rec['reference_value'],PhysicalUnitsConfirmed=False,SignConfirmed=False)
+                meta.update(CSFReferenceValue=rec['reference_value'],CSFReferenceUnits='ppb')
+                if kind!='mask':
+                    meta.update(PhysicalUnitsConfirmed=True,SignConfirmed=False,SignInverted=False,
+                                UnitSource=proof['UnitSource'],CSFReferenced=True,ImageSHA256=w.rows[-1]['sha256'])
                 dump(side,meta)
         w.mask=np.asanyarray(nb.load(valid).dataobj)>0
         for label,name,unit in [('R2star','R2star_Hz','1/s'),('T2star','T2star_ms','ms'),('FitR2','fit_r_squared','unitless')]:

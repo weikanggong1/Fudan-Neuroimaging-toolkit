@@ -270,6 +270,9 @@ def register(out):
         qa['valid_mask_sha256']=sha(nii(reg,'valid_brain'))
         qa['pass']=True
         save_json(reg/'qc.json',qa)
+    if os.environ.get('TOOLS'):
+        from asl_idp import signal_regions
+        print(json.dumps(signal_regions(out,os.environ['TOOLS'],reg),allow_nan=False))
     print(json.dumps(dict(chosen=chosen,selected=best,warnings=qa['warnings']),allow_nan=False))
 
 

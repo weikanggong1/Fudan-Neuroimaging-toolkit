@@ -52,6 +52,11 @@ def verify(out,stages,archive=None):
         js=p.with_name(p.name[:-7]+'.json')
         if digest(p)!=r['sha256']:raise ValueError('SHA256 '+p.name)
         meta=json.loads(js.read_text())
+        if r['label'] in ('QSMvendor','QSM'):
+            if (r.get('units')!='ppb' or meta.get('Units')!='ppb' or meta.get('PhysicalUnitsConfirmed') is not True
+                    or meta.get('ImageSHA256')!=r['sha256'] or meta.get('SignInverted') is not False
+                    or meta.get('CSFReferenced')!=(r['label']=='QSM')):
+                raise ValueError('QSM MNI unit or image hash mismatch '+p.name)
         im=nb.load(p)
         mm=int(r['resolution_mm'])
         affine=np.diag([-float(mm),float(mm),float(mm),1.]);affine[:3,3]=[90,-126,-72]

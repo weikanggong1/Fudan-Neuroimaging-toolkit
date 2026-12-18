@@ -104,17 +104,34 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
         if not(0<tes[0]<tes[-1]<1 and np.all(np.diff(tes)>0)):raise ValueError('EchoTime out of order')
         if any(geometry(p).shape!=template.shape or not np.allclose(geometry(p).affine,template.affine,atol=.001) for p in mags):raise ValueError('MEGRE grids')
         for i,p in enumerate(mags,1):add('anat',f'echo-{i}_part-mag_MEGRE.nii.gz',p,meta(p))
-        for suffix in ('SWIcombined','QSM'):
-            scanned=list(images(sup/'scanner',suffix,subject,ses if not flat or sup.name!=visit else visit))
-            if len(scanned)==1:
-                obj=geometry(scanned[0])
-                if obj.shape==template.shape and np.allclose(obj.affine,template.affine,atol=.001):
-                    add('supp/scanner',suffix+'.nii.gz',scanned[0],meta(scanned[0]));continue
-            skipped[suffix]='No unique aligned vendor map'
+        scanner_visit=ses if not flat or sup.name!=visit else visit
+        scanned=list(images(sup/'scanner','SWIcombined',subject,scanner_visit))
+        obj=geometry(scanned[0]) if len(scanned)==1 else None
+        if obj is not None and obj.shape==template.shape and np.allclose(obj.affine,template.affine,atol=.001):
+            add('supp/scanner','SWIcombined.nii.gz',scanned[0],meta(scanned[0]))
+        else:
+            skipped['SWIcombined']='No unique aligned vendor map'
     except (ValueError,TypeError,KeyError,OSError,nb.filebasedimages.ImageFileError) as exc:
         skipped['gre']=str(exc)
         for k in list(items):
             if '_MEGRE.' in k or k.startswith('supp/scanner/'):items.pop(k)
+    # A present QSM with unverifiable units must fail preflight, not silently
+    # turn into a missing MEGRE acquisition via the optional-scan catch above.
+    if 'gre' not in skipped:
+        from qsm_units import source
+        qsm = list(images(sup/'scanner','QSM',subject,scanner_visit))
+        if not qsm:
+            skipped['QSM']='No vendor QSM'
+        elif len(qsm)>1:
+            raise ValueError('Multiple vendor QSM images for one visit')
+        else:
+            path=qsm[0]
+            obj=geometry(path)
+            if obj.shape!=template.shape or not np.allclose(obj.affine,template.affine,atol=.001):
+                raise ValueError('QSM and MEGRE grids differ')
+            notes['QSM']=source(path)[1]
+            # Preserve the original compression and byte hash in the staged view.
+            add('supp/scanner','QSM.nii.gz' if path.name.endswith('.gz') else 'QSM.nii',path,meta(path))
     diffusion=choose_dwi(src,meta,picks.get('dwi'))
     if 'image' in diffusion:
         image=diffusion['image'];reverse=diffusion['reverse'];acq='acq-'+diffusion['profile']
@@ -234,5 +251,13 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
               ready=notes,skipped=skipped,source_files={k:str(v[0]) for k,v in items.items()},
               t1=t1,dwi=diffusion.get('profile'),func='bold' not in skipped and 'sdc' not in skipped and t1,
               asl='asl' in notes,gre='gre' not in skipped)
+    if plan['asl'] and (sup/'asl_dicom.json').is_file():
+        from fnit.head_asl.bind import verify_audit
+        audit=verify_audit(sup,src)
+        # Retain the link to the original record when staging a renamed subset.
+        hashes={Path(name).name:audit['images_sha256'][p.name] for name,(p,_) in items.items()
+                if p.name in audit['images_sha256']}
+        plan['asl_audit']=dict(audit,images_sha256=hashes,
+                               source_audit_sha256=hashlib.sha256((sup/'asl_dicom.json').read_bytes()).hexdigest())
     return plan,items
 
