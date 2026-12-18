@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from fnit.applywarp import TorchApplyWarp
 from fnit.convertwarp import convertwarp
-from fnit.invwarp import invwarp
+from t1_inverse import invert_t1
 from fnit.fnirt.standalone import run_fnirt
 from fnit.fnirt.registration import T1FNIRTConfig
 from fnit._world_resampling import resample_world_image
@@ -126,17 +126,23 @@ def fit_t1(image,affine,out,assets,*,verified=None):
     pull=result.pull_transform
     nb.save(pull,path("T1_to_MNI_pullras"))
     save_bold_pull(pull,assets,path("T1_to_MNI_pullras_2mm"))
-    jac=arr(result.nonlinear_jacobian)[arr(weights)>.5]
-    ensure(jac.isfinite().all(),"Nonfinite Jacobian inside 1 mm mask")
-    qc.update(jac_mse=float((jac.double()-1).square().mean()),
+    # The scalar cost uses the standard mask. The topology check uses the
+    # Oxford extraction mask, which includes some additional edge voxels.
+    values=arr(result.nonlinear_jacobian)
+    jac=values[arr(extract)>.5]
+    standard=values[arr(weights)>.5]
+    ensure(jac.isfinite().all() and standard.isfinite().all(),"Nonfinite Jacobian inside 1 mm mask")
+    ensure((jac>0).all(),"Nonpositive T1 Jacobian within MNI brain")
+    qc.update(jac_mse=float((standard.double()-1).square().mean()),
               jac_min=float(jac.min()),jac_max=float(jac.max()),jac_nonpositive=int((jac<=0).sum()),
-              fnirt=result.qc)
+              jac_qc_voxels=jac.numel(),jac_mse_voxels=standard.numel(),fnirt=result.qc)
+    del values,standard
     del result,jac
     mark("fnirt")
     forward=convertwarp(full,path("T1_to_MNI_coeff"),device=DEVICE,output_convention="relative")
     forward.save(path("T1_to_MNI_warp"))
     mark("convertwarp")
-    inverse=invwarp(image,forward.image,device=DEVICE,warp_convention="relative",output_convention="relative")
+    inverse=invert_t1(image,forward.image,affine,extract,device=DEVICE)
     inverse.save(path("MNI_to_T1_warp"))
     qc["inverse_warp"]=inverse.qc
     native=TorchApplyWarp(device=DEVICE)(extract,image,warp=inverse.image,warp_convention="relative",

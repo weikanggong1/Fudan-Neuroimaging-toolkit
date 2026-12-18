@@ -11,8 +11,8 @@ from fnit.fast import TorchFAST
 from fnit.flirt.standalone import run_flirt
 from t1_fit import templates, fit_t1, spline
 from fnit.applywarp import TorchApplyWarp
-from fnit.synthstrip import SynthStrip
 from fnit.synthseg_parc.postprocess import largest_connected_component as largest
+from t1_affine import to_iso as t1_to_iso, initialize
 
 dev = "cuda:0"
 def get_tensor(im):
@@ -65,26 +65,6 @@ def to_iso(path,out):
         ijk=u[...,None]*m[:3,0]+v[...,None]*m[:3,1]+w[...,None]*m[:3,2]+m[:3,3]
         dst[start:start+12]=F.grid_sample(x[None,None],(ijk*scale-1).flip(-1)[None],mode='bilinear',padding_mode='border',align_corners=True)[0,0]
     return put(dst.clamp_min_(0),nb.Nifti1Image(np.empty((1,1,1),'u1'),target),out)
-def synthstrip(im,assets):
-    # FNIT model, CUDA-only LIA padding, intensity normalization and components.
-    if nb.aff2axcodes(im.affine)!=('R','A','S'):raise ValueError('expected RAS 1 mm')
-    x=get_tensor(im).permute(0,2,1).flip((0,1))
-    shape=[int(max(192,((n+63)//64)*64)) for n in x.shape]
-    if max(shape)>320:raise ValueError("Check T1 coverage before SynthStrip")
-    roi=tuple(slice((s-n)//2,(s-n)//2+n) for s,n in zip(shape,x.shape))
-    val=x.new_zeros(shape);val[roi]=x;val-=val.min()
-    high=val.flatten().kthvalue(int(.99*val.numel())).values
-    if high<=0:raise ValueError("Empty anatomical image")
-    val.div_(high).clamp_(0,1)
-    model=SynthStrip(weights=assets/'synthstrip.1.pt',device=dev,configure_precision=False).model
-    if not next(model.parameters()).is_cuda:raise RuntimeError("SynthStrip model not on CUDA")
-    # Respect the FNIT FP32 cuDNN policy for this network.
-    with torch.inference_mode(),torch.backends.cudnn.flags(enabled=True,allow_tf32=False,deterministic=True):
-        pred=model(val[None,None])[0,0][roi]
-        seed=largest((pred<1).flip((0,1)).permute(0,2,1).contiguous())
-        outside=largest(F.pad(~seed,(1,1,1,1,1,1),value=True))
-        mask=~outside[1:-1,1:-1,1:-1]
-    return mask
 def clean():
     gc.collect();torch.cuda.empty_cache()
 
@@ -102,7 +82,7 @@ def noise_scores(raw,segmentation):
             if contrast>0:idps[ms.key(852)]=sd/contrast
     return idps
 
-def core(session,out,assets):
+def core(session,out,assets,*,t1_only=False):
     start=time.monotonic();qc={'GDC':False,'device':dev,'steps':{},'working_mm':1}
     def mark(key):
         torch.cuda.synchronize()
@@ -110,18 +90,11 @@ def core(session,out,assets):
         qc['steps'][key]={'elapsed_s':when-start,'peak_GB':torch.cuda.max_memory_allocated()/1e9}
         print(key, qc['steps'][key],flush=True);dump(out/'progress.json',qc)
     def path(k):return out/(k+'.nii.gz')
-    T=to_iso(single(session,'*_acq-wholebrain_T1w.nii.gz'),path('T1_iso'))
+    T=t1_to_iso(single(session,'*_acq-wholebrain_T1w.nii.gz'),path('T1_iso'),device=dev)
     mark('grid')
-    initial=synthstrip(T,assets)
-    bet=put(get_tensor(T)*initial,T,path('T1_initial_brain'))
-    put(initial.byte(),T,path('T1_initial_mask'));clean();mark('synthstrip')
     checked=templates(assets)
     M,Mb,_,_,_=checked
-    reg=run_flirt(bet,Mb,device=dev,dof=12,cost='corratio',execution='cuda_fast',
-                  omat=out/'T1_to_MNI_linear.mat',output=path('T1_brain_linear'),memory_budget_gb=10,overwrite=True)
-    qc['T1_linear']=reg.qc
-    linear=reg.matrix.copy()
-    del reg
+    initial,linear,qc['T1_linear']=initialize(T,Mb,checked[3],out,device=dev)
     clean();mark('flirt')
     forward,inv,mask,pull,fit=fit_t1(T,linear,out,assets,verified=checked)
     qc['FNIRT_mask_dilated']=True
@@ -155,6 +128,10 @@ def core(session,out,assets):
     qc['PVE_mm3']={key:float(vol.double().sum()) for key,vol in [('CSF',get_tensor(result.pve_csf)),('GM',gm),('WM',wm)]}
     idps.update(noise_scores(raw,segmentation))
     dump(out/'idps.json',idps);clean();mark('fast')
+    if t1_only:
+        qc.update(n_fields=len(idps),scope='T1 through FAST')
+        dump(out/'qc.json',qc)
+        return
     for k in ('FLAIR','T2w'):
         if not any((session/'anat').glob('*_'+k+'.nii.gz')):
             qc[k+'_status']='not acquired';continue
@@ -205,7 +182,7 @@ def core(session,out,assets):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     for key in ('session','out','assets'):parser.add_argument('--'+key,required=True,type=Path)
-    parser.add_argument('--stage',choices=['core','extended','mesh','alignment'],default='core')
+    parser.add_argument('--stage',choices=['t1','core','extended','mesh','alignment'],default='core')
     a=parser.parse_args()
     if not torch.cuda.is_available():raise RuntimeError('FNIT HEAD requires CUDA')
     torch.cuda.set_device(0)
@@ -213,7 +190,7 @@ if __name__=='__main__':
     torch.backends.cuda.matmul.allow_tf32=True;torch.backends.cudnn.allow_tf32=True
     torch.set_num_threads(2)
     a.out.mkdir(parents=True,exist_ok=True)
-    if a.stage=='core':core(a.session,a.out,a.assets)
+    if a.stage in ('core','t1'):core(a.session,a.out,a.assets,t1_only=a.stage=='t1')
     else:
         from anat_extended import extended,mesh,alignment
         if a.stage=='mesh':

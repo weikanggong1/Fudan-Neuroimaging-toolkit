@@ -1,5 +1,7 @@
 # 三维 TOF 血管成像
 
+本版更换 T1 初始配准和逆场算法。使用新 T1 的测量及可选边界对照见[最新逐步骤复核](T1_VERIFICATION.md)。下文的整例数字对应旧 T1 输入，用于复现 v13。
+
 `FNIT_Head_fnit` 和 `FNIT_Head_orig` 使用相同的 VesselBoost 检查点与候选定义。前者通过 FNIT 的 PyTorch 配准、卷积和连通域算子生成结果，Lee 细化使用 Numba 有序扫描。后者为独立参照。两者各自使用本流程的 T1、脑掩膜及位移场，生产过程不读取对方的图像或变换。
 
 ```mermaid

@@ -24,7 +24,8 @@ def bet_limits(image):
     return lo,hi
 
 
-def initial_shape(image,voxel):
+def initial_shape(image,voxel,*,centre=None):
+    """Build the initial surface, optionally around an updated voxel centre."""
     lo,hi=bet_limits(image)
     ensure(hi>lo,"Empty intensity range")
     threshold=lo+.1*(hi-lo)
@@ -32,15 +33,18 @@ def initial_shape(image,voxel):
     dx,dy,dz=voxel.tolist()
     r=(.75*int(bright.sum())*dx*dy*dz/math.pi)**(1/3)
     ensure(r>0 and min(np.asarray(image.shape)*np.asarray(voxel.tolist()))>r,"Required whole-brain field of view")
-    w=torch.where(bright,image.double().clamp(max=hi)-lo,0.)
     axes=[torch.arange(n,device=image.device,dtype=torch.float64) for n in image.shape]
-    # FLIRT already provides a serial accumulation routine for scalar COGs.
-    # Preserve x-fastest summation at the four reductions that seed BET.
-    nonzero=bright.permute(2,1,0).nonzero().flip(-1)
-    weights=w[tuple(nonzero.T)]
-    total=_serial_float64_sum(weights.cpu().numpy())
-    centre=w.new_tensor([_serial_float64_sum((weights*v*step).cpu().numpy())/total
-                         for v,step in zip(nonzero.T,voxel)])
+    if centre is None:
+        w=torch.where(bright,image.double().clamp(max=hi)-lo,0.)
+        # FLIRT already provides a serial accumulation routine for scalar COGs.
+        # Preserve x-fastest summation at the four reductions that seed BET.
+        nonzero=bright.permute(2,1,0).nonzero().flip(-1)
+        weights=w[tuple(nonzero.T)]
+        total=_serial_float64_sum(weights.cpu().numpy())
+        centre=w.new_tensor([_serial_float64_sum((weights*v*step).cpu().numpy())/total
+                             for v,step in zip(nonzero.T,voxel)])
+    else:
+        centre=centre*voxel
     xx,yy,zz=[(x*voxel[k]-centre[k]).square() for k,x in enumerate(axes)]
     region=(xx[:,None,None]+yy[None,:,None]+zz[None,None,:])<r*r
     pool=image[region&(image>lo)&(image<hi)]
@@ -51,8 +55,8 @@ def initial_shape(image,voxel):
     return centre+(.5*r)*((points+centre)-centre),faces,rings,meta
 
 
-def evolve(image,p0,faces,rings,meta,voxel):
-    """Synchronous surface updates, plus higher-curvature retries on folding."""
+def evolve(image,p0,faces,rings,meta,voxel,*,fraction=.30,curvature_tanh=torch.tanh):
+    """Synchronous surface updates with optional T1 curvature rounding."""
     lo=meta["robust_min"]
     inner=meta["inner_median"]
     threshold=meta["threshold"]
@@ -74,7 +78,7 @@ def evolve(image,p0,faces,rings,meta,voxel):
         depth=dot(direction,mean)
         projection=depth[:,None]*direction
         curvature=2*dot(projection,direction).abs()/edge.square()
-        bend=.5*(1+torch.tanh(gain*(curvature-pivot)))
+        bend=.5*(1+curvature_tanh(gain*(curvature-pivot)))
         bend=torch.where(depth>0,(bend*inside_factor).clamp_max(1.),bend)
         first=(p-direction)/voxel+.5
         increment=direction/voxel
@@ -87,7 +91,7 @@ def evolve(image,p0,faces,rings,meta,voxel):
         floor=sample.amin(1).clamp(max=inner).clamp_min(lo)
         ceiling=sample[:,:2].amax(1).clamp_min(threshold).clamp_max(inner)
         contrast=ceiling-lo
-        cutoff=contrast*(.30**.275)+lo
+        cutoff=contrast*(fraction**.275)+lo
         force=2*(floor-cutoff)/torch.where(contrast>0,contrast,1.)
         regular=.5*(mean-projection)+bend[:,None]*projection
         update=torch.where(valid,force,0.)*(.05*edge)

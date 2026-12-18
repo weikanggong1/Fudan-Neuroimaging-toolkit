@@ -1116,6 +1116,7 @@ def _isotropic_resample(data, voxel_sizes, scale):
 
 class _DefaultFLIRTEngine:
     _cuda = False
+    _limit = math.pi / 2
 
     def __init__(
         self,
@@ -1491,8 +1492,8 @@ class _DefaultFLIRTEngine:
         if not self.angular_search:
             coarse = fine = np.array([0.0])
         else:
-            coarse = self._angles(delta=math.pi / 3)
-            fine = self._angles(delta=math.pi / 10)
+            coarse = self._angles(-self._limit, self._limit, delta=math.pi / 3)
+            fine = self._angles(-self._limit, self._limit, delta=math.pi / 10)
         shape = (len(coarse),) * 3
         tx = np.zeros(shape, dtype=np.float32)
         ty = np.zeros(shape, dtype=np.float32)
@@ -1637,7 +1638,7 @@ class _DefaultFLIRTEngine:
         return self._optimize(candidates, dof, maximum_iterations, np.zeros(12))
 
     def _schedule_perturbations(self):
-        fine = (self._angles(delta=math.pi / 10) if self.angular_search
+        fine = (self._angles(-self._limit, self._limit, delta=math.pi / 10) if self.angular_search
                 else np.array([0.0]))
         angle = float(np.float32(
             0.5 * (float(fine[1]) - float(fine[0])) if len(fine) > 1
@@ -1903,10 +1904,14 @@ class TorchFLIRT:
 
     def __init__(
         self, device=None, *, angular_search=True, dof=12, cost="corratio",
+        search_limit_deg=90.0,
         execution="auto", candidate_batch_size=128, memory_budget_gb=20.0,
     ):
         if (dof, cost) not in ((12, "corratio"), (6, "corratio"), (6, "normmi")):
             raise ValueError("supported FLIRT profiles are 12/corratio, 6/corratio and 6/normmi")
+        if not math.isfinite(search_limit_deg) or not 0 < search_limit_deg <= 180:
+            raise ValueError("search_limit_deg must be finite and in (0, 180]")
+        self.search_limit_deg = float(search_limit_deg)
         self.dof = dof
         self.cost_name = cost
         if device is None:
@@ -2003,6 +2008,7 @@ class TorchFLIRT:
             candidate_batch_size=self.candidate_batch_size,
             memory_budget_gb=self.memory_budget_gb,
         )
+        engine._limit = math.radians(self.search_limit_deg)
         cost, matrix = engine.run(qsform, dof=self.dof)
         with engine.phase("output_resampling"):
             moved_data = _resample_output(
@@ -2047,6 +2053,7 @@ class TorchFLIRT:
             "schedule": "FSL default 8/4/2/1 mm",
             "degrees_of_freedom": self.dof,
             "angular_search": self.angular_search,
+            "search_limit_deg": self.search_limit_deg if self.angular_search else 0.0,
             "cost_value": float(cost),
             "cost_evaluations": engine.cost_evaluations,
             "execution": self.execution,

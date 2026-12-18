@@ -210,7 +210,7 @@ def verify(root,session):
             check_reference(root/'gre',read(root/'gre/qsm_reference.json'))
             ensure(m.get('QSM_units')=='ppb','QSM table units')
         for image in (root/'gre').glob('QSM*_to_T1.nii.gz'):
-            if image.name=='QSM_reference_mask_to_T1.nii.gz':continue
+            if image.name in ('QSM_reference_mask_to_T1.nii.gz','QSM_csf_reference_to_T1.nii.gz'):continue
             ref='CSF' if image.name.startswith('QSM_csf') else 'vendor'
             ensure(checked(image,ref)['QSMProvenance']==provenance,'QSM provenance mismatch')
     ensure(m['subject']==session.parent.name and m['session']==session.name,'Visit mismatch')

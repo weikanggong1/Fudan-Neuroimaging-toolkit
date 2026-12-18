@@ -96,7 +96,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_tbss_dti](src/fnit/dmri_pipeline/TBSS_DTI.md) | flirt + fnirt + tbss_skeleton | DTI 六图配准与骨架采样 |
 | [FNIT_bold_reference](docs/feat/README.md) | mcflirt | 选取 20 卷并生成运动校正均值 |
 | [FNIT_feat_scaling](docs/feat/README.md) | bet2 + fslstats | 从严格时间掩膜估计乘数 |
-| [FNIT_Head_fnit](docs/head_fnit/README.md) | Oxford BIP 多模态流程，另含 TOF-MRA | 从 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注及血管影像，导出体素图与逐项 CSV。 |
+| [FNIT_Head_fnit](docs/head_fnit/README.md) | Oxford BIP 多模态流程，支持 [联影 DICOM 整理](docs/head_fnit/DICOM.md)、TOF-MRA 和 QSM（ppb） | 从 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注及血管影像，导出体素图与逐项 CSV。 |
 | [FNIT_Head_orig](docs/head_orig/README.md) | HEAD 原软件对照 | 独立验证脚本从 BIDS 运行原软件。FNIT 读取已完成的访视，生成与 GPU 流程同结构的影像、质控图和表格。 |
 | [FNIT_sienax](docs/sienax/README.md) | FSL `bet -s`、`pairreg` 和组织体积积分 | 复用预先对齐的 FAST 部分容积图，计算五项组织体积和颅骨缩放系数。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |

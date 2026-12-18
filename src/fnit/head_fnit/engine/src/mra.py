@@ -18,7 +18,10 @@ from export import write
 from mni import digest
 
 
-def target_mask(mask, img, world):
+def target_mask(mask, img, world, *, support_rule="nearest"):
+    """Use the original voxel centre, or include half-supported boundary points for QC."""
+    if support_rule not in ("nearest","boundary"):
+        raise ValueError("Unknown TOF support rule")
     brain=np.empty(img.shape, dtype=np.uint8)
     depth=max(1, min(32, 8000000//int(np.prod(img.shape[:2]))))
     for k in range(0,img.shape[2],depth):
@@ -28,6 +31,10 @@ def target_mask(mask, img, world):
         slab=nb.Nifti1Image(np.zeros(brain[sl].shape,dtype=np.uint8),affine)
         result=resample_world_image(mask,slab,world,device='cuda:0',interpolation='nearest-center')
         brain[sl]=np.asarray(result.dataobj)>.5
+        if support_rule=="boundary":
+            # Keep only measured candidates. Never fill a gap in the vessel map.
+            weight=resample_world_image(mask,slab,world,device="cuda:0",interpolation="linear")
+            brain[sl] |= np.asarray(weight.dataobj)>=.5
     return brain
 
 
@@ -43,7 +50,7 @@ def image(data, ref, standard=False):
     return img
 
 
-def process(source, anat, template, work, prefix):
+def process(source, anat, template, work, prefix, *, support_rule="nearest"):
     """Process one selected TOF volume on the paired FNIT anatomy."""
     start = time.monotonic()
     torch.cuda.set_per_process_memory_fraction(min(.95,18e9/torch.cuda.get_device_properties(0).total_memory))
@@ -78,7 +85,7 @@ def process(source, anat, template, work, prefix):
     np.savetxt(native/"tof_to_T1_ras.txt",world,fmt="%.15g")
     clock("registration_s",start)
     t = time.monotonic()
-    brain = target_mask(brain_support(mask),mov,world)
+    brain = target_mask(brain_support(mask),mov,world,support_rule=support_rule)
     raw = mov.get_fdata(dtype=np.float32)
     coverage = np.ones(mov.shape,dtype=np.uint8)
     # Preserve scanner intensity values after applying NIfTI scaling. Research
@@ -176,7 +183,7 @@ def process(source, anat, template, work, prefix):
           method="FNIT single-pass TOF to 1 mm MNI152",qc=stats))
     if any(digest(path)!=binding[k] for k,path in paths.items()):
         raise ValueError("MRA inputs changed during processing")
-    result = dict(status="complete", inputs=binding, source=source.name, shape=mov.shape,
+    result = dict(status="complete", support_rule=support_rule, inputs=binding, source=source.name, shape=mov.shape,
                   spacing_mm=list(map(float,mov.header.get_zooms()[:3])), measurements=measures,
                   gpu=torch.cuda.get_device_name(), peak_allocated_gb=torch.cuda.max_memory_allocated()/1e9,
                   registration=registration, model="VesselBoost manual_0429", model_sha256=WEIGHT_SHA256,
@@ -197,5 +204,6 @@ if __name__ == "__main__":
     for key in ("source", "anat", "template", "work"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--prefix", required=True)
+    parser.add_argument("--support-rule", choices=("nearest","boundary"), default="nearest")
     process(**vars(parser.parse_args()))
 
