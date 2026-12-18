@@ -17,17 +17,19 @@ def select_tof(root, subject, session, pick=None):
             continue
         try:
             data = meta(path)
-            identity = " ".join([tags.get("acq", ""), tags.get("rec", "")] +
+            identity = " ".join([tags.get("acq",""), tags.get("rec",""), tags.get("desc","")] +
                                 [str(data.get(key, "")) for key in
                                  ("SequenceName", "SeriesDescription", "ProtocolName",
-                                  "PulseSequenceDetails", "AngioFlag")]).lower()
+                                  "PulseSequenceDetails", "PulseSequenceType", "AngioFlag",
+                                  "DerivationDescription", "ImageType")]).lower()
             image_type = data.get("ImageType", [])
             if isinstance(image_type, str):
                 image_type = re.split(r"[\\ ,]+", image_type)
             tokens = {str(t).upper() for t in image_type}
             if (tags.get("part", "mag") != "mag" or
                     tokens.intersection({"DERIVED", "MIP", "MINIP", "P", "PHASE", "IMAGINARY", "REAL"}) or
-                    re.search(r"mip|venogram|phase.?contrast|\bmrv\b|localizer|scout", identity)):
+                    re.search(r"mip|venogram|phase.?contrast|mrv|localizer|scout|cropped|投影|"
+                              r"maximum.intensity|(?<![a-z])(?:mpr|vr|proj(?:ection)?|phase|derived|2d)(?![a-z])", identity)):
                 raise ValueError("Not source arterial magnitude")
             if not re.search(r"tof|time[ _-]*of[ _-]*flight", identity):
                 raise ValueError("Unconfirmed TOF contrast")
@@ -46,9 +48,10 @@ def select_tof(root, subject, session, pick=None):
     result = dict(session=visit, rejected=rejected, eligible=[p.name for p in accepted])
     if len(accepted) == 1:
         return dict(result, source=str(accepted[0]), status="selected")
+    if len(accepted)>1:
+        raise ValueError("Multiple TOF series. Use --pick mra=FILE to resolve the ambiguity.")
     if pick:
         raise ValueError(f"MRA selection did not resolve to a unique source: {result}")
     return dict(result, status="skipped",
-                reason="Multiple TOF series, use --pick mra=FILE" if accepted
-                else "No eligible 3D TOF source" if rejected else "No BIDS angio acquisition")
+                reason="No eligible 3D TOF source" if rejected else "No BIDS angio acquisition")
 

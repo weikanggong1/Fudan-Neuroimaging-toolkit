@@ -270,12 +270,18 @@ def resample_world_image(
     resampler: target world points round to float32, dense fields return their
     float64 deformation values, and HMC is composed in source voxel space.
     ``float64`` retains the earlier world-coordinate composition.
+    The optional nearest-center mode indexes labels in float64 voxel coordinates,
+    rounds ties upward and fills points outside the voxel centres with zero.
+    The existing nearest mode retains its normalised float32 grid and tie rules.
     """
+    if interpolation == "nearest-center" and (
+            coordinate_precision != "float64" or boundary != "grid-constant"):
+        raise ValueError("nearest-center requires float64 coordinates and grid-constant boundary")
     image = load_image(source, "source")
     target = load_image(reference, "reference")
     if image.ndim not in (3, 4) or target.ndim != 3:
         raise ValueError("source must be 3D/4D and reference must be 3D")
-    if batch_size < 1 or spatial_chunk_size < 1 or interpolation not in ("linear", "nearest", "spline"):
+    if batch_size < 1 or spatial_chunk_size < 1 or interpolation not in ("linear", "nearest", "nearest-center", "spline"):
         raise ValueError("invalid batch_size or interpolation")
     if boundary not in ("grid-constant", "periodic"):
         raise ValueError("boundary must be grid-constant or periodic")
@@ -435,6 +441,22 @@ def resample_world_image(
                         inside &= ((coords[:, axis] >= -12)
                                    & (coords[:, axis] <= image.shape[axis] + 11))
                     sampled *= inside
+            elif interpolation == "nearest-center":
+                # Keep half-voxel decisions in float64 and bound temporary indices.
+                points = coords.flatten(2)
+                flat = source_tensor[:, 0].flatten(1)
+                sampled = flat.new_empty((stop-start, points.size(-1)))
+                for first in range(0, points.size(-1), spatial_chunk_size):
+                    sl = slice(first, first+spatial_chunk_size)
+                    pos = points[:, :, sl]
+                    within = torch.ones_like(pos[:, 0], dtype=torch.bool)
+                    indices = torch.zeros_like(pos[:, 0], dtype=torch.long)
+                    for axis, n in enumerate(image.shape[:3]):
+                        v = pos[:, axis]
+                        within &= (v >= 0) & (v <= n-1)
+                        indices.mul_(n).add_((v+.5).floor().long().clamp_(0,n-1))
+                    sampled[:, sl] = flat.gather(1, indices).masked_fill_(~within, 0)
+                sampled = sampled.view(stop-start, *shape)
             elif interpolation != "spline" and not cpu_fmriprep:
                 grid = torch.stack([2 * coords[:, axis] / max(image.shape[axis] - 1, 1) - 1
                                     for axis in (2, 1, 0)], dim=-1).float()

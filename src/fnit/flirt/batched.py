@@ -214,9 +214,7 @@ class BatchedAffineCost:
             weights = weight_per_axis.prod(dim=1).clamp_min_(0)
         else:
             weights = torch.ones_like(values)
-        # The reference NMI class presently uses only its geometric weight.
-        # Do not silently change its established weighted-cost behaviour.
-        if self.cost.weighted and not self.nmi:
+        if self.cost.weighted:
             moving_weights = self._interpolate(
                 self.moving_weight_flat, interpolation_coordinates
             )

@@ -572,9 +572,7 @@ class FSLCorrelationRatio:
         upper = np.asarray([size - 1.0001 for size in moving.shape], dtype=np.float32)
         smooth = np.asarray([self.smooth_size / value
                              for value in self.moving_voxel_sizes], dtype=np.float32)
-        # NMI intentionally uses only the existing geometric taper.  Its
-        # weighted profile is not part of the supported public interface.
-        weighted = self.weighted and not nmi
+        weighted = self.weighted
         moving_weight = (self.moving_weight.detach().numpy() if weighted
                          else np.empty((0, 0, 0), dtype=np.float32))
         reference_weight = (self.reference_weight_values.detach().numpy() if weighted
@@ -741,6 +739,11 @@ class FSLNormalizedMutualInformation(FSLCorrelationRatio):
                 torch.where(upper - coordinates < smooth,
                             (upper - coordinates) / smooth, 1.0),
             ).prod(dim=0).clamp_min_(0)
+            if self.weighted:
+                sampled = _manual_trilinear(
+                    self.moving_weight, torch.minimum(coordinates.clamp_min(0), upper)
+                )
+                edge_weight = (edge_weight * sampled * self.reference_weight_values).clamp_min_(0)
             weight = edge_weight * valid
         if self.device.type == "cpu" and getattr(self, "_cpu_sampling", True):
             from ._cpu import histogram_nmi
@@ -1756,10 +1759,15 @@ class _RigidNMIEngine(_DefaultFLIRTEngine):
         # FSL keeps the default searchcost (CorrRatio) at 8 mm when only
         # -cost normmi is supplied, then switches to the main cost below 8 mm.
         if self.level is not previous and float(scale) < 8.0:
+            # Preserve the filtered weight pair for weighted NMI as well as
+            # the preceding correlation-ratio stage of the same pyramid.
+            level_cost = self.level.cost
             self.level.cost = FSLNormalizedMutualInformation(
                 self.level.reference, self.level.moving,
                 self.level.reference_sizes, self.moving_sizes,
                 bins=max(2, int(256 / float(scale))), smooth_size=float(scale),
+                reference_weight=getattr(level_cost, "reference_weight", None),
+                moving_weight=getattr(level_cost, "moving_weight", None),
             )
         self._cache.clear()
 
@@ -1929,8 +1937,10 @@ class TorchFLIRT:
         self.angular_search = bool(angular_search)
 
     def __call__(self, moving, fixed, *, init=None, inweight=None, refweight=None):
-        if self.dof == 6 and (inweight is not None or refweight is not None):
-            raise NotImplementedError("weight images are supported only for 12-DOF corratio")
+        if self.dof == 6 and self.cost_name == "corratio" and (
+            inweight is not None or refweight is not None
+        ):
+            raise NotImplementedError("weight images require 12-DOF corratio or 6-DOF normmi")
         moving = _load_volume(moving, "moving")
         fixed = _load_volume(fixed, "fixed")
         moving_data = _single_frame(moving, "moving")

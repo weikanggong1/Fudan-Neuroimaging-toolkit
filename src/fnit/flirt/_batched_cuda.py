@@ -113,12 +113,19 @@ def _sample_kernel(grid, coefficients, moving, upper, smooth, values, weights,
 def _joint_kernel(grid, coefficients, moving, upper, smooth, bins, factor, offset,
                   histogram, N: tl.constexpr, SIZE_X: tl.constexpr,
                   SIZE_Y: tl.constexpr, SIZE_Z: tl.constexpr, BINS: tl.constexpr,
-                  BLOCK: tl.constexpr):
+                  BLOCK: tl.constexpr, moving_weight=None, reference_weight=None):
     # Deposit both nonzero fuzzy-bin contributions directly. Only the
     # histogram is double, as in the batched torch.scatter_add_ reference.
     value, weight = _sample_voxels(grid, coefficients, moving, upper, smooth, N,
                                    SIZE_X, SIZE_Y, SIZE_Z, True, BLOCK)
     index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    if moving_weight is not None:
+        # Match the tensor sampler, including its FOV taper. The moving
+        # weights share image coordinates but must not be tapered twice.
+        sampled, _ = _sample_voxels(grid, coefficients, moving_weight, upper, smooth, N,
+                                    SIZE_X, SIZE_Y, SIZE_Z, False, BLOCK)
+        ref = tl.load(reference_weight + index, index < N, 0.0)
+        weight = _mul_f32(_mul_f32(weight, sampled), ref)
     raw = _add_f32(_mul_f32(value, tl.load(factor)), tl.load(offset))
     centre = raw.to(tl.int32)
     fraction = tl.abs(_sub_f32(raw, centre.to(tl.float32)))

@@ -11,7 +11,7 @@
 
 ## HEAD 多模态预处理
 
-[两次访视的配对结果及 TOF 对照](head_fnit/README.md#验证)。TOF 以独立配准和同算法 CPU 计算为参照。
+[两次访视的配对结果及 TOF 对照](head_fnit/README.md#验证)。[TOF 单独对照 FNIT_Head_orig](head_fnit/MRA.md#验证)，分开报告独立配准和相同变换。
 
 [原软件参考流程与统一输出验证](head_orig/README.md#验证)。含 TOF 作者模型的实测对照、MNI 网格和质控图核验。
 

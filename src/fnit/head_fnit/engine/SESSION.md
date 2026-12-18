@@ -25,4 +25,6 @@
 
 ## TOF 血管成像
 
-`validation/mra_selection.json` 记录原始三维幅度像选择或跳过原因。`mra/` 内含原始 TOF 网格的脑掩膜、血管增强分数、血管候选掩膜、配准矩阵、T1 空间图和 `metrics.csv`。`mni/mra/` 内含 1 mm 标准空间的 TOF、覆盖掩膜、增强分数和候选掩膜。请结合覆盖掩膜和脑掩膜解释各项结果。范围仅限实际扫描区域。增强分数不代表概率，候选掩膜可包含静脉及其他高信号管状结构。
+`validation/mra_selection.json` 记录选片或跳过原因。可用时，`mra/` 内包含原始 TOF、采集覆盖、脑掩膜、VesselBoost 响应、血管候选、三维 Lee 骨架、双向矩阵和 T1 空间图。`metrics.csv` 记录原有五项测量，`metrics.json` 另含骨架点数和最大连通域占比。体积在原始网格统计。`mni/mra/` 保存 1 mm TOF、覆盖、响应和血管掩膜。只在有效视野内解读。
+
+先看 `qc/11_tof_projections.png` 的三向投影，再看 `qc/12_tof_registration.png` 和 `qc/10_tof_mni.png`。候选可能包含静脉及其他高信号结构。响应未经概率校准，覆盖边界附近的少量体素可改变分支连通性。若已做与独立原软件的对照，还可查看 `comparison/mra/` 和质控图册内的重叠与连通性图。

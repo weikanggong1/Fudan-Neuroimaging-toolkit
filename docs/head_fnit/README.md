@@ -21,7 +21,7 @@ flowchart TD
     S --> E[ASL 配对或厂商图]
     S --> V[可选三维 TOF 到 T1]
     A --> V
-    V --> M[脑掩膜反投影 / 物理尺度血管增强与连通分割]
+    V --> M[脑掩膜反投影 / VesselBoost / 连通域 / Lee 骨架]
     A --> R[复合变换一次重采样至 1 mm MNI]
     M --> R
     G --> R
@@ -46,7 +46,7 @@ flowchart TD
 | 静息态 | task-rest BOLD、TR、匹配的 Hz 场或反相数据。无独立 SBRef 时至少需要 20 帧。需要网络模板、ICA 掩膜和表面模板。MSMAll 使用 `hcppipelines/global/templates/MSMAll`、`oxford_dedrift/`，以及 `FNIT_MSM_EXTENSION` 指向的 FNIT 扩展目录，内有 `_fusion_native.so` 和经核验的 `_fusion_native.sha256`。 |
 | 磁敏感 | 至少四个同网格 MEGRE 幅度回波，EchoTime 为秒。使用补充目录的同网格厂商 SWI、QSM 图。T2* 为 ms，R2* 为 Hz。脑室 CSF 归零保留厂商尺度，未提供相位反演。 |
 | ASL | 成对原始 ASL、aslcontext.tsv 和 M0，或同几何厂商图。定量值依赖采集参数和配对验证。参数未定时保存条件结果，正式量化项保留 nan。 |
-| TOF | `anat/*_angio.nii[.gz]` 三维幅度原图。acq 或采集说明需能确认 TOF。排除相位、派生图、投影、非三维及未确认对比度。存在多套时用 `--pick mra=文件名` 或按 run 选择。缺少全脑 T1 时记录原因。 |
+| TOF | `anat/*_angio.nii[.gz]` 三维幅度原图。acq 或采集说明需能确认 TOF。排除相位、派生图、投影、非三维及未确认对比度。存在多套时用 `--pick mra=文件名` 或按 run 选择。缺少全脑 T1 时记录原因。模型需放在资源根下的 `mra/VesselBoost/manual_0429`，见[获取和校验方法](MRA.md)。 |
 | 导出 | 使用[本地测量字典](SCHEMA.md)。公开包不含部署表、权重或原始影像。可按说明创建匿名表，未配置的解剖映射会保留空值。独立 TOF 分支无需测量字典。 |
 
 ## Python 调用
@@ -105,9 +105,7 @@ FNIT_Head_fnit --bids /data/study/bids --subject sub-example --session ses-01 \
 
 [访视文件结构](../../src/fnit/head_fnit/engine/SESSION.md)给出各目录和 CSV 读法。每条连接和各区振幅各占一行。无效项写 nan，缺失原因及计算来源分别见 missing.csv 和 audit.json。MNI 图仅写入 `mni/`，扩散和功能为 2 mm，其余为 1 mm。体素索引见 `mni/voxel_files.tsv`，形变系数和表面时序另存。
 
-TOF 使用 `T1.nii.gz`、`T1_mask.nii.gz` 和在 1 mm 模板上的三分量 RAS 位移场 `T1_to_MNI_pullras.nii.gz`，模板为 `MNI152_T1_1mm.nii.gz`。先作 6 自由度相关比配准，把 T1 脑区分块反投影。原分辨率上以脑内正值中位数及 MAD 标准化，用 0.35、0.60、1.00 和 1.60 mm 的 Hessian 计算亮管状结构响应。以强种子和 26 邻域连通性保留至少 1 mm³ 的候选。阈值和对照实现见[验证说明](../../validation/head_fnit/README.md)。
-
-`mra/` 保留原网格脑掩膜、增强分数、二值候选、正向 RAS 毫米矩阵、FLIRT 坐标矩阵及 T1 空间结果。`metrics.csv` 按原网格统计候选体积、阳性脑区体素占比和连通组数，单独保存。MNI 每个目标点先加解剖位移，再用逆刚体回到原始 TOF，一次采样强度、增强分数、几何覆盖和二值候选。强度与分数线性插值，候选用最近邻，覆盖要求完整线性支持。分数不代表概率。未采集范围、静脉及其他亮组织都可能影响解释。建议对照最大强度投影、覆盖边界及配准切片检查。
+TOF 使用 T1 脑掩膜加权的六自由度互信息配准、VesselBoost 网络分割、26 邻域筛选与 Lee 细化。输入和输出、运行参数、检查点校验值及原软件对应命令见[三维 TOF 说明](MRA.md)。只在采集视野内解读强度、候选和连通性。原网格统计见 `mra/metrics.csv` 与 `mra/metrics.json`。
 
 ## 每次交付的 QC 图
 
@@ -115,13 +113,13 @@ TOF 使用 `T1.nii.gz`、`T1_mask.nii.gz` 和在 1 mm 模板上的三分量 RAS 
 
 ## 原软件对照
 
-以下命令仅在独立对照环境执行。参数指向同一输入及其授权模板。[Oxford BIP 1.9.2](https://git.fmrib.ox.ac.uk/fsl/bip/-/tree/1994e1c3bef167b1056a630a0ed188f874eab857) 用于核对处理顺序。TOF 是附加分支，独立 CPU 参考实现相同的滤波和阈值定义。
+以下命令仅在独立对照环境执行。参数指向同一输入及其授权模板。[Oxford BIP 1.9.2](https://git.fmrib.ox.ac.uk/fsl/bip/-/tree/1994e1c3bef167b1056a630a0ed188f874eab857) 用于核对处理顺序。TOF 是附加分支，采用 FNIT_Head_orig 的独立 TOF 结果作参照。
 
 ```bash
 fnirt --in="$t1" --ref="$mni1" --aff="$affine" --refmask="$gd7_mask" --config="$config/bb_fnirt.cnf" --interp=spline --cout=t1_coeff --jout=t1_jac
 recon-all -s "$subject" -i "$t1" -FLAIR "$flair" -FLAIRpial -all
 flirt -in "$echo1" -ref "$t1" -dof 6 -cost corratio -omat gre_to_t1.mat
-flirt -in "$tof" -ref "$t1" -dof 6 -cost corratio -searchcost corratio -interp trilinear -datatype float -out tof_aligned -omat tof_to_t1.mat
+flirt -in "$lowpass_tof" -ref "$t1" -refweight "$brain_mask" -init "$header_matrix" -dof 6 -cost normmi -nosearch -omat lowpass_to_t1.mat
 ```
 
 参见[三阶段扩散配准](../../src/fnit/dmri_pipeline/TBSS_DTI.md)、[功能像参考帧和标定](../feat/README.md)、[MSM](../msm/README.md)、[TH3](../recon_all/TH3.md)及[本流程使用的原生参数](NATIVE.md)。
@@ -130,20 +128,7 @@ flirt -in "$tof" -ref "$t1" -dof 6 -cost corratio -searchcost corratio -interp t
 
 ### 真实三维 TOF
 
-两次访视中一次有原始 TOF，一次无采集。后者只记录跳过原因。可用访视扫描范围为部分脑，FNIT 覆盖 T1 脑掩膜的 79.63%。独立 FLIRT 覆盖 79.72%。两者共同视野内有 1,190,451 个脑体素，配准后强度 r 为 0.94835，逆映射坐标距离均值为 0.12891 mm，P95 为 0.22787 mm。
-
-| 步骤 | FNIT 秒 | 参照与统计范围 |
-|---|---:|---|
-| 读取头与输入摘要 | 0.62 | 含原图和解剖依赖 |
-| 6 自由度配准 | 6.51 | FLIRT 单线程 151.54 秒，另含重采样及写图，两列计时边界不同 |
-| 脑掩膜反投影与保存 | 2.79 | 在采集网格分块进行 |
-| 分割计算 | 1.70 | 同一脑区 NumPy/SciPy 单线程 22.96 秒 |
-| 分割含图像读写 | 7.05 | 包含上一行，CPU 参考 27.34 秒 |
-| T1 空间四图 | 4.39 | 强度、覆盖、分数、二值掩膜 |
-| MNI 空间四图 | 9.16 | 1 mm，含压缩和登记 |
-| 单次分支 | 30.58 | 已有 T1，H100 PCIe，PyTorch 峰值分配 2.87 GB，计时从处理函数开始至写完图及索引清单，不含导入、前置 T1 或独立复核 |
-
-原始 524 × 640 × 254 网格上，GPU 与 CPU 对 389,927 个候选点的增强分数 r 为 0.99999997，二值候选均为 303,824 个体素，Dice 为 1。以独立 SciPy 实现复查相同复合变换，1 mm MNI 强度和增强图在非零并集的 MAE 分别为 0.000169 和 0.00000128，覆盖和候选掩膜均逐体素一致。这是数值复现检查，未使用人工血管标签。按[验证脚本](../../validation/head_fnit/README.md)可以在数据所在环境生成配准及分割叠加图。
+[单例实测及连通性分析](MRA.md#验证)给出了分步耗时、对照方法和差异。两次访视中仅一次有合格 TOF。与 FNIT_Head_orig 配对比较，原空间、T1 和 MNI 的血管候选 Dice 分别为 0.994、0.850、0.819。在独立验证中固定相同变换时，MNI Dice 为 0.994。两边最大连通域占比仍有差异。无人工真值。另一例按缺失记录跳过。
 
 ### 其他模态
 
@@ -172,9 +157,10 @@ flirt -in "$tof" -ref "$t1" -dof 6 -cost corratio -searchcost corratio -interp t
 
 ## 版本和参考
 
+- v13 对齐独立 orig 分支的选片、刚体配准、模型及标签定义，新增原空间骨架与三个空间的质控图。
 - v12 增加可选 TOF、独立复用解剖结果、正式 FNIT 入口与本地测量表。两次访视各检查一次，TOF 可计算一次。公共入口和应用测试 170 项通过。相关底层 GPU 回归在基础版本与候选版本均为 76 项通过，1 项跳过。
 - v9 至 v11 增加剩余配对表面相交的局部修复、TH3 分区体积与并发目录锁。10 例无 FLAIR 的 T1 回归共核对 400 项，均一致，未触发新修复路径。
 - v6 至 v8 采用 1 mm T1 估场、三级 FA、FLAIRpial、BOLD 参考帧与标定、DeDrift 及三分量 CSF 归零。独立 10 例同输入验证中，1 mm T1 位移差均值由 0.17446 降至 0.03994 mm，三级 FA 配准与骨架输出的 Dice 中位数 0.999368。该组未验证 TOF。
 
-[Alfaro-Almagro 等，2018](https://doi.org/10.1016/j.neuroimage.2017.10.034) · [Pruim 等，2015](https://doi.org/10.1016/j.neuroimage.2015.02.064) · [Frangi 等，1998](https://doi.org/10.1007/BFb0056195) · [FLIRT](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/flirt/index.html) · [FreeSurfer](https://github.com/freesurfer/freesurfer) · [Oxford DeDrift](https://git.fmrib.ox.ac.uk/falmagro/hcppipelines/-/tree/826d4d2362c82c552eca0ee9048ccac7212c2d6c/global/MNINonLinear/DeDriftMSMAllUKB) · [BIDS MRI](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/magnetic-resonance-imaging-data.html)
+[Alfaro-Almagro 等，2018](https://doi.org/10.1016/j.neuroimage.2017.10.034) · [Pruim 等，2015](https://doi.org/10.1016/j.neuroimage.2015.02.064) · [VesselBoost](https://github.com/KMarshallX/VesselBoost) · [FLIRT](https://fsl.fmrib.ox.ac.uk/fsl/docs/registration/flirt/index.html) · [FreeSurfer](https://github.com/freesurfer/freesurfer) · [Oxford DeDrift](https://git.fmrib.ox.ac.uk/falmagro/hcppipelines/-/tree/826d4d2362c82c552eca0ee9048ccac7212c2d6c/global/MNINonLinear/DeDriftMSMAllUKB) · [BIDS MRI](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/magnetic-resonance-imaging-data.html)
 

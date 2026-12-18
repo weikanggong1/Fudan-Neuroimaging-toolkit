@@ -57,7 +57,9 @@ class CudaSearchCost(BatchedAffineCost):
                 self.grid, coefficients.contiguous(), self.moving_flat,
                 self.upper, self.smooth, self.bin_offsets, self.cost.test_factor,
                 self.cost.test_offset, hist, size, *self.moving.shape, self.cost.bins,
-                256, num_warps=4, enable_fp_fusion=False,
+                256, moving_weight=self.moving_weight_flat if self.cost.weighted else None,
+                reference_weight=self.cost.reference_weight_values if self.cost.weighted else None,
+                num_warps=4, enable_fp_fusion=False,
             )
         return self._from_joint_histogram(hist)
 

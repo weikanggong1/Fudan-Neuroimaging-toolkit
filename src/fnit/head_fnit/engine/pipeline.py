@@ -26,6 +26,12 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
     mra=select_tof(bids,subject,session,(picks or {}).get('mra'))
     if mra['status']=='selected' and not request['t1']:
         mra.update(status='skipped',reason='MRA requires a matched whole-brain T1w')
+    if mra['status']=='selected':
+        from vessels import checkpoint, WEIGHT_SHA256
+        checkpoint(assets)
+        if not (assets/'MNI152_T1_1mm_brain_mask.nii.gz').is_file():
+            raise FileNotFoundError("Missing MNI152_T1_1mm_brain_mask.nii.gz")
+        mra['model_sha256']=WEIGHT_SHA256
     request['mra']=mra
     if mra['status']=='skipped':request['skipped']['mra']=mra['reason']
     session=request['session']
@@ -71,7 +77,9 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
         paths=[p for p in sorted(scanner.glob('*/*')) if p.is_file() and ('ASL' in p.name or 'asl' in p.name or 'm0scan' in p.name)]
         if calibration:paths.append(calibration)
         if mra['status']=='selected':
-            paths.extend([Path(mra['source']),BASE/'src/mra.py',BASE/'src/tof_select.py',BASE/'src/vessels.py'])
+            paths.extend([Path(mra['source']),BASE/'src/mra.py',BASE/'src/tof_select.py',BASE/'src/vessels.py',
+                          BASE/'src/tof_lee.py',BASE/'src/tof_registration.py',BASE/'src/tof_panels.py',
+                          assets/'mra/VesselBoost/manual_0429',assets/'MNI152_T1_1mm_brain_mask.nii.gz'])
         paths.extend([BASE/'pipeline.py',BASE/'bench/finalize.py',BASE/'bench/volume_extra.py',BASE/'bench/volume_surface.py'])
         frozen={str(p):digest(p) for p in paths}
         frozen.update(msm=msm_skip or str(msm_path),dwi_mni=dwi_mni)
@@ -163,6 +171,12 @@ def run_one(**params):
                  ("T1.nii.gz","T1_mask.nii.gz","T1_to_MNI_pullras.nii.gz"))] if not p.is_file()]
         if missing:
             selection.update(status="skipped",reason="Missing anatomical prerequisites",missing=missing)
+        else:
+            from vessels import checkpoint, WEIGHT_SHA256
+            checkpoint(params["assets"])
+            if not template.with_name("MNI152_T1_1mm_brain_mask.nii.gz").is_file():
+                raise FileNotFoundError("Missing MNI152_T1_1mm_brain_mask.nii.gz")
+            selection["model_sha256"]=WEIGHT_SHA256
     if params["check_only"]:
         return report
     parent.mkdir(exist_ok=True,parents=True)

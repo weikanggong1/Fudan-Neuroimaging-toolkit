@@ -122,7 +122,7 @@ def _tof(root, output, anat):
         ratio = float(spacing[1 if axis == 2 else 2]/spacing[0])
         mip = score.max(axis=axis)
         binary = mask.any(axis=axis)
-        _display(axes[0,k], mip, name+"  /  native score", "magma", (0,.85), ratio)
+        _display(axes[0,k], mip, name+"  /  native response", "magma", (0,.85), ratio)
         _display(axes[1,k], binary, name+"  /  native mask", "gray", (0,1), ratio)
     observed = np.where(region & coverage,aligned,0)
     _display(axes[0,2], observed.max(2), "TOF  /  T1 space MIP")
@@ -154,7 +154,11 @@ def gallery(root, anat=None):
                       ("perf/registration_qc.png","06_asl_registration.png"),
                       ("func/alignment.png","07_bold.png"),
                       ("comparison/msmall/cortical_qc.png","08_surface.png"),
-                      ("comparison/mra/comparison.png","09_tof_validation.png")):
+                      ("comparison/mra/comparison.png","09_tof_validation.png"),
+                      ("mni/mra/mni_mra_qc.png","10_tof_mni.png"),
+                      ("mra/mip.png","11_tof_projections.png"),
+                      ("mra/mra_qc.png","12_tof_registration.png"),
+                      ("comparison/mra/connectivity.png","13_tof_connectivity.png")):
         if (root/src).is_file():
             shutil.copyfile(root/src, output/dest)
     rows, sections = [], []
@@ -164,6 +168,11 @@ def gallery(root, anat=None):
     status = json.loads(selection.read_text()) if selection.exists() else {}
     message = ("TOF 已处理。候选掩膜需要结合覆盖范围检查。"
                if (output/"02_tof.png").exists() else "TOF 跳过。"+status.get("reason","无可用结果"))
+    if (root/"mra/metrics.json").exists():
+        stats = json.loads((root/"mra/metrics.json").read_text())
+        message += (f"已覆盖 T1 脑区的 {100*stats['brain_coverage']:.1f}%。"
+                    f"最大连通域占候选体素的 {100*stats['largest_component_fraction']:.1f}%。"
+                    "掩膜边界和部分覆盖可能使同一血管分为多段。")
     for path in sorted(output.glob("*.png")):
         with Image.open(path) as image:
             width, height = image.size

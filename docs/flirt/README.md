@@ -34,7 +34,7 @@ registration_result = FNIT_flirt(
 
 ### 输入数据格式
 
-输入为有限3D NIfTI/单帧空间影像，4D只允许最后一维1。reference决定输出网格。权重为各自网格的3D连续权重，仅12/corratio支持。init为4×4 FSL scaled-mm矩阵，不能用world-RAS矩阵直接代替。MGH reference使用scanner RAS写出NIfTI qform/sform。
+输入为有限3D NIfTI/单帧空间影像，4D只允许最后一维1。reference决定输出网格。权重为各自网格上的三维连续图，支持 12/corratio 和 6/normmi。init为4×4 FSL scaled-mm矩阵，不能用world-RAS矩阵直接代替。MGH reference使用scanner RAS写出NIfTI qform/sform。
 
 ### 输入参数
 
@@ -45,8 +45,8 @@ registration_result = FNIT_flirt(
 | `output` | 否 | 路径 / None | `None` | 输出文件或前缀；父目录按接口创建。 |
 | `omat` | 否 | 路径 / None | `None` | input→reference的4×4 FSL scaled-mm矩阵文件。 |
 | `init` | 否 | 路径 / (4,4)数组 / None | `None` | 优化初值；applyxfm时直接应用的矩阵。 |
-| `inweight` | 否 | 路径 / NIfTI / None | `None` | input同网格连续权重，仅12/corratio。 |
-| `refweight` | 否 | 路径 / NIfTI / None | `None` | reference同网格连续权重，仅12/corratio。 |
+| `inweight` | 否 | 路径 / NIfTI / None | `None` | 与输入同网格的连续权重，支持 12/corratio 和 6/normmi。 |
+| `refweight` | 否 | 路径 / NIfTI / None | `None` | 与参考同网格的连续权重，支持 12/corratio 和 6/normmi。 |
 | `dof` | 否 | int | `12` | 12/corratio 为仿射。6/corratio 和 6/normmi 均为刚体。 |
 | `cost` | 否 | str | `'corratio'` | corratio或normmi，与dof配对。 |
 | `applyxfm` | 否 | bool | `False` | 直接应用init或qform/sform，不估计矩阵。 |
@@ -57,7 +57,7 @@ registration_result = FNIT_flirt(
 | `memory_budget_gb` | 否 | float | `20.0` | 批量临时张量预算，单位GiB；20 GiB约21.47GB，不等同20GB。 |
 | `overwrite` | 否 | bool | `False` | 是否覆盖已有结果，默认保护原文件。 |
 
-`TorchFLIRT(..., angular_search=True)`另提供角度搜索开关；False对应原软件-nosearch；run_flirt和CLI不暴露该开关。仅支持12/corratio和6/normmi；最终插值固定三线性。
+`TorchFLIRT(..., angular_search=True)` 提供角度搜索开关。False 对应原软件的 `-nosearch`。路径接口和命令行沿用默认搜索。最终重采样使用三线性插值。
 
 ### 输出
 
@@ -153,7 +153,54 @@ fnit-flirt -in mean_b0.nii -ref T1_brain.nii -dof 6 -cost normmi --device cuda:0
 FSLOUTPUTTYPE=NIFTI flirt -in mean_b0.nii -ref T1_brain.nii -dof 6 -cost normmi -out fsl_b0_in_T1.nii -omat fsl_b0_to_T1.mat
 ```
 
+### 有参考权重的 6 自由度 NMI
+
+三维 TOF 仅覆盖部分脑区。将 T1 脑掩膜作为参考权重，可以限制参与估计的体素。原来的刚体入口拒绝权重，内部 NMI 阶段也没有保留当前层的权重图。现在 8 mm 相关比阶段和后续 4、2、1 mm NMI 阶段都使用各自滤波后的权重。NMI 直方图中每个体素的贡献由边界衰减、输入权重的三线性采样值和参考权重共同决定。只指定一张权重时，另一张按全 1 初始化。未提供任何权重时保留原算法。
+
+```python
+import numpy as np
+import nibabel as nib
+from fnit.flirt.core import TorchFLIRT
+
+# 已低通并降采样的 TOF、同次访视的 T1 和与 T1 网格一致的脑掩膜
+moving_image = nib.load("tof_low.nii.gz")
+fixed_image = nib.load("T1.nii.gz")
+reference_weight = nib.load("T1_mask.nii.gz")
+initial_matrix = np.loadtxt("header.mat")  # 降采样 TOF 到 T1 的 FSL scaled-mm 矩阵
+
+register = TorchFLIRT(device="cuda:0", dof=6, cost="normmi",
+                      angular_search=False, memory_budget_gb=5)
+result = register(moving_image, fixed_image, init=initial_matrix, refweight=reference_weight)
+np.savetxt("rigid.mat", result.matrix)     # 输入低分辨率网格到参考网格的正向矩阵
+nib.save(result.moved, "registered.nii.gz")  # T1 网格上的重采样结果
+```
+
+```bash
+# 单独使用标准角度搜索时，可在 FNIT 命令行提供参考权重
+FNIT_flirt -in tof_low.nii.gz -ref T1.nii.gz -refweight T1_mask.nii.gz -init header.mat -dof 6 -cost normmi -omat with_search.mat --device cuda:0
+
+# 对照上面的 Python 示例，单独运行原软件，不作角度搜索
+flirt -in tof_low.nii.gz -ref T1.nii.gz -refweight T1_mask.nii.gz -init header.mat -dof 6 -cost normmi -nosearch -omat original.mat
+```
+
+原分辨率 TOF 需根据两套网格重新组合矩阵，见[多模态入口](../head_fnit/README.md)。[NEWIMAGE 的 costfns.cc](https://git.fmrib.ox.ac.uk/fsl/newimage/-/blob/2203.11/costfns.cc) 中的 `calc_fully_weighted_entropy` 定义了归一化互信息的加权方式。
+
 ## 5. 最新精度和运行时间
+
+### 真实三维 TOF 及参考脑掩膜
+
+一例 H100 PCIe 实测，使用独立原软件流程已保存的配准矩阵作参考。固定同一份 T1、掩膜和低通 TOF，比较 T1 脑区内逆变换采样位置的欧氏距离。加权 FNIT 的均值为 0.00259 mm，P95 为 0.00274 mm。保持其他输入不变而取消参考权重时，均值增至 0.69627 mm。使用 FNIT 自产 T1 和脑掩膜后，对同一参照的均值为 0.26262 mm。此项差异还包含上游影像和掩膜的影响。
+
+| FNIT 阶段 | 首次调用（秒） | 同一输入复测（秒） |
+|---|---:|---:|
+| 准备金字塔 | 0.224 | 0.074 |
+| 4 mm 局部初始优化及扰动 | 0.297 | 0.245 |
+| 2 mm 局部优化 | 0.098 | 0.057 |
+| 1 mm 局部优化 | 1.090 | 0.054 |
+| 输出重采样 | 0.301 | 0.033 |
+| 整个 TorchFLIRT 调用 | 7.165 | 1.454 |
+
+总时长在调用前后同步 CUDA，包含优化和重采样，不计上游低通和文件写出。分项按已有主机计时记录，未列出全部环节。峰值分配 1.54 GB。原软件存档中的 64.33 秒还包括低通、图像读取、候选筛选和配准质控，未记录单独 FLIRT 的时间。该例仅验证坐标复现，不能推算整个流程的加速倍数。
 
 ### 2026-12-13 单卡 H200 默认调用
 
@@ -226,6 +273,7 @@ CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；该次文档基线 ma
 
 | 日期 | 更新与验证范围 |
 |---|---|
+| 2026-12-18，带图像权重的刚体互信息 | 在 CPU、批量张量和 CUDA 融合直方图中应用两端图像权重。真实三维 TOF 同输入逆变换平均差为 0.00259 mm。 |
 | 2026-12-13，默认快速算法 | CUDA 统一使用快速搜索与重采样，移除旧的 CUDA 逐项搜索和缺少 Triton 时的慢速回退。CPU 继续支持原有调用。 |
 | 2026-12-12，H200 | 新增 `cuda_fast`。融合采样、NormMI 直方图与高分辨率 CorRatio 统计，限制 CUDA Graph 缓存。两组真实 T1、平均 b0、平均 EPI 和 BBR 联合对照见第 5 节。 |
 | 2026-10-04，v25/v28 同源 GPU 回归 | H100 的 12/corratio 和 6/normmi 各完成两组 AB/BA、每组完整预热及三次 API 测量；每例 16 次完整保存的全部体素、矩阵、header、扩展和 affine 与优化前一致，allocation 峰值相同。CPU 各表保留 v16/v21/v24 的实际计时来源。 |
@@ -254,7 +302,7 @@ CPU表绑定v16，GPU表绑定v25并对照FNIT `1d31e7b`；该次文档基线 ma
 
 ### 6 自由度相关比配准
 
-原有的相关比代价函数现在也可以用于 6 自由度刚体约束。默认的 12 自由度仿射和 6 自由度归一化互信息路径保留。当前刚体路径不接收权重图。
+原有的相关比代价函数现在也可以用于 6 自由度刚体约束。默认的 12 自由度仿射和 6 自由度归一化互信息路径保留。6 自由度相关比路径仍不接受权重图。
 
 ```python
 from fnit import FNIT_flirt
