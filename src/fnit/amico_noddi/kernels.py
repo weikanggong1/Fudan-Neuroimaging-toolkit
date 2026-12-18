@@ -71,7 +71,7 @@ def amico_scheme(bvals, bvecs, b0_threshold=100.0, b_step=100.0):
     return raw, b0, np.asarray(shells, dtype=np.float64)
 
 
-def principal_directions(signal, raw):
+def principal_directions(signal, raw, *, cuda_signal=False):
     """Fit the AMICO/DIPY 1.12.1 OLS tensor and return its leading eigenvector."""
     bvals = np.asarray(raw[:, 3], dtype=np.float64).copy()
     bvecs = np.asarray(raw[:, :3], dtype=np.float64).copy()
@@ -90,6 +90,19 @@ def principal_directions(signal, raw):
     design[:, 5] = z * z * 1.0 * bvals
     design[:, 6] = 1
     design = -design
+    if cuda_signal:
+        import torch
+        if not isinstance(signal, torch.Tensor) or not signal.is_cuda:
+            raise ValueError("cuda_signal=True requires a CUDA tensor")
+        matrix = torch.as_tensor(design, dtype=torch.float64, device=signal.device)
+        inverse = torch.linalg.pinv(matrix, rtol=1e-15)
+        indices = torch.tensor((0, 1, 3, 1, 2, 4, 3, 4, 5), device=signal.device)
+        chunks = []
+        for part in signal.split(4096):
+            coefficients = torch.log(part.clamp_min(1e-4)) @ inverse.T
+            tensors = coefficients.index_select(1, indices).reshape(-1, 3, 3)
+            chunks.append(torch.linalg.eigh(tensors).eigenvectors[:, :, -1])
+        return torch.cat(chunks).cpu().numpy()
     pseudo_inverse = np.linalg.pinv(design)
     signal = np.asarray(signal, dtype=np.float64).reshape(-1, len(bvals))
     directions = np.empty((len(signal), 3), dtype=np.float64)

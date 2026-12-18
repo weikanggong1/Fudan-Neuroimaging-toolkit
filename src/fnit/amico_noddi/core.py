@@ -55,6 +55,7 @@ class AMICONODDIConfig:
     cg_tolerance: float = 1e-13
     maximum_active_steps: int = 40
     lut_batch_size: int = 400
+    cuda_signal: bool = False
 
     def __post_init__(self):
         if self.lut_batch_size < 1:
@@ -144,20 +145,34 @@ class TorchAMICONODDI:
         )
         kernel_seconds = time.perf_counter() - kernel_started
         b0 = kernels["b0"]
-        mean_b0 = np.mean(values[..., b0], axis=3)
-        normalization = mean_b0.copy()
-        positive = normalization > 0
-        cutoff = 0.0 * normalization[positive].mean() if np.any(positive) else 0.0
-        invalid = normalization <= cutoff
-        normalization[invalid] = 1
-        normalization = 1 / normalization
-        normalization[invalid] = 0
-        signal = values.reshape(-1, values.shape[3])[flat]
-        signal *= normalization.reshape(-1)[flat, None]
-        signal = signal.astype(np.float64)
-        signal[signal < 0] = 0
-        direction_started = time.perf_counter()
-        directions = principal_directions(signal, kernels["raw"])
+        if cfg.cuda_signal:
+            if self.device.type != "cuda":
+                raise ValueError("cuda_signal=True requires a CUDA device")
+            voxels = torch.as_tensor(values, device=self.device).reshape(-1, values.shape[3])
+            selected = voxels.index_select(0, torch.as_tensor(flat, device=self.device))
+            b0_mask = torch.as_tensor(b0, device=self.device)
+            mean_b0 = selected[:, b0_mask].mean(1, keepdim=True)
+            normalization = torch.where(mean_b0 > 0, mean_b0.reciprocal(), 0.0)
+            signal = (selected * normalization).clamp_min(0).double()
+            del voxels, selected, mean_b0, normalization
+            direction_started = time.perf_counter()
+            directions = principal_directions(signal, kernels["raw"], cuda_signal=True)
+            signal = signal.cpu().numpy()
+        else:
+            mean_b0 = np.mean(values[..., b0], axis=3)
+            normalization = mean_b0.copy()
+            positive = normalization > 0
+            cutoff = 0.0 * normalization[positive].mean() if np.any(positive) else 0.0
+            invalid = normalization <= cutoff
+            normalization[invalid] = 1
+            normalization = 1 / normalization
+            normalization[invalid] = 0
+            signal = values.reshape(-1, values.shape[3])[flat]
+            signal *= normalization.reshape(-1)[flat, None]
+            signal = signal.astype(np.float64)
+            signal[signal < 0] = 0
+            direction_started = time.perf_counter()
+            directions = principal_directions(signal, kernels["raw"])
         direction_seconds = time.perf_counter() - direction_started
         solver_started = time.perf_counter()
         estimates, rmse, support_sizes, lut_indices = fit_noddi(

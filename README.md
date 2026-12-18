@@ -96,6 +96,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_tbss_dti](src/fnit/dmri_pipeline/TBSS_DTI.md) | flirt + fnirt + tbss_skeleton | DTI 六图配准与骨架采样 |
 | [FNIT_bold_reference](docs/feat/README.md) | mcflirt | 选取 20 卷并生成运动校正均值 |
 | [FNIT_feat_scaling](docs/feat/README.md) | bet2 + fslstats | 从严格时间掩膜估计乘数 |
+| [FNIT_Head_fnit](docs/head_fnit/README.md) | Oxford BIP 多模态流程，另含 TOF-MRA | 从 BIDS 访视生成结构、扩散、静息态、磁敏感、灌注及血管影像，导出体素图与逐项 CSV。 |
 | [FNIT_sienax](docs/sienax/README.md) | FSL `bet -s`、`pairreg` 和组织体积积分 | 复用预先对齐的 FAST 部分容积图，计算五项组织体积和颅骨缩放系数。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |

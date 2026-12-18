@@ -89,7 +89,8 @@ class Grid:
 
 
 class Solver:
-    def __init__(self, graph):
+    def __init__(self, graph, *, local_mesh_repair=False):
+        self.local_mesh_repair = local_mesh_repair
         self.graph = graph
         self.faces = graph.faces.contiguous()
         src, dst = self.faces.flatten(), self.faces.roll(-1, 1).flatten()
@@ -280,6 +281,13 @@ class Solver:
                 if fixed is not None:
                     w, p = fixed
                     history.append(details['final'])
+                elif self.local_mesh_repair:
+                    from .mesh_pair_repair_gpu import repair_remaining_pair
+                    restored_pair, retry = repair_remaining_pair(self, w, p)
+                    report[hemi + ".post_separation_retry"] = retry
+                    if restored_pair is not None:
+                        w, p = restored_pair
+                        history.append(retry["final"])
             result[0][-1], result[1][-1] = w, p
             report[hemi + ".between"] = dict(initial=history[0], final=history[-1],
                                               passes=passes, restored_vertices=restored)

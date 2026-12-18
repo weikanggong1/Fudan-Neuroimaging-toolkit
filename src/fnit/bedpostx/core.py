@@ -242,7 +242,10 @@ class TorchBEDPOSTX:
 
     def __init__(self, device="cpu", threads=None, *, nfibres=3, model=2,
                  burnin=1000, njumps=1250, sample_every=25, ard_weight=1.0,
-                 chunk_size=16384, seed=8665904):
+                 chunk_size=16384, seed=8665904, cuda_summary=False):
+        self.cuda_summary = bool(cuda_summary)
+        if self.cuda_summary and torch.device(device).type != "cuda":
+            raise ValueError("cuda_summary requires a CUDA device")
         self.device = torch.device(device)
         if self.device.type == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("CUDA was requested but is not available")
@@ -350,20 +353,35 @@ class TorchBEDPOSTX:
                 for job in jobs:
                     job.result()
 
+        def sample_mean(values):
+            if self.cuda_summary:
+                return torch.as_tensor(values, device=self.device).mean(1, keepdim=True).cpu().numpy()
+            return values.mean(axis=1, keepdims=True)
+
         for fibre in range(self.config.nfibres):
-            save(f"mean_f{fibre + 1}samples", sample_arrays["f"][fibre].mean(axis=1,
-                                                                               keepdims=True))
+            save(f"mean_f{fibre + 1}samples", sample_mean(sample_arrays["f"][fibre]))
             theta = sample_arrays["th"][fibre]
             phi = sample_arrays["ph"][fibre]
+            if self.cuda_summary:
+                chunks = []
+                for index in range(0, nvoxels, 4096):
+                    part = slice(index, index + 4096)
+                    th = torch.as_tensor(theta[part], device=self.device)
+                    ph = torch.as_tensor(phi[part], device=self.device)
+                    directions = torch.stack((th.sin()*ph.cos(), th.sin()*ph.sin(), th.cos()), -1)
+                    dyad = (directions[..., :, None] * directions[..., None, :]).mean(1)
+                    chunks.append(torch.linalg.eigh(dyad).eigenvectors[:, :, -1])
+                save(f"dyads{fibre + 1}", torch.cat(chunks).cpu().numpy())
+                continue
             direction = np.stack((np.sin(theta) * np.cos(phi),
                                   np.sin(theta) * np.sin(phi), np.cos(theta)), axis=-1)
             dyad = np.einsum("vsi,vsj->vij", direction, direction) / nsamples
             _, vectors = np.linalg.eigh(dyad)
             save(f"dyads{fibre + 1}", vectors[:, :, -1])
-        save("mean_dsamples", d_array.mean(axis=1, keepdims=True))
-        save("mean_S0samples", s0_array.mean(axis=1, keepdims=True))
+        save("mean_dsamples", sample_mean(d_array))
+        save("mean_S0samples", sample_mean(s0_array))
         if d_std_array is not None:
-            save("mean_d_stdsamples", d_std_array.mean(axis=1, keepdims=True))
+            save("mean_d_stdsamples", sample_mean(d_std_array))
         nib.save(nib.Nifti1Image(mask.astype(np.uint8), mask_image.affine,
                                  header=mask_image.header.copy()),
                  str(output_dir / "nodif_brain_mask.nii.gz"))

@@ -26,3 +26,7 @@ result = TorchBEDPOSTX(
 ```
 
 命令行为 `fnit bedpostx --subject-dir SUBJECT --output-dir SUBJECT.bedpostX --device cuda:0`，独立入口 `fnit-bedpostx` 参数相同。输入文件、全部参数、输出结构、FSL 对应命令和真实数据验证见 [TorchBEDPOSTX 完整说明](../../../docs/bedpostx/README.md)。[H200 配对复测](../../../validation/bedpostx/optimizations/20261213_h200/README.md)覆盖十人的 512 体素裁剪、两种采样长度及另一个双壳单例，未评估全脑耗时。
+
+## HEAD 接口
+
+[可选参数、适用条件、调用及同输入验证](../../../docs/head_fnit/NATIVE.md) · [多模态处理与实际用时](../../../docs/head_fnit/README.md)

@@ -1,0 +1,238 @@
+"""Select a single BIDS visit by metadata. Source images are never edited."""
+from pathlib import Path
+import gzip,hashlib,json,os,re,shutil
+from functools import lru_cache
+import nibabel as nb
+import numpy as np
+from bids_dwi_select import select as choose_dwi,readout_seconds
+from export import read,write
+
+def entities(file):
+    return dict(t.split('-',1) for t in file.name.split('.')[0].split('_')[:-1] if '-' in t)
+
+def inherited(root):
+    """Merge entity-compatible sidecars, from dataset to file. Reject equal-specificity conflicts."""
+    @lru_cache(None)
+    def find(p):
+        tags=entities(p);suffix=p.name.split('.')[0].split('_')[-1]
+        if not p.is_relative_to(root):
+            side=p.with_name(p.name.split('.')[0]+'.json')
+            return read(side) if side.exists() else {}
+        meta={}
+        for level in reversed([d for d in p.parents if d==root or root in d.parents]):
+            hits=[]
+            for file in sorted(level.glob('*'+suffix+'.json')):
+                if file.stem.split('_')[-1]!=suffix:continue
+                entity=entities(file)
+                if all(tags.get(k)==v for k,v in entity.items()):hits.append((len(entity),file))
+            seen={}
+            for n,f in sorted(hits):
+                update=read(f)
+                for key,value in update.items():
+                    if (n,key) in seen and seen[n,key]!=value:raise ValueError('Conflicting BIDS metadata: '+key)
+                    seen[n,key]=value
+                meta.update(update)
+        return meta
+    return lambda path:dict(find(path))
+
+def visit_path(root,subject,session=None):
+    parent=root/subject
+    if not re.fullmatch(r'sub-[A-Za-z0-9]+',subject) or not parent.is_dir():raise ValueError('BIDS subject')
+    if session is not None and not re.fullmatch(r'ses-[A-Za-z0-9]+',session):raise ValueError('BIDS session')
+    visits=[p for p in sorted(parent.glob('ses-*')) if p.is_dir()]
+    if not visits:
+        if session not in (None,'ses-01'):raise ValueError('This is a sessionless subject')
+        return parent,'ses-01'
+    if not session:
+        if len(visits)!=1:raise ValueError('Multiple visits: use --session or --all-visits')
+        session=visits[0].name
+    if parent/session not in visits:raise ValueError('Unknown visit')
+    return parent/session,session
+
+def geometry(p,ndim=3):
+    im=nb.load(p)
+    if im.ndim!=ndim or not np.isfinite(im.affine).all() or abs(np.linalg.det(im.affine))<1e-8 or not(im.header['sform_code'] or im.header['qform_code']):
+        raise ValueError('Invalid NIfTI geometry '+p.name)
+    return im
+
+def images(folder,kind,subject,session):
+    for p in sorted(folder.glob('*_'+kind+'.nii*')):
+        t=entities(p)
+        if p.is_file() and p.name.endswith(('.nii','.nii.gz')) and t.get('sub')==subject[4:] and t.get('ses')==(session[4:] if session else None):
+            yield p
+
+def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None,allow_no_sdc=False):
+    from bids_optional import select_bold,select_asl
+    picks=picks or {}
+    src,visit=visit_path(bids,subject,session)
+    flat=src.name==subject;ses=None if flat else visit
+    sup=supplemental/subject
+    if not flat or not (sup/'scanner').is_dir() and (sup/visit).exists():sup=sup/visit
+    meta=inherited(bids)
+    prefix=subject+'_'+visit
+    items={};skipped={};notes={}
+    def add(folder,stem,path,j=None):
+        name=folder+'/'+prefix+'_'+stem
+        if name in items:raise ValueError('Target ambiguity '+name)
+        items[name]=(path,j)
+    def candidates(kind):
+        all_items=list(images(src/'anat',kind,subject,ses))
+        if kind in picks:all_items=[p for p in all_items if p.name==picks[kind]]
+        else:
+            all_items=[p for p in all_items if entities(p).get('part','mag')=='mag' and not re.search(r'(?i)(hippo|localizer|scout|partial|sagittalsurvey|spine)',p.name)]
+            whole=[p for p in all_items if entities(p).get('acq','').lower()=='wholebrain']
+            if whole:all_items=whole
+        return all_items
+    for kind in ('T1w','T2w','FLAIR'):
+        available=candidates(kind)
+        try:
+            if len(available)!=1:raise ValueError('No unique whole-brain acquisition. Candidates: '+str([p.name for p in available]))
+            p=available[0];im=geometry(p)
+            fov=nb.affines.voxel_sizes(im.affine)*np.array(im.shape)
+            if min(fov)<100 or min(im.shape)<16:raise ValueError('Limited coverage, check imaging slab')
+            add('anat',('acq-wholebrain_' if kind=='T1w' else '')+kind+'.nii.gz',p,meta(p))
+        except (OSError,ValueError,nb.filebasedimages.ImageFileError) as exc:skipped[kind]=str(exc)
+    t1='T1w' not in skipped
+    try:
+        mags=[p for p in images(src/'anat','MEGRE',subject,ses) if entities(p).get('part','mag')=='mag']
+        if 'gre' in picks:mags=[p for p in mags if entities(p).get('run')==picks['gre']]
+        if len({tuple(sorted((k,v) for k,v in entities(p).items() if k!='echo')) for p in mags})!=1:raise ValueError('Missing or ambiguous MEGRE series')
+        mags.sort(key=lambda p:int(entities(p)['echo']))
+        if len(mags)<4 or [int(entities(p)['echo']) for p in mags]!=list(range(1,len(mags)+1)):raise ValueError('At least 4 consecutive magnitude echoes required')
+        tes=[float(meta(p)['EchoTime']) for p in mags]
+        template=geometry(mags[0])
+        if not(0<tes[0]<tes[-1]<1 and np.all(np.diff(tes)>0)):raise ValueError('EchoTime out of order')
+        if any(geometry(p).shape!=template.shape or not np.allclose(geometry(p).affine,template.affine,atol=.001) for p in mags):raise ValueError('MEGRE grids')
+        for i,p in enumerate(mags,1):add('anat',f'echo-{i}_part-mag_MEGRE.nii.gz',p,meta(p))
+        for suffix in ('SWIcombined','QSM'):
+            scanned=list(images(sup/'scanner',suffix,subject,ses if not flat or sup.name!=visit else visit))
+            if len(scanned)==1:
+                obj=geometry(scanned[0])
+                if obj.shape==template.shape and np.allclose(obj.affine,template.affine,atol=.001):
+                    add('supp/scanner',suffix+'.nii.gz',scanned[0],meta(scanned[0]));continue
+            skipped[suffix]='No unique aligned vendor map'
+    except (ValueError,TypeError,KeyError,OSError,nb.filebasedimages.ImageFileError) as exc:
+        skipped['gre']=str(exc)
+        for k in list(items):
+            if '_MEGRE.' in k or k.startswith('supp/scanner/'):items.pop(k)
+    diffusion=choose_dwi(src,meta,picks.get('dwi'))
+    if 'image' in diffusion:
+        image=diffusion['image'];reverse=diffusion['reverse'];acq='acq-'+diffusion['profile']
+        a=meta(image);b=meta(reverse)
+        for p,m in [(image,a),(reverse,b)]:
+            m['TotalReadoutTime']=float(readout_seconds(p,m))
+            m.pop('B0FieldSource',None);m.pop('B0FieldIdentifier',None)
+        b['IntendedFor']=[visit+'/dwi/'+prefix+'_'+acq+'_dwi.nii.gz']
+        direction='PA' if b['PhaseEncodingDirection']=='j-' else 'AP' if b['PhaseEncodingDirection']=='j' else 'LR' if b['PhaseEncodingDirection']=='i' else 'RL'
+        # dir is an index label. Actual PE is read exclusively from the NIfTI axis convention.
+        add('dwi',acq+'_dwi.nii.gz',image,a)
+        for kind in ['bval','bvec']:add('dwi',acq+'_dwi.'+kind,diffusion[kind])
+        add('fmap',acq+'_dir-'+direction+'_epi.nii.gz',reverse,b)
+        notes['dwi']=diffusion['reason']
+    else:skipped['dwi']=diffusion['reason']
+
+    optional_errors=(ValueError,KeyError,IndexError,TypeError,AttributeError,OSError,ArithmeticError,
+                     RuntimeError,nb.filebasedimages.ImageFileError,nb.spatialimages.HeaderDataError)
+    def staged_metadata(j,target=None):
+        # Associations refer to the selected subset, not discarded runs or series.
+        out=dict(j)
+        out.pop('B0FieldSource',None)
+        out.pop('B0FieldIdentifier',None)
+        out.pop('IntendedFor',None)
+        if target is not None:out['IntendedFor']=[target]
+        return out
+
+    bold=select_bold(src,meta,run=picks.get('bold',picks.get('func')))
+    if 'bold' not in bold:
+        skipped['bold']=bold['reason']
+    else:
+        try:
+            target=visit+'/func/'+prefix+'_task-rest_bold.nii.gz'
+            bm=staged_metadata(bold['meta'])
+            add('func','task-rest_bold.nii.gz',bold['bold'],bm)
+            if bold['sbref'] is not None:
+                sm=staged_metadata(meta(bold['sbref']))
+                sm['TaskName']=bm['TaskName']
+                add('func','task-rest_sbref.nii.gz',bold['sbref'],sm)
+            if bold['hz'] is not None:
+                fm=staged_metadata(meta(bold['hz']),target)
+                mag=staged_metadata(meta(bold['mag']))
+                add('fmap','acq-bold_fieldmap.nii.gz',bold['hz'],fm)
+                add('fmap','acq-bold_magnitude.nii.gz',bold['mag'],mag)
+                notes['sdc']='GRE Hz'
+            elif 'image' in diffusion and all(bm.get(k) for k in ('PhaseEncodingDirection','EffectiveEchoSpacing','TotalReadoutTime')):
+                notes['sdc']='TOPUP'
+            elif allow_no_sdc:
+                notes['sdc']='uncorrected by explicit choice'
+            else:
+                skipped['sdc']='No matched GRE Hz field or usable opposite-PE DWI with BOLD readout and PE metadata'
+            notes['bold']=bold['reason']
+        except optional_errors as exc:
+            skipped['bold']=str(exc)
+            for k in list(items):
+                if k.startswith('func/') or k.startswith('fmap/'+prefix+'_acq-bold_'):items.pop(k)
+
+    def add_pairs(folder,raw,m0,context,info):
+        dst=folder.removeprefix('supp/')
+        target=visit+'/'+dst+'/'+prefix+'_asl.nii.gz'
+        if not context.is_file():raise ValueError('Missing ASL context table')
+        add(folder,'asl.nii.gz',raw,staged_metadata(info))
+        add(folder,'aslcontext.tsv',context)
+        add(folder,'m0scan.nii.gz',m0,staged_metadata(meta(m0),target))
+
+    try:
+        if not t1:raise ValueError('ASL registration requires a selected whole-brain T1w')
+        perf=select_asl(src,meta,calibration=calibration)
+        if 'asl' in perf:
+            add_pairs('perf',perf['asl'],perf['m0'],perf['context'],perf['meta'])
+            notes['asl']=perf['reason']
+        elif any((src/'perf').glob('*_asl.nii*')):
+            # A conflicting or unsupported formal acquisition must not be
+            # silently replaced by an unrelated scanner reconstruction.
+            skipped['asl']=perf['reason']
+        elif any((sup/'perf_pending').glob('*_asl.nii.gz')) or any((sup/'scanner').glob('*_ASLsubtraction.nii.gz')):
+            from asl import select as select_supplement
+            extra=select_supplement(src,sup)
+            if not extra:raise ValueError('No valid HEAD ASL supplement')
+            if 'asl' in extra:
+                raw=extra['asl'];am=dict(extra['meta'])
+                context=raw.with_name(raw.name[:-len('asl.nii.gz')]+'aslcontext.tsv')
+                method=str(am.get('ArterialSpinLabelingType') or '').upper()
+                if method not in ('','UNKNOWN','N/A','PCASL','CASL'):
+                    raise ValueError('Unsupported ASL labeling in perf_pending')
+                duration=float(am['LabelingDuration'])
+                if not 0<duration<12:raise ValueError('ASL labeling duration must be in seconds')
+                am['LabelingDuration']=duration
+                if calibration:
+                    from bids_optional import _calibrated
+                    _calibrated(calibration,raw,extra['m0'],am)
+                    reason='HEAD paired ASL with verified calibration'
+                else:
+                    delays=sorted({v[2] for v in extra['pairs']})
+                    if not(float(am.get('MagneticFieldStrength',0))==5 and duration==1.8 and
+                           delays==[.5,1.,1.5,2.,2.5] and all(sum(v[2]==d for v in extra['pairs'])==6 for d in delays)):
+                        raise ValueError('Unverified perf_pending protocol outside the supported HEAD 5T series')
+                    reason='HEAD 5T paired ASL, conditional fit only'
+                add_pairs('supp/perf_pending',raw,extra['m0'],context,am)
+                notes['asl']=reason
+            else:
+                sub=geometry(extra['native']);vendor=geometry(extra['vendor'])
+                geometry(extra['m0'])
+                if sub.shape!=vendor.shape or not np.allclose(sub.affine,vendor.affine,atol=.002,rtol=0):
+                    raise ValueError('Scanner ASL subtraction and CBF grids differ')
+                for key,suffix in [('m0','ASLM0'),('native','ASLsubtraction'),('vendor','ASLcbf')]:
+                    add('supp/scanner',suffix+'.nii.gz',extra[key],staged_metadata(meta(extra[key])))
+                notes['asl']='HEAD scanner M0, subtraction and vendor CBF only; no paired ATT fit'
+        else:
+            skipped['asl']=perf['reason']
+    except optional_errors as exc:
+        skipped['asl']=str(exc)
+        for k in list(items):
+            if k.startswith(('perf/','supp/perf_pending/','supp/scanner/'+prefix+'_ASL')):items.pop(k)
+
+    plan=dict(subject=subject,session=visit,source_visit=str(src),sessionless=flat,picks=picks,
+              ready=notes,skipped=skipped,source_files={k:str(v[0]) for k,v in items.items()},
+              t1=t1,dwi=diffusion.get('profile'),func='bold' not in skipped and 'sdc' not in skipped and t1,
+              asl='asl' in notes,gre='gre' not in skipped)
+    return plan,items
+

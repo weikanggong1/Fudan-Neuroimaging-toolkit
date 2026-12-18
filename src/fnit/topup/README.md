@@ -50,3 +50,7 @@ H100 三次独立进程的 API 读取、计算和写盘为 `17.864061/6.704100/7
 此前在降采样的非零重叠区评分，第 2、8 人错误保留了 AP 第 0 帧。新路径用 FNIT 的 FLIRT 求解器和重采样器，在包含背景的完整原始网格计算相关。两例现均选第 21 帧。选择规则和 `TorchTOPUP` 场估计代码保持不变。详见[十人选帧及 117 帧下游结果](../../../validation/topup/b0_h200.md)。
 
 2026-10-02 最终源码删除未调用的 core helper 和旧 float CUDA 分支。`core.py` SHA-256 为 `d6b9838ca62ffeaa32b608a860520fc3feb5e66582064303a6de47f199e2b8e8`，`_sampling_cuda.py` 为 `ee19a764849bda80137312ed3ab8f1bf0aaef5e13f852f49f435e511b40d2427`；上述数值及固定参数、初始梯度、sampler 检查均已在该源码重跑完成。真实 sampler 的全部强度、三个导数和 valid 精确匹配独立 double tensor 数学参照，暖采样时间比分别为 `89.002×/91.043×`，不代表 FSL 或整组件速度。[104 项组合回归](../../../validation/dmri_pipeline/regression_synthstrip_topup_20261002.public.json)通过；完整 dMRI 链的精度和计时单独记录。
+
+## HEAD 接口
+
+[可选参数、适用条件、调用及同输入验证](../../../docs/head_fnit/NATIVE.md) · [多模态处理与实际用时](../../../docs/head_fnit/README.md)

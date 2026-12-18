@@ -108,6 +108,32 @@ def prepare_surfaces(root, image, solver, orig, white):
                 break
             x = solver._smooth(x, bad)
             bad = solver.intersections(x)
+        residual = int(bad.sum()) if getattr(solver, "local_mesh_repair", False) else 0
+        if residual:
+            # A crossing can stagnate with a one-ring Jacobi update if
+            # the surrounding patch remains pinched. Hold a small fixed
+            # patch around the initial defects. Check the full surface,
+            # including patch boundaries, and bound displacement in mm.
+            baseline = x.clone()
+            affected = bad.clone()
+            for rings in (2, 4, 6):
+                x = baseline.clone()
+                repaired = affected.clone()
+                for _ring in range(rings):
+                    repaired |= graph.mean(repaired[None, :, None].float(), 7)[0, :, 0] > 0
+                if int(repaired.sum()) > len(x) // 50:
+                    raise ValueError(f"Non-local fold in {h}.orig")
+                for step in range(20):
+                    for _iteration in range(5):
+                        x = solver._smooth(x, repaired)
+                    bad = solver.intersections(x)
+                    excursion = float((x-baseline).norm(dim=1).max())
+                    if not torch.isfinite(x).all() or excursion > 1.5:
+                        raise ValueError(f"Unsafe displacement in {h}.orig")
+                    if not bad.any():
+                        break
+                if not bad.any():
+                    break
         if bad.any():
             raise ValueError(f"Unresolved intersections in {h}.orig")
         _geometry(root, h+".orig", x, graph.faces, image.header)
@@ -116,6 +142,10 @@ def prepare_surfaces(root, image, solver, orig, white):
             fs.write_morph_data(root/"surf"/f"{h}.white.preaparc.{key}",
                                 value.cpu().numpy(), fnum=len(graph.faces))
         report[h] = {"initial_intersection_vertices": initial_hits}
+        if residual:
+            report[h].update(residual_before_repair=residual,
+                             local_vertices=int(repaired.sum()), max_shift_mm=excursion, neighborhood_rings=rings,
+                             residual_after_repair=int(bad.sum()))
     return report
 
 

@@ -122,6 +122,7 @@ class DMRIPipeline:
         bvec_source="rotated",
         noddi_fit_method="amico",
         eddy_gp_seed=None,
+        topup_keep_odd_slices=False,
     ):
         if registration_backend not in ("tbss", "mmorf"):
             raise ValueError("registration_backend must be 'tbss' or 'mmorf'")
@@ -139,6 +140,7 @@ class DMRIPipeline:
             raise ValueError("eddy_gp_seed must be None or an integer in [1, 2**32-1]")
         self.device = configure_device(device)
         self.registration_backend = registration_backend
+        self.topup_keep_odd_slices = bool(topup_keep_odd_slices)
         self.fnirt_config = (
             resolve_fnirt_config(fnirt_config, default="tbss")
             if registration_backend == "tbss" else None
@@ -202,7 +204,8 @@ class DMRIPipeline:
         started = time.perf_counter()
         if has_pa:
             _, topup_prepared = run_ukb_topup(
-                raw_dir, topup_dir, device=self.device, overwrite=overwrite
+                raw_dir, topup_dir, device=self.device, overwrite=overwrite,
+                **({"keep_odd_slices": True} if self.topup_keep_odd_slices else {}),
             )
             eddy_inputs = prepare_ukb_eddy(
                 raw_dir,

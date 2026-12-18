@@ -43,3 +43,7 @@ result = TorchEDDY(
 2026-10-02 的执行优化在单次调用内复用固定 voxel grid、二次 EC 基函数、已校验的 PE 轴、TOPUP susceptibility 样条系数及其 mirror padding。每次 GP 拟合把当轮有效掩膜复制到 CPU 一次，再按相同 glibc `rand` 顺序选点。每次 GN 更新只复用该次预测的 periodic padding；work 图像和不同 GP 的预测保持即时计算。缓存随调用结束释放，不跨被试或离群替换缓存图像。算法、八轮顺序、dtype 与输出格式保持原值。数值导数说明也修正为代码实际使用的单侧差分。
 
 2026-10-02 真实完整八轮验收使用 `104×104×72×105` AP 数据、242,316 体素脑掩膜（5 个 b0、50 个 b≈1000、50 个 b≈2000），固定 `gp_seed=12345`、`ref_scan_no=0`，共享 H100、8 个 CPU 线程及 20,000,000,000 bytes CUDA allocation 上限。冻结 FNIT 基线 `954ad19` 与候选版的 wall time 分别为 484.753275 s 和 404.307387 s，均包含保存 I/O；CUDA allocation 峰值为 4.842674 GB 和 4.891256 GB（十进制）。八个返回数组及 QC（排除耗时和显存字段）、保存的压缩 NIfTI SHA-256/header/affine、数值 sidecars 和离群 report 全部相同。一次配对观察的 wall time 降低 16.6%；稳定速度结论需要重复配对计时，不能由此推断普遍提速或与 FSL 官方逐值等价。详见[本轮验证报告](../../../validation/dmri_pipeline/lossless_20261002.md)；旧版对 FSL 的精度边界保留在[功能说明](../../../docs/eddy/README.md)。
+
+## HEAD 接口
+
+[可选参数、适用条件、调用及同输入验证](../../../docs/head_fnit/NATIVE.md) · [多模态处理与实际用时](../../../docs/head_fnit/README.md)

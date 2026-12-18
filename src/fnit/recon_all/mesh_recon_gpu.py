@@ -64,8 +64,18 @@ def _write_annotation(root, hemi, graph, white, labels):
 
 
 @torch.inference_mode()
-def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0"):
-    """Generate the 261-path profile in an empty directory."""
+def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0",
+                   pial_refinement=None, local_mesh_repair=False):
+    """Generate the 261-path profile in an empty directory.
+
+    Set local_mesh_repair to retry residual mesh intersections. A supplied
+    pial_refinement callback runs after T1 refinement, before morphometry.
+    Omitting both options preserves the standard reconstruction.
+    """
+    if not isinstance(local_mesh_repair, bool):
+        raise TypeError("local_mesh_repair must be a bool")
+    if pial_refinement is not None and not callable(pial_refinement):
+        raise TypeError("pial_refinement must be callable")
     target = torch.device(device)
     if target.type != "cuda" or target.index is None or not torch.cuda.is_available():
         raise ValueError("A CUDA device with explicit ordinal is required")
@@ -160,7 +170,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0")
             if not all(weight.dtype == torch.float32 for weight in state.values()):
                 raise ValueError("Expected FP32 mesh parameters")
             labels = ras(segmentation)
-            solver = Solver(graph)
+            solver = Solver(graph, local_mesh_repair=local_mesh_repair)
             white, pial, qc = deform(ras(t), labels, assets, graph, state, solver)
             if not (torch.isfinite(white).all() and torch.isfinite(pial).all()):
                 raise ValueError("Nonfinite mesh coordinates")
@@ -193,9 +203,21 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0")
             surfaces, report["refinement"], qc = refine_subject(
                 root, image, solver, orig, preaparc, pial+offset, volume,
                 pial_volumes=pial_volumes, prepared=prepared)
+            if pial_refinement is not None:
+                stage("surface_refinement")
+                white0, pial0 = surfaces
+                cortex = torch.stack([
+                    _annotation(white0[i]-offset, pial0[i]-offset, labels, graph, hemi) > 0
+                    for i, hemi in enumerate(("lh", "rh"))])
+                report["intersection_screen_T1"] = qc
+                pial1, details, qc = pial_refinement(root, image, solver, surfaces, cortex)
+                surfaces = white0, pial1
+                report["flair_pial"] = details
+                report["limitations"].append(
+                    "FLAIR-assisted pial fit uses registered contrast and local tissue profiles")
             white, pial = (surface - offset for surface in surfaces)
             del volume, pial_volumes
-            stage("surface_refinement")
+            stage("surface_refinement" if pial_refinement is None else "flair_pial")
             # Keep the exact screened surface RAS coordinates for all exports.
             white_tkr, pial_tkr = surfaces
             report["intersection_screen"] = qc

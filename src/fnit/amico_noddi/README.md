@@ -47,3 +47,7 @@ result = model.run(
 本轮合并核验记录的开发树合并 `origin/main` 的 `7af34e6d` 后为 `adf74371`；[73 项 CPU 回归](../../../validation/dmri_pipeline/public10_20261002/merge_integration.public.json)通过，没有按这个合并版本重跑十人影像。20 例实测继续绑定 bf339a0，组件与历史单被试耗时保持各自范围。
 
 整链中也有明显差异：case08 native FA 的 `r=0.856050004`、`NRMSE=0.285848576`，已在配准前出现；MMORF 标准 FA 九例中位 NRMSE 为 0.217009355，TBSS 十例为 0.060759006。这不是 AMICO 单组件误差，不能用首人脑图推广为全队列一致，见[具体差异与 ROI](../../../validation/dmri_pipeline/public10_20261002/COMPARISON.md#当前差异观察19-个配对)。
+
+## HEAD 接口
+
+[可选参数、适用条件、调用及同输入验证](../../../docs/head_fnit/NATIVE.md) · [多模态处理与实际用时](../../../docs/head_fnit/README.md)

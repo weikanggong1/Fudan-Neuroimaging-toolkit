@@ -200,7 +200,7 @@ def model_to_scan(pred: torch.Tensor, mp: torch.Tensor, ec_params: torch.Tensor,
                   readout: torch.Tensor, voxel_sizes, precision=1e-8,
                   jacobian_modulate: bool = True, pred_coeff=None, susc_coeff=None,
                   inverse_template=None, return_inverse=False,
-                  masked_jacobian=False, grid=None, basis=None, *, pe_axis=None,
+                  masked_jacobian=False, grid=None, basis=None, *, pe_axis=None, outlier_jacobian="discrete",
                   pred_padded_coeff=None, susc_padded_coeff=None,
                   rigid_constants=None, zero_susceptibility=False):
     """Volumetric model->scan transform used for parameter updates/outliers.
@@ -246,7 +246,17 @@ def model_to_scan(pred: torch.Tensor, mp: torch.Tensor, ec_params: torch.Tensor,
     out = sample_cubic_periodic_fast(pred_coeff[None], coords[None],
                                    padded_coeff=pred_padded_coeff)[0]
     vm = valid_mask(coords[None], shape)[0] & inverse_mask
-    if masked_jacobian:
+    if outlier_jacobian == "mirror_cubic":
+        # CPU convention at voxel knots: prefilter a whole-sample mirror
+        # extension with period 2*(n-1), then differentiate cubic coefficients.
+        from .spline import _periodic_prefilter_axis
+        n = invd.shape[pe_axis]
+        if n < 3:
+            raise ValueError("Need 3 or more PE samples")
+        both = torch.cat((invd, invd.narrow(pe_axis, 1, n-2).flip(pe_axis)), dim=pe_axis)
+        coeff = _periodic_prefilter_axis(both, pe_axis)
+        jac = (1.0 + 0.5 * (coeff.roll(-1, pe_axis) - coeff.roll(1, pe_axis))).narrow(pe_axis, 0, n)
+    elif masked_jacobian:
         jac = _masked_inverse_jacobian(invd, inverse_mask, pe_axis)
     else:
         jac = 1.0 + 0.5 * (invd.roll(-1, pe_axis) - invd.roll(1, pe_axis))

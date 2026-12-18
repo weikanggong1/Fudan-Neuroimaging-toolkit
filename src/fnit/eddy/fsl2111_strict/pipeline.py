@@ -132,7 +132,7 @@ def _outlier_prediction(*args, **kwargs):
 
 def _replace_outliers(outliers, frames, work, gp, params, susceptibility,
                       phase, readout, voxel_sizes, precision, common_mask,
-                      model_constants, threshold):
+                      model_constants, threshold, original=None):
     # One transfer for the entire slice list. Prediction and interpolation
     # masks depend on the scan, not on the particular rejected slice.
     slices = {}
@@ -140,6 +140,10 @@ def _replace_outliers(outliers, frames, work, gp, params, susceptibility,
         slices.setdefault(local, []).append(z)
     for local, planes in slices.items():
         i = frames[local]
+        # All newly accepted planes in this re-flagged scan must use the
+        # original measured samples, including outside the replacement FOV.
+        if original is not None:
+            work[i].copy_(original[i])
         estimated, valid, coords = _outlier_prediction(
             gp.predict(local, True), params[i, :6], params[i, 6:], susceptibility,
             phase[i], readout[i], voxel_sizes, precision, True, **model_constants)
@@ -236,6 +240,9 @@ class TorchEDDYFSL2111:
             model_constants.update(
                 susc_coeff=susceptibility_coeff,
                 susc_padded_coeff=_pad_cubic_coefficients(susceptibility_coeff[None],'mirror'))
+        outlier_model = model_constants
+        if cfg.outlier_jacobian != "discrete":
+            outlier_model = dict(model_constants, outlier_jacobian=cfg.outlier_jacobian)
         # Avoid persistent graph allocations on unusually large grids. A
         # CPU-known PE axis is required to avoid dynamic indexing in capture.
         derivative_cache = ({} if device.type == 'cuda' and susceptibility.numel() <= 2**21
@@ -293,7 +300,7 @@ class TorchEDDYFSL2111:
             pred_obs=[]; pred_masks=[]
             for li,gi in enumerate(dwi_global):
                 po,pm,coords=_outlier_prediction(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,
-                                        phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
+                                        phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**outlier_model)
                 pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
             ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                      cfg.ol_nstd, cfg.ol_nvox,
@@ -304,7 +311,7 @@ class TorchEDDYFSL2111:
             if it > 0:
                 replaced = _replace_outliers(
                     old_outliers, dwi_global, work, gp, params, susceptibility, phase,
-                    readout, voxel_sizes, cfg.spline_precision, common_mask, model_constants, 0.9)
+                    readout, voxel_sizes, cfg.spline_precision, common_fov if cfg.fov_replacement else common_mask, outlier_model, 0.9, original if cfg.restore_retracted else None)
             if replaced:
                 # Movement/EC parameters have not changed yet. Recompute the
                 # modified images, retain their geometry-only validity masks,
@@ -324,7 +331,8 @@ class TorchEDDYFSL2111:
                                            voxel_sizes,float(fwhm),common_fov,cfg.spline_precision,active_indices=dwi_active,
                                            derivative_cache=derivative_cache,**model_constants)
                 params[gi]=pnew; update_log.append(diag)
-            params[dwi_global,6:]=apply_slm_linear(params[dwi_global,6:],dwi_local_b,dwi_local_g)
+            if cfg.second_level == "linear":
+                params[dwi_global,6:]=apply_slm_linear(params[dwi_global,6:],dwi_local_b,dwi_local_g)
             m,e=separate_offset_from_movement(params[dwi_global,:6],params[dwi_global,6:],dwi_local_b,dwi_local_g,
                                               phase[dwi_global],readout[dwi_global],voxel_sizes)
             params[dwi_global,:6]=m; params[dwi_global,6:]=e
@@ -362,7 +370,7 @@ class TorchEDDYFSL2111:
         gp.fit(udwi,common_mask,cfg.nvoxhp,gp_seed,0.0,voxel_sizes)
         pred_obs=[]; pred_masks=[]
         for li,gi in enumerate(dwi_global):
-            po,pm,coords=_outlier_prediction(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**model_constants)
+            po,pm,coords=_outlier_prediction(gp.predict(li,False),params[gi,:6],params[gi,6:],susceptibility,phase[gi],readout[gi],voxel_sizes,cfg.spline_precision,True,**outlier_model)
             pred_obs.append(po); pred_masks.append(pm & sample_linear_mask(common_mask,coords))
         ol=detect_slice_outliers(original[dwi_global],torch.stack(pred_obs),torch.stack(pred_masks),old_outliers,
                                  cfg.ol_nstd, cfg.ol_nvox,
@@ -374,7 +382,7 @@ class TorchEDDYFSL2111:
         work.copy_(original)
         final_slices = _replace_outliers(
             old_outliers, dwi_global, work, gp, params, susceptibility, phase, readout,
-            voxel_sizes, cfg.spline_precision, common_mask, model_constants, 0.99)
+            voxel_sizes, cfg.spline_precision, vmasks.all(0) if cfg.fov_replacement else common_mask, outlier_model, 0.9 if cfg.fov_replacement else 0.99)
         # Final Jacobian resampling, and intersection output mask as FSL default.
         outs=[]; om=None
         for gi in range(len(bv)):
@@ -405,6 +413,10 @@ class TorchEDDYFSL2111:
             'outlier_inverse_jacobian_max':_OUTLIER_JACOBIAN_MAX,
             'device':str(device),'tf32':cfg.use_tf32,'elapsed_seconds':elapsed,'iterations':iter_log,
             'gp_seed_override':gp_seed,'peak_cuda_memory_bytes':(torch.cuda.max_memory_allocated(device) if device.type=='cuda' else None)}
+        if (cfg.second_level != "linear" or cfg.outlier_jacobian != "discrete"
+                or cfg.restore_retracted or cfg.fov_replacement):
+            qc.update(outlier_jacobian=cfg.outlier_jacobian, slm=cfg.second_level,
+                      restore_retracted=cfg.restore_retracted, fov_replacement=cfg.fov_replacement)
         return StrictEDDYResult(image_like(np.moveaxis(out.detach().cpu().numpy(),0,-1),nim),rg.T.detach().cpu().numpy(),
                                 params.detach().cpu().numpy(),rms.detach().cpu().numpy(),rrms.detach().cpu().numpy(),
                                 outmap.detach().cpu().numpy(),nsv.detach().cpu().numpy(),nsq.detach().cpu().numpy(),report,qc)

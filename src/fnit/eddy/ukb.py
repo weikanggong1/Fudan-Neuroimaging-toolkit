@@ -117,7 +117,8 @@ def _prepare_brain_mask(image, output_dir, *, device=None, synthstrip_weights=No
 
 
 def prepare_ukb_eddy(raw_dir, topup_dir, output_dir, *, device=None, overwrite=False,
-                     ref_scan_no=None, synthstrip_weights=None, _synthstrip_cache=None):
+                     ref_scan_no=None, synthstrip_weights=None, _synthstrip_cache=None,
+                     cuda_b0_mean=False):
     """Prepare EDDY inputs with a verified PyTorch SynthStrip b0 brain mask.
 
     ``ref_scan_no`` is the zero-based AP volume index returned as ``ap_index``
@@ -160,7 +161,13 @@ def prepare_ukb_eddy(raw_dir, topup_dir, output_dir, *, device=None, overwrite=F
         data = np.asarray(corrected.dataobj, dtype=np.float32)
         if data.ndim != 4 or data.shape[3] == 0:
             raise ValueError("TOPUP fieldmap_iout must contain corrected b0 volumes")
-        mean = data.mean(3, dtype=np.float32)
+        if cuda_b0_mean:
+            target = configure_device(device)
+            if target.type != "cuda":
+                raise ValueError("cuda_b0_mean requires a CUDA device")
+            mean = torch.as_tensor(data, device=target).mean(3).cpu().numpy()
+        else:
+            mean = data.mean(3, dtype=np.float32)
         source = "topup_corrected_b0_mean"
         input_volumes = data.shape[3]
     else:
@@ -202,11 +209,12 @@ def prepare_ukb_eddy(raw_dir, topup_dir, output_dir, *, device=None, overwrite=F
 
 
 def run_ukb_eddy(raw_dir, topup_dir, output_dir, *, device=None, overwrite=False,
-                 synthstrip_weights=None, ref_scan_no=None, gp_seed=None, config=None):
+                 synthstrip_weights=None, ref_scan_no=None, gp_seed=None, config=None,
+                 cuda_b0_mean=False):
     inputs = prepare_ukb_eddy(
         raw_dir, topup_dir, output_dir, device=device, overwrite=overwrite,
         synthstrip_weights=synthstrip_weights,
-        ref_scan_no=ref_scan_no,
+        ref_scan_no=ref_scan_no, **({"cuda_b0_mean": True} if cuda_b0_mean else {}),
     )
     settings = {"config": config} if config is not None else {}
     result = TorchEDDY(device=device, **settings).run(

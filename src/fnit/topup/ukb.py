@@ -10,7 +10,7 @@ import nibabel as nib
 import numpy as np
 import torch
 
-from .core import TorchTOPUP
+from .core import TOPUPConfig, TorchTOPUP
 
 
 _PE_VECTORS = {
@@ -108,7 +108,7 @@ def _metadata(raw_dir, stem, shape):
 
 
 def prepare_ukb_topup(raw_dir, output_dir, *, device=None, overwrite=False,
-                      pair_geometry="strict"):
+                      pair_geometry="strict", keep_odd_slices=False):
     """Create ``B0_AP_PA.nii.gz`` and ``acqparams.txt`` from UKB raw dMRI."""
     if pair_geometry not in ("strict", "fslmerge-first"):
         raise ValueError("pair_geometry must be strict or fslmerge-first")
@@ -154,7 +154,7 @@ def prepare_ukb_topup(raw_dir, output_dir, *, device=None, overwrite=False,
     selected = np.stack(
         (ap_candidates[..., ap_best], pa_candidates[..., pa_best]), axis=3
     )
-    if selected.shape[2] % 2:
+    if selected.shape[2] % 2 and not keep_odd_slices:
         selected = selected[:, :, :-1]
     ap_pe, ap_readout = _metadata(raw_dir, "AP", selected.shape[:3])
     pa_pe, pa_readout = _metadata(raw_dir, "PA", selected.shape[:3])
@@ -208,14 +208,23 @@ def run_ukb_topup(
     device=None,
     overwrite=False,
     pair_geometry="strict",
+    keep_odd_slices=False,
 ):
     """Prepare and run one UKB-format AP/PA acquisition."""
     output_dir = Path(output_dir)
     prepared = prepare_ukb_topup(
         raw_dir, output_dir, device=device, overwrite=overwrite,
-        pair_geometry=pair_geometry,
+        pair_geometry=pair_geometry, **({"keep_odd_slices": True} if keep_odd_slices else {}),
     )
-    result = TorchTOPUP(device=device).run(
+    config = None
+    if keep_odd_slices and any(n % 2 for n in nib.load(prepared["imain"]).shape[:3]):
+        # The b02b0_1 schedule avoids downsampling and preserves the EDDY mask grid.
+        config = TOPUPConfig(
+            subsampling=(1,) * 9,
+            regularization=(5e-4, 1e-4, 1e-5, 1.5e-6, 5e-7, 5e-7, 5e-8, 5e-10, 1e-11),
+        )
+    options = {"config": config} if config is not None else {}
+    result = TorchTOPUP(device=device, **options).run(
         prepared["imain"],
         prepared["datain"],
         out=output_dir / "fieldmap_out",

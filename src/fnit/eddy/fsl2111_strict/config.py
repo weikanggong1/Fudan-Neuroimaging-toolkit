@@ -27,7 +27,17 @@ class FSL2111Config:
     # A reference convention for the final mask, independent of the torch device.
     output_fov: str = "fsl_cuda"
 
+    # The defaults keep the original 2111 reference protocol.
+    second_level: str = "linear"
+    outlier_jacobian: str = "discrete"
+    restore_retracted: bool = False
+    fov_replacement: bool = False
+
     def __post_init__(self):
+        if self.second_level not in ("none", "linear"):
+            raise ValueError("second_level must be none or linear")
+        if self.outlier_jacobian not in ("discrete", "mirror_cubic"):
+            raise ValueError("outlier_jacobian must be discrete or mirror_cubic")
         if self.niter != len(self.fwhm_mm):
             raise ValueError("FSL2111Config requires one FWHM value per outer iteration")
         if self.niter <= 0:

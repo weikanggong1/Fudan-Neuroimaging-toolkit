@@ -25,3 +25,7 @@
 另保留合并 main 带入的 FNIRT 优化历史：原 mask/TOPUP 的完整真实 dMRI 流程对冻结 `7473452` 的 66 项科学输出检查通过，包含重新估计 FNIRT 和九图传播；FastVBM、volume 同期单独核验。其输入、计时和科学 QC 见[统一验证页](../../../validation/registration_lossless_20261002/README.md)，不并入新 SynthStrip 协议的精度或时间。
 
 [单壳六图 TBSS、CUDA 掩膜与三阶段配准](TBSS_DTI.md)
+
+## HEAD 接口
+
+[可选参数、适用条件、调用及同输入验证](../../../docs/head_fnit/NATIVE.md) · [多模态处理与实际用时](../../../docs/head_fnit/README.md)
