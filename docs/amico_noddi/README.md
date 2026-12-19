@@ -18,6 +18,8 @@ FNIT使用PyTorch生成响应核并拟合，用nibabel读写；运行时不调�
 
 ## 2. Python 调用
 
+Python 参数 `data` 可传入四维扩散图像的路径，也可直接传入 `nibabel.Nifti1Image`。例如已有 `eddy_result` 时可传 `data=eddy_result.corrected`。请提供与这一序列帧顺序一致的 b 值和旋转后方向。按掩膜直接提取信号，避免把整份四维数据先复制成另一种内存排列。命令行仍使用文件路径。
+
 ```python
 from fnit import AMICONODDIConfig, FNIT_noddi
 

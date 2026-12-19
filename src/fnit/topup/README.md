@@ -1,6 +1,6 @@
 # TorchTOPUP 源码目录
 
-`TorchTOPUP` 用 PyTorch 复现 FSL 6.0.7.4 `b02b0.cnf` 的 AP/PA 两帧 b0 路径。它写出 FSL 角色对应的 coefficient、movement、Hz field、校正 b0 和 Jacobian 文件；运行时不调用 FSL。
+`TorchTOPUP` 用 PyTorch 实现 `b02b0.cnf` 的 AP/PA 两帧 b0 路径。重建网格以 TOPUP 2203.5 的规则按首末体素中心距离计算间距。它写出 FSL 角色对应的 coefficient、movement、Hz field、校正 b0 和 Jacobian 文件；运行时不调用 FSL。
 
 ```python
 from fnit import TorchTOPUP

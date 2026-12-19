@@ -6,7 +6,7 @@
 |---|---|
 | 输入 | 两帧相反PE b0及采集参数，或AP/PA原始目录 |
 | 输出 | Hz场、系数、运动参数、校正b0和可选Jacobian |
-| 对应原软件 | FSL TOPUP2203.2的b02b0.cnf路径 |
+| 对应原软件 | FSL TOPUP 2203.5 的 b02b0.cnf 路径 |
 | Python / CLI | TorchTOPUP、run_ukb_topup / fnit topup、fnit-topup |
 | CPU / GPU | CPU或CUDA；不调用FSL，无模型权重 |
 
@@ -179,6 +179,19 @@ topup \
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-18 修正重建网格的物理间距
+
+在 [ON-Harmony 2.0.1](https://doi.org/10.18112/openneuro.ds004712.v2.0.1) 两名参与者各两次真实扫描中，旧版与独立 FSL 的 b0 选帧完全相同，校正后的图像仍有偏差。旧版沿用了 TOPUP 2203.2 的间距公式。新参考 2203.5 以首末体素中心的距离为视野长度。若原网格某一轴有 N 个体素、间距为 d 毫米，重建后有 M 个体素，重建间距取 `((N−1) × d − 10⁻⁶) / (M−1)` 毫米。三轴分别计算，输出保留原网格。
+
+为区分场估计与重采样误差，两次诊断分别固定已保存的场系数和运动参数，只改间距公式，在原版 EDDY 掩膜内比较两帧校正 b0。每次先求两侧差值的 L2 范数与原版 L2 范数之比，再对四次扫描取平均。
+
+| 固定参数来源 | 原间距 | 修正间距 |
+|---|---:|---:|
+| 独立 FSL 2203.5 | 6.81618% | 0.0000823% |
+| 原 FNIT 估计 | 7.28883% | 2.67641% |
+
+以上为 H200 主机上的 CPU 固定参数诊断，原版系数只用于误差定位。正式流程从原始数据独立估计场、运动和脑掩膜。固定参数结果不能代表完整流程重新估计后的精度或耗时。
+
 ### 2026-12-13 选帧与下游校正
 
 [H200 十人选帧与两例下游复验](../../validation/topup/b0_h200.md)使用 117 帧真实扩散影像。原版和 FNIT 的 AP、PA 均选对 10/10，合并影像逐体素一致。准备阶段原版 CPU 中位数 15.255 秒，FNIT H200 为 2.648 秒，逐人用时比中位数 5.80 倍。第 2、8 人均从 AP 第 0 帧改为第 21 帧。场估计器本身保持不变。
@@ -210,6 +223,7 @@ topup \
 
 | 日期 | 代码与 benchmark 范围 |
 |---|---|
+| 2026-12-18 | 按照 TOPUP 2203.5 修正三轴重建间距，并增加各向异性网格与首末中心距离回归测试。 |
 | 2026-12-15 | 删除未用于校正的旧刚体变换和线性采样函数。[刚体单元测试](../../tests/topup/test_topup.py)现在直接检查优化器使用的逆变换矩阵，覆盖平移、旋转和各向异性体素。 |
 | 2026-12-13 | 改用六自由度相关比配准和原网格整图评分，补充候选原始帧索引与分数。十人选帧与原版一致。 |
 | 2026-10-03 | 修复 UKB b0 选择器返回最后试探点评分的问题，改为最终接受点评分；16 项 CPU 回归与真实十人选择器检查完成。30 个新 AP pair 分数与接受点诊断相同，十人索引不变；case02/08 与官方的不同选帧未消除。冻结 20 个整链仍为 bf339a0，独立组件结果不改标旧输出或时钟。 |
@@ -219,11 +233,11 @@ topup \
 
 ## 7. 参考文献、原软件和资源
 
-源码位置：[原软件 `topup-2203.2/topup.cpp`](https://git.fmrib.ox.ac.uk/fsl/topup/-/blob/3e2cb9104e834ce18c10e4b7edddbd500d0c459c/topup.cpp)；[FNIT `topup/core.py`](../../src/fnit/topup/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
+当前重建间距公式见 [FSL TOPUP 2203.5 的 TopupScan::ReGrid](https://git.fmrib.ox.ac.uk/fsl/topup/-/blob/8c7585c2f046427a12179006ecbe10c637384a78/topup_costfunctions.cpp#L413)。原始移植来源为[原软件 `topup-2203.2/topup.cpp`](https://git.fmrib.ox.ac.uk/fsl/topup/-/blob/3e2cb9104e834ce18c10e4b7edddbd500d0c459c/topup.cpp)；[FNIT `topup/core.py`](../../src/fnit/topup/core.py)。固定 tag/commit、Git tree 及每文件 SHA-256 见[来源清单](../../licenses/fsl/manifest.json)。
 
 ### 源码与许可
 
-UKB AP/PA b0 准备顺序参考 UK Biobank brain imaging pipeline v1.5；场估计实现参照 FSL TOPUP `2203.2`（commit `3e2cb9104e834ce18c10e4b7edddbd500d0c459c`）、basisfield、miscmaths、newimage 和 warpfns。完整、未修改的上游 TOPUP 源码、每文件 SHA-256 和 Git tree 保存在 [`licenses/fsl`](../../licenses/fsl/README.md)。修改后的 PyTorch 源码与上游源码一同发布，受 [`FSL Software Licence 6.0`](../../licenses/FSL-6.0.txt) 的非商业条款约束。本项目不是 FSL 官方发布。
+UKB AP/PA b0 准备顺序参考 UK Biobank brain imaging pipeline v1.5。首版场估计实现参照 FSL TOPUP `2203.2`（commit `3e2cb9104e834ce18c10e4b7edddbd500d0c459c`）、basisfield、miscmaths、newimage 和 warpfns。完整、未修改的上游 TOPUP 源码、每文件 SHA-256 和 Git tree 保存在 [`licenses/fsl`](../../licenses/fsl/README.md)。修改后的 PyTorch 源码与上游源码一同发布，受 [`FSL Software Licence 6.0`](../../licenses/FSL-6.0.txt) 的非商业条款约束。本项目不是 FSL 官方发布。
 
 ### Reference
 
