@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
@@ -15,6 +14,7 @@ import torch
 from scipy.ndimage import binary_dilation, binary_erosion
 
 from .._dmri import configure_device
+from .._nifti_io import save_many
 from .._sampling_plan import SamplingGeometry
 from ..applywarp import TorchApplyWarp
 from ..flirt import TorchFLIRT
@@ -86,17 +86,15 @@ class TBSSResult:
 
 def _save_maps(images):
     """Compress independent maps concurrently. Finish all writes before QC."""
-    workers = min(4, torch.get_num_threads(), len(images))
     # Aliases can share mutable NIfTI headers. Preserve serial behaviour if
     # the caller supplied the same image or header more than once.
-    if workers < 2 or len({id(im.header) for im in images.values()}) != len(images):
+    if (len(images) < 2 or torch.get_num_threads() == 1 or
+            len({id(im.header) for im in images.values()}) != len(images)):
         for path, image in images.items():
             nib.save(image, str(path))
         return
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = [pool.submit(nib.save, image, str(path)) for path, image in images.items()]
-        for job in jobs:
-            job.result()
+    # Independent file compression is separate from PyTorch intra-op work.
+    save_many((image, path) for path, image in images.items())
 
 
 def _image_like(data, reference, *, dtype=np.float32):
@@ -253,8 +251,9 @@ class TorchTBSS:
                 value = value.cpu().numpy()
             return _image_like(value, reference)
 
+        # Reuse the float32 registration volume instead of decoding the template twice.
         valid_mask = ((values_for_mask(standard["FA"]) != 0)
-                      & (values_for_mask(reference) != 0))
+                      & (values_for_mask(reference_volume) != 0))
         standard["FA"] = masked(standard["FA"], valid_mask)
         skeleton_mask = ((values_for_mask(skeleton) >= self.config.skeleton_threshold)
                          & valid_mask)
