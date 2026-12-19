@@ -8,6 +8,7 @@ import nibabel as nib
 import numpy as np
 import torch
 
+from .._nifti_io import save_nifti
 from ..flirt.core import (
     _BASE_TOLERANCE, _centre_of_gravity, _flip_to_radiological,
     _manual_trilinear,
@@ -27,9 +28,13 @@ def _load_image(value):
     return image
 
 
-def mcflirt_output_dtype(input_dtype):
-    """NEWIMAGE closestTemplatedType 的 MCFLIRT 输出数据类型。"""
-    dtype = np.dtype(input_dtype)
+def mcflirt_output_dtype(input_dtype, *, slope=1.0, intercept=0.0):
+    """Match MCFLIRT's output type after the image reader has decoded NIfTI scaling."""
+    dtype = np.dtype(input_dtype).newbyteorder("=")
+    # ArrayProxy decodes physical intensities when reading. Casting them back to
+    # integer storage would discard fractions or wrap values beyond int16 range.
+    if dtype.kind in "iu" and (slope != 1.0 or intercept != 0.0):
+        return np.dtype(np.float32)
     if dtype.kind in "iu" and dtype.itemsize == 1:
         return np.dtype(np.uint8)
     if dtype == np.dtype(np.int16):
@@ -238,7 +243,10 @@ class TorchMCFLIRT:
         image = _load_image(input_bold)
         if image.ndim != 4:
             raise ValueError("input_bold must be 4D")
-        output_dtype = mcflirt_output_dtype(image.get_data_dtype())
+        output_dtype = mcflirt_output_dtype(
+            image.get_data_dtype(), slope=getattr(image.dataobj, "slope", 1.0),
+            intercept=getattr(image.dataobj, "inter", 0.0),
+        )
         if stages not in (1, 2, 3) or len(stage_iterations) != 3 or any(v < 0 for v in stage_iterations):
             raise ValueError("stages must be 1, 2 or 3; stage_iterations requires three nonnegative values")
         output_paths = {}
@@ -318,7 +326,7 @@ class TorchMCFLIRT:
             # NEWIMAGE casts float32 interpolation values toward zero for
             # integer output; uint16 is promoted to int32 by its type table.
             output_data = (np.trunc(output_data).astype(output_dtype)
-                           if output_dtype.kind in "iu" else output_data.astype(output_dtype))
+                           if output_dtype.kind in "iu" else output_data.astype(output_dtype, copy=False))
             header = corrected.header.copy()
             header.set_data_dtype(output_dtype)
             corrected = nib.Nifti1Image(output_data, corrected.affine, header)
@@ -326,7 +334,7 @@ class TorchMCFLIRT:
             Path(output_paths["corrected"]).parent.mkdir(parents=True, exist_ok=True)
             if meanvol:
                 nib.save(target, output_paths["mean_reg"])
-            nib.save(corrected, output_paths["corrected"])
+            save_nifti(corrected, output_paths["corrected"])
             if mats:
                 matrix_dir = Path(output_paths["matrices"])
                 matrix_dir.mkdir(parents=True, exist_ok=True)

@@ -90,3 +90,22 @@ def test_unsupported_short_fov_is_explicit():
 ])
 def test_native_closest_templated_type(input_dtype, output_dtype):
     assert mcflirt_output_dtype(input_dtype) == np.dtype(output_dtype)
+
+
+@pytest.mark.parametrize("slope, intercept", [(650.87841796875, 0.0), (0.78559219837, 0.0),
+                                              (1.0, -3.75), (-2.0, 100.0)])
+def test_scaled_integer_bold_keeps_decoded_values(tmp_path, slope, intercept):
+    image, _ = _series(np.int16)
+    image.header.set_slope_inter(slope, intercept)
+    raw = tmp_path / "scaled.nii.gz"
+    nib.save(image, raw)
+    decoded = nib.load(raw)
+    assert decoded.get_data_dtype() == np.dtype("int16")
+    expected = np.asarray(decoded.dataobj, dtype=np.float32)
+    result = TorchMCFLIRT(device="cpu").run(
+        raw, output=tmp_path / "motion", stage_iterations=(0, 0, 0), interpolation="linear"
+    )
+    for actual in (result.corrected, nib.load(result.output_paths["corrected"])):
+        assert actual.get_data_dtype() == np.dtype("float32")
+        np.testing.assert_allclose(np.asarray(actual.dataobj), expected, rtol=1e-6, atol=1e-4)
+        np.testing.assert_allclose(actual.affine, decoded.affine)

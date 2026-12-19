@@ -4,14 +4,20 @@
 
 `run_feat_core` 从一个原始 BIDS run 生成 PICA 前的 `filtered_func_data.nii.gz`。它调用本包 `TorchMCFLIRT` 估计每帧到 SBRef 的刚体运动，使用三次 B 样条重采样 BOLD，求 EPI 均值和脑掩膜，按整段掩膜内第 50 百分位缩放到 10000，再做高斯加权局部直线高通。独立调用缺少 SBRef 时仍以 BOLD 中间帧为参考；提供 `reference_image` 时以其作为 HMC 目标，并保存为 `example_func`。完整 volume 会显式传入其生成的稳健参考，避免掩膜、HMC 和 BBR 独立选择不同目标。没有场图/GDC warp 时直接使用 TorchMCFLIRT 的 Constant 样条和原输出类型转换；提供共享形变时，将运动矩阵与形变组合后只采样一次。场图估计不包含在本函数内。
 
-脑提取默认使用 PyTorch SynthStrip 对重采样后的 EPI 均值求掩膜。若有同网格现成掩膜，传 `brain_mask`；`brain_extraction="otsu"` 保留无需权重的独立 EPI 掩膜算法。默认与官方 FEAT 的 BET/强度阈值掩膜定义不同，因此整链对照须分别记录掩膜差异和后续数值差异。完整 `fMRIVolume_pipeline` 会先对 SBRef（缺失时 BOLD 中间帧）运行 SynthStrip，再把该掩膜通过 `brain_mask` 显式交给本函数；本页独立调用的 `brain_mask=None` 则对运动校正后的 EPI 均值运行 SynthStrip。
+独立调用如未指定掩膜，`brain_extraction="auto"` 在 CUDA 上调用本包的 [`feat_scaling`](../feat/README.md)，在 CPU 上使用 SynthStrip。CUDA 路径用校正后 EPI 均值计算 BET 表面，分数阈值为 0.3。先取 BET 掩膜外置零后的全序列第 2 和第 98 百分位，按 `p2 + 0.1 × (p98 − p2)` 筛选全时段达到阈值的正值体素。在这个严格掩膜内估计所有体素、所有时间点的中位强度并缩放至 10000，再将严格掩膜按 3×3×3 邻域扩张一层作为输出掩膜。只有输出掩膜内的时间序列进入高通计算，掩膜外回填零。
+
+`brain_extraction="feat"` 明确选择上述 CUDA 实现。`"synthstrip"` 和 `"otsu"` 分别选用 PyTorch SynthStrip 和 Otsu 掩膜。显式给出的 `brain_mask` 优先，必须位于运动参考网格。这三种情况均在各自最终掩膜内估计中位强度，不再扩张。完整 `fMRIVolume_pipeline` 会对运动参考先运行 SynthStrip，并通过 `brain_mask` 传给本函数，保留原有体积流程的掩膜选择。
 
 ```mermaid
 flowchart LR
     BIDS["单 run BIDS 与参考图"] --> MOTION["TorchMCFLIRT：运动矩阵与单次重采样"]
-    MOTION --> MASK["提供的掩膜，或 EPI 均值 SynthStrip"]
-    MASK --> SCALE["掩膜内 p50 缩放至 10000"]
-    SCALE --> HIGH["高斯局部直线高通，保留均值"]
+    MOTION --> MASK["CUDA 默认 BET 与时间交集"]
+    MASK --> SCALE["严格掩膜 p50 缩放至 10000"]
+    SCALE --> DILATE["扩张一层得到输出掩膜"]
+    MOTION --> FIXED["显式掩膜或指定脑提取算法"]
+    FIXED --> OTHER["采用对应掩膜估计 p50 和缩放"]
+    DILATE --> HIGH["掩膜内高斯局部直线高通，保留均值"]
+    OTHER --> HIGH
     HIGH --> OUT["filtered BOLD、均值、掩膜与运动参数"]
 ```
 
@@ -35,8 +41,8 @@ feat = run_feat_core(
     echo=None,                                   # echo 标签；多个候选时指定
     reference_image=None,                          # 可选有限3D目标，必须与原BOLD同网格
     brain_mask=None,                             # 已对齐 EPI 参考的 3D 掩膜；None 则运行默认脑提取
-    brain_extraction="synthstrip",               # 默认 PyTorch SynthStrip；otsu 为无权重备选算法
-    synthstrip_weights="/absolute/path/synthstrip.1.pt",  # 脑提取权重；已部署缓存时填 None
+    brain_extraction="auto",                     # CUDA 默认 feat，CPU 默认 synthstrip，可指定 otsu
+    synthstrip_weights=None,                     # 仅 SynthStrip 需要权重，None 从配置解析
     spatial_warp=None,                           # 可选 FSL dense/FNIRT warp；None 时只做运动重采样
     postmat=None,                                # warp 参考空间→最终参考网格的 FLIRT 矩阵
     highpass_cutoff_seconds=100.0,               # 高通截止周期，秒
@@ -71,6 +77,7 @@ print(feat.intensity_factor)                     # 整段强度乘数
 |---|---|---|
 | `TorchMCFLIRT.run` | 4D BOLD、3D SBRef；返回 T×6 原 `.par` 参数、T×4×4 FLIRT 矩阵及可选校正图。 | `mcflirt -in BOLD -reffile SBREF -out mcf -mats -plots -spline_final`；默认 8/4/4 mm、原 NCC、相邻帧初值、Brent 优化。 |
 | `apply_motion_warp` | BOLD、参考、逐帧 FLIRT 矩阵、可选共享 warp/postmat；返回参考网格 4D NIfTI。独立调用默认三线性；带共享 warp 的 FEAT 使用周期边界 CPU 三次 B 样条，无 warp 的 FEAT 直接使用 TorchMCFLIRT 最终采样。 | MCFLIRT `-spline_final`；若同时给定空间 warp，对应 FEAT 的 `applywarp --premat=... --warp=... --postmat=... --interp=spline`。 |
+| `feat_scaling` | 校正后 4D BOLD 和仿射矩阵，返回缩放乘数、BET 和严格掩膜。核心流程用严格掩膜估计乘数，并扩张得到最终掩膜。 | `bet2 mean_func bet -f 0.3 -n -m`、`fslstats masked -p 2 -p 98`、`fslmaths masked -thr THRESHOLD -Tmin -bin strict`、`fslstats mcf -k strict -p 50`、`fslmaths strict -dilF mask`。 |
 | `epi_brain_mask` | 3D EPI 均值→uint8 掩膜，仅在选择 `otsu` 时使用。 | FEAT 的 BET 加后续强度阈值、时间交集与扩张步骤；算法不同。 |
 | `grand_mean_scale` | 4D 数组和同网格掩膜→缩放 4D 数组及乘数。 | `fslstats input -k mask -p 50`，随后 `fslmaths input -mul factor output`。 |
 | `gaussian_highpass` | 4D 数组和体积单位 sigma→同形状 4D 数组。 | `fslmaths input -bptf sigma -1 -add tempMean output`。 |
@@ -107,7 +114,7 @@ motion = TorchMCFLIRT(device="cuda:0").run(
     interpolation="spline",             # 本例匹配原 MCFLIRT -spline_final
     resample=True,                       # 同时返回校正后的 NIfTI
 )
-aligned = motion.corrected                # 原 uint16 输入会得到 int32 校正图
+aligned = motion.corrected                # 未缩放的 uint16 输入得到 int32，带缩放整数得到 float32
 # motion.parameters 是 T×6 原 .par 参数；motion.matrices 是 T×4×4 FLIRT 矩阵。
 mean_epi = nib.Nifti1Image(
     np.asarray(aligned.dataobj).mean(axis=3), aligned.affine
@@ -117,7 +124,7 @@ epi_mask = epi_brain_mask(
     dilation=2,                        # 二值脑区向外扩张的体素层数
 )
 scaled, factor = grand_mean_scale(
-    data=np.asarray(aligned.dataobj),  # 4D BOLD 数组，维度 X×Y×Z×T
+    data=np.asarray(aligned.dataobj) * (np.asarray(epi_mask.dataobj) > 0)[..., None],  # 掩膜外置零
     mask=np.asarray(epi_mask.dataobj), # 同网格 3D 二值脑掩膜
     target_median=10000.0,             # 掩膜内全部时空值的目标中位强度
 )
@@ -149,7 +156,25 @@ filtered_path = highpass_nifti(
 
 ## 最新真实数据精度、耗时与脑图
 
-### 当前完整 volume 的 FEAT 阶段
+### 独立入口的对照口径
+
+完整保留每次采集的全部帧，每个软件独立估计刚体运动、掩膜与缩放系数。输入为同一份原始 BOLD，使用相同的中间帧、三次样条和 100 秒高通截止周期。时间包含启动、读写及输出，排除等卡、输入校验与离线评分。掩膜报告 Dice，时间序列在基线、候选和 FSL 三方掩膜交集内逐体素去均值后计算合并相关。另保留两两交集和并集的结果，核对边缘差异。该口径不含场图估计、标准空间配准、ICA 或表面投射。
+
+### 2026-12-18 H200 标准十人实测
+
+使用 [ds000114](https://openneuro.org/datasets/ds000114) 的 ses-test、fingerfootlips 任务态 BOLD，每人一次，合计 1,840 帧。各自从相同的原始 BOLD 开始，FSL 独立调用 MCFLIRT、BET2、fslmaths 和 fslstats。掩膜用 BET2 的 `-f 0.3`，在阈值筛选后、膨胀前取中位数，目标强度为 10,000。每列为十次平均值。
+
+| 实现 | 墙钟（秒） | 运动校正（秒） | 高通（秒） | 掩膜 Dice | 强度系数绝对偏差 | 共同区时序 r | 共同区 MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FSL | 62.702 | 47.139 | 6.711 | — | — | — | — |
+| FNIT `5355afe0` | 16.904 | 5.698 | 0.273 | 0.832690 | 1.64824% | 0.99888081 | 165.182 |
+| FNIT `669cbe71` | 14.466 | 4.743 | 0.150 | 0.998952 | 0.00000% | 0.99888081 | 4.464 |
+
+按配对总耗时计算，新版相对基线提速 1.169 倍，十次中九次更快。新版生成掩膜并完成强度缩放平均用时 0.813 秒，输出保存用时从 1.379 秒降至 0.561 秒。FNIT 对调用前后做 CUDA 同步，FSL 计独立命令进程时间，包含读写及运动 RMS 输出。各阶段边界不同。
+
+三方共同掩膜内，先逐体素去时间均值再算合并相关。MAE 按滤波后实际强度计算，保留尺度差异。分别用各版与 FSL 的两两交集计算时，时序 r 从 0.998881 降至 0.998620，MAE 从 165.182 降至 4.910。改用并集，时序 r 从 0.913981 升至 0.998180，MAE 从 640.632 降至 7.040。交集变化会改变边缘体素的构成。
+
+### 历史完整 volume 的 FEAT 阶段
 
 2026-10-02 公共入口版从同一原始 BIDS 完整处理 **490 帧**，新目录、解剖缓存关闭、额外 WM/CSF/运动回归关闭。在共享 H100、8 CPU 线程上，FNIRT/SynthMorph 完整 volume 中的 FEAT 分别观测 **88.85 / 64.91 s**，包括运动、采样、缩放、高通和阶段保存；SBRef 脑提取另计。对同后端冻结 FNIT 的完整科学输出逐位相同。完整时间、配置和脑图见[volume 实测](README.md#latest-real-benchmark)，运动脑图见 [MCFLIRT](../mcflirt/README.md)。
 
@@ -173,6 +198,7 @@ filtered_path = highpass_nifti(
 
 | 版本/日期 | 变化与报告 |
 |---|---|
+| 2026-12-18 独立 FEAT 核心 | CUDA 默认复用本包的 BET 及膨胀前强度缩放。无外部参考时只解码一次完整 BOLD，保留整数 NIfTI 已解码的强度。高通仅处理掩膜内时间序列。 |
 | 2026-10-02 文档整理 | 保留当前参数、原软件误差及共享 warp 的公开功能；历史瓶颈长表移至专属报告。 |
 | `81f1bb3` | volume 完整 490 帧公开入口版，FEAT **88.85 / 64.91 s**；完整科学输出对同后端旧 FNIT 相同，见[该轮报告](../../validation/fmri/public_resamplers_20261002/README.md)。 |
 | 独立 MCFLIRT 精确缓存/CUDA graph | 不改变 cost 次数或矩阵/运动输出，当前真数据配对见[MCFLIRT 更新](../mcflirt/README.md)。 |
@@ -183,6 +209,7 @@ filtered_path = highpass_nifti(
 
 ## 参考文献与原实现
 
+- [FSL FEAT 原实现](https://git.fmrib.ox.ac.uk/fsl/feat5) 和 [FSL BET 原实现](https://git.fmrib.ox.ac.uk/fsl/bet2)。
 - Jenkinson et al., *Improved Optimization for the Robust and Accurate Linear Registration and Motion Correction of Brain Images*, NeuroImage 2002，[doi:10.1006/nimg.2002.1132](https://doi.org/10.1006/nimg.2002.1132)。
 - [FSL MCFLIRT 使用与算法说明](https://pages.fmrib.ox.ac.uk/docs-881397/registration/mcflirt.html)；[原实现代码库](https://git.fmrib.ox.ac.uk/fsl/mcflirt)。
 

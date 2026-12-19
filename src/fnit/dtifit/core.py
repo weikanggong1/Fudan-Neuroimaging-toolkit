@@ -11,6 +11,7 @@ import nibabel as nib
 import numpy as np
 import torch
 
+from .._nifti_io import save_many
 from .._dmri import configure_device, image_like, load_bvals, load_bvecs, output_path
 
 FSL_DTIFIT_SOURCE = "fsl/fdt dtifit.cc"
@@ -83,9 +84,8 @@ class DTIFITResult:
         existing = [path for path in outputs if path.exists()]
         if existing and not overwrite:
             raise FileExistsError(f"output exists: {existing[0]}; pass overwrite=True")
-        for path, image in outputs.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            nib.save(image, str(path))
+        prefix.parent.mkdir(parents=True, exist_ok=True)
+        save_many((image, path) for path, image in outputs.items())
         return outputs
 
 
@@ -123,7 +123,9 @@ class TorchDTIFIT:
         design = _design_matrix(b, g, device=self.device)
         pinv = torch.linalg.pinv(design)
         flat_indices = np.flatnonzero(mask_values.reshape(-1))
-        signals = values.reshape(-1, values.shape[3])[flat_indices]
+        # Gather only masked voxels. Reshaping a Fortran-order NIfTI array
+        # here would first copy the entire 4D volume in C order.
+        signals = values[mask_values]
         names = ("FA", "S0", "L1", "L2", "L3", "MD", "MO")
         scalars = {
             name: np.zeros(values.shape[:3], dtype=np.float32).reshape(-1)
@@ -186,11 +188,16 @@ class TorchDTIFIT:
                 "MO": _mode(eigvals),
             }
             target = flat_indices[start:stop]
-            for name, item in result_values.items():
-                scalars[name][target] = item.float().cpu().numpy()
+            # One transfer per chunk, with eigenvectors kept as columns.
+            packed = torch.cat(
+                (torch.stack(tuple(result_values.values()), dim=1),
+                 eigvecs.reshape(-1, 9), fitted[:, :6]), dim=1
+            ).float().cpu().numpy()
+            for col, name in enumerate(result_values):
+                scalars[name][target] = packed[:, col]
             for axis, name in enumerate(("V1", "V2", "V3")):
-                vectors[name][target] = eigvecs[:, :, axis].float().cpu().numpy()
-            tensor_out[target] = fitted[:, :6].float().cpu().numpy()
+                vectors[name][target] = packed[:, 7 + axis:16:3]
+            tensor_out[target] = packed[:, 16:]
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
         elapsed = time.perf_counter() - started
@@ -252,7 +259,8 @@ def select_shell(
     include_b0=True,
     overwrite=False,
 ):
-    image = nib.load(os.fspath(data))
+    """Select and save a shell from a 4D NIfTI file or a decoded NIfTI image."""
+    image = data if isinstance(data, nib.Nifti1Image) else nib.load(os.fspath(data))
     values = np.asarray(image.dataobj, dtype=np.float32)
     b = load_bvals(bvals)
     g = load_bvecs(bvecs, b.size)

@@ -16,7 +16,11 @@
 
 数值路径对应 FSL FDT 2202.6 的默认 OLS。读写使用 nibabel，计算使用 PyTorch，运行时不调用FSL。`weighted=True` 尚未实现并明确报错；近简并特征值对应的特征方向可能不同，不能只按有符号向量逐值判断方向一致性。
 
+在 CUDA 上，每一批只读取掩膜内的扩散信号，保持体素顺序。七个标量、三组特征向量和张量分量合并后一次传回 CPU。各张图仍由 nibabel 独立写出，最多使用四个写入线程。拟合仍用 float64，结果图仍为 float32。比较速度时，`qc` 的计时只覆盖拟合部分，完整命令还包括 Python 和 CUDA 启动、读入及保存。
+
 ## 2. Python 调用
+
+`select_shell` 的 `data` 参数可传入四维 NIfTI 路径或 `nibabel.Nifti1Image`。已有 EDDY 返回值时可直接传 `data=eddy_result.corrected`。选出的影像、b 值和方向仍按原文件结构保存。
 
 ```python
 from fnit import FNIT_dtifit
@@ -175,6 +179,18 @@ dtifit -k /data/dwi/selected_dwi.nii.gz    -m /data/dwi/brain_mask.nii.gz -r /da
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-18 H200 标准十人配对
+
+[标准数据集](../../validation/standard/README.md)的十人各取一次 ses-test。每人使用同一组 DWI、掩膜、b 值和梯度方向。基线与候选在同一张 H200 上交替先后运行。FSL DTIFIT 使用独立 CPU 进程。表中为从启动新进程到写出十张图并退出的平均墙钟时间，不计等卡和离线评分。
+
+| 实现 | 每次平均耗时 | FA 平均绝对误差 | MD 平均绝对误差 |
+|---|---:|---:|---:|
+| FSL FDT 2603.0 | 4.93 秒 | — | — |
+| FNIT 5355afe0 | 12.38 秒 | 1.025×10⁻⁸ | 1.392×10⁻¹¹ |
+| FNIT 669cbe71 | 8.53 秒 | 1.025×10⁻⁸ | 1.392×10⁻¹¹ |
+
+新旧两版的 100 张图解码后逐值相同，包括三个特征方向图。各人先在同一脑掩膜内算误差，再对十人取均值。优化后累计耗时比为 1.45 倍，独立调用仍比 FSL 慢。共享机器的文件系统负载和冷启动会影响这项比较。完整扩散流程还包含上游校正与壳层选择，不能用这组结果代表全流程。
+
 最新独立真实对照仍是[0.14.0报告](../../validation/dtifit/report.public.json)：一例完整脑掩膜，242,261体素，5个b0和50个b≈1000 volume；参考FSL6.0.7.4/FDT2202.6。报告绑定core/CLI/共享dMRI I/O的SHA。core/CLI与原报告SHA相同，共享_dmri.py已有后续更新；本轮未重新运行MRI，实测日期和版本保留原记录。
 
 | 端到端指标 | FNIT | FSL |
@@ -202,10 +218,9 @@ Intel Xeon Gold6430配H100 GPU，CPU参照使用同一真实输入；计时含�
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
+| 2026-12-18 | 669cbe71 | 按掩膜直接读取信号，按批次返回标量和方向，独立写出多张图。 | 标准十人每次平均 8.53 秒，两版 100 张图数值相同。 |
 | 2026-09-28 | 2ad53c5b | 刷新独立真实数据与资源审计 | DTIFIT report.public.json，0.14.0 |
 | 2026-09-27 | f63413cc | 加入TorchDTIFIT OLS及shell选择 | 真实全脑逐图对照；WLS未实现 |
-
-源码历史仅有以上两次相关实质更新，未为满足数量补造版本。
 
 更早的debug、profiling和长表保留在[旧README归档](../../validation/dtifit/readme_archive_20261005.md)。归档已修复相对链接；旧科学报告与原始产物不修改。
 

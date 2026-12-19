@@ -79,5 +79,11 @@ def test_dtifit_default_files_match_fsl_and_tensor_is_opt_in(tmp_path):
 def test_select_shell_matches_ukb_rule(tmp_path):
     data, _, bvecs, bvals = _dataset(tmp_path)
     out, ob, og = select_shell(data, bvals, bvecs, tmp_path / "shell", overwrite=True)
+    source = nib.load(data)
+    decoded = nib.Nifti1Image(np.asarray(source.dataobj), source.affine, source.header)
+    mem, mb, mg = select_shell(decoded, bvals, bvecs, tmp_path / "memory")
+    np.testing.assert_array_equal(np.asarray(nib.load(mem).dataobj), np.asarray(nib.load(out).dataobj))
+    np.testing.assert_array_equal(nib.load(mem).affine, nib.load(out).affine)
+    assert ob.read_bytes() == mb.read_bytes() and og.read_bytes() == mg.read_bytes()
     assert nib.load(out).shape[3] == 18
     assert np.loadtxt(ob).size == 18 and np.loadtxt(og).shape == (3, 18)
