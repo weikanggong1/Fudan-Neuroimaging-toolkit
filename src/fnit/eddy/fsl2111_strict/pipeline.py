@@ -359,9 +359,8 @@ class TorchEDDYFSL2111:
             groups,_,_= _shell_groups(dwi_local_b,cfg.shell_tolerance)
             shell_globals=[[dwi_global[x] for x in g] for g in groups]
             peas_mask=valid_pre.all(0)
-            updates=[register_shell_mean(b0mean,corrected_pre[g].mean(0),peas_mask,voxel_sizes,
-                                         step=0.5 if shellwise else 1.0)
-                     for g in shell_globals]
+            updates = [register_shell_mean(b0mean, corrected_pre[g].mean(0), peas_mask, voxel_sizes)
+                       for g in shell_globals]
             params[:,:6]=update_shell_movements(params[:,:6],shell_globals,updates,raw_np.shape[:3],voxel_sizes)
         # eddy.cpp temporarily sets ff=1 for FinalOLCheck, then restores ff.
         udwi,vmasks=_unwarp_many(work,params,susceptibility,phase,readout,voxel_sizes,cfg.spline_precision,dwi_global,**warp_geometry)
