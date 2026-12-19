@@ -112,7 +112,8 @@ class TorchAMICONODDI:
         self.fit_method = fit_method
 
     def __call__(self, data, mask, bvecs, bvals):
-        reference = nib.load(os.fspath(data))
+        """Fit a 4D NIfTI file or an in-memory NIfTI image on the input grid."""
+        reference = data if isinstance(data, nib.Nifti1Image) else nib.load(os.fspath(data))
         values = np.asarray(reference.dataobj, dtype=np.float32)
         mask_image = nib.load(os.fspath(mask))
         mask_values = np.asarray(mask_image.dataobj, dtype=np.uint8) == 1
@@ -167,7 +168,8 @@ class TorchAMICONODDI:
             normalization[invalid] = 1
             normalization = 1 / normalization
             normalization[invalid] = 0
-            signal = values.reshape(-1, values.shape[3])[flat]
+            # Boolean selection uses flat's C order without copying the full 4D scan.
+            signal = values[mask_values]
             signal *= normalization.reshape(-1)[flat, None]
             signal = signal.astype(np.float64)
             signal[signal < 0] = 0

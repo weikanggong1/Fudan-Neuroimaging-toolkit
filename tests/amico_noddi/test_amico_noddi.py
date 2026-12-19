@@ -42,6 +42,14 @@ def test_noddi_outputs_are_bounded_and_use_ukb_names(tmp_path, fit_method):
         tmp_path / "bvals",
         output_dir=tmp_path / "out",
     )
+    memory_image = nib.Nifti1Image(np.moveaxis(np.moveaxis(data, -1, 0).copy(), 0, -1), affine)
+    memory_result = TorchAMICONODDI("cpu", fit_method=fit_method)(
+        memory_image, tmp_path / "mask.nii.gz", tmp_path / "bvecs", tmp_path / "bvals",
+    )
+    for name in ("ndi", "odi", "fwf", "directions"):
+        expected = np.asarray(getattr(result, name).dataobj)
+        np.testing.assert_array_equal(np.asarray(getattr(memory_result, name).dataobj), expected)
+    np.testing.assert_array_equal(np.asarray(memory_image.dataobj), data)
     for image in (result.ndi, result.odi, result.fwf):
         values = np.asarray(image.dataobj)
         assert np.isfinite(values).all()

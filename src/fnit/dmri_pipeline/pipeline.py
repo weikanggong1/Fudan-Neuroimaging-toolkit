@@ -237,7 +237,9 @@ class DMRIPipeline:
             gp_seed=self.eddy_gp_seed,
         )
         timings["eddy"] = time.perf_counter() - started
-        corrected = eddy_root.with_name(eddy_root.name + ".nii.gz")
+        # EDDY has already written the same float32 data. Keep its decoded
+        # image for shell selection and NODDI; preserve the NIfTI on disk.
+        corrected = eddy.corrected
         rotated_bvecs = eddy_root.with_name(eddy_root.name + ".eddy_rotated_bvecs")
         fitting_bvecs = (
             rotated_bvecs if self.bvec_source == "rotated" else raw_dir / "AP.bvec"

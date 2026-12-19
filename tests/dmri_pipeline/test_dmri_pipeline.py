@@ -382,7 +382,7 @@ def test_mmorf_branch_calls_public_mmorf_function(monkeypatch, tmp_path, bvec_so
 
         def run(self, **kwargs):
             captured["gp_seed"] = kwargs["gp_seed"]
-            return SimpleNamespace(qc={})
+            return SimpleNamespace(qc={}, corrected=scalar)
 
     class FakeDTIFIT:
         def __init__(self, device=None):
@@ -401,6 +401,7 @@ def test_mmorf_branch_calls_public_mmorf_function(monkeypatch, tmp_path, bvec_so
             captured["noddi_fit_method"] = fit_method
 
         def run(self, *args, **kwargs):
+            assert args[0] is scalar
             captured["noddi_bvecs"] = args[2]
             return SimpleNamespace(ndi=scalar, odi=scalar, fwf=scalar, qc={})
 
@@ -432,6 +433,7 @@ def test_mmorf_branch_calls_public_mmorf_function(monkeypatch, tmp_path, bvec_so
                         lambda *args: (FakeSynthStrip(), {"verified": True}, True))
     monkeypatch.setattr(pipeline_module, "TorchFLIRT", FakeFLIRT)
     def fake_select_shell(*args, **kwargs):
+        assert args[0] is scalar
         captured["shell_bvecs"] = args[2]
         return "shell.nii.gz", "shell.bval", "shell.bvec"
 

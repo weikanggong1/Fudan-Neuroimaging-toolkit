@@ -35,8 +35,8 @@ from .io import (
 )
 
 
-FSL_TOPUP_VERSION = "2203.2"
-FSL_TOPUP_COMMIT = "3e2cb9104e834ce18c10e4b7edddbd500d0c459c"
+FSL_TOPUP_VERSION = "2203.5"
+FSL_TOPUP_COMMIT = "8c7585c2f046427a12179006ecbe10c637384a78"
 
 
 @dataclass(frozen=True)
@@ -298,12 +298,13 @@ def _sample_cubic_with_derivatives(coefficients, coordinates, phase_encode_axis)
 def _regrid_images(images, voxel_sizes, maximum_subsampling, phase_encode_axis):
     """FSL default --regrid=1: enlarge the source grid by max(subsamp).
 
-    The output/field Target retains its original grid. ReGrid's source voxel
-    sizes are stored as floats, and interpolation receives float coordinates.
+    TOPUP 2203.5 spans the distance between the first and last voxel centres
+    with new_size - 1 intervals. Keep the original target grid and the small
+    inward offset before rounding the source spacing to float32.
     """
     original_shape = tuple(int(value) for value in images.shape[1:])
     shape = tuple(value + int(maximum_subsampling) for value in original_shape)
-    voxels = tuple(float(np.float32((float(np.float32((size - 1) * np.float32(voxel))) - 1e-6) / new_size))
+    voxels = tuple(float(np.float32((float(np.float32((size - 1) * np.float32(voxel))) - 1e-6) / (new_size - 1)))
                    for size, voxel, new_size in zip(original_shape, voxel_sizes, shape))
     grid = _grid(shape, device=images.device, dtype=torch.float32)
     # ReGrid stores xfac after a float division, then i*xfac in double.

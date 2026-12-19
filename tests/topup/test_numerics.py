@@ -154,12 +154,25 @@ def test_regrid_source_geometry_keeps_original_field_target():
     assert problem.source_shape == (10, 10, 10)
     assert state["field"].shape == state["mask"].shape == (8, 8, 8)
     assert len(state["coordinates"]) == 2
-    expected_source_voxel = float(np.float32((14-1e-6)/10))
+    expected_source_voxel = float(np.float32((14 - 1e-6) / 9))
     assert problem.source_voxel_sizes == (expected_source_voxel,) * 3
     # A zero-motion target voxel at 6 is not source voxel 6 after regridding.
     expected = np.float32(np.float32(12) * np.float32(1/expected_source_voxel))
     assert float(state["coordinates"][0][0,6,3,3]) == float(expected)
     assert float(state["coordinates"][0][0,6,3,3]) != 6
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_regrid_preserves_source_fov_on_anisotropic_grid(axis):
+    shape = (18, 20, 16)
+    voxels = (1.25, 2.0, 2.875)
+    images = torch.ones((2, *shape), dtype=torch.float32)
+    resampled, spacing = _regrid_images(images, voxels, 2, axis)
+    assert resampled.shape == (2, 20, 22, 18)
+    source_fov = (np.asarray(resampled.shape[1:]) - 1) * spacing
+    target_fov = (np.asarray(shape) - 1) * voxels
+    np.testing.assert_allclose(source_fov, target_fov - 1e-6, atol=2e-6, rtol=0)
+    torch.testing.assert_close(resampled, torch.ones_like(resampled), atol=1e-6, rtol=0)
 
 
 def test_fixed_renderer_restores_neurological_storage_and_keeps_fsl_coefficients(tmp_path):
