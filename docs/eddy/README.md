@@ -229,6 +229,17 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 ## 5. 最新精度和运行时间
 
+### 2026-12-20 · H200 配对复测
+
+基线 `d7f80606` 与候选 `0f51ad24` 各自从原始数据开始计算，原版时间沿用同输入既有记录。原版使用官方 eddy_cuda。标准十人的平均方向误差从 0.205223° 降至 0.112093°，但 b≈1000 和 b≈2000 分别有 9/10 和 7/10 次误差增大。旅行组从 0.047200° 降至 0.036149°，41/154 次增大。
+
+| 队列 | 例次 | 基线秒 | 候选秒 | 原版秒 | 原版 / 候选 | 提速例次 |
+|---|---:|---:|---:|---:|---:|---:|
+| 标准十人 | 10 | 141.280 | 136.202 | 2921.513 | 21.45× | 10/10 |
+| ON-Harmony | 154 | 120.593 | 116.450 | 1685.479 | 14.47× | 125/154 |
+
+校正全序列 r 与独立原版对照，标准十人 0.998739 → 0.999415，ON-Harmony 154 次 0.999145 → 0.999739。[完整分步结果、分壳误差与评估方法](../dmri_pipeline/ON_HARMONY.md)。
+
 ### 2026-12-14 · 117 帧三壳复测
 
 第 7 人在相同 TOPUP 输入下，校正图与 FSL EDDY-CUDA 的脑内相关系数从 0.65549 增至 0.99934，绝对值超过 1000 的信号点从 877 个减到 0。第 6 人的切片误报从 30 个减至 1 个。两人用于定位问题。另测第 2、8 人和两份无 TOPUP 双壳输入。
@@ -327,6 +338,8 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 共享节点各一次观察。[实际源码和完整上游报告](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json)与[端到端整链报告](../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)记录了当时的输入和脑图。
 
 ## 6. 最近版本和 benchmark
+
+2026-12-20　壳均值配准采用 1 mm、1° 初始步长，更新强度范围、边界采样与刚体批量合成。[两组实测结果](../dmri_pipeline/ON_HARMONY.md)。
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|

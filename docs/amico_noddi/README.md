@@ -200,7 +200,18 @@ SaveParamsAsNIfTI('fit.mat','roi.mat','mask.nii.gz','noddi'); % 参数图
 
 ## 5. 最新精度和运行时间
 
-最新完整真实流程证据为[固定十人报告](../../validation/dmri_pipeline/public10_20261002/README.md)，绑定 `bf339a0`、433文件清单SHA `f13a4098…`。OpenNeuro ds003138 v1.0.1，十名被试、各117帧AP与PA b0；AMICO模式分别使用两侧各自EDDY结果，不是同输入的独立拟合对照。H100、8CPU线程、20,000,000,000字节allocator上限，precision保持源码float32/float64策略；本轮未按140c3739重跑。
+### 2026-12-20 · H200 配对复测
+
+基线 `d7f80606` 与候选 `0f51ad24` 各自从原始数据开始计算，原版时间沿用同输入既有记录。计时包含整链中的拟合和保存。精度对 ICVF、OD、ISOVF 等权平均，包含上游校正差异。原版为独立 AMICO 2.0.3。
+
+| 队列 | 例次 | 基线秒 | 候选秒 | 原版秒 | 原版 / 候选 | 提速例次 |
+|---|---:|---:|---:|---:|---:|---:|
+| 标准十人 | 10 | 10.414 | 5.890 | 82.452 | 14.00× | 10/10 |
+| ON-Harmony | 154 | 21.213 | 17.017 | 133.290 | 7.83× | 113/154 |
+
+原生三图平均 r 与独立原版对照，标准十人 0.954791 → 0.980575，ON-Harmony 154 次 0.970614 → 0.993158。[完整分步结果、分壳误差与评估方法](../dmri_pipeline/ON_HARMONY.md)。
+
+此前的完整流程证据见[固定十人报告](../../validation/dmri_pipeline/public10_20261002/README.md)，绑定 `bf339a0`、433文件清单SHA `f13a4098…`。OpenNeuro ds003138 v1.0.1，十名被试、各117帧AP与PA b0；AMICO模式分别使用两侧各自EDDY结果，不是同输入的独立拟合对照。H100、8CPU线程、20,000,000,000字节allocator上限，precision保持源码float32/float64策略；本轮未按140c3739重跑。
 
 | 完整pipeline内NODDI阶段 | FNIT中位数 | 官方AMICO2.0.3中位数 |
 |---|---:|---:|
@@ -224,6 +235,8 @@ SaveParamsAsNIfTI('fit.mat','roi.mat','mask.nii.gz','noddi'); % 参数图
 最新可公开的单被试 GPU 对照为 H100、104×104×72×105 DWI、242,261 体素全脑 mask、进程显存上限 20%：`fit_method="amico"` 为 **81.79 s / 9.95 GB**，`fit_method="classic"` 为 **209.55 s / 9.95 GB**（均含读写；classic 初始化 84.63 s、Watson 拟合 118.09 s）。两次运行时共享 GPU 利用率 99–100%，因此只报告观察值，不外推稳定加速比。五张输出图均为有限值、同网格且 mask 外为零；另有 24 个真实体素与 MATLAB NODDI 数值核对。CPU 同输入完整 wall clock 本轮未形成可复核公开记录。完整汇总见 [统一 benchmark 索引](../BENCHMARK_INDEX.md)。
 
 ## 6. 最近版本和 benchmark
+
+2026-12-20　直接接收 EDDY 输出的内存影像，按掩膜读取信号。[两组实测结果](../dmri_pipeline/ON_HARMONY.md)。
 
 | 日期 | commit/version | 变化 | benchmark |
 |---|---|---|---|
