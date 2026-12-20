@@ -158,6 +158,11 @@ def prepare_ukb_topup(raw_dir, output_dir, *, device=None, overwrite=False,
         selected = selected[:, :, :-1]
     ap_pe, ap_readout = _metadata(raw_dir, "AP", selected.shape[:3])
     pa_pe, pa_readout = _metadata(raw_dir, "PA", selected.shape[:3])
+    # BIDS i/j/k describe stored voxel axes. TOPUP flips x when the
+    # pair header is right-handed. Convert both rows to the same FSL axes.
+    if np.linalg.det(ap_image.affine[:3, :3]) > 0:
+        ap_pe = (-ap_pe[0], *ap_pe[1:])
+        pa_pe = (-pa_pe[0], *pa_pe[1:])
     acquisition = np.asarray(
         ((*ap_pe, ap_readout), (*pa_pe, pa_readout)), dtype=np.float64
     )

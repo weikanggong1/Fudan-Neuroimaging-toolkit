@@ -573,3 +573,39 @@ def test_tbss_passes_volumes_to_fnirt(monkeypatch, tmp_path):
     assert result.qc["topology_projection_matches_fsl"] is False
     assert "official_oxford_three_stage_config" not in result.qc
     assert len(result.qc["known_differences"]) == 3
+
+
+@pytest.mark.parametrize("det_sign,direction,fsl_vector", [
+    (1, "i", [-1, 0, 0]),
+    (1, "i-", [1, 0, 0]),
+    (1, "j", [0, 1, 0]),
+    (-1, "i", [1, 0, 0]),
+    (-1, "j-", [0, -1, 0]),
+])
+def test_bids_pair_converts_pe_axes_once_without_changing_bvecs(
+        tmp_path, det_sign, direction, fsl_vector):
+    from fnit.topup.ukb import prepare_ukb_topup
+
+    root = tmp_path / "bids"
+    root.mkdir()
+    image, reverse = _bids_case(root, with_t1=False)
+    affine = np.diag([float(det_sign), 1., 1., 1.])
+    for path, dims in ((image, (6, 6, 6, 3)), (reverse, (6, 6, 6))):
+        nib.save(nib.Nifti1Image(np.ones(dims, np.float32), affine), path)
+    opposite = direction[0] if direction.endswith("-") else direction + "-"
+    for path, pe in ((root / "dwi.json", direction),
+                     (reverse.with_suffix("").with_suffix(".json"), opposite)):
+        metadata = json.loads(path.read_text())
+        metadata["PhaseEncodingDirection"] = pe
+        path.write_text(json.dumps(metadata))
+
+    inputs = locate_bids_dwi(root, subject="01", session="1", run="01",
+                             direction="AP", select_t1=False)
+    raw = stage_bids_dwi(inputs, tmp_path / "staged")
+    pair = prepare_ukb_topup(raw, tmp_path / "pair", device="cpu")
+    acquisition = np.loadtxt(pair["datain"])
+    np.testing.assert_array_equal(acquisition[:, :3], [fsl_vector, -np.array(fsl_vector)])
+    np.testing.assert_array_equal(acquisition[:, 3], [0.05, 0.05])
+    np.testing.assert_array_equal(nib.load(pair["imain"]).affine, affine)
+    assert (raw / "AP.bvec").read_bytes() == inputs.bvec.read_bytes()
+    assert json.loads((raw / "AP.json").read_text())["PhaseEncodingDirection"] == direction

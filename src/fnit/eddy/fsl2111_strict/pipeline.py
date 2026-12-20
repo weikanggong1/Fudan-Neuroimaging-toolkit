@@ -207,6 +207,13 @@ class TorchEDDYFSL2111:
         pe_axis=int(axes[0]); voxel_sizes=tuple(float(x) for x in nim.header.get_zooms()[:3])
         device=self.device
         if device.type=='cuda': torch.cuda.reset_peak_memory_stats(device)
+        # TOPUP writes its coefficient lattice and movement in FSL radiological
+        # voxel axes. Use those axes for all fitting and resampling. The supplied
+        # FSL acqp and bvecs already refer to them; do not reflect them again.
+        flip_to_fsl = topup is not None and np.linalg.det(nim.affine[:3, :3]) > 0
+        if flip_to_fsl:
+            raw_np = raw_np[::-1]
+            mask_np = mask_np[::-1].copy(order="K")
         mask_t=torch.as_tensor(mask_np,device=device)
         raw=torch.as_tensor(np.moveaxis(raw_np,-1,0).copy(),dtype=torch.float32,device=device)
         bvals_t=torch.as_tensor(bv,dtype=torch.float32,device=device)
@@ -416,7 +423,13 @@ class TorchEDDYFSL2111:
                 or cfg.restore_retracted or cfg.fov_replacement):
             qc.update(outlier_jacobian=cfg.outlier_jacobian, slm=cfg.second_level,
                       restore_retracted=cfg.restore_retracted, fov_replacement=cfg.fov_replacement)
-        return StrictEDDYResult(image_like(np.moveaxis(out.detach().cpu().numpy(),0,-1),nim),rg.T.detach().cpu().numpy(),
+        # Restore the NIfTI storage order only for image data. Keep the
+        # motion, EC coefficients and rotated bvecs in FSL coordinates.
+        corrected = out.detach().cpu().numpy()
+        if flip_to_fsl:
+            corrected = corrected[:, ::-1].copy()
+            qc["canonical_x_flip"] = True
+        return StrictEDDYResult(image_like(np.moveaxis(corrected,0,-1),nim),rg.T.detach().cpu().numpy(),
                                 params.detach().cpu().numpy(),rms.detach().cpu().numpy(),rrms.detach().cpu().numpy(),
                                 outmap.detach().cpu().numpy(),nsv.detach().cpu().numpy(),nsq.detach().cpu().numpy(),report,qc)
 
