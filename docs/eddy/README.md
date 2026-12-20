@@ -235,7 +235,11 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 
 ## 5. 最新精度和运行时间
 
-### 2026-12-20 · H200 配对复测
+### 2026-12-20 · 正行列式输入复测
+
+标准十人的 AP、PA 沿第一轴同时反向存储，并同步调整仿射以保留物理位置。EDDY 全序列与官方 GPU 结果的平均相关从 0.909487 升至 0.999415，旋转梯度平均角误差从 0.718243° 降至 0.112093°。EDDY 用时从 154.226 秒降至 127.700 秒，官方 eddy_cuda 原方向历史用时为 2921.513 秒。详见[分步时间、34 项精度和方向一致性](../../validation/eddy/topup_geometry/README.md)。
+
+### 2026-12-20 · 原方向 H200 配对复测
 
 基线 `d7f80606` 与候选 `0f51ad24` 各自从原始数据开始计算，原版时间沿用同输入既有记录。原版使用官方 eddy_cuda。标准十人的平均方向误差从 0.205223° 降至 0.112093°，但 b≈1000 和 b≈2000 分别有 9/10 和 7/10 次误差增大。旅行组从 0.047200° 降至 0.036149°，41/154 次增大。
 
@@ -344,6 +348,8 @@ CUDA_VISIBLE_DEVICES=0 FSLOUTPUTTYPE=NIFTI eddy_cuda diffusion --imain=dwi.nii -
 共享节点各一次观察。[实际源码和完整上游报告](../../validation/dmri_pipeline/upstream.synthstrip_topup_20261002.public.json)与[端到端整链报告](../../validation/dmri_pipeline/end_to_end_synthstrip_topup_20261002.md)记录了当时的输入和脑图。
 
 ## 6. 最近版本和 benchmark
+
+2026-12-20　统一 TOPUP 场、扩散图像和掩膜的体素顺序。复用求导过程中未变化的场，并行写入四维校正图。[换轴复测](../../validation/eddy/topup_geometry/README.md)。
 
 2026-12-20　壳均值配准采用 1 mm、1° 初始步长，更新强度范围、边界采样与刚体批量合成。[两组实测结果](../dmri_pipeline/ON_HARMONY.md)。
 
