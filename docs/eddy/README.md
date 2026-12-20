@@ -172,6 +172,8 @@ eddy/
 | `data.eddy_outlier_report` | 文本 | 离群切片的帧、切片及分数；`result.outlier_report_lines` |
 | `data.eddy_qc.json` | JSON | `result.qc` 记录视野规则、设备、TF32、种子和迭代，`outlier_check` 在有 TOPUP 时为 `within_shell_each_iteration`，无 TOPUP 时为 `within_shell_after_registration`。`outlier_inverse_jacobian_max` 是离群判断与替换使用的逆 Jacobian 上限 3。 |
 
+写入四维 `data.nii.gz` 时，NiBabel 负责序列化影像头与体素。FNIT 用最多四个 CPU 线程压缩连续数据块并按原顺序写成一个 gzip 流。压缩字节和文件大小可随分块改变。核对影像时应比较解压内容。未压缩的 `.nii` 仍由 NiBabel 直接写入。
+
 校正NIfTI为float32，与imain shape/affine相同，仍为原始DWI空间；参数每行对应输入帧。相位编码空间轴须统一，符号/读出时间可按index区分。梯度旋转依据对应逐帧运动，不改变b值。
 
 ## 3. 命令行调用

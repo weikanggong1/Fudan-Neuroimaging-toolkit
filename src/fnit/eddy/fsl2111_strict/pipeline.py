@@ -31,6 +31,7 @@ from .warp import _rigid_constants, model_to_scan, sample_linear_mask, unwarp_sc
 
 # Reuse only the already validated FNIT TOPUP coefficient decoder and gradient IO.
 from ..topup_field import _load_topup_field
+from ..._nifti_io import save_nifti
 from ..._dmri import configure_device, load_bvals, load_bvecs, image_like, output_path
 
 
@@ -65,7 +66,10 @@ class StrictEDDYResult:
             if p.exists() and not overwrite: raise FileExistsError(p)
         root.parent.mkdir(parents=True,exist_ok=True)
         for p,v in paths.items():
-            if isinstance(v,nib.spatialimages.SpatialImage): nib.save(v,str(p))
+            if isinstance(v,nib.spatialimages.SpatialImage):
+                save_nifti(v, p)
+                # Retain nib.save's filename on the returned EDDY image.
+                v.set_filename(str(p))
             elif isinstance(v,dict): p.write_text(json.dumps(v,indent=2)+'\n')
             elif isinstance(v,list): p.write_text('\n'.join(v)+('\n' if v else ''))
             elif isinstance(v,tuple):

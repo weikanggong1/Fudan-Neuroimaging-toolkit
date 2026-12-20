@@ -1,3 +1,5 @@
+import gzip
+
 import nibabel as nib
 import numpy as np
 import pytest
@@ -37,21 +39,34 @@ def test_eddy_rejects_mask_on_different_grid(tmp_path):
         )
 
 
-def test_eddy_result_saves_fsl_sidecars(tmp_path):
-    image = nib.Nifti1Image(np.zeros((2, 2, 3, 4), np.float32), np.eye(4))
+@pytest.mark.parametrize("suffix", [".nii.gz", ".nii"])
+def test_eddy_result_saves_fsl_sidecars(tmp_path, suffix, monkeypatch):
+    # The corrected array arrives as a non-contiguous time-last view.
+    frames = np.arange(4 * 129 * 131 * 17, dtype=np.float32).reshape(4, 129, 131, 17)
+    image = nib.Nifti1Image(np.moveaxis(frames, 0, -1), np.diag([2., 2., 2., 1.]))
+    image.header.extensions.append(nib.nifti1.Nifti1Extension(6, b"eddy"))
     result = EDDYResult(
         corrected=image,
         rotated_bvecs=np.zeros((3, 4)),
         parameters=np.zeros((4, 16)),
         movement_rms=np.zeros((4, 2)),
         restricted_movement_rms=np.zeros((4, 2)),
-        outlier_map=np.zeros((4, 3), dtype=int),
-        outlier_n_stdev_map=np.zeros((4, 3)),
-        outlier_n_sqr_stdev_map=np.zeros((4, 3)),
+        outlier_map=np.zeros((4, 17), dtype=int),
+        outlier_n_stdev_map=np.zeros((4, 17)),
+        outlier_n_sqr_stdev_map=np.zeros((4, 17)),
         outlier_report_lines=[],
         qc={},
     )
+    root = tmp_path / ("data" + suffix)
+    monkeypatch.setenv("FSLOUTPUTTYPE", "NIFTI_GZ" if suffix == ".nii.gz" else "NIFTI")
     paths = result.save(tmp_path / "data")
-    assert (tmp_path / "data.nii.gz") in paths
+    assert root in paths
+    assert image.get_filename() == str(root)
+    payload = root.read_bytes()
+    if suffix == ".nii.gz":
+        payload = gzip.decompress(payload)
+    assert payload == image.to_bytes()
+    with pytest.raises(FileExistsError):
+        result.save(tmp_path / "data")
     assert np.loadtxt(tmp_path / "data.eddy_parameters").shape == (4, 16)
-    assert np.loadtxt(tmp_path / "data.eddy_outlier_map", skiprows=1).shape == (4, 3)
+    assert np.loadtxt(tmp_path / "data.eddy_outlier_map", skiprows=1).shape == (4, 17)
