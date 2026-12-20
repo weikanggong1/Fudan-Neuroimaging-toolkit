@@ -96,6 +96,8 @@ bids/
 
 BIDS多条DWI需run/acquisition/direction消除歧义；反向图按B0FieldSource/B0FieldIdentifier/IntendedFor关联，不能仅按文件名随意取第一张。dir标签不直接决定JSON的PE符号。梯度方向必须与原orientation一致；入口不替用户推断扫描坐标。
 
+AP/PA 成对输入时，FNIT 根据仿射矩阵的行列式在生成采集参数时转换相位方向。EDDY 在 TOPUP 的坐标下同时处理图像和脑掩膜，返回的校正图沿用原始空间。已有的 FSL/BIDS 格式梯度文件无需重复翻转。参见[正行列式影像的处理及验证](../../validation/eddy/topup_geometry/README.md)。
+
 `run()`继续支持单被试AP/PA文件结构：
 
 ```text

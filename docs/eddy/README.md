@@ -55,6 +55,10 @@ eddy_result = FNIT_eddy(device="cuda:0", config=eddy_config).run(
 | `gp_seed` | GP 选点的随机种子 | 做逐次比较时与 FSL `--initrand` 取相同整数；默认 `None`，按当前时间选种子 |
 | `out` | 输出文件前缀 | 例如 `eddy/data`，不是目录或 NIfTI 文件名 |
 
+### 影像方向与 TOPUP
+
+传入 `topup` 时，正行列式 NIfTI 的 DWI 与脑掩膜在内部同时反转第一轴，使其与 TOPUP 系数和运动坐标一致。校正图写回原始存储顺序，质控报告记录 `canonical_x_flip=true`。请使用 TOPUP 配套的 `acqp` 和符合 FSL/BIDS 约定的 bvec，无需再手动更改符号。负行列式或无 TOPUP 的处理流程不变。详见[坐标约定和验证方法](../../validation/eddy/topup_geometry/README.md)。
+
 ### 输入参数
 
 | 参数 | 必需 | 类型 | 默认值 | 含义 |

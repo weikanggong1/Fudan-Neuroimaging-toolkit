@@ -37,6 +37,8 @@ field_result = FNIT_topup(device="cuda:0").run(
 
 imain为有限(X,Y,Z,2)NIfTI，正好两帧、相反i/i-或j/j-；datain为两行四列文本，前三列单位PE向量，第四列TotalReadoutTime(秒)。两帧shape/affine必须相同。当前只支持b02b0.cnf九级配置，不支持k方向、多帧或其他正则模型。
 
+从 AP/PA 原始目录生成采集参数时，JSON 的 `PhaseEncodingDirection` 以原始 NIfTI 体素轴为准。正行列式的输入在 FSL 内部坐标下反转第一轴，因此 `i` 和 `i-` 在生成 `acqparams.txt` 时互换，`j` 和 `j-` 保持不变。直接输入已配套的 FSL `datain` 文件时沿用其内容。详见[TOPUP 到 EDDY 的坐标约定](../../validation/eddy/topup_geometry/README.md)。
+
 ### 输入参数
 
 | 参数 | 必需 | 类型 | 默认值 | 含义 |
