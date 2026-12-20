@@ -202,7 +202,8 @@ def model_to_scan(pred: torch.Tensor, mp: torch.Tensor, ec_params: torch.Tensor,
                   inverse_template=None, return_inverse=False,
                   masked_jacobian=False, grid=None, basis=None, *, pe_axis=None, outlier_jacobian="discrete",
                   pred_padded_coeff=None, susc_padded_coeff=None,
-                  rigid_constants=None, zero_susceptibility=False):
+                  rigid_constants=None, zero_susceptibility=False,
+                  collect_fields=None, fixed_ec=None, fixed_susc=None):
     """Volumetric model->scan transform used for parameter updates/outliers.
 
     Implements the 2111 sequence: EC in scan space + susceptibility transformed
@@ -213,14 +214,18 @@ def model_to_scan(pred: torch.Tensor, mp: torch.Tensor, ec_params: torch.Tensor,
     device, dtype = pred.device, pred.dtype
     if grid is None: grid = identity_grid(shape, device, dtype)
     if basis is None: basis = quadratic_ec_basis(shape, voxel_sizes, device, dtype)
-    ec_scan = ec_field(ec_params, basis)
+    # In a one-sided perturbation only one field depends on the changed
+    # parameters. A cached field belongs to this scan at the base pose only.
+    ec_scan = ec_field(ec_params, basis) if fixed_ec is None else fixed_ec
     # Transform model-space susceptibility to scan grid by inverse forward movement.
-    if inverse_template is None or not zero_susceptibility:
+    if inverse_template is None or (not zero_susceptibility and fixed_susc is None):
         susc_coords = _rigid_inverse_grid(grid, mp, voxel_sizes, rigid_constants)
     if zero_susceptibility:
         # A missing TOPUP field is identically zero. Its coordinate validity
         # still participates in the inverse mask when we build a new template.
         total = ec_scan
+    elif fixed_susc is not None:
+        total = ec_scan + fixed_susc
     else:
         if susc_coeff is None:
             susc_coeff = fsl_cubic_coefficients(susceptibility, precision)
@@ -228,6 +233,9 @@ def model_to_scan(pred: torch.Tensor, mp: torch.Tensor, ec_params: torch.Tensor,
         susc_scan = sample_cubic_periodic_fast(susc_coeff, susc_coords[None],boundary='mirror',
                                               padded_coeff=susc_padded_coeff)[0]
         total = ec_scan + susc_scan
+        if collect_fields is not None:
+            collect_fields["ec"] = ec_scan
+            collect_fields["susc"] = susc_scan
     if pe_axis is None:
         pe_axis = int(torch.nonzero(pe_vector.abs() > 1e-8, as_tuple=False)[0])
     d = total * readout * pe_vector[pe_axis]

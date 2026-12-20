@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 import torch
 
 from .geometry import identity_grid, quadratic_ec_basis
@@ -84,7 +85,7 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
     pred_padded_coeff=_pad_cubic_coefficients(pred_coeff[None], 'periodic')
     if not zero_susceptibility and susc_padded_coeff is None:
         susc_padded_coeff=_pad_cubic_coefficients(susc_coeff[None], 'mirror')
-    def render(p, masked_jacobian=True):
+    def render(p, masked_jacobian=True, fields=None):
         out, vm, _, coords, inverse, inverse_mask = model_to_scan(pred_model, p[:6], p[6:], susceptibility,
                                       pe_vector, readout, voxel_sizes, precision, True,
                                       pred_coeff, susc_coeff, None,
@@ -93,15 +94,16 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
                                       pe_axis=pe_axis,pred_padded_coeff=pred_padded_coeff,
                                       susc_padded_coeff=susc_padded_coeff,
                                       zero_susceptibility=zero_susceptibility,
-                                      rigid_constants=rigid_constants)
+                                      rigid_constants=rigid_constants, collect_fields=fields)
         return out, vm & sample_linear_mask(base_mask,coords), (inverse,inverse_mask)
-    base, vm, inverse_template = render(params16)
+    fields = {} if derivative_cache is not None and not zero_susceptibility else None
+    base, vm, inverse_template = render(params16, fields=fields)
     mask = vm
     smooth=_masked_gaussian_plan(fwhm_mm,voxel_sizes,mask)
     dima = base - observed_scan
     dima_s = smooth(dima)
     derivs = []
-    def perturb(p, padded, pe, ro, inverse, valid):
+    def perturb(p, padded, pe, ro, inverse, valid, field=None, *, rigid=False):
         # Only the image participates in the finite difference. The base
         # render supplies its mask and the common inverse-field brackets.
         coeff = padded[0, 0, 2:-2, 2:-2, 2:-2]
@@ -110,23 +112,32 @@ def parameter_update(pred_model: torch.Tensor, observed_scan: torch.Tensor,
                              masked_jacobian=True, grid=grid, basis=basis, pe_axis=pe_axis,
                              pred_padded_coeff=padded, susc_padded_coeff=susc_padded_coeff,
                              rigid_constants=rigid_constants,
-                             zero_susceptibility=zero_susceptibility)[0]
+                             zero_susceptibility=zero_susceptibility,
+                             fixed_ec=field if rigid else None,
+                             fixed_susc=None if rigid else field)[0]
 
     constants = (pred_padded_coeff, pe_vector, readout, *inverse_template)
-    replay = None
-    if derivative_cache is not None:
-        # One replay object per run. The physical grid, TOPUP field and PE
-        # axis are fixed, while every scan supplies its own prediction.
-        if "render" not in derivative_cache:
-            derivative_cache["render"] = Replay(perturb, params16, *constants)
-        replay = derivative_cache["render"]
-    for i, j in enumerate(active_indices):
+    # A TOPUP run has two CUDA graphs. The six rigid perturbations share
+    # the scan-space EC field; the ten EC perturbations share the transformed
+    # susceptibility field. Refresh each graph on its first use in this update,
+    # even for non-contiguous active_indices. Neither field survives a new pose.
+    initialized = set()
+    for j in active_indices:
         step = steps[j]
         pp = params16.clone(); pp[j] += step
-        if replay is None:
+        if derivative_cache is None:
             yp = perturb(pp, *constants)
         else:
-            yp = replay(pp, *(constants if i == 0 else (None,) * len(constants)))
+            key = ("ec" if j < 6 else "susc") if fields is not None else "render"
+            if key not in initialized:
+                inputs = (*constants, fields[key]) if fields is not None else constants
+                if key not in derivative_cache:
+                    fn = partial(perturb, rigid=j < 6)
+                    derivative_cache[key] = Replay(fn, params16, *inputs)
+                initialized.add(key)
+            else:
+                inputs = (None,) * (len(constants) + int(fields is not None))
+            yp = derivative_cache[key](pp, *inputs)
         # DerivativeCalculator 2111 uses a one-sided p+GetDerivScale finite difference.
         der = (yp - base) / step
         der = smooth(der)
