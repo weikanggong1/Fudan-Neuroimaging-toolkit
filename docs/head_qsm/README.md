@@ -2,6 +2,8 @@
 
 联影的相位与厂商图分别按 rad 和 ppb 核验。非联影原始幅相请从[重建流程](RECONSTRUCTION.md)开始。两类输入共用[CSF 取样和黑质区域计算](../head_fnit/QSM_VALIDATION.md)。
 
+[v16 的牛津原软件验证](OXFORD.md)给出端到端结果、同一输入逐步复核、Skyra 相位证据与运行时间。
+
 ## 联影厂商图
 
 本模块在 DICOM 转 BIDS 时核验联影扫描仪生成的 QSM。它也能在已有 BIDS 幅度图的网格上直接组装 QSM。两套 HEAD 流程均以 ppb 存储磁化率图、脑脊液参考值和分区中位数。T2* 使用 ms，R2* 使用 s⁻¹。

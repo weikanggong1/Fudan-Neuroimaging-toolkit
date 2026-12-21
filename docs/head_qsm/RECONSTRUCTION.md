@@ -9,8 +9,8 @@ flowchart TD
     C -->|联影 3 T 或 5 T| V[已核验的厂商 QSM]
     C -->|非联影且幅相成对| D[核对弧度、极性、场强、读出和网格]
     C -->|无可用来源| X[保留幅度拟合和跳过原因]
-    D --> E[估计通道初相位并合并]
-    E --> F[解缠、相位质量筛选、按回波时间加权]
+    D --> E[检查通道合并与回波模型]
+    E --> F[解缠、相位质量筛选、按采集方案拟合总场]
     F --> G[V-SHARP 去背景场]
     G --> H[iLSQR 反演和条纹估计]
     H --> I[原网格 ppb 图及有效掩膜]
@@ -105,17 +105,53 @@ python -m fnit.head_qsm.reconstruct \
 
 ## 与牛津实现的关系
 
-1. 前两个回波的复共轭乘积跨通道求和，用解缠后的相位差估计相位斜率。以此校正每通道的初相位，再按首回波幅度加权合并。已合并的相位只能在单通道上估计初相位。
-2. 在包裹相位的离散差分上用 FFT 解 Poisson 方程，并修正掩膜边界。用 3×3×3 邻域的圆统计一致性筛选，首回波阈值 0.7，后续 0.6。它是相位质量的近似量。对各回波归一化频率按 TE × exp(−TE/0.040 s) 加权。正向约定为 `FFT(ΔB/B₀) = (1/3 − (k·B₀)²/|k|²) FFT(χ)`，其中 B₀ 为单位方向。
-3. 在有效脑区做 V-SHARP 和 iLSQR。局部场有效区与相位可靠区求交，体素数低于 100 或少于输入脑掩膜的 20% 时停止。双回波的 T2* 采用对数比，R²=1 和 RMSE=0 是两点定参的结果。三个及以上回波采用单指数最小二乘，至少需要 min(4, 回波数) 个有效点。
-4. FNIT 支持两回波及以上，并按本项目要求关闭 GDC。[牛津脚本](https://git.fmrib.ox.ac.uk/falmagro/uk_biobank_pipeline_v_1.5/-/blob/41a97c95cdabbddcd10b3f398e7e48d7764c6209/bb_QSM_pipeline/bb_QSM_main)分开处理 UKB 双回波和 GE 三回波。下方命令只在独立的原软件环境中使用，要求牛津目录、配套掩膜、变形、编译程序及 MCR v96。普通 BIDS 不能直接作为该命令的输入。
+### 回波模型
+
+正向约定为 `FFT(ΔB/B₀) = (1/3 − (k·b)²/|k|²) FFT(χ)`，b 为主场单位方向。相位斜率乘 `QSMPhaseSign × 10⁹ / (2π × frequency_hz)` 得到相对场 ppb。保持关闭 GDC。`reconstruction.json` 的 `field.estimator` 与 `field.anchor` 记录实际路径。
+
+| 采集 | 相位与总场 | 质量掩膜 |
+|---|---|---|
+| 双回波 | 从首对回波的复共轭积估计斜率，以标准差 4 个体素的高斯核平滑每个通道的复初相位，按各回波自身幅度合并通道。分别求解正余弦拉普拉斯方程。令 wᵢ = TEᵢ exp(−TEᵢ/0.040)，斜率为 Σwᵢφᵢ / ΣwᵢTEᵢ，TE 用秒。若两幅校正相位均落在 ±π/2 内则直接合并。 | 2 mm 球内的圆统计相干度。前阈值为 0.6、0.5，后阈值为 0.7、0.6。 |
+| GE 三回波，已合并通道 | 对已校正层间交替极性的相位，用短回波间隔约束整圈数，再拟合带截距的直线。等间距时以 3×3×3 邻域内有效斜率均值核对孤立跳变。邻域有效比例至少一半时只校正整数圈。 | 沿用牛津 GE 的固定 0.8 × 0.8 × 3 mm 质量核分箱，前阈值 0.7、0.6、0.45，后阈值 0.7、0.7、0.55。该分箱是旧协议的约定。去背景场和反演使用实际体素尺寸。 |
+| 其他三回波及以上 | 沿用双回波通道校正。等间距时累加相邻回波共轭积，非等间距时只用首对。所有回波共用一个斜率预测值选择整圈数，按幅度平方加权、过原点拟合斜率。 | 3×3×3 圆统计相干度，首回波 0.7、其余 0.6。保留脑区内部作为初始去背景支持，最终取可靠区交集。这一路径为 FNIT 扩展。 |
+
+双回波与 GE 三回波先按切片去掉小于 300 像素的连通区域、填补小于 50 像素的孔洞，再填三维封闭孔洞。V-SHARP 后最小区域为 200，孔洞阈值分别为 30、20。未进入最终掩膜的边界局部场需保留，供 iLSQR 计算权重。有效区少于 100 个体素或不足输入的 20% 时停止。双回波 T2* 采用对数比，R²=1 和 RMSE=0 来自两点定参。三个及以上回波采用单指数最小二乘，至少需要 min(4, 回波数) 个有效点。
+
+`reconstruct_files` 根据厂家和回波数选路。GE 厂家字符串支持 GE、GE Medical Systems、GE Healthcare，忽略大小写及首尾空格。五维数据按通道处理。张量接口额外接受关键字 `ge_three_echo=False`，仅在上述 GE 采集时传 True。实部和虚部转相位前需确认转换器是否已经做过隔层极性校正。程序不会根据厂家推断磁化率正负号。
+
+```python
+import torch
+from fnit.head_qsm.field import field_estimate, mr_phase_unwrap
+
+# 同一网格，幅度、弧度相位均为 XYZ×3，掩膜为 XYZ
+total_ppb, reliable_mask, quality = field_estimate(
+    magnitude=gre_magnitude, phase_rad=gre_phase_rad, mask=brain_mask.bool(),
+    echo_times_s=[0.004404, 0.009740, 0.015076], voxel_mm=(1., 1., 1.),
+    frequency_hz=127771000., phase_sign=-1, readout="monopolar",
+    ge_three_echo=True,  # 仅限已确认极性的本例 GE 三回波
+)
+
+# 单独检查双回波路径上的第一幅已合并相位
+masked_phase = torch.where(brain_mask.bool(), combined_phase_rad, 0.)
+unwrapped_rad = mr_phase_unwrap(masked_phase, voxel_mm=(1., 1., 1.), pad_voxels=64)
+```
+
+`mr_phase_unwrap` 接收单个已合并回波的三维有限弧度图。三个图像轴的体素尺寸用毫米表示。每边补指定整数个零相位体素，奇数轴在末端另补一个。使用双精度 FFT，逆算子直流为零。输出与输入的网格、精度和设备相同，保留边界外的解。完整命令行见上文，原版调用为 `[uw,~]=MRPhaseUnwrap(phase,'voxelsize',voxsz,'padsize',[64 64 64])`。
+
+### 独立的原软件调用
+
+[牛津包装脚本](https://git.fmrib.ox.ac.uk/falmagro/uk_biobank_pipeline_v_1.5/-/blob/41a97c95cdabbddcd10b3f398e7e48d7764c6209/bb_QSM_pipeline/bb_QSM_main)需要 UKB 目录、配套掩膜、变形、编译程序及匹配的 MCR。普通 BIDS 不能直接作为该命令的输入。
 
 ```bash
 "$BB_BIN_DIR/bb_QSM_pipeline/bb_QSM_main" -subjdir "$ukb_dir" -ne 2 -GDC 0
 "$BB_BIN_DIR/bb_QSM_pipeline/bb_QSM_main" -subjdir "$ge_dir" -ne 3 -GDC 0
 ```
 
-FNIT 根据[UK Biobank 方法](https://pmc.ncbi.nlm.nih.gov/articles/PMC9174052/)和[多通道相位合并原理](https://pubmed.ncbi.nlm.nih.gov/29034511/)独立实现。相位质量指标、解缠边界、背景场离散化、条纹估计、幅度拟合与多回波扩展均可能产生差异。当前环境缺少牛津对应的编译程序和 MCR v96，尚未建立对牛津相同反演程序的数值等价性。
+FNIT 根据[UK Biobank 方法](https://pmc.ncbi.nlm.nih.gov/articles/PMC9174052/)和[多通道相位合并原理](https://pubmed.ncbi.nlm.nih.gov/29034511/)独立实现。相位质量指标、解缠边界、背景场离散化、条纹估计、幅度拟合与多回波扩展均可能产生差异。[v16 直接对照牛津与 STI 原程序](OXFORD.md)，含输入适配、测试范围、逐步误差与耗时。
+
+## v16 真实数据验证
+
+见[与牛津逐步对照及 Skyra 极性检验](OXFORD.md)。新旧版在相同输入下对牛津的 QSM 相关性从 0.96686、0.73572 提高至 0.99999982、0.99701。结果取三方共同支持区。下方保留以前的验证条件和分母。
 
 ## v15 真实数据验证
 
@@ -160,10 +196,11 @@ FNIT 根据[UK Biobank 方法](https://pmc.ncbi.nlm.nih.gov/articles/PMC9174052/
 | Skyra 一 | 7,682,347 | 1.39e−6 | 2.09e−8 | 54.38 | 35.09 | 16.79 |
 | Skyra 二 | 6,991,239 | 1.33e−6 | 1.98e−8 | 51.49 | 26.70 | 10.37 |
 
-两次 Skyra 为另外两次 HEAD 3 T 六回波采集。按各自源文件的 12 位存储、NIfTI 斜率和截距核对 4,224 张幅相 DICOM，读取缩放后数值再乘 π/4096，回转整数误差为零。正号来自同版本 E11 单极性协议的假设，未做独立物理标定。这一换算只适用于上述文件。两次重建的 1 mm MNI 脑内覆盖为 93.17% 和 92.32%，各生成 16 项 QSM。缺少已知真值，不能据此推断临床准确度。参见[配准与参考值复核](../head_fnit/QSM_VALIDATION.md)。
+两次 Skyra 为另外两次 HEAD 3 T 六回波采集。按各自源文件的 12 位存储、NIfTI 斜率和截距核对 4,224 张幅相 DICOM，读取缩放后数值再乘 π/4096，回转整数误差为零。v15 以同版本 E11 单极性协议推定正号，后续用同访视独立场图及偶极场检验交叉核对。这一换算只适用于上述文件。两次重建的 1 mm MNI 脑内覆盖为 93.17% 和 92.32%，各生成 16 项 QSM。缺少已知真值，不能据此推断临床准确度。参见[配准与参考值复核](../head_fnit/QSM_VALIDATION.md)。
 
 ## 版本与来源
 
+- v16 修复跨回波整圈错位、通道权重、相位质量掩膜、GPU 连通区域处理及反演边界。
 - v15 增加非联影幅相入口、PyTorch 张量接口、双回波幅度拟合、相位质量图、V-SHARP、iLSQR 及独立重建 QC。五维多通道输入仅做算子检查，真实验证均为已合并通道。
 - v14 建立联影单位和厂商图来源核验。详见[联影转换](README.md)、[私有字段](../head_fnit/UIH.md)和[历史复测](../head_fnit/QSM_VALIDATION.md)。
 - [Oxford QSM 代码库](https://git.fmrib.ox.ac.uk/cwang/uk_biobank_qsm_pipeline)、[UKB 脑影像处理说明](https://biobank.ndph.ox.ac.uk/ukb/ukb/docs/brain_mri.pdf)、[SEPIA 示例](https://sepia-documentation.readthedocs.io/en/latest/tutorial/SEPIA101/index.html)、[条纹估计与扣除方法](https://pmc.ncbi.nlm.nih.gov/articles/PMC4406048/)。

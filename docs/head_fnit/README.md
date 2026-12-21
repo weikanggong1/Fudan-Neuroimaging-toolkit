@@ -134,9 +134,9 @@ flirt -in "$lowpass_tof" -ref "$t1" -refweight "$brain_mask" -init "$header_matr
 
 ## 验证
 
-v15 的 [9 次 HEAD 访视与原软件对照](QSM_VALIDATION.md)及[两次公开扫描的反演对照](../head_qsm/RECONSTRUCTION.md)单列记录。下列整套多模态成绩来自此前版本。
+v16 的[牛津 QSM 原程序逐步对比及两次 Skyra 相位方向核验](../head_qsm/OXFORD.md)同时给出同频和默认标尺结果。v15 的 [9 次 HEAD 访视与原软件对照](QSM_VALIDATION.md)及[两次公开扫描的反演对照](../head_qsm/RECONSTRUCTION.md)单列记录。下列整套多模态成绩来自此前版本。
 
-### 本版实测
+### 既往全流程实测
 
 两例独立转换共 22,067 个 DICOM 实例，BIDS 校验均无错误，保留推荐元数据与作者信息警告。初始 T1 掩膜均与对照一致。最终掩膜 A 的 Dice 为 0.999694，B 为 0.998314。两例 1 mm MNI 的归零 QSM 图与独立对照的相关系数分别为 0.83135 和 0.92124。A 的默认 TOF 最近邻结果仍有一处断连，边界敏感性对照恢复了该处连接，后者只用于复核。两例重跑了相关分支，下面的旧版全访视墙钟记录单独保留。
 

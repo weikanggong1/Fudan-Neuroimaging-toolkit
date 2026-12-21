@@ -151,7 +151,12 @@ def _dipole(shape, voxel, direction, like):
     axes = []
     for i, (n, v) in enumerate(zip(shape, voxel)):
         freq = torch.fft.rfftfreq if i == 2 else torch.fft.fftfreq
-        k = freq(n, d=v, device=like.device, dtype=torch.float64)
+        # Form the integer bin index before dividing by the field of view.
+        # FastQSM uses sign(D), so round-off at the magic angle matters.
+        k = (n * freq(n, device=like.device, dtype=torch.float64)).round() / (n * v)
+        if i == 2 and n % 2 == 0:
+            # Match the negative Nyquist used by the other two FFT axes.
+            k[-1] = -.5 / v
         axes.append(k.reshape(tuple(-1 if j == i else 1 for j in range(3))))
     k2 = sum(k.square() for k in axes)
     along = sum(c * k for c, k in zip(direction, axes))
@@ -180,19 +185,27 @@ def _ramp(values, lower, upper, floor=0.):
 
 
 def _limits(samples, low, high):
+    # Nearest one-based rank, as in the iLSQR weight calculation.
     # Avoid torch.quantile's 2**24 size limit.
     flat = samples.flatten()
-    return tuple(flat.kthvalue(max(1, math.ceil(p * flat.numel()))).values
+    return tuple(flat.kthvalue(max(1, math.floor(p * flat.numel() + .5))).values
                  for p in (low, high))
 
 
 def _fast_qsm(field, mask, d):
     """Two passes of conical smoothing, then a TKD scale fit (Li, Eqs 8-14)."""
     # A convolution in k-space is pointwise multiplication in image space.
-    radius3, _ = _ball(field.shape, 3, field, centre=True)
-    window = torch.fft.fftn(radius3).real
+    radius3, count = _ball(field.shape, 3, field, centre=True)
+    # The 146 off-centre samples determine the normalization. Closing
+    # that ball adds its centre without changing the other coefficients.
+    radius3 *= count / (count - 1)
+    # FastQSM smooths the Fourier transform of the centred image. Move
+    # the image-space window to that origin, not the corner of the grid.
+    window = torch.fft.fftshift(torch.fft.fftn(radius3).real)
     z = d.abs().pow(.001)
-    low, high = _limits(z, .01, .30)
+    # The even grid's two boundary planes occur once in a full FFT.
+    # All the interior planes occur twice in this rank distribution.
+    low, high = _limits(torch.cat((z, z[..., 1:-1]), dim=-1), .01, .30)
     blend = _ramp(z, low, high)
     f = torch.fft.rfftn(field)
     spec = f * d.sign()
@@ -203,10 +216,9 @@ def _fast_qsm(field, mask, d):
     clipped = torch.where(d < 0, d.clamp_max(-.125), d.clamp_min(.125))
     reference = torch.fft.irfftn(f / clipped, s=field.shape)[mask]
     values = prior[mask]
-    mean = values.mean()
-    values = values - mean
-    scale = (values * (reference - reference.mean())).sum() / values.square().sum().clamp_min(1e-30)
-    return ((prior - mean) * scale + reference.mean()) * mask
+    # One multiplicative fit through zero, without an additive offset.
+    scale = (values * reference).sum() / values.square().sum().clamp_min(1e-30)
+    return prior * scale * mask
 
 
 def _gradient(x, weights):
@@ -222,6 +234,7 @@ def _adjoint(y, weights):
         term = weights[axis] * y[axis]
         out += torch.roll(term, 1, axis) - term
     return out
+
 
 def _lsqr(forward, adjoint, rhs, max_iter, tolerance):
     """Paige-Saunders Golub-Kahan iteration for rectangular real operators."""
@@ -243,6 +256,14 @@ def _lsqr(forward, adjoint, rhs, max_iter, tolerance):
         u = forward(v).sub_(u, alpha=alpha)
         beta = float(norm(u))
         anorm = math.hypot(anorm, alpha, beta)
+        # Test the previous solution against the enlarged bidiagonal
+        # norm before accepting another LSQR step.
+        if iteration > 1:
+            normal = alpha * abs(cosine) / anorm
+            if normal <= tolerance:
+                iteration -= 1
+                stop = "normal_residual"
+                break
         if beta:
             u /= beta
         v = adjoint(u).sub_(v, alpha=beta)
@@ -262,9 +283,6 @@ def _lsqr(forward, adjoint, rhs, max_iter, tolerance):
         if rel <= tolerance:
             stop = "relative_residual"
             break
-        if normal <= tolerance:
-            stop = "normal_residual"
-            break
     return x, dict(iterations=iteration, tolerance=tolerance, stop=stop,
                    relative_residual=rel, normal_residual=normal)
 
@@ -274,6 +292,8 @@ def ilsqr(local_ppb, mask, voxel_mm, b0_direction, *, pad_mm=64., max_iter=100,
           tol=.01, streak_tol=.001, threshold=.1):
     """Estimate susceptibility in ppb, before reference subtraction.
 
+    Supply the complete V-SHARP local field, including voxels rejected
+    only by the later quality mask. The fit and output use that mask.
     local_ppb and mask share the native grid. b0_direction comprises three
     components along its axes, not scanner-space coordinates. pad_mm is the
     desired zero padding per side. tol and streak_tol control the two LSQR
@@ -296,12 +316,17 @@ def ilsqr(local_ppb, mask, voxel_mm, b0_direction, *, pad_mm=64., max_iter=100,
     _guard(shape)
     pad, inner = _padding(size, shape)
     valid = F.pad(mask[roi], pad)
-    field = F.pad(local_ppb[roi], pad) * valid
+    # The quality mask restricts the fit. Neighbouring V-SHARP values
+    # inside the box still contribute to the Laplacian and FastQSM.
+    field = F.pad(local_ppb[roi], pad)
     d, k2 = _dipole(shape, voxel, b0, field)
 
     # Li Eq. 6. The second multiplication by D preconditions the fit.
-    lap = _filter(field, k2).abs()
-    weights = _ramp(lap, *_limits(lap[valid], .60, .999), floor=.2) * valid
+    # The Laplacian weighting operator has a 1e6 DC entry. Add its
+    # constant offset separately to preserve the small AC variations.
+    dc = field.mean(dtype=torch.float64) * 1.e6
+    lap = (_filter(field, k2).double() + dc).abs()
+    weights = _ramp(lap, *_limits(lap[valid], .60, .999), floor=.2).float() * valid
     del lap, k2
 
     def normal(x):

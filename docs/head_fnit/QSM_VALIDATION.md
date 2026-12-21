@@ -83,6 +83,10 @@ FNIT_Head_fnit --bids /data/study/bids --subject sub-example --session ses-01 \
 | `idp/*.csv`、`idp/audit.json` | 16 项区域中位数进入三列总表，名称沿用本地字典，审计文件记录单位。 |
 | `comparison/qsm_csf.png` 和 `qc/index.html` | 查看归零前后同层图、脑室取样轮廓及分布。 |
 
+## v16 非联影重建
+
+[牛津与 FNIT 的实测对照](../head_qsm/OXFORD.md)包括双回波和 GE 三回波的逐步误差、原程序耗时与两例 Skyra 的符号核对。跨回波跳变的修复会改变旧版从幅相生成的 QSM、CSF 参考及相应分区值。联影厂商图路径保持原样。
+
 ## v15 的取样规则与验证
 
 联影 3 T 和 5 T 沿用扫描仪的磁化率重建结果。Ye 等的 [MULTIPLEX 论文](https://doi.org/10.1002/mrm.28999)和 ISMRM 2019 摘要 4543 描述了相位处理和条纹抑制。本文按项目方提供的同算法信息选择厂商图。仅凭这两篇文章无法核实两台设备的内部版本、所有求解参数和独立物理极性。非联影幅相的输入、独立 Python 和命令行调用、脑图及数值对照见[重建说明](../head_qsm/RECONSTRUCTION.md)。

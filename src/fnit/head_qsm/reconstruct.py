@@ -7,9 +7,8 @@ from pathlib import Path
 import nibabel as nb
 import numpy as np
 import torch
-import torch.nn.functional as F
 
-from .field import field_estimate
+from .field import _components, _estimate
 from .dipole import vsharp, ilsqr
 from .units import digest, sidecar
 
@@ -55,20 +54,22 @@ def acquisition(meta, affine):
 
 @torch.no_grad()
 def reconstruct(magnitude, phase_rad, mask, echo_times_s, *, voxel_mm, b0_direction,
-                frequency_hz, phase_sign, readout):
+                frequency_hz, phase_sign, readout, ge_three_echo=False):
     """Tensor interface. Return maps in ppb and an audit record."""
     def clock():
         if magnitude.is_cuda:
             torch.cuda.synchronize(magnitude.device)
         return time.perf_counter()
     t0 = clock()
-    total, reliable, field = field_estimate(magnitude, phase_rad, mask, echo_times_s,
-                                           voxel_mm, frequency_hz, phase_sign, readout)
+    total, reliable, field, coarse = _estimate(
+        magnitude, phase_rad, mask, echo_times_s, voxel_mm, frequency_hz, phase_sign,
+        readout, ge_three_echo)
     t1 = clock()
-    # Restrict the pre-filter rejection to unreliable boundary regions.
-    core = F.avg_pool3d(mask.float()[None,None], 5, 1, 2)[0,0] > .999
-    local, valid, bg = vsharp(total, mask & (core | reliable), voxel_mm)
-    valid = valid & reliable
+    local, valid, bg = vsharp(total, coarse, voxel_mm)
+    if (len(echo_times_s) == 2 or ge_three_echo) and mask.shape[0]*mask.shape[1] >= 300:
+        valid = _components(valid & reliable, 200, 20 if ge_three_echo else 30) & valid
+    else:
+        valid = valid & reliable
     if valid.sum() < max(100, .2*int(mask.sum())):
         raise ValueError("Insufficient phase-reliable coverage, check unfiltered phase and grid")
     t2 = clock()
@@ -140,12 +141,14 @@ def reconstruct_files(magnitudes, phases, brain_mask, output, *, device="cuda:0"
         m, p = [[json.loads(sidecar(f).read_text(encoding="utf-8-sig")) for f in seq] for seq in (mags,phs)]
         params = check_echoes(m,p,ref)
         tes = [f["EchoTime"] for f in m]
+        maker = m[0]["Manufacturer"]
         metadata = [sidecar(f) for f in mags+phs]
     else:
         cfg = json.loads(Path(config).read_text(encoding="utf-8-sig"))
         check_vendor([cfg])
         params = acquisition(cfg,ref.affine)
         tes = cfg["EchoTime"]
+        maker = cfg["Manufacturer"]
         metadata = [Path(config)]
     aliases = {path.resolve() for path in [*mags, *phs, *metadata, Path(brain_mask)]}
     if any((output/name).resolve() in aliases for name in reconstruction_files()):
@@ -153,6 +156,8 @@ def reconstruct_files(magnitudes, phases, brain_mask, output, *, device="cuda:0"
     mask = load(brain_mask,ref.shape[:3])
     if not ((mask==0)|(mask==1)).all():
         raise ValueError("Use a binary brain mask")
+    params["ge_three_echo"] = (len(tes) == 3 and ref.ndim != 5 and
+                               maker.strip().lower() in {"ge", "ge medical systems", "ge healthcare"})
     maps, info = reconstruct(pack(mags),pack(phs),mask.bool(),tes,**params)
     info.update(magnitude_sha256=list(map(digest,mags)),phase_sha256=list(map(digest,phs)),
                 metadata_sha256=list(map(digest,metadata)),brain_mask_sha256=digest(brain_mask))
