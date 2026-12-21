@@ -77,7 +77,7 @@ def run_mesh_profile(*, t1, subject_dir, weights_dir, assets_dir, device, thread
         from .mesh_recon_gpu import run_mesh_recon
 
         mesh = stage("mesh_extended", run_mesh_recon, t1, subject, assets,
-                     weights_dir=weights, device=str(target))
+                     weights_dir=weights, device=str(target), local_mesh_repair=True)
         report["mesh_report"] = str(subject / "mesh_report.json")
         if json.loads((subject / "mesh_report.json").read_text()) != json.loads(json.dumps(mesh, allow_nan=False)):
             raise RuntimeError("Mesh report differs from this reconstruction")

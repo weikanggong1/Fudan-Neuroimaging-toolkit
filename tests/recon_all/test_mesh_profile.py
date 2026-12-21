@@ -25,9 +25,10 @@ def demo(tmp_path, monkeypatch):
     assert not hasattr(native_free, "_native_binary")
 
     def install(fault=None):
-        def fake(input_path, output, resources, *, weights_dir, device):
+        def fake(input_path, output, resources, *, weights_dir, device, local_mesh_repair):
             assert (input_path, output, resources) == (t1, subject, assets)
             assert weights_dir == weights and device == "cuda:0"
+            assert local_mesh_repair is True
             for name in extended_paths():
                 path = output / name
                 path.parent.mkdir(parents=True, exist_ok=True)

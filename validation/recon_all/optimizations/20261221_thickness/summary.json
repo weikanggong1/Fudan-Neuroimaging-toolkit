@@ -1,0 +1,944 @@
+{
+  "baseline_commit": "eb3d2a139c10edd050f3f1bc65ab1f2ca9638977",
+  "reference": "FreeSurfer 8.2.0 d932c45, recon-all -all -openmp 4, archived same-input CPU runs",
+  "protocol": "H200, FP32/TF32 and FP64 geometry checks, four CPU threads, new process, empty directory, 116 assets, 261 outputs. Means over scans. Paired differences are after minus before. Subject bootstrap 10000 draws, seed 1221.",
+  "standard_dataset": "OpenNeuro ds000114 v1.0.2, ses-test",
+  "standard": {
+    "scans": 10,
+    "people": 10,
+    "verified_hemispheres_across_successful_runs": 40,
+    "reference_mean_seconds": 3783.7409,
+    "reference_median_seconds": 3981.413,
+    "reference_means": {
+      "ThickAvg_mm": 2.3766867647058825,
+      "GrayVol_mm3": 6449.725,
+      "SurfArea_mm2": 2388.320588235294
+    },
+    "before": {
+      "complete": 10,
+      "ThickAvg_mm": {
+        "mean_subject_mae": 0.09360735294117647,
+        "mean_subject_rmse": 0.1259162092421189,
+        "mean_bias": 0.01760147058823528,
+        "mean_within_subject_r": 0.9372270845447076
+      },
+      "GrayVol_mm3": {
+        "mean_subject_mae": 314.7867647058824,
+        "mean_subject_rmse": 459.35508061938583,
+        "mean_bias": -105.46617647058824,
+        "mean_within_subject_r": 0.9958968252548643
+      },
+      "SurfArea_mm2": {
+        "mean_subject_mae": 93.225,
+        "mean_subject_rmse": 134.485153199629,
+        "mean_bias": -9.577941176470588,
+        "mean_within_subject_r": 0.9970405886619762
+      },
+      "mean_thickness_mm": 2.3942882352941175,
+      "mean_dice": {
+        "aseg": 0.9912307973461323,
+        "aparc+aseg": 0.9182277482252745,
+        "wmparc": 0.9059811926740211,
+        "ribbon": 0.9562971031311586,
+        "DK68": 0.8785821805812493
+      },
+      "elapsed_mean_s": 91.7626100952737,
+      "elapsed_median_s": 94.83852716744877,
+      "elapsed_range_s": [
+        79.32813662011176,
+        101.26017325604334
+      ],
+      "reference_over_fnit_total": 41.23401564179008,
+      "reference_over_fnit_median_ratio": 41.980966163364585,
+      "max_allocated_GB": 15.303482368,
+      "max_reserved_GB": 18.15085056,
+      "mean_stage_s": {
+        "preflight": 4.177741653192788,
+        "import_conform": 3.4955557672306896,
+        "synthseg": 2.0020906694233416,
+        "anatomy": 11.756544175371527,
+        "callosum": 0.8662100952584296,
+        "auxiliary": 21.31937566995621,
+        "aparc_aseg": 0.5580835118889809,
+        "deformation_and_intersections": 1.182962111243978,
+        "white_matter": 3.2607455941848458,
+        "transforms": 0.41790425940416753,
+        "initial_surfaces": 0.4235708157066256,
+        "topology": 3.8528603210579604,
+        "surface_refinement": 2.2603219852782788,
+        "lh_annotation_and_surfaces": 0.02114808913320303,
+        "lh_morphometry": 1.1874889263417572,
+        "lh_folding": 0.9022330029867589,
+        "rh_annotation_and_surfaces": 0.02089336826466024,
+        "rh_morphometry": 1.2226503598038108,
+        "rh_folding": 0.87168681290932,
+        "registration": 2.9146912824362516,
+        "dk_parcellation": 2.042004453390837,
+        "dk_export": 0.7014965509530157,
+        "ribbon_aseg": 1.7495169281028211,
+        "wmparc": 0.38318811301141975,
+        "label_projection": 2.6877313548699022,
+        "atlases": 4.43906380282715,
+        "morphometry_extra": 1.2687457118649035,
+        "volume_statistics": 0.9997095577884465,
+        "mesh_validation": 10.346209626225754,
+        "bilateral_thickness_including_adjacency_nested": 1.7830211125314235
+      },
+      "symmetric_vertex_distance": {
+        "white": {
+          "mean_mm": 0.38443978036309023,
+          "mean_directional_p95_mm": 0.6729468084076625
+        },
+        "pial": {
+          "mean_mm": 0.442041905892445,
+          "mean_directional_p95_mm": 0.8750393897462729
+        }
+      }
+    },
+    "after": {
+      "complete": 10,
+      "ThickAvg_mm": {
+        "mean_subject_mae": 0.09063088235294119,
+        "mean_subject_rmse": 0.12278809942421834,
+        "mean_bias": 0.0023308823529411596,
+        "mean_within_subject_r": 0.9406334070393093
+      },
+      "GrayVol_mm3": {
+        "mean_subject_mae": 322.17058823529413,
+        "mean_subject_rmse": 473.62478139550205,
+        "mean_bias": -157.8470588235294,
+        "mean_within_subject_r": 0.9959835842904525
+      },
+      "SurfArea_mm2": {
+        "mean_subject_mae": 93.225,
+        "mean_subject_rmse": 134.485153199629,
+        "mean_bias": -9.577941176470588,
+        "mean_within_subject_r": 0.9970405886619762
+      },
+      "mean_thickness_mm": 2.3790176470588236,
+      "mean_dice": {
+        "aseg": 0.9912307973461323,
+        "aparc+aseg": 0.9182277482252745,
+        "wmparc": 0.9059811926740211,
+        "ribbon": 0.9562971031311586,
+        "DK68": 0.8785821805812493
+      },
+      "elapsed_mean_s": 90.69124348303303,
+      "elapsed_median_s": 91.69997524865903,
+      "elapsed_range_s": [
+        80.10528564406559,
+        100.92102787271142
+      ],
+      "reference_over_fnit_total": 41.721127141760725,
+      "reference_over_fnit_median_ratio": 43.41781978897777,
+      "max_allocated_GB": 15.303482368,
+      "max_reserved_GB": 18.15085056,
+      "mean_stage_s": {
+        "preflight": 4.319832987710834,
+        "import_conform": 3.547385645052418,
+        "synthseg": 2.0692903404589744,
+        "anatomy": 12.720612620841711,
+        "callosum": 0.8744760655332356,
+        "auxiliary": 22.090563251636922,
+        "aparc_aseg": 0.5385421562474221,
+        "deformation_and_intersections": 1.124236853653565,
+        "white_matter": 3.1992522712796925,
+        "transforms": 0.3875170151237398,
+        "initial_surfaces": 0.4134706059936434,
+        "topology": 3.778992992406711,
+        "surface_refinement": 1.951905318768695,
+        "lh_annotation_and_surfaces": 0.020183663396164776,
+        "lh_morphometry": 1.0207751102745533,
+        "lh_folding": 0.8494096516165882,
+        "rh_annotation_and_surfaces": 0.017881185561418534,
+        "rh_morphometry": 1.040819275379181,
+        "rh_folding": 0.8542812692932784,
+        "registration": 2.8104173214640467,
+        "dk_parcellation": 2.030274054175243,
+        "dk_export": 0.695418656244874,
+        "ribbon_aseg": 1.6532700282987207,
+        "wmparc": 0.3543513419572264,
+        "label_projection": 2.705511066224426,
+        "atlases": 4.466222610836849,
+        "morphometry_extra": 1.1707289984915406,
+        "volume_statistics": 0.9888854500371963,
+        "mesh_validation": 8.640696415724232,
+        "bilateral_thickness_including_adjacency_nested": 1.5113679171539842
+      },
+      "symmetric_vertex_distance": {
+        "white": {
+          "mean_mm": 0.38443978036309023,
+          "mean_directional_p95_mm": 0.6729468084076625
+        },
+        "pial": {
+          "mean_mm": 0.442041905892445,
+          "mean_directional_p95_mm": 0.8750393897462729
+        }
+      }
+    },
+    "paired": {
+      "same_bilateral_file_count": {
+        "white": 10,
+        "pial": 10,
+        "sphere": 10,
+        "sphere.reg": 10,
+        "area": 10,
+        "thickness": 0
+      },
+      "new_version_ran_first": 5,
+      "mae": {
+        "mean_change": -0.0029764705882352957,
+        "subject_bootstrap_95_percentile": [
+          -0.006836801470588232,
+          0.0011544117647058858
+        ],
+        "improved": 6
+      },
+      "rmse": {
+        "mean_change": -0.003128109817900558,
+        "subject_bootstrap_95_percentile": [
+          -0.006393446366923917,
+          0.0003190430565825755
+        ],
+        "improved": 7
+      },
+      "bias": {
+        "mean_change": -0.015270588235294119,
+        "subject_bootstrap_95_percentile": [
+          -0.018111801470588235,
+          -0.012927904411764701
+        ],
+        "improved": null
+      },
+      "pearson": {
+        "mean_change": 0.00340632249460151,
+        "subject_bootstrap_95_percentile": [
+          0.00014157097909816982,
+          0.0067626751041262295
+        ],
+        "improved": 8
+      },
+      "seconds": {
+        "mean_change": -1.0713666122406722,
+        "subject_bootstrap_95_percentile": [
+          -5.992486083281692,
+          3.5841942275152534
+        ],
+        "improved": 6
+      },
+      "thick_s": {
+        "mean_change": -0.27165319537743926,
+        "subject_bootstrap_95_percentile": [
+          -0.5089911594323349,
+          -0.10375286685302854
+        ],
+        "improved": 10
+      },
+      "development": {
+        "n": 8,
+        "before_mae_mm": 0.09315073529411766,
+        "after_mae_mm": 0.09121507352941177
+      },
+      "not_used_for_parameter_selection": {
+        "n": 2,
+        "before_mae_mm": 0.09543382352941177,
+        "after_mae_mm": 0.08829411764705883
+      },
+      "dk68": [
+        {
+          "region": "lh.bankssts",
+          "reference_mean_mm": 2.3459,
+          "before_mean_mm": 2.3646000000000003,
+          "before_mae_mm": 0.06590000000000003,
+          "after_mean_mm": 2.347,
+          "after_mae_mm": 0.06270000000000012
+        },
+        {
+          "region": "lh.caudalanteriorcingulate",
+          "reference_mean_mm": 2.2721000000000005,
+          "before_mean_mm": 2.1154,
+          "before_mae_mm": 0.15670000000000006,
+          "after_mean_mm": 2.1185,
+          "after_mae_mm": 0.15360000000000004
+        },
+        {
+          "region": "lh.caudalmiddlefrontal",
+          "reference_mean_mm": 2.3751,
+          "before_mean_mm": 2.3634999999999997,
+          "before_mae_mm": 0.07680000000000006,
+          "after_mean_mm": 2.3344,
+          "after_mae_mm": 0.08589999999999991
+        },
+        {
+          "region": "lh.cuneus",
+          "reference_mean_mm": 1.8159000000000003,
+          "before_mean_mm": 1.9682,
+          "before_mae_mm": 0.1523,
+          "after_mean_mm": 1.943,
+          "after_mae_mm": 0.12709999999999996
+        },
+        {
+          "region": "lh.entorhinal",
+          "reference_mean_mm": 2.9353,
+          "before_mean_mm": 3.1245,
+          "before_mae_mm": 0.20679999999999996,
+          "after_mean_mm": 3.0892000000000004,
+          "after_mae_mm": 0.1867
+        },
+        {
+          "region": "lh.fusiform",
+          "reference_mean_mm": 2.5257,
+          "before_mean_mm": 2.5569999999999995,
+          "before_mae_mm": 0.04430000000000014,
+          "after_mean_mm": 2.5520999999999994,
+          "after_mae_mm": 0.046600000000000065
+        },
+        {
+          "region": "lh.inferiorparietal",
+          "reference_mean_mm": 2.3648,
+          "before_mean_mm": 2.384,
+          "before_mae_mm": 0.04080000000000013,
+          "after_mean_mm": 2.3581000000000003,
+          "after_mae_mm": 0.03750000000000009
+        },
+        {
+          "region": "lh.inferiortemporal",
+          "reference_mean_mm": 2.7386,
+          "before_mean_mm": 2.7392,
+          "before_mae_mm": 0.04479999999999991,
+          "after_mean_mm": 2.7299999999999995,
+          "after_mae_mm": 0.044199999999999975
+        },
+        {
+          "region": "lh.isthmuscingulate",
+          "reference_mean_mm": 2.3124000000000002,
+          "before_mean_mm": 2.1944,
+          "before_mae_mm": 0.12840000000000004,
+          "after_mean_mm": 2.1694000000000004,
+          "after_mae_mm": 0.14700000000000005
+        },
+        {
+          "region": "lh.lateraloccipital",
+          "reference_mean_mm": 2.1377,
+          "before_mean_mm": 2.2386000000000004,
+          "before_mae_mm": 0.12410000000000002,
+          "after_mean_mm": 2.2023,
+          "after_mae_mm": 0.10060000000000002
+        },
+        {
+          "region": "lh.lateralorbitofrontal",
+          "reference_mean_mm": 2.4676,
+          "before_mean_mm": 2.5347,
+          "before_mae_mm": 0.09009999999999999,
+          "after_mean_mm": 2.5342,
+          "after_mae_mm": 0.08859999999999997
+        },
+        {
+          "region": "lh.lingual",
+          "reference_mean_mm": 1.9695,
+          "before_mean_mm": 2.0961,
+          "before_mae_mm": 0.1265999999999999,
+          "after_mean_mm": 2.0779,
+          "after_mae_mm": 0.10839999999999994
+        },
+        {
+          "region": "lh.medialorbitofrontal",
+          "reference_mean_mm": 2.1898999999999993,
+          "before_mean_mm": 2.2306999999999997,
+          "before_mae_mm": 0.07199999999999993,
+          "after_mean_mm": 2.2506,
+          "after_mae_mm": 0.08390000000000004
+        },
+        {
+          "region": "lh.middletemporal",
+          "reference_mean_mm": 2.6597,
+          "before_mean_mm": 2.6831,
+          "before_mae_mm": 0.05479999999999992,
+          "after_mean_mm": 2.6723999999999997,
+          "after_mae_mm": 0.05469999999999997
+        },
+        {
+          "region": "lh.parahippocampal",
+          "reference_mean_mm": 2.571,
+          "before_mean_mm": 2.3334,
+          "before_mae_mm": 0.23759999999999998,
+          "after_mean_mm": 2.3468,
+          "after_mae_mm": 0.2242
+        },
+        {
+          "region": "lh.paracentral",
+          "reference_mean_mm": 2.2763999999999998,
+          "before_mean_mm": 2.2696,
+          "before_mae_mm": 0.0568,
+          "after_mean_mm": 2.2145,
+          "after_mae_mm": 0.06470000000000002
+        },
+        {
+          "region": "lh.parsopercularis",
+          "reference_mean_mm": 2.3415000000000004,
+          "before_mean_mm": 2.3689,
+          "before_mae_mm": 0.04060000000000006,
+          "after_mean_mm": 2.3571,
+          "after_mae_mm": 0.03919999999999999
+        },
+        {
+          "region": "lh.parsorbitalis",
+          "reference_mean_mm": 2.4743000000000004,
+          "before_mean_mm": 2.4769,
+          "before_mae_mm": 0.05240000000000009,
+          "after_mean_mm": 2.4611,
+          "after_mae_mm": 0.04740000000000002
+        },
+        {
+          "region": "lh.parstriangularis",
+          "reference_mean_mm": 2.2494,
+          "before_mean_mm": 2.2282,
+          "before_mae_mm": 0.04679999999999995,
+          "after_mean_mm": 2.2177,
+          "after_mae_mm": 0.05329999999999999
+        },
+        {
+          "region": "lh.pericalcarine",
+          "reference_mean_mm": 1.6107,
+          "before_mean_mm": 1.7678,
+          "before_mae_mm": 0.1571,
+          "after_mean_mm": 1.7503,
+          "after_mae_mm": 0.13959999999999997
+        },
+        {
+          "region": "lh.postcentral",
+          "reference_mean_mm": 2.0026,
+          "before_mean_mm": 1.9599,
+          "before_mae_mm": 0.0837,
+          "after_mean_mm": 1.9302,
+          "after_mae_mm": 0.09060000000000006
+        },
+        {
+          "region": "lh.posteriorcingulate",
+          "reference_mean_mm": 2.2367999999999997,
+          "before_mean_mm": 2.1896,
+          "before_mae_mm": 0.0632,
+          "after_mean_mm": 2.1834,
+          "after_mae_mm": 0.07340000000000005
+        },
+        {
+          "region": "lh.precentral",
+          "reference_mean_mm": 2.4653000000000005,
+          "before_mean_mm": 2.4619,
+          "before_mae_mm": 0.061800000000000035,
+          "after_mean_mm": 2.4040999999999997,
+          "after_mae_mm": 0.07719999999999994
+        },
+        {
+          "region": "lh.precuneus",
+          "reference_mean_mm": 2.2384,
+          "before_mean_mm": 2.2956,
+          "before_mae_mm": 0.081,
+          "after_mean_mm": 2.2711,
+          "after_mae_mm": 0.06429999999999998
+        },
+        {
+          "region": "lh.rostralanteriorcingulate",
+          "reference_mean_mm": 2.4767,
+          "before_mean_mm": 2.2382,
+          "before_mae_mm": 0.23849999999999993,
+          "after_mean_mm": 2.2685,
+          "after_mae_mm": 0.2082
+        },
+        {
+          "region": "lh.rostralmiddlefrontal",
+          "reference_mean_mm": 2.1781,
+          "before_mean_mm": 2.1780999999999997,
+          "before_mae_mm": 0.0378000000000001,
+          "after_mean_mm": 2.1761999999999997,
+          "after_mae_mm": 0.04170000000000016
+        },
+        {
+          "region": "lh.superiorfrontal",
+          "reference_mean_mm": 2.5061999999999998,
+          "before_mean_mm": 2.5067,
+          "before_mae_mm": 0.03389999999999995,
+          "after_mean_mm": 2.4819000000000004,
+          "after_mae_mm": 0.041100000000000005
+        },
+        {
+          "region": "lh.superiorparietal",
+          "reference_mean_mm": 2.0873,
+          "before_mean_mm": 2.0782999999999996,
+          "before_mae_mm": 0.057800000000000004,
+          "after_mean_mm": 2.0389999999999997,
+          "after_mae_mm": 0.05770000000000004
+        },
+        {
+          "region": "lh.superiortemporal",
+          "reference_mean_mm": 2.4949,
+          "before_mean_mm": 2.5409,
+          "before_mae_mm": 0.04620000000000002,
+          "after_mean_mm": 2.5242000000000004,
+          "after_mae_mm": 0.03829999999999996
+        },
+        {
+          "region": "lh.supramarginal",
+          "reference_mean_mm": 2.4097999999999997,
+          "before_mean_mm": 2.4187000000000003,
+          "before_mae_mm": 0.03170000000000006,
+          "after_mean_mm": 2.3975,
+          "after_mae_mm": 0.03310000000000004
+        },
+        {
+          "region": "lh.frontalpole",
+          "reference_mean_mm": 2.5587999999999997,
+          "before_mean_mm": 2.5054,
+          "before_mae_mm": 0.1122,
+          "after_mean_mm": 2.4824,
+          "after_mae_mm": 0.10560000000000005
+        },
+        {
+          "region": "lh.temporalpole",
+          "reference_mean_mm": 3.3095,
+          "before_mean_mm": 3.3731,
+          "before_mae_mm": 0.13140000000000002,
+          "after_mean_mm": 3.3954999999999997,
+          "after_mae_mm": 0.13040000000000007
+        },
+        {
+          "region": "lh.transversetemporal",
+          "reference_mean_mm": 2.2785,
+          "before_mean_mm": 2.3394,
+          "before_mae_mm": 0.09730000000000003,
+          "after_mean_mm": 2.3021000000000003,
+          "after_mae_mm": 0.09000000000000004
+        },
+        {
+          "region": "lh.insula",
+          "reference_mean_mm": 2.7367999999999997,
+          "before_mean_mm": 2.8796999999999997,
+          "before_mae_mm": 0.14289999999999997,
+          "after_mean_mm": 2.9068,
+          "after_mae_mm": 0.17000000000000007
+        },
+        {
+          "region": "rh.bankssts",
+          "reference_mean_mm": 2.4976000000000003,
+          "before_mean_mm": 2.4744,
+          "before_mae_mm": 0.0656000000000001,
+          "after_mean_mm": 2.4565000000000006,
+          "after_mae_mm": 0.07370000000000006
+        },
+        {
+          "region": "rh.caudalanteriorcingulate",
+          "reference_mean_mm": 2.2276000000000002,
+          "before_mean_mm": 2.2268,
+          "before_mae_mm": 0.06699999999999995,
+          "after_mean_mm": 2.2365,
+          "after_mae_mm": 0.07189999999999999
+        },
+        {
+          "region": "rh.caudalmiddlefrontal",
+          "reference_mean_mm": 2.3565,
+          "before_mean_mm": 2.4118,
+          "before_mae_mm": 0.07050000000000009,
+          "after_mean_mm": 2.3785,
+          "after_mae_mm": 0.05239999999999996
+        },
+        {
+          "region": "rh.cuneus",
+          "reference_mean_mm": 1.8248000000000002,
+          "before_mean_mm": 1.9424,
+          "before_mae_mm": 0.13179999999999997,
+          "after_mean_mm": 1.9143999999999999,
+          "after_mae_mm": 0.10819999999999999
+        },
+        {
+          "region": "rh.entorhinal",
+          "reference_mean_mm": 3.0164999999999997,
+          "before_mean_mm": 3.165,
+          "before_mae_mm": 0.1884999999999999,
+          "after_mean_mm": 3.1204000000000005,
+          "after_mae_mm": 0.1726999999999999
+        },
+        {
+          "region": "rh.fusiform",
+          "reference_mean_mm": 2.5403,
+          "before_mean_mm": 2.6248000000000005,
+          "before_mae_mm": 0.09230000000000005,
+          "after_mean_mm": 2.6207000000000003,
+          "after_mae_mm": 0.09120000000000009
+        },
+        {
+          "region": "rh.inferiorparietal",
+          "reference_mean_mm": 2.4306999999999994,
+          "before_mean_mm": 2.4720999999999997,
+          "before_mae_mm": 0.0464,
+          "after_mean_mm": 2.4446000000000003,
+          "after_mae_mm": 0.04049999999999994
+        },
+        {
+          "region": "rh.inferiortemporal",
+          "reference_mean_mm": 2.6570000000000005,
+          "before_mean_mm": 2.7025,
+          "before_mae_mm": 0.05049999999999999,
+          "after_mean_mm": 2.6987999999999994,
+          "after_mae_mm": 0.052799999999999916
+        },
+        {
+          "region": "rh.isthmuscingulate",
+          "reference_mean_mm": 2.2790000000000004,
+          "before_mean_mm": 2.0627000000000004,
+          "before_mae_mm": 0.2163,
+          "after_mean_mm": 2.0505000000000004,
+          "after_mae_mm": 0.22849999999999998
+        },
+        {
+          "region": "rh.lateraloccipital",
+          "reference_mean_mm": 2.1902999999999997,
+          "before_mean_mm": 2.2746999999999997,
+          "before_mae_mm": 0.08440000000000003,
+          "after_mean_mm": 2.2334,
+          "after_mae_mm": 0.05830000000000002
+        },
+        {
+          "region": "rh.lateralorbitofrontal",
+          "reference_mean_mm": 2.4721,
+          "before_mean_mm": 2.5351,
+          "before_mae_mm": 0.0924,
+          "after_mean_mm": 2.5423999999999998,
+          "after_mae_mm": 0.09729999999999998
+        },
+        {
+          "region": "rh.lingual",
+          "reference_mean_mm": 2.0016,
+          "before_mean_mm": 2.0936999999999997,
+          "before_mae_mm": 0.10089999999999995,
+          "after_mean_mm": 2.0703000000000005,
+          "after_mae_mm": 0.07990000000000001
+        },
+        {
+          "region": "rh.medialorbitofrontal",
+          "reference_mean_mm": 2.2246999999999995,
+          "before_mean_mm": 2.2182,
+          "before_mae_mm": 0.10729999999999995,
+          "after_mean_mm": 2.2364999999999995,
+          "after_mae_mm": 0.10939999999999994
+        },
+        {
+          "region": "rh.middletemporal",
+          "reference_mean_mm": 2.7051000000000003,
+          "before_mean_mm": 2.7645999999999997,
+          "before_mae_mm": 0.06809999999999997,
+          "after_mean_mm": 2.7553,
+          "after_mae_mm": 0.06880000000000001
+        },
+        {
+          "region": "rh.parahippocampal",
+          "reference_mean_mm": 2.4913,
+          "before_mean_mm": 2.4328999999999996,
+          "before_mae_mm": 0.08400000000000005,
+          "after_mean_mm": 2.4337999999999997,
+          "after_mae_mm": 0.0867
+        },
+        {
+          "region": "rh.paracentral",
+          "reference_mean_mm": 2.243,
+          "before_mean_mm": 2.2735999999999996,
+          "before_mae_mm": 0.05719999999999996,
+          "after_mean_mm": 2.2139999999999995,
+          "after_mae_mm": 0.055399999999999935
+        },
+        {
+          "region": "rh.parsopercularis",
+          "reference_mean_mm": 2.3516000000000004,
+          "before_mean_mm": 2.4022999999999994,
+          "before_mae_mm": 0.056700000000000014,
+          "after_mean_mm": 2.3907000000000003,
+          "after_mae_mm": 0.05049999999999999
+        },
+        {
+          "region": "rh.parsorbitalis",
+          "reference_mean_mm": 2.5269,
+          "before_mean_mm": 2.4811,
+          "before_mae_mm": 0.08060000000000005,
+          "after_mean_mm": 2.4767,
+          "after_mae_mm": 0.07399999999999998
+        },
+        {
+          "region": "rh.parstriangularis",
+          "reference_mean_mm": 2.2703999999999995,
+          "before_mean_mm": 2.2832,
+          "before_mae_mm": 0.03940000000000006,
+          "after_mean_mm": 2.2694,
+          "after_mae_mm": 0.0362000000000001
+        },
+        {
+          "region": "rh.pericalcarine",
+          "reference_mean_mm": 1.5985999999999998,
+          "before_mean_mm": 1.7123000000000002,
+          "before_mae_mm": 0.1169,
+          "after_mean_mm": 1.6987999999999999,
+          "after_mae_mm": 0.10519999999999996
+        },
+        {
+          "region": "rh.postcentral",
+          "reference_mean_mm": 1.9586,
+          "before_mean_mm": 1.9199000000000002,
+          "before_mae_mm": 0.08330000000000004,
+          "after_mean_mm": 1.8877,
+          "after_mae_mm": 0.10150000000000003
+        },
+        {
+          "region": "rh.posteriorcingulate",
+          "reference_mean_mm": 2.1809,
+          "before_mean_mm": 2.2471000000000005,
+          "before_mae_mm": 0.07760000000000007,
+          "after_mean_mm": 2.2398000000000002,
+          "after_mae_mm": 0.07390000000000004
+        },
+        {
+          "region": "rh.precentral",
+          "reference_mean_mm": 2.4124,
+          "before_mean_mm": 2.4382999999999995,
+          "before_mae_mm": 0.07030000000000007,
+          "after_mean_mm": 2.3727,
+          "after_mae_mm": 0.06430000000000007
+        },
+        {
+          "region": "rh.precuneus",
+          "reference_mean_mm": 2.2660000000000005,
+          "before_mean_mm": 2.3507000000000007,
+          "before_mae_mm": 0.08969999999999993,
+          "after_mean_mm": 2.3288,
+          "after_mae_mm": 0.0726
+        },
+        {
+          "region": "rh.rostralanteriorcingulate",
+          "reference_mean_mm": 2.5275,
+          "before_mean_mm": 2.3950000000000005,
+          "before_mae_mm": 0.13249999999999992,
+          "after_mean_mm": 2.4275,
+          "after_mae_mm": 0.10820000000000003
+        },
+        {
+          "region": "rh.rostralmiddlefrontal",
+          "reference_mean_mm": 2.1628,
+          "before_mean_mm": 2.1896999999999998,
+          "before_mae_mm": 0.03629999999999996,
+          "after_mean_mm": 2.1938000000000004,
+          "after_mae_mm": 0.03759999999999999
+        },
+        {
+          "region": "rh.superiorfrontal",
+          "reference_mean_mm": 2.4654999999999996,
+          "before_mean_mm": 2.5070000000000006,
+          "before_mae_mm": 0.045700000000000074,
+          "after_mean_mm": 2.4852,
+          "after_mae_mm": 0.03330000000000002
+        },
+        {
+          "region": "rh.superiorparietal",
+          "reference_mean_mm": 2.0502000000000002,
+          "before_mean_mm": 2.0761,
+          "before_mae_mm": 0.05909999999999991,
+          "after_mean_mm": 2.0367,
+          "after_mae_mm": 0.042099999999999936
+        },
+        {
+          "region": "rh.superiortemporal",
+          "reference_mean_mm": 2.5312,
+          "before_mean_mm": 2.5598,
+          "before_mae_mm": 0.06440000000000005,
+          "after_mean_mm": 2.5401,
+          "after_mae_mm": 0.054300000000000015
+        },
+        {
+          "region": "rh.supramarginal",
+          "reference_mean_mm": 2.4228000000000005,
+          "before_mean_mm": 2.4468000000000005,
+          "before_mae_mm": 0.053000000000000026,
+          "after_mean_mm": 2.4202,
+          "after_mae_mm": 0.044199999999999885
+        },
+        {
+          "region": "rh.frontalpole",
+          "reference_mean_mm": 2.5952,
+          "before_mean_mm": 2.4561,
+          "before_mae_mm": 0.1529000000000001,
+          "after_mean_mm": 2.4463999999999997,
+          "after_mae_mm": 0.16140000000000007
+        },
+        {
+          "region": "rh.temporalpole",
+          "reference_mean_mm": 3.3898,
+          "before_mean_mm": 3.3741999999999996,
+          "before_mae_mm": 0.21639999999999993,
+          "after_mean_mm": 3.3869999999999996,
+          "after_mae_mm": 0.2084
+        },
+        {
+          "region": "rh.transversetemporal",
+          "reference_mean_mm": 2.4117000000000006,
+          "before_mean_mm": 2.4105,
+          "before_mae_mm": 0.09400000000000004,
+          "after_mean_mm": 2.3611999999999997,
+          "after_mae_mm": 0.1217000000000001
+        },
+        {
+          "region": "rh.insula",
+          "reference_mean_mm": 2.7213000000000003,
+          "before_mean_mm": 2.8819000000000004,
+          "before_mae_mm": 0.17820000000000005,
+          "after_mean_mm": 2.9143999999999997,
+          "after_mae_mm": 0.20830000000000007
+        }
+      ],
+      "regions_lower_mae": 42,
+      "regions_higher_mae": 26
+    },
+    "reference_mean_stage_s": {
+      "Fix Topology": 208.456,
+      "WhitePreAparc": 279.95899999999995,
+      "WhiteSurfs": 270.864,
+      "T1PialSurf": 273.43399999999997,
+      "thickness": 41.013,
+      "Sphere": 373.739,
+      "Surf Reg": 378.315
+    }
+  },
+  "regression_dataset": "ON-Harmony 2.0.1, prior failed scans only",
+  "regression": {
+    "scans": 9,
+    "people": 4,
+    "verified_hemispheres_across_successful_runs": 18,
+    "reference_mean_seconds": 3915.6355555555556,
+    "reference_median_seconds": 3597.379,
+    "reference_means": {
+      "ThickAvg_mm": 2.5477467320261438,
+      "GrayVol_mm3": 7253.895424836602,
+      "SurfArea_mm2": 2588.545751633987
+    },
+    "after": {
+      "complete": 9,
+      "ThickAvg_mm": {
+        "mean_subject_mae": 0.1127467320261438,
+        "mean_subject_rmse": 0.15108897403458044,
+        "mean_bias": 0.06861928104575162,
+        "mean_within_subject_r": 0.9492323439052952
+      },
+      "GrayVol_mm3": {
+        "mean_subject_mae": 307.58986928104576,
+        "mean_subject_rmse": 431.25673010082016,
+        "mean_bias": 67.85130718954248,
+        "mean_within_subject_r": 0.9972985696124671
+      },
+      "SurfArea_mm2": {
+        "mean_subject_mae": 98.87581699346406,
+        "mean_subject_rmse": 134.6039576304444,
+        "mean_bias": -2.735294117647059,
+        "mean_within_subject_r": 0.9976072021772551
+      },
+      "mean_thickness_mm": 2.6163660130718953,
+      "mean_dice": {
+        "aseg": 0.9776117756099644,
+        "aparc+aseg": 0.9142877362706618,
+        "wmparc": 0.9053775257391842,
+        "ribbon": 0.9531400434958266,
+        "DK68": 0.8799720873255492
+      },
+      "elapsed_mean_s": 90.00261798350968,
+      "elapsed_median_s": 89.81492588901892,
+      "elapsed_range_s": [
+        77.07063949014992,
+        102.1238690041937
+      ],
+      "reference_over_fnit_total": 43.50579620109473,
+      "reference_over_fnit_median_ratio": 40.0532424248187,
+      "max_allocated_GB": 15.304829952,
+      "max_reserved_GB": 18.501074944,
+      "mean_stage_s": {
+        "preflight": 4.235138241822521,
+        "import_conform": 3.422919959347281,
+        "synthseg": 1.8555593558380172,
+        "anatomy": 11.361297945026308,
+        "callosum": 0.8720878259175353,
+        "auxiliary": 20.53595166006643,
+        "aparc_aseg": 0.4625582874028219,
+        "deformation_and_intersections": 2.357544356905338,
+        "white_matter": 3.33105979166511,
+        "transforms": 0.3319208640605211,
+        "initial_surfaces": 0.5523780494824879,
+        "topology": 3.697561711021182,
+        "surface_refinement": 3.091667815008097,
+        "lh_annotation_and_surfaces": 0.019155032156656187,
+        "lh_morphometry": 1.0118711306713521,
+        "lh_folding": 0.7712910168597268,
+        "rh_annotation_and_surfaces": 0.020232193534158997,
+        "rh_morphometry": 1.004808065481484,
+        "rh_folding": 0.7612639163724251,
+        "registration": 2.6746525291560426,
+        "dk_parcellation": 2.036802949539075,
+        "dk_export": 0.6893469554165171,
+        "ribbon_aseg": 1.634901170981013,
+        "wmparc": 0.3555289573657016,
+        "label_projection": 2.4967151987883778,
+        "atlases": 3.9714623384902046,
+        "morphometry_extra": 0.9418776037378443,
+        "volume_statistics": 0.9132601094639136,
+        "mesh_validation": 10.439486798002488,
+        "bilateral_thickness_including_adjacency_nested": 1.4835568175961573
+      },
+      "symmetric_vertex_distance": {
+        "white": {
+          "mean_mm": 0.37360633008165195,
+          "mean_directional_p95_mm": 0.6340166102483032
+        },
+        "pial": {
+          "mean_mm": 0.47475763086473066,
+          "mean_directional_p95_mm": 0.8448296610013285
+        }
+      }
+    },
+    "before": {
+      "complete": 0,
+      "orig": 8,
+      "premesh": 1
+    }
+  },
+  "fixed_geometry_replay": {
+    "n": 10,
+    "protocol": "Fixed white and pial geometry, area, DK annotation and bidirectional thickness from prior successful reconstructions. Recompute only the profile correction and DK means; round to 0.001 mm.",
+    "baseline_raw": {
+      "mae_mm": 0.22314411764705883,
+      "mean_rmse_mm": 0.25232427965316007,
+      "bias_mm": 0.20357941176470587,
+      "mean_spatial_r": 0.9392373138584575
+    },
+    "updated": {
+      "mae_mm": 0.11617794117647058,
+      "mean_rmse_mm": 0.16040135523316462,
+      "bias_mm": 0.07383676470588234,
+      "mean_spatial_r": 0.9442920639859242
+    },
+    "lower_mae": 10,
+    "all_successful_scans": {
+      "people": 10,
+      "scans": 78,
+      "min_sites": 3,
+      "max_sites": 6,
+      "protocol": "Fixed-geometry replay of successful historical outputs. Mean per person after averaging within site. Site distance is 200 abs(x-y)/(x+y) averaged over regions and unordered site pairs.",
+      "reference": {
+        "mean_site_difference_percent": 2.9827477909050444,
+        "mean_mae_mm": 0.0
+      },
+      "baseline_raw": {
+        "mean_site_difference_percent": 2.451441836356749,
+        "mean_mae_mm": 0.23482415032679732
+      },
+      "updated": {
+        "mean_site_difference_percent": 2.168739742254666,
+        "mean_mae_mm": 0.11885068627450979
+      },
+      "n_lower_error": 10,
+      "n_lower_site_difference": 10
+    },
+    "historical_commit": "5355afe06ce00da8ff6a264dc9912578ced53f4b"
+  }
+}

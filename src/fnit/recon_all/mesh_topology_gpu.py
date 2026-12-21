@@ -210,33 +210,50 @@ def _premesh(path, smooth, device):
     score = (1 - distance / 4).clamp_min(0)
     shift = (smooth[hit.clamp_min(0)] - prior) * score[:, None]
     shift = ctx.average(shift, 3, positions=True)
-    # Backtrack the fit at self-intersections and local orientation reversals.
+    proposed, fit = _checked_premesh_fit(prior, faces, shift, ctx, solver)
+    report.update(fit_vertices=int((score > 0).sum()), **fit)
+    return proposed, faces, report
+
+
+def _checked_premesh_fit(prior, faces, shift, ctx, solver):
+    """Backtrack a single WM surface, checking the full mesh after each update."""
     a, b, c = prior[faces].unbind(1)
     reference = torch.linalg.cross(b-a, c-a)
-    for iteration in range(20):
+    original_steps, extra_steps = 20, 6
+    extra_vertices = 0
+    for iteration in range(original_steps + extra_steps + 1):
         proposed = prior + shift
         a, b, c = proposed[faces].unbind(1)
         bad = solver.intersections(proposed)
         bad[faces[(torch.linalg.cross(b-a, c-a)*reference).sum(1) <= 0].flatten()] = True
         if not bad.any():
             break
+        if iteration == original_steps + extra_steps:
+            raise ValueError("could not resolve intersections in premesh fit")
         if iteration < 3:
             shift[bad] *= .5
         else:
             # Revert an expanding local patch to the already checked prior.
             conservative = bad
-            for _ in range(1 + (iteration-3)//4):
+            rings = 1 + (iteration-3)//4
+            if iteration >= original_steps:
+                # The twentieth update reached five rings. Check that update
+                # before expanding further, one ring per additional attempt.
+                rings = 6 + iteration - original_steps
+            for _ in range(rings):
                 conservative = conservative | (conservative[ctx.one] & ctx.one_valid).any(1)
+            if iteration >= original_steps:
+                # A zeroed shift stays zero, so count each reverted vertex once.
+                extra_vertices += int((conservative & (shift != 0).any(1)).sum())
+                if extra_vertices > len(prior) // 50:
+                    raise ValueError("could not resolve intersections in premesh fit")
             shift[conservative] = 0.
-    else:
-        raise ValueError("could not resolve intersections in premesh fit")
-    report.update(fit_vertices=int((score > 0).sum()), backtracks=iteration,
-                  mean_shift_mm=float(shift.norm(dim=1).mean()))
+    report = dict(backtracks=iteration, mean_shift_mm=float(shift.norm(dim=1).mean()))
+    if iteration >= original_steps:
+        report["extra_rollback_vertices"] = extra_vertices
     if not report["mean_shift_mm"] > 0:
         raise ValueError("no template support on the pre-correction WM boundary")
-    return proposed, faces, report
-
-
+    return proposed, report
 
 
 def _class_stats(brain, wm):

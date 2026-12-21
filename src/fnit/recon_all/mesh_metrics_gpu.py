@@ -33,24 +33,31 @@ def _adjacency(faces, n):
     return table
 
 
-def _rings(adj, center, seen):
+def _rings(adj, center, seen, *, batch=0):
     """Batched breadth-first search, one row per source (no host graph queries).
 
     On a subdivided icosahedron shell k has at most 6k vertices. The twelve
     degree-five vertices can only reduce the count. Padding with the source
     is safe because its outgoing edges have all been explored at depth one.
     """
-    seen.fill_(2 ** 31 - 1)
+    # The first call clears the workspace. Each later batch uses smaller
+    # ranks than every previous visit, so amin ignores stale rows without
+    # clearing a 4096 x 163842 int32 table again. At most 6 * 19 * 6
+    # candidates per shell fit in 1024 slots. Rank zero is always unused.
+    if batch == 0:
+        seen.zero_()
+    stamp = -(batch + 1) * 21 * 1024
+    ranks = torch.arange(stamp, stamp + 21 * 1024, device=adj.device,
+                         dtype=torch.int32).view(21, 1024)
     frontier = adj[center[:, 0]]
-    seen.scatter_(1, center, 0)
-    seen.scatter_(1, frontier, 0)
+    seen.scatter_(1, center, stamp)
+    seen.scatter_(1, frontier, stamp)
     shells = [frontier]
     # A candidate wins iff its (hop, slot) is the first visit of this vertex.
     # Integer amin is independent of the order of concurrent edge expansion.
     for hop in range(2, 21):
         candidates = adj[frontier].flatten(1)
-        rank = torch.arange(candidates.shape[1], device=adj.device, dtype=torch.int32)
-        rank = (rank + 1024 * hop)[None, :].expand_as(candidates)
+        rank = ranks[hop, :candidates.shape[1]].expand_as(candidates)
         seen.scatter_reduce_(1, candidates, rank, "amin", include_self=True)
         first = seen.gather(1, candidates) == rank
         target = torch.cumsum(first, 1, dtype=torch.long).masked_fill_(~first, 0)
@@ -70,10 +77,10 @@ def _thickness(white, pial, normal, adj):
     result = white.new_empty(n)
     two_hop = adj.new_empty((n, 18))
     seen = torch.empty((size, n), dtype=torch.int32, device=white.device)
-    for start in range(0, n, size):
+    for batch, start in enumerate(range(0, n, size)):
         section = slice(start, min(start + size, n))
         centers = torch.arange(start, section.stop, device=white.device)[:, None]
-        neighbors = _rings(adj, centers, seen[:len(centers)])
+        neighbors = _rings(adj, centers, seen[:len(centers)], batch=batch)
         local = neighbors[:, :18]
         two_hop[section] = local.masked_fill(local == centers, n).sort(dim=1).values
         w, p = white[section, None], pial[section, None]
@@ -150,8 +157,61 @@ def _stats(labels, names, faces, thickness, area, white_tri, pial_tri, principal
     return fields
 
 
+def _profile_thickness(thickness, area, adj, inner, center, outer):
+    """Refine distances using the T1 edge and the local white surface sampling.
+
+    One millimetre separates the two side samples. The damped displacement
+    minimizes (center - target - slope * step)**2 + (28 * step)**2.
+    A bright white face lies too far inside white matter and shortens the
+    estimated ribbon after the positive outward correction.
+    """
+    slope = inner - outer
+    valid = ((slope > 4) & (inner > 0) & (outer > 0) & (inner <= 125)
+             & (center > 45) & (center < 115) & (thickness > 1.))
+    # A fixed target alone expands low-signal ribbons systematically.
+    # Use the reliable hemisphere median, capped at the bright-boundary
+    # landmark on the WM-normalized scale. Empty masks retain geometry.
+    if not valid.any():
+        return thickness
+    median = center[valid].median()
+    target = median.clamp_max(80.)
+    # A dark boundary is a weaker indicator of displacement. Fade the
+    # edge term in over five normalized intensity units below the landmark.
+    confidence = ((median - 75.) / 5.).clamp(0., 1.)
+    shift = (center - target) * slope / (slope.square() + 28.**2)
+    shift = torch.where(valid, shift.clamp(-.32, .32), 0.)
+    # Use a local area-weighted mean only for the density correction. Keep
+    # the original high-frequency detail, including around sulcal banks.
+    wt = torch.where(valid, area, 0.)
+    signal = torch.stack((wt, wt * thickness, valid.float(), valid * thickness, wt * shift), dim=1)
+    for _ in range(5):
+        signal = (signal + signal[adj].sum(1)) / 7.
+    local_mass, _, local_cover, _, movement = signal.unbind(1)
+    # Density varies over a wider patch than the edge evidence. Diffuse
+    # the two pairs of moments for a total of 12 steps on the ico7 graph.
+    moments = signal[:, :4].contiguous()
+    for _ in range(7):
+        moments = (moments + moments[adj].sum(1)) / 7.
+    mass, moment, cover, sample = moments.unbind(1)
+    density = moment / mass.clamp_min(1.e-6) - sample / cover.clamp_min(1.e-6)
+    delta = density - confidence * movement / local_mass.clamp_min(1.e-6)
+    gate = ((thickness - 1.) / .5).clamp(0., 1.)
+    accepted = valid & (local_cover >= .5) & (local_mass > 1.e-6) & (cover >= .5) & (mass > 1.e-6)
+    update = torch.where(accepted, gate * delta.clamp(-.35, .35), 0.)
+    return (thickness + update).clamp(0., 5.)
+
+
+def _sample_thickness(white, white_normal, volume, thickness, area, adj):
+    from .mesh_refinement_gpu import _sample
+
+    offsets = white.new_tensor([-.5, 0., .5])
+    points = white[:, None] + white_normal[:, None] * offsets[:, None]
+    samples = _sample(volume, points[None])[0]
+    return _profile_thickness(thickness, area, adj, *samples.unbind(1))
+
+
 @torch.inference_mode()
-def measure_surfaces(white, pial, faces):
+def measure_surfaces(white, pial, faces, *, white_volume=None):
     """Measure geometry once, before registered DK region assignments are available."""
     n = len(white)
     torch.cuda.synchronize(white.device)
@@ -161,11 +221,19 @@ def measure_surfaces(white, pial, faces):
     thickness, two, mask = _thickness(white, pial, normal, adj)
     torch.cuda.synchronize(white.device)
     duration = perf_counter() - begin
-    curv, principal = _curvature(white, _normals(white, faces), adj, two, mask)
+    white_normal = _normals(white, faces)
+    curv, principal = _curvature(white, white_normal, adj, two, mask)
     pcurv, _ = _curvature(pial, normal, adj, two, mask)
     wt, area = _areas(white, faces)
     pt, parea = _areas(pial, faces)
+    if white_volume is not None:
+        torch.cuda.synchronize(white.device)
+        start = perf_counter()
+        thickness = _sample_thickness(white, white_normal, white_volume, thickness, area, adj)
+        torch.cuda.synchronize(white.device)
+        duration += perf_counter() - start
     return dict(adj=adj, two=two, mask=mask, thickness=thickness, principal=principal,
+                profile_corrected=white_volume is not None,
                 wt=wt, pt=pt, area=area, parea=parea, curv=curv, pcurv=pcurv, duration=duration)
 
 
@@ -227,7 +295,8 @@ def metrics(white, pial, faces, labels, names, directory, hemi, *, measured=None
         fs.write_morph_data(str(root / "surf" / f"{hemi}.{key}"), data.cpu().numpy(), fnum=len(faces))
     (root / "stats" / f"{hemi}.aparc.stats").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"hemi": hemi, "n_vertices": n, "maps": list(maps),
-            "thickness": "bidirectional, pial normals, 20 hops, 5 mm per direction",
+            "thickness": ("bidirectional, pial normals, 20 hops, 5 mm per direction"
+                          + (", T1 edge and white area correction" if geo.get("profile_corrected") else "")),
             "volume": "TH3 over DK cortex for morph; no-TH3 for regional table",
             "thickness_with_adjacency_seconds": duration,
             "metrics_and_write_seconds": perf_counter() - begin,

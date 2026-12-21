@@ -126,6 +126,12 @@ def prepare_surfaces(root, image, solver, orig, white):
                 for step in range(20):
                     for _iteration in range(5):
                         x = solver._smooth(x, repaired)
+                        # Keep each update inside the original displacement
+                        # budget. Leave headroom for rounding in tkReg RAS.
+                        offset = x - baseline
+                        radius = offset.norm(dim=1, keepdim=True)
+                        x = torch.where(radius > 1.45,
+                                        baseline + offset * (1.45 / radius.clamp_min(1.e-6)), x)
                     bad = solver.intersections(x)
                     excursion = float((x-baseline).norm(dim=1).max())
                     if not torch.isfinite(x).all() or excursion > 1.5:

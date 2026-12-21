@@ -281,10 +281,20 @@ class Solver:
                 if fixed is not None:
                     w, p = fixed
                     history.append(details['final'])
-                elif self.local_mesh_repair:
+                elif getattr(self, "local_mesh_repair", False):
                     from .mesh_pair_repair_gpu import repair_remaining_pair
                     restored_pair, retry = repair_remaining_pair(self, w, p)
                     report[hemi + ".post_separation_retry"] = retry
+                    # Separation can spread a small crossing across a wider fold.
+                    # Retry the original patch, never accept the unchecked shells.
+                    # Each attempt measures displacement against its own input
+                    # and screens the entire hemisphere, including the patch seam.
+                    if (restored_pair is None
+                            and retry["reason"] in {"absent_or_nonlocal", "no_clear_seed",
+                                                    "displacement", "geometry"}
+                            and not (torch.equal(w, before[0]) and torch.equal(p, before[1]))):
+                        restored_pair, retry = repair_remaining_pair(self, *before)
+                        report[hemi + ".pre_separation_retry"] = retry
                     if restored_pair is not None:
                         w, p = restored_pair
                         history.append(retry["final"])

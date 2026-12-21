@@ -101,7 +101,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 | [FNIT_sienax](docs/sienax/README.md) | FSL `bet -s`、`pairreg` 和组织体积积分 | 复用预先对齐的 FAST 部分容积图，计算五项组织体积和颅骨缩放系数。 |
 | [FNIT_fs_segment_subregions](docs/subregions/README.md) | FreeSurfer `segment_subregions` | 从 T1w 分割脑干、丘脑、海马和杏仁核亚区。 |
 | [FNIT_mri_robust_register](docs/robust_register/README.md) | FreeSurfer `mri_robust_register` | 支持 CPU 和 CUDA 刚性及仿射配准。粗层刚体配准已完成 10 人 GPU 比较，完整 GEMS 仍待验收。 |
-| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。沿白质面展开个体球面，在折叠图谱上配准。[DU15、MSC 球面和个体网络配对验证](docs/recon_all/SPHERE_MSHBM.md)。 |
+| [FNIT_recon_all](docs/recon_all/README.md) | FreeSurfer `recon-all` | 从 T1w 生成 261 项网格、分区和统计结果。支持局部网格修复与 T1w 边界厚度校正。[网格与厚度十人对照](docs/recon_all/MESH_THICKNESS.md) · [DU15、MSC 球面和个体网络配对验证](docs/recon_all/SPHERE_MSHBM.md)。 |
 | [FNIT_fslvbm](docs/fast_vbm/README.md)（含 [UKB v1.5 参考配方](docs/ukb_vbm/README.md)） | FSL `fast` + `fsl_reg` + `fslmaths`；UKB `bb_struct_init` / `bb_vbm` | 生成标准空间组织图、Jacobian 和调制灰质图。 |
 
 两套 HEAD 流程默认对静息态信号进行 [WM、CSF 和 12 项头动回归](docs/head_regress/README.md)。MNI 和 fsLR 使用同一次回归的结果。

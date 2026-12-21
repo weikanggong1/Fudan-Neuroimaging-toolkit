@@ -216,7 +216,7 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0",
                 report["limitations"].append(
                     "FLAIR-assisted pial fit uses registered contrast and local tissue profiles")
             white, pial = (surface - offset for surface in surfaces)
-            del volume, pial_volumes
+            del pial_volumes
             stage("surface_refinement" if pial_refinement is None else "flair_pial")
             # Keep the exact screened surface RAS coordinates for all exports.
             white_tkr, pial_tkr = surfaces
@@ -229,11 +229,13 @@ def run_mesh_recon(t1, subject_dir, assets_dir, *, weights_dir, device="cuda:0",
                 w, p = white_tkr[i], pial_tkr[i]
                 _write_geometry(root, hemi, graph, w, p, image.header)
                 stage(hemi + "_annotation_and_surfaces")
-                measured.append(measure_surfaces(w, p, graph.faces))
+                measured.append(measure_surfaces(
+                    w, p, graph.faces, white_volume=volume if pial_refinement is None else None))
                 stage(hemi + "_morphometry")
                 report["folding"][hemi] = folding(preaparc[i], graph.faces, root, hemi)
                 report["folding"][hemi]["smoothwm"] = "three passes on white.preaparc"
                 stage(hemi + "_folding")
+            del volume
             report["registration"] = register_spheres(
                 root, assets, weights, target, initial_labels=annotations,
                 curvatures=[m["curv"] for m in measured])

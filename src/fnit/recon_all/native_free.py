@@ -12,6 +12,22 @@ import nibabel.freesurfer.io as fs
 import numpy as np
 
 
+def _edge_incidence(faces: np.ndarray, n_vertices: int) -> tuple[int, int]:
+    """Count undirected edges and those incident to a number of faces other than two."""
+    f = np.asarray(faces)
+    if (f.ndim != 2 or f.shape[1] != 3 or not len(f) or f.dtype.kind not in "iu"
+            or not 0 < n_vertices <= np.iinfo(np.int32).max
+            or f.min() < 0 or f.max() >= n_vertices):
+        raise ValueError("Invalid surface triangle indices")
+    # Pack the ordered endpoint pair into a single int64 before sorting.
+    # The index check above ensures a unique representation without overflow.
+    f = f.astype(np.int64, copy=False)
+    other = np.roll(f, -1, axis=1)
+    keys = np.minimum(f, other) * n_vertices + np.maximum(f, other)
+    _, counts = np.unique(keys, return_counts=True)
+    return len(counts), int(np.count_nonzero(counts != 2))
+
+
 def _validate_meshes(subject: Path, *, mesh_device: str) -> dict:
     """检查双侧网格闭合、球面拓扑和最终 white/pial 自相交。"""
     from .mesh_validation_grid import mark_mesh_intersections
@@ -26,12 +42,8 @@ def _validate_meshes(subject: Path, *, mesh_device: str) -> dict:
                             for _, faces in meshes.values())
         finite = all(np.isfinite(vertices).all()
                      for vertices, _ in meshes.values())
-        edges = np.sort(np.vstack((orig_faces[:, (0, 1)],
-                                   orig_faces[:, (1, 2)],
-                                   orig_faces[:, (2, 0)])), axis=1)
-        unique_edges, counts = np.unique(edges, axis=0, return_counts=True)
-        euler = len(orig_vertices) - len(unique_edges) + len(orig_faces)
-        unclosed_edges = int(np.count_nonzero(counts != 2))
+        edge_count, unclosed_edges = _edge_incidence(orig_faces, len(orig_vertices))
+        euler = len(orig_vertices) - edge_count + len(orig_faces)
         intersections = {name: mark_mesh_intersections(*meshes[name], device=mesh_device)[1]
                          for name in ("white", "pial")}
         passed = ordered_faces and finite and euler == 2 and unclosed_edges == 0 \

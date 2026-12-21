@@ -98,6 +98,47 @@ def _advance(solver, local, faces, state, target, schedule):
                 trial = torch.where(invalid[:, :, None], state, trial)
     return state
 
+def _preserve_orientation(state, target, faces, core):
+    """Project a displaced patch onto the original face orientations off the defect."""
+    # The normal may rotate a little on each continuation step. Constrain
+    # the cumulative rotation as well. Only vertices moved by the repair
+    # participate, keeping every other coordinate exactly fixed.
+    faces = faces[~core[faces].any(1)]
+    ref = _face_normals(target, faces)
+    double_area = ref.norm(dim=2)
+    normal = ref / double_area.clamp_min(1.e-12)[..., None]
+    movable = (state != target).any(-1)
+    for _ in range(16):
+        projected = (_face_normals(state, faces) * normal).sum(2)
+        bad = projected <= 0
+        if not bad.any():
+            break
+        side, idx = torch.where(bad)
+        points = faces[idx]
+        xyz = state[side[:, None], points]
+        # Gradient of the signed double area with respect to the three corners.
+        grad = torch.cross(xyz.roll(-1, 1) - xyz.roll(1, 1), normal[side, idx, None], dim=2)
+        grad *= movable[side[:, None], points, None]
+        margin = .05 * double_area[side, idx]
+        scale = (margin - projected[side, idx]) / grad.square().sum((1, 2)).clamp_min(1.e-12)
+        correction = grad * scale[:, None, None]
+        # Adjacent triangles may share corners. Accumulate displacements
+        # in vertex order, before rechecking the entire patch.
+        # A corner is incident to at most six ico7 triangles. Give each
+        # contribution a distinct slot rather than atomically adding floats.
+        ids = (side[:, None] * state.shape[1] + points).flatten()
+        keys, order = ids.sort(stable=True)
+        vertices, counts = keys.unique_consecutive(return_counts=True)
+        row = torch.cat((keys.new_zeros(1), (keys[1:] != keys[:-1]).long().cumsum(0)))
+        slot = torch.arange(len(keys), device=keys.device) - (counts.cumsum(0) - counts)[row]
+        updates = state.new_zeros((len(vertices), 6, 3))
+        updates[row, slot] = correction.reshape(-1, 3)[order]
+        flat = state.reshape(-1, 3).clone()
+        flat[vertices] += updates.sum(1)
+        state = flat.view_as(state)
+    return state
+
+
 @torch.no_grad()
 def repair_remaining_pair(solver, white, pial):
     """Try a local retry only after both original initial-surface repairs failed.
@@ -130,6 +171,7 @@ def repair_remaining_pair(solver, white, pial):
         smoothed = torch.stack([solver._smooth(x, near) for x in state])
         state = _advance(solver, local, faces, state, smoothed, [.25])
         state = _advance(solver, local, faces, state, target, [.1])
+    state = _preserve_orientation(state, target, faces, core)
     if not torch.isfinite(state).all():
         return reject("nonfinite")
     displacement = (state - target).norm(dim=2)
