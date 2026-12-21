@@ -24,7 +24,7 @@ def note(k,g,ok):
     if g=='FreeSurfer':return 'FNIT 原生重建及统计，部分对应 FreeSurfer'
     if g=='SWI_QSM':
         if k==ms.number(855):return 'FNIT GRE 至 T1 配准代价'
-        return ('QSM 侧脑室 CSF 归零后中位数，ppb，保留输入符号' if ms.number(105)<=k<=ms.number(120) else '多回波 T2*，ms')+('，黑质图谱' if ms.number(119)<=k<=ms.number(122) else '，FNIT 皮层下分区')
+        return ('QSM 侧脑室 CSF 归零后中位数，ppb，保留输入符号' if ms.number(105)<=k<=ms.number(120) else '多回波 T2*，ms')+('，黑质图谱内 CSF 归零 QSM > 0' if ms.number(119)<=k<=ms.number(122) else '，FNIT 皮层下分区')
     if g=='TBSS':return 'FNIT 单例标准骨架投影，JHU 48 区'
     if g=='AutoPtx':return 'FNIT BEDPOSTX 及概率追踪，Oxford 协议'
     if g=='dMRI':return 'FNIT NODDI 扩散序列'
@@ -106,6 +106,11 @@ def export(session,out,output=None,volumes=None):
                     not perf.get('calibrated' if int(k)<=ms.number(31) else 'att_verified')):
                 raise ValueError('Unverified ASL IDP '+k)
             if mod=='func' and k=='echo_time_ms' and k not in fields:continue  # pilot-only TE, outside frozen schema
+            if ms.number(121)<=int(k)<=ms.number(122):
+                side='Left' if int(k)==ms.number(121) else 'Right'
+                entry=qcsf.get('sn',{}).get(side,{})
+                if not entry or entry.get('t2_ms')!=v or entry.get('reason'):
+                    raise ValueError('Unverified paired SN T2* '+k)
             if ms.number(105)<=int(k)<=ms.number(120):
                 if not qcsf:continue
                 if v!=qcsf['fields'][k]['after'] or abs(qcsf['zero_refit'])>1e-4:raise ValueError('QSM CSF QC '+k)
@@ -181,7 +186,8 @@ def export(session,out,output=None,volumes=None):
             audit[k]['method_or_reason']='FNIT TH3，按 cortex 掩膜汇总每个分区的顶点体积，单位 mm³，取整'
         if ms.number(105)<=int(k)<=ms.number(120):
             audit[k]['units']='ppb'
-            if not ok:audit[k]['method_or_reason']='未通过 QSM 侧脑室 CSF 归零或无可用 QSM 图'
+            if not ok:
+                audit[k]['method_or_reason']=('腐蚀后脑区、QSM 覆盖或正值体素数不足' if qcsf else '未通过 QSM 侧脑室 CSF 归零或无可用 QSM 图')
         if source.get(k)=='FNIT_first':audit[k]['method_or_reason']='FNIT FIRST 15 个形状模型，最终标签按原空间体素体积求和'
         if source.get(k)=='FNIT_skull':audit[k]['method_or_reason']='FNIT 颅骨配准缩放系数及 BIP 体积定义，详见 anat/skull'
         if source.get(k)=='BIP_FAST':audit[k]['method_or_reason']='BIP 1.9.2 非头颅归一化体积，FAST 部分容积求和，详见 anat/tissue'

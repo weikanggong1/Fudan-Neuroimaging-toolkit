@@ -190,7 +190,8 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
         skipped=applicable(inp,targets,assets,dwi_mni)
         write(log/'skipped.json',skipped)
         inputs=list(inp.glob('*/*'))
-        if sup:inputs+=list((sup/'scanner').glob('*_QSM.*'))+list((sup/'scanner').glob('*_SWIcombined.*'))
+        reconstruct=not qsm and any(inp.glob('anat/*_part-phase_MEGRE.nii.gz'))
+        if sup:inputs+=list((sup/'scanner').glob('*_desc-QSM*_mask.nii*'))+list((sup/'scanner').glob('*_QSM.*'))+list((sup/'scanner').glob('*_SWIcombined.*'))
         binding={'bids_session':str(inp),'assets':str(assets),'supplemental':str(sup),
                  'inputs':{str(p):sha(p) for p in sorted(inputs) if p.is_file() and 'acq-MSH' not in p.name},
                  'code':{p.name:sha(p) for p in HERE.glob('*.py') if '_compare' not in p.name},
@@ -199,8 +200,9 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
             from fnit import head_regress
             binding['code']['head_regress']=sha(Path(head_regress.__file__))
             binding['fmri_nuisance']=head_regress.MODEL
-        if qsm:
-            binding['code']['head_qsm/units.py']=sha(Path(units.__file__))
+        if qsm or reconstruct:
+            for script in Path(units.__file__).parent.glob('*.py'):
+                binding['code']['head_qsm/'+script.name]=sha(script)
         binding.update(dwi_mni=dwi_mni,resources=str(first_root()),skips=applicable(inp,list(STAGES),assets,dwi_mni))
         if single:
             binding['code']['bench/dti_single.py']=sha(SINGLE_DTI)
@@ -233,15 +235,21 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
                     raise ValueError('Legacy BOLD output. Select a fresh batch.')
             if qsm and name=='gre.fit':
                 outputs.extend([vendor,out/'gre/QSM_vendor.json'])
-            if qsm and name=='gre.regions':
+                if any((sup/'scanner').glob('*_desc-QSMcoverage_mask.nii*')):
+                    outputs.append(out/'gre/QSM_input_mask.nii.gz')
+            if reconstruct and name=='gre.fit':
+                from fnit.head_qsm.reconstruct import reconstruction_files
+                outputs.extend(out/'gre'/file for file in reconstruction_files())
+            if (qsm or reconstruct) and name=='gre.regions':
                 outputs=[out/'gre/regions_qc.json',out/'gre/base_idps.json']
                 combined=out/'gre/idps.json'
                 if outputs[1].is_file() and combined.is_file():
                     values=json.loads(combined.read_text())
                     reusable=all(values.get(k)==v for k,v in json.loads(outputs[1].read_text()).items())
                 else:reusable=False
-            if qsm and name=='mni.gre':
+            if (qsm or reconstruct) and name=='mni.gre':
                 stem=subject+'_'+session+'_space-MNI152_res-1_desc-scanner_QSM'
+                if reconstruct:stem=stem.replace('desc-scanner','desc-reconstructed')
                 outputs.extend(out/'mni/gre'/(stem+ext) for ext in ('.nii.gz','.json'))
             if reusable and receipt.exists() and all(p.is_file() and p.stat().st_size for p in outputs):
                 d=json.loads(receipt.read_text())

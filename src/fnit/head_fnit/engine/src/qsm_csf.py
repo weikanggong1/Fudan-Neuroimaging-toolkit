@@ -1,4 +1,4 @@
-"""CSF zero referencing of a scanner susceptibility map. Reuses FNIT GRE transforms."""
+"""CSF zero referencing of a susceptibility map. Reuses FNIT GRE transforms."""
 import measurement_schema as ms
 import argparse,time,math,json
 from pathlib import Path
@@ -9,7 +9,8 @@ from export import read,write
 from gre import image,put
 
 from qsm_mixture import centre
-from qsm_units import checked,metadata
+from qsm_units import checked,metadata,raw_path
+from fnit.head_qsm.support import native_support,positive_sn
 
 @torch.no_grad()
 def run(session,work,assets):
@@ -19,7 +20,7 @@ def run(session,work,assets):
     torch.set_num_threads(2)
     start=time.perf_counter()
     g=work/'gre';an=work/'anat'
-    path=g/'QSM_vendor.nii.gz'
+    path=raw_path(g)
     if not path.is_file():print('QSM not available');return
     src=image(path);t=image(an/'T1.nii.gz')
     rec=read(g/'regions_qc.json')
@@ -51,11 +52,19 @@ def run(session,work,assets):
                      interpolation=method,pre_affine_pull_ras=pre))
     raw_t1=project(src,t)
     check(raw_t1.isfinite().all(),'Invalid spline projection')
-    roi=csf&(raw_t1!=0)
-    check(roi.sum()>=100,'Insufficient QSM coverage in ventricles')
     q=arr(src)
     check(q.isfinite().all(),'QSM contains invalid values')
-    covered=q!=0
+    external=g/'QSM_input_mask.nii.gz'
+    explicit=arr(image(external,src)) if external.exists() else None
+    if (explicit is not None or provenance.get('MaskSHA256')) and (
+            explicit is None or digest(external)!=provenance.get('MaskSHA256')):
+        raise ValueError('Changed QSM coverage')
+    covered,support_qc=native_support(q,arr(image(g/'valid_brain.nii.gz',src))>.5,
+        explicit=explicit,integer_uih=provenance.get('UIHIntegerPPB',False))
+    put(covered.byte(),src,g/'QSM_support_mask.nii.gz')
+    on_t1=project(g/'QSM_support_mask.nii.gz',t,False,'nearest')>.5
+    roi=csf&on_t1
+    check(roi.sum()>=100,'Insufficient QSM coverage in ventricles')
     samples=raw_t1[roi]
     offset,info=centre(samples)
     corr=torch.where(covered,(q.double()-offset).float(),0.)
@@ -63,14 +72,13 @@ def run(session,work,assets):
     check(abs(float(again))<1.e-4,'CSF not centered')
     detail=dict(method='BIANCA ventricular mask on T1 after 1 mm spherical erosion, Gaussian with positive and negative inverse-gamma tails',
        Units='ppb',units='ppb',QSMProvenance=provenance,PhysicalPolarityConfirmed=provenance['PhysicalPolarityConfirmed'],
-       sign_inverted=False,source_sha256=native['ImageSHA256'],offset=float(offset),
+       support=support_qc,sn={},missing={},sign_inverted=False,source_sha256=native['ImageSHA256'],offset=float(offset),
        reference_voxels=int(roi.sum()),voxel_count_T1=int(csf.sum()),raw_median=float(samples.double().quantile(.5)),
        zero_refit=float(again),model=info,source_grid=list(src.shape),fields={},ventricles_sha256=digest(vent))
     print('reference',detail,flush=True)
     put(raw_t1,t,g/'QSM_raw_spline_to_T1.nii.gz')
     write(g/'QSM_raw_spline_to_T1.json',metadata(g/'QSM_raw_spline_to_T1.nii.gz',provenance))
     put(roi.byte(),t,g/'QSM_reference_mask_to_T1.nii.gz')
-    put(covered.byte(),src,g/'QSM_support_mask.nii.gz')
     put(corr,src,g/'QSM_csf.nii.gz')
     check(torch.equal(arr(image(g/'QSM_csf.nii.gz',src)),corr),'QSM readback')
     detail['native_s']=time.perf_counter()-start
@@ -121,12 +129,27 @@ def run(session,work,assets):
             files.append(row)
             write(dest/(stem+'.json'),dict(metadata(target,provenance,'CSF'),row=row,sha256=row['sha256'],
                                            reference_region='lateral ventricular CSF',offset=float(offset)))
+            t2=arr(image(g/'T2star_ms_to_MNI1.nii.gz',ref))
+            fit=arr(image(g/'valid_brain_to_MNI1.nii.gz',ref))>.5
             masks=((14+i,arr(image(assets/('SN_mask_'+side+'.nii.gz'),ref))>0) for i,side in enumerate(['Left','Right']))
         for i,m in masks:
             if i<14:m=F.max_pool3d((~m).float()[None,None],(3,3,1),1,(1,1,0))[0,0]==0
             field=str(ms.number(105)+i)
             selected=m&valid
-            check(selected.sum()>=max(10,.7*int(m.sum())),field+' insufficient support')
+            if i>=14:
+                selected,sn=positive_sn(m,valid,values,t2,fit)
+                t2_key=ms.key(121+i-14)
+                sn.update(field=field,t2_field=t2_key)
+                detail['sn']['Left' if i==14 else 'Right']=sn
+                if sn['covered']<max(10,.7*int(m.sum())) or sn['positive']<10:
+                    sn['reason']='Insufficient coverage or positive voxels'
+                    continue
+                if sn['t2_ms'] is not None:ids[t2_key]=sn['t2_ms']
+            else:
+                if selected.sum()<max(10,.7*int(m.sum())):
+                    detail['missing'][field]=dict(n=int(selected.sum()),support=int(m.sum()),
+                                                  reason='Too few voxels in eroded region' if int(m.sum())<10 else 'Insufficient QSM coverage')
+                    continue
             val=float(values[selected].double().quantile(.5))
             reference_median=float(raw[selected].double().quantile(.5))
             previous=reference_median

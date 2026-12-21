@@ -90,7 +90,7 @@ def _clean(meta):
     Units UnitsConfirmed UnitSource QSMUnitSource VerifiedVoxelCount DICOMSliceCount QSMUnitVersion
     ReceiveCoilName ReceiveCoilActiveElements MatrixCoilMode CoilCombinationMethod PulseSequenceType
     ScanningSequence SequenceVariant ScanOptions MRAcquisitionType PartialFourier PartialFourierDirection
-    NumberOfAverages VariableFlipAngleFlag PhaseEncodingSteps PixelBandwidth UIHStorage ScaleToPPB PhysicalPolarityConfirmed SignInverted
+    NumberOfAverages VariableFlipAngleFlag PhaseEncodingSteps PixelBandwidth UIHStorage UIHPhase ScaleToPPB PhysicalPolarityConfirmed SignInverted
     UIHASLContext UIHASLVolumeOnsets RepetitionTimePreparation PostLabelingDelay
     LabelingDuration BackgroundSuppression ArterialSpinLabelingType M0Type""".split()
     return {k:meta[k] for k in keys if k in meta}
@@ -206,7 +206,17 @@ def organize(converted, root, subject, session):
                 output.pop(field,None)
         dest=target.with_suffix(".nii.gz")
         _copy_image(f.with_suffix(".nii.gz"),dest)
-        if k=="QSM":
+        if k in ("phase", "LocalPhase", "DeltaP"):
+            if output.get("Units") == "rad":
+                expected = {"phase": "P", "LocalPhase": "LOCALP", "DeltaP": "DELTAP"}[k]
+                if (output.get("UIHPhase", {}).get("Type") != expected
+                        or not output.get("UnitsConfirmed")
+                        or hashlib.sha256(f.with_suffix(".nii.gz").read_bytes()).hexdigest()
+                        != source.get("ImageSHA256")):
+                    raise ValueError("Unverified UIH phase source")
+            else:
+                output["Units"] = "arbitrary"
+        if k=="QSM" or output.get("UIHPhase"):
             output["ImageSHA256"]=hashlib.sha256(dest.read_bytes()).hexdigest()
         _dump(target.with_suffix(".json"),output)
         return target
@@ -220,7 +230,7 @@ def organize(converted, root, subject, session):
             raise ValueError("Unpaired GRE echoes")
     for k in ("mag","phase"):
         for i in range(len(entries[k])):
-            emit(k,"anat",f"acq-QSM_echo-{i+1}_part-{k}_MEGRE",{"Units":"arbitrary"} if k=="phase" else {},i)
+            emit(k,"anat",f"acq-QSM_echo-{i+1}_part-{k}_MEGRE",i=i)
     for k in ("SWI","MinIP","LocalPhase"):
         for i in range(len(entries[k])):
             emit(k,"scanner",f"{k}Echo{i+1}",i=i)

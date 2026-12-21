@@ -83,6 +83,7 @@ def extra_mni(session,work,tmp,assets):
     ref1=nb.load(assets/'MNI152_T1_1mm.nii.gz')
     ref2=nb.load(assets/'MNI152_T1_2mm.nii.gz')
     def readgpu(p,ref):
+        torch.cuda.set_per_process_memory_fraction(min(.95,3e9/torch.cuda.get_device_properties(0).total_memory))
         img=nb.load(p)
         ensure(img.shape==ref.shape and np.allclose(img.affine,ref.affine,atol=1e-4),p)
         return torch.as_tensor(np.ascontiguousarray(img.dataobj,dtype=np.float32),device='cuda')
@@ -103,6 +104,7 @@ def extra_mni(session,work,tmp,assets):
     for path in sorted((tmp/'mni/func/dualreg').glob('*.nii.gz')):
         im=nb.load(path)
         ensure(im.shape[:3]==ref2.shape and np.allclose(im.affine,ref2.affine,atol=.0001),path)
+        torch.cuda.set_per_process_memory_fraction(min(.95,3e9/torch.cuda.get_device_properties(0).total_memory))
         x=torch.as_tensor(np.ascontiguousarray(im.dataobj,dtype=np.float32),device='cuda')
         ensure(torch.isfinite(x).all(),path)
         extra.append(dict(group='func',label=path.name[:-7],resolution_mm=2,shape='x'.join(map(str,im.shape)),
@@ -120,13 +122,13 @@ def extra_mni(session,work,tmp,assets):
 
 def build(work,session,staged,csvroot,comp,assets,volumes):
     os.umask(0o077)
-    torch.cuda.set_per_process_memory_fraction(min(.95,3e9/torch.cuda.get_device_properties(0).total_memory))
     ensure(staged.parent.name==session.parent.name+'-FNIT' and staged.name==session.name,'Wrong subject')
     ensure(staged.is_relative_to(Path(os.environ['O']).resolve()) and staged!=work and work!=session,'Staging must be in the FNIT run area')
     ensure(not staged.exists() or (staged/'.staging').exists(),'Unexpected staging tree')
     ensure(not any((staged/'mni/func').rglob('*preAROMA*')), 'Legacy pre-AROMA output. Select a fresh stage.')
     staged.mkdir(parents=True,exist_ok=True)
     (staged/'.staging').touch()
+    (staged/'validation').mkdir(exist_ok=True)
     from concurrent.futures import ThreadPoolExecutor
     groups={k:work/k for k in ['anat','dwi','func','gre','perf','mra','mni','dualreg']}
     groups['idp']=csvroot
@@ -208,9 +210,22 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
 
 def verify(root,session):
     m=read(root/'idp/coverage.json')
-    if (root/'gre/QSM_vendor.nii.gz').is_file():
+    from qsm_units import raw_path
+    if raw_path(root/'gre').is_file():
         from qsm_units import checked,check_reference
-        provenance=checked(root/'gre/QSM_vendor.nii.gz')['QSMProvenance']
+        provenance=checked(raw_path(root/'gre'))['QSMProvenance']
+        if provenance.get('Reconstruction')=='FNIT':
+            from fnit.head_qsm.reconstruct import reconstruction_files
+            for item in reconstruction_files():
+                product=root/'gre'/item
+                ensure(product.is_file() and product.stat().st_size,item)
+                if item.endswith('.nii.gz'):
+                    row=read(product.with_name(item[:-7]+'.json'))
+                    ensure(row['ImageSHA256']==digest(product),item)
+                    ensure(row['Units']==('binary' if item.endswith('mask.nii.gz') else 'ppb'),item)
+            ensure(read(root/'gre/reconstruction.json')['QSMProvenance']==provenance,'Changed QSM reconstruction record')
+        if 'MaskSHA256' in provenance:
+            ensure(digest(root/'gre/QSM_input_mask.nii.gz')==provenance['MaskSHA256'],'QSM coverage changed')
         if (root/'gre/qsm_reference.json').is_file():
             check_reference(root/'gre',read(root/'gre/qsm_reference.json'))
             ensure(m.get('QSM_units')=='ppb','QSM table units')
@@ -247,8 +262,8 @@ def verify(root,session):
         ensure(im.shape[:3]==((91,109,91) if mm==2 else (182,218,182)),r)
         ensure(np.allclose(im.affine,[[-mm,0,0,90],[0,mm,0,-126],[0,0,mm,-72],[0,0,0,1]],atol=.0001),r)
         ensure(digest(f)==r['sha256'],r['file'])
-        if r['label'] in ('desc-scanner_QSM','desc-CSFreferenced_QSM'):
-            ensure((root/'gre/QSM_vendor.nii.gz').is_file(),'Missing native QSM')
+        if r['label'] in ('desc-scanner_QSM','desc-reconstructed_QSM','desc-CSFreferenced_QSM'):
+            ensure(raw_path(root/'gre').is_file(),'Missing native QSM')
             ref='CSF' if r['group']=='qsm' else 'vendor'
             ensure(checked(f,ref)['QSMProvenance']==provenance,'MNI QSM provenance mismatch')
         if im.ndim==4:series[r['label']]=list(im.shape)

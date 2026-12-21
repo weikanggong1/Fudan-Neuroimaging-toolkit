@@ -98,7 +98,7 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
         if 'gre' in picks:mags=[p for p in mags if entities(p).get('run')==picks['gre']]
         if len({tuple(sorted((k,v) for k,v in entities(p).items() if k!='echo')) for p in mags})!=1:raise ValueError('Missing or ambiguous MEGRE series')
         mags.sort(key=lambda p:int(entities(p)['echo']))
-        if len(mags)<4 or [int(entities(p)['echo']) for p in mags]!=list(range(1,len(mags)+1)):raise ValueError('At least 4 consecutive magnitude echoes required')
+        if len(mags)<2 or [int(entities(p)['echo']) for p in mags]!=list(range(1,len(mags)+1)):raise ValueError('At least 2 consecutive magnitude echoes required')
         tes=[float(meta(p)['EchoTime']) for p in mags]
         template=geometry(mags[0])
         if not(0<tes[0]<tes[-1]<1 and np.all(np.diff(tes)>0)):raise ValueError('EchoTime out of order')
@@ -120,11 +120,36 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
     if 'gre' not in skipped:
         from qsm_units import source
         qsm = list(images(sup/'scanner','QSM',subject,scanner_visit))
-        if not qsm:
-            skipped['QSM']='No vendor QSM'
-        elif len(qsm)>1:
+        def matches_gre(path):
+            t=entities(path)
+            return all(k not in t or t[k]==entities(mags[0]).get(k) for k in ('acq','run'))
+        if qsm and not all(matches_gre(path) for path in qsm):
+            raise ValueError('QSM acquisition or run does not match magnitude echoes')
+        if not qsm or any(entities(p).get('part')=='phase' for p in images(src/'anat','MEGRE',subject,ses)):
+            from fnit.head_qsm.reconstruct import check_echoes
+            def match_key(p):
+                return {k:v for k,v in entities(p).items() if k not in ('part','echo')}
+            phases=[p for p in images(src/'anat','MEGRE',subject,ses)
+                    if entities(p).get('part')=='phase' and match_key(p)==match_key(mags[0])]
+            try:
+                if not phases:raise ValueError('No quantitative phase or scanner QSM')
+                phases.sort(key=lambda p:int(entities(p)['echo']))
+                if [int(entities(p)['echo']) for p in phases]!=list(range(1,len(mags)+1)):
+                    raise ValueError('Incomplete MEGRE phase echoes')
+                if any(geometry(p).shape!=template.shape or not np.allclose(geometry(p).affine,template.affine,atol=.001) for p in phases):
+                    raise ValueError('Phase grid mismatch')
+                profile=check_echoes([meta(p) for p in mags],[meta(p) for p in phases],template)
+            except (ValueError,KeyError,TypeError,OSError,nb.filebasedimages.ImageFileError) as exc:
+                if not qsm:skipped['QSM']='Reconstruction skipped: '+str(exc)
+            else:
+                for i,p in enumerate(phases,1):add('anat',f'echo-{i}_part-phase_MEGRE.nii.gz',p,meta(p))
+                notes['QSMReconstruction']=json.loads(json.dumps(profile))
+                if qsm:notes['QSMSourceChoice']='Validated non-UIH paired phase selected over supplemental map'
+        if 'QSMReconstruction' in notes:
+            qsm=[]
+        if len(qsm)>1:
             raise ValueError('Multiple vendor QSM images for one visit')
-        else:
+        if qsm:
             path=qsm[0]
             obj=geometry(path)
             if obj.shape!=template.shape or not np.allclose(obj.affine,template.affine,atol=.001):
@@ -132,6 +157,15 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
             notes['QSM']=source(path)[1]
             # Preserve the original compression and byte hash in the staged view.
             add('supp/scanner','QSM.nii.gz' if path.name.endswith('.gz') else 'QSM.nii',path,meta(path))
+        for desc in ('QSMcoverage','QSMbrain'):
+            options=[p for p in images(sup/'scanner','mask',subject,scanner_visit)
+                     if entities(p).get('desc')==desc]
+            if not options:continue
+            if len(options)!=1 or not matches_gre(options[0]):raise ValueError('Ambiguous or mismatched QSM mask')
+            obj=geometry(options[0])
+            if obj.shape!=template.shape or not np.allclose(obj.affine,template.affine,atol=.001):
+                raise ValueError('QSM mask grid mismatch')
+            add('supp/scanner',f'desc-{desc}_mask.nii.gz',options[0])
     diffusion=choose_dwi(src,meta,picks.get('dwi'))
     if 'image' in diffusion:
         image=diffusion['image'];reverse=diffusion['reverse'];acq='acq-'+diffusion['profile']

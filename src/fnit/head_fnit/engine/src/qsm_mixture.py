@@ -7,7 +7,7 @@ import torch
 def centre(samples, *, max_iter=301, tolerance=1e-8):
     """Fit a Gaussian centre with separate positive and negative inverse-gamma tails.
 
-    Pass a vector of finite nonzero CSF measurements on the T1 grid.
+    Pass a vector of finite covered CSF measurements on the T1 grid.
     The refit diagnostic also accepts zero after subtraction.
     """
     if samples.ndim!=1 or samples.numel()<100 or not samples.isfinite().all():

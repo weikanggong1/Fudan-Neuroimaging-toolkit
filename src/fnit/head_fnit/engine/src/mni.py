@@ -177,19 +177,19 @@ def run(session,out,assets,stage):
         emit('desc-valid_mask',fit_path,pre=np.loadtxt(mat),discrete=True,inputs=[mat])
         fit=np.asarray(nb.load(out/files[-1]['file']).dataobj)>.5
         for k,name in [('magnitude_echo1','echo-1_part-mag_MEGRE'),('magnitude_rms','desc-RMS_magnitude'),('SWI_vendor','desc-scanner_SWI'),
-                       ('QSM_vendor','desc-scanner_QSM'),('T2star_ms','T2starmap'),('R2star_Hz','R2starmap'),('S0','S0map'),
+                       ('QSM_vendor','desc-scanner_QSM'),('QSM_recon','desc-reconstructed_QSM'),('T2star_ms','T2starmap'),('R2star_Hz','R2starmap'),('S0','S0map'),
                        ('fit_r_squared','desc-fitR2_statmap'),('fit_rmse','desc-fitRMSE_statmap')]:
             p=folder/(k+'.nii.gz')
-            if k.endswith('vendor') and not p.is_file():continue
+            if (k.endswith('vendor') or k=='QSM_recon') and not p.is_file():continue
             quantitative=k in ('T2star_ms','R2star_Hz','fit_r_squared','fit_rmse','S0')
             mapped_mask=fit if quantitative else coverage
             qsm=None
-            if k=='QSM_vendor':
+            if k in ('QSM_vendor','QSM_recon'):
                 from qsm_units import checked
                 qsm=checked(p)
                 check(qsm['QSMProvenance']==read(folder/'regions_qc.json').get('QSMProvenance'),'Stale GRE QSM source')
             emit(name,p,pre=np.loadtxt(mat),inputs=[mat,fit_path],qsm=qsm,
-                 desc={'T2star_ms':'ms','R2star_Hz':'1/s','QSM_vendor':'QSM in ppb before CSF referencing.'}.get(k,k))
+                 desc={'T2star_ms':'ms','R2star_Hz':'1/s','QSM_recon':'FNIT QSM in ppb before CSF referencing.','QSM_vendor':'QSM in ppb before CSF referencing.'}.get(k,k))
     elif stage in ('dwi','tracts'):
         folder=out/'dwi'
         sources=read(folder/'model_sources.json')
@@ -267,7 +267,7 @@ def index(out):
     for r in rows:
         path=out/r['file']
         if not path.is_file() or digest(path)!=r['sha256']:raise ValueError('Changed volume '+str(path))
-        if r['label'] in ('desc-scanner_QSM','desc-CSFreferenced_QSM'):
+        if r['label'] in ('desc-scanner_QSM','desc-reconstructed_QSM','desc-CSFreferenced_QSM'):
             from qsm_units import checked
             checked(path,'CSF' if r['group']=='qsm' else 'vendor')
         tab.writerow(r)

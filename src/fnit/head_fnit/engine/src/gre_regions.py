@@ -4,7 +4,7 @@ import torch,numpy as np
 from fnit.applywarp import TorchApplyWarp
 from fnit.flirt.core import TorchFLIRT
 from gre import image,tensor,put,dump
-from qsm_units import checked,metadata
+from qsm_units import checked,metadata,raw_path
 from anat_extended import measurecost1
 def axes(x):
     mm=np.diag([*x.header.get_zooms()[:3],1.])
@@ -33,7 +33,7 @@ def regions(a):
     m=tensor(sample(mask,M,premat=np.linalg.inv(A),interpolation='trilinear').image)>.5
     put((m&(tensor(read('fit_mask'))>0)).byte(),M,src/'valid_brain.nii.gz')
     b=put(tensor(M)*m,M,src/'magnitude_brain.nii.gz')
-    qsm=src/'QSM_vendor.nii.gz'
+    qsm=raw_path(src)
     info=checked(qsm)['QSMProvenance'] if qsm.is_file() else None
     ids={}
     qc=dict(rotation_deg=angle,center_shift_mm=shift,rois={})
@@ -46,13 +46,14 @@ def regions(a):
     for space,ref in [('T1',T),('MNI1',read('MNI152_T1_1mm',a.assets))]:
         opts={} if space=='T1' else dict(warp=an/'T1_to_MNI_warp.nii.gz',warp_convention='relative')
         values={}
-        for k in ('T2star_ms','QSM_vendor','valid_brain','magnitude_rms','magnitude_echo1','R2star_Hz','SWI_vendor'):
-            if space=='MNI1' and k not in ('T2star_ms','QSM_vendor','valid_brain'):continue
+        qkey=qsm.name.split('.')[0]
+        for k in ('T2star_ms',qkey,'valid_brain','magnitude_rms','magnitude_echo1','R2star_Hz','SWI_vendor'):
+            if space=='MNI1' and k not in ('T2star_ms',qkey,'valid_brain'):continue
             if not (src/(k+'.nii.gz')).exists():continue
             r=sample(read(k),ref,premat=A,interpolation='nearest' if k=='valid_brain' else 'trilinear',**opts)
             projected=src/(k+'_to_'+space+'.nii.gz')
             r.save(projected)
-            if k=='QSM_vendor':
+            if k==qkey:
                 dump(projected.with_suffix('').with_suffix('.json'),metadata(projected,info))
             values[k]=tensor(r.image)
         if space=='T1':
@@ -60,7 +61,7 @@ def regions(a):
             qc.update(registration='GRE echo 1 to T1, rigid 6 DOF, correlation ratio',measurecost_source='magnitude_echo1_to_T1')
         t=values['T2star_ms']
         valid=(values['valid_brain']>.5)&(t>0)
-        q=values.get('QSM_vendor')
+        q=values.get(qkey)
         if q is not None and space=='T1':
             qc['qsm_inside']=float(((q!=0)&brain).sum()/(q!=0).sum().clamp_min(1))
         if space=='T1':
@@ -77,9 +78,9 @@ def regions(a):
             qc['subcortex']='FNIT FIRST' if 'first' in labels.name else 'FNIT aseg'
             masks=((i,seg==code) for i,code in enumerate([10,49,11,50,12,51,13,52,17,53,18,54,26,58]))
         else:
-            masks=((14+i,tensor(image(a.assets/('SN_mask_'+s+'.nii.gz'),ref))>0) for i,s in enumerate(['Left','Right']))
+            continue  # Paired T2* is measured after CSF referencing.
         for i,roi in masks:
-            add(ms.number(151)+i if i<14 else ms.number(121)+i-14,t,roi,valid)
+            add(ms.number(151)+i,t,roi,valid)
     # QSM fields must remain unavailable until the CSF stage finishes.
     # Cache the immutable measurements separately from the combined final table.
     if info:dump(src/'base_idps.json',ids)

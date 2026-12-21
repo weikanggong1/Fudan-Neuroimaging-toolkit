@@ -150,6 +150,7 @@ def gallery(root, anat=None):
     _tof(root, output, Path(anat) if anat else root/"anat")
     for src, dest in (("comparison/wmh_native.png","03_wmh.png"),
                       ("comparison/qsm_csf.png","04_qsm.png"),
+                      ("gre/reconstruction.png","04b_qsm_reconstruction.png"),
                       ("comparison/asl_maps_MNI1.png","05_asl.png"),
                       ("perf/registration_qc.png","06_asl_registration.png"),
                       ("func/alignment.png","07_bold.png"),

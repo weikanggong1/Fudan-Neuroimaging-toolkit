@@ -2,7 +2,7 @@
 
 静息态默认回归 WM、CSF、6 个刚体参数和 6 个一阶差分。MNI、fsLR、CIFTI 和 FC、振幅都基于回归后时序。批次请使用新目录。详见[模型、文件位置与两例验证](../head_regress/README.md)。
 
-联影 HEAD 可从[原始 DICOM 转换](DICOM.md)开始，或在[既有 BIDS 的独立副本中补录私有字段](UIH.md)。QSM 全程使用 ppb。查看[QSM 图和区域验证](QSM_VALIDATION.md)、[T1 初始化](T1_AFFINE.md)和[逆场与血管连通性复核](T1_VERIFICATION.md)。
+联影 HEAD 可从[原始 DICOM 转换](DICOM.md)开始，或在[既有 BIDS 的独立副本中补录私有字段](UIH.md)。联影 3 T 和 5 T 保留厂商图。非联影支持[定量幅相重建与公开参考对照](../head_qsm/RECONSTRUCTION.md)。QSM 全程使用 ppb。查看[QSM 图和区域验证](QSM_VALIDATION.md)、[T1 初始化](T1_AFFINE.md)和[逆场与血管连通性复核](T1_VERIFICATION.md)。
 
 补充接口说明见[ASL 配对和校准](../head_asl/README.md)及[QSM 定量核验](../head_qsm/README.md)。
 
@@ -25,7 +25,7 @@ flowchart TD
     H --> C
     C --> N[表面与体积网络和双回归]
     H --> N
-    S --> G[多回波拟合 / 厂商 SWI 和 ppb QSM / CSF 归零]
+    S --> G[多回波拟合 / 厂商 SWI / 厂商图或 FNIT 反演的 QSM / CSF 归零]
     S --> E[ASL 配对或厂商图]
     S --> V[可选三维 TOF 到 T1]
     A --> V
@@ -52,7 +52,7 @@ flowchart TD
 | 结构 | 全脑 T1w、可选 T2w 和 FLAIR。使用 MNI152 T1 1/2 mm 模板及掩膜、`oxford_t1/` 的 BIP 配置与 GD7 掩膜、`synthstrip.1.pt`、`meshdata/`、`meshweights/`、GEMS 图谱、BIANCA 训练数据。以 `FNIT_FIRST_RESOURCES` 指向含 FIRST 模型的 data 目录。 |
 | 扩散 | 扩散脑提取另需 `synthstrip.1.pt`。同序四维 NIfTI、bval、bvec、相位编码、读出时间和可匹配反相 b0。优先符合协议的多壳数据，支持符合条件的单壳张量，排除常规 MSH。单壳不拟合 NODDI。需要 FMRIB58 FA、标准骨架、JHU 图谱和 `bb_autoPtx/` 协议。 |
 | 静息态 | task-rest BOLD、TR、匹配的 Hz 场或反相数据。无独立 SBRef 时至少需要 20 帧。需要网络模板、ICA 掩膜和表面模板。MSMAll 使用 `hcppipelines/global/templates/MSMAll`、`oxford_dedrift/`，以及 `FNIT_MSM_EXTENSION` 指向的 FNIT 扩展目录，内有 `_fusion_native.so` 和经核验的 `_fusion_native.sha256`。 |
-| 磁敏感 | 至少四个同网格 MEGRE 幅度回波，EchoTime 为秒。使用补充目录的同网格厂商 SWI、QSM 图。T2* 为 ms，R2* 为 Hz。QSM 在脑室 CSF 归零前统一为 ppb，沿用厂商数值方向。 |
+| 磁敏感 | 至少两个同网格 MEGRE 幅度回波，EchoTime 为秒。联影读取同网格厂商 QSM。非联影可用已核实相位方向、读出和弧度单位的配对幅相，缺少可用相位时可读取有明确单位的成品图。SWI 读取厂商图。T2* 为 ms，R2* 为 s⁻¹，磁化率为 ppb。 |
 | ASL | 成对原始 ASL、aslcontext.tsv 和 M0，或同几何厂商图。定量值依赖采集参数和配对验证。参数未定时保存条件结果，正式量化项保留 nan。 |
 | TOF | `anat/*_angio.nii[.gz]` 三维幅度原图。acq 或采集说明需能确认 TOF。排除相位、派生图、投影、非三维及未确认对比度。存在多套时用 `--pick mra=文件名` 或按 run 选择。缺少全脑 T1 时记录原因。模型需放在资源根下的 `mra/VesselBoost/manual_0429`，见[获取和校验方法](MRA.md)。 |
 | 导出 | 使用[本地测量字典](SCHEMA.md)。公开包不含部署表、权重或原始影像。可按说明创建匿名表，未配置的解剖映射会保留空值。独立 TOF 分支无需测量字典。 |
@@ -133,6 +133,8 @@ flirt -in "$lowpass_tof" -ref "$t1" -refweight "$brain_mask" -init "$header_matr
 参见[三阶段扩散配准](../../src/fnit/dmri_pipeline/TBSS_DTI.md)、[功能像参考帧和标定](../feat/README.md)、[MSM](../msm/README.md)、[TH3](../recon_all/TH3.md)及[本流程使用的原生参数](NATIVE.md)。
 
 ## 验证
+
+v15 的 [9 次 HEAD 访视与原软件对照](QSM_VALIDATION.md)及[两次公开扫描的反演对照](../head_qsm/RECONSTRUCTION.md)单列记录。下列整套多模态成绩来自此前版本。
 
 ### 本版实测
 

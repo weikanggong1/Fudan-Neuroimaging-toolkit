@@ -106,7 +106,8 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
             with log.open('a') as f:
                 subprocess.run([sys.executable,'-Bu',str(BASE/script),*map(str,args)],env=dict(os.environ,PYTHONPATH=run.worker_pythonpath()),stdout=f,stderr=subprocess.STDOUT,check=True)
             Path(str(stamp)+'.complete').write_text(str(time.time()))
-        if request['t1'] and (work/'gre/QSM_vendor.nii.gz').is_file():
+        from qsm_units import raw_path
+        if request['t1'] and raw_path(work/'gre').is_file():
             execute('QSM_CSF','src/qsm_csf.py','--session',inp,'--work',work,'--assets',assets)
         if info and request['t1']:
             extra=['--calibration',calibration] if calibration else []

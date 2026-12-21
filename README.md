@@ -106,7 +106,7 @@ Python 示例和参数说明见 [SynthStrip 手册](docs/synthstrip/README.md)�
 
 两套 HEAD 流程默认对静息态信号进行 [WM、CSF 和 12 项头动回归](docs/head_regress/README.md)。MNI 和 fsLR 使用同一次回归的结果。
 
-HEAD 数据转换可参考[联影 DICOM 的 ASL 配对与标定核查](docs/head_asl/README.md)及[QSM 的 ppb 核验](docs/head_qsm/README.md)。
+HEAD 数据转换可参考[联影 DICOM 的 ASL 配对与标定核查](docs/head_asl/README.md)、[联影 QSM 的 ppb 核验](docs/head_qsm/README.md)和[非联影多回波 QSM 重建](docs/head_qsm/RECONSTRUCTION.md)。
 
 ### 功能 MRI
 

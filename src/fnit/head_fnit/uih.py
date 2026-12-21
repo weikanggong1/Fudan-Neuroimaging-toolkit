@@ -27,7 +27,7 @@ from pydicom.filereader import read_partial
 
 _VENDOR = {"UIH", "UNITED IMAGING", "UNITED IMAGING HEALTHCARE"}
 _CORE = ("SeriesNumber", "SeriesInstanceUID", "StudyInstanceUID", "SOPInstanceUID",
-         "ImageType", "Manufacturer", "Modality", "InstanceNumber")
+         "ImageType", "Manufacturer", "Modality", "InstanceNumber", "EchoTime")
 _INDEX_TAGS = [pydicom.datadict.tag_for_keyword(k) for k in _CORE]
 # Do not copy identifying DICOM metadata from a staging JSON. This does not
 # anonymize the source NIfTI, user-provided labels or other protocol fields.
@@ -71,6 +71,78 @@ def _vendor(value):
     return str(value).strip().upper() in _VENDOR
 
 
+_PHASE_ROLES = {"P": "phase", "LOCALP": "LocalPhase", "DELTAP": "DeltaP"}
+
+
+def _phase(files, ni, image, entry, meta, dest):
+    """Verify a classic UIH GRE phase echo and scale only a fresh destination."""
+    from .dicom import _series as route
+    from fnit.head_qsm.units import digest
+
+    role = entry["kind"]
+    _require(ni.ndim == 3 and len(files) == ni.shape[2], "Incomplete UIH phase echo")
+    if "ImageSHA256" in meta and meta["ImageSHA256"] != digest(image):
+        raise ValueError("Phase image and sidecar hashes differ")
+    planes = [pydicom.dcmread(path) for path in files]
+    storage = []
+    for d in planes:
+        _require(_tag(d, 0x00650010) == "Image Private Header", "Unknown UIH phase creator")
+        _require(route(dict(ProtocolName=d.ProtocolName, SeriesDescription=d.SeriesDescription))
+                 == _PHASE_ROLES[role] and _types(d.ImageType)[2] == role,
+                 "Unknown UIH phase acquisition")
+        _require((d.Columns, d.Rows) == ni.shape[:2] and d.PixelRepresentation == 1
+                 and d.BitsAllocated == d.BitsStored == 16 and d.SamplesPerPixel == 1
+                 and d.PhotometricInterpretation == "MONOCHROME2"
+                 and int(d.get("NumberOfFrames", 1)) == 1, "Unsupported UIH phase storage")
+        _require(float(d.get("RescaleSlope", 1)) == 1 and float(d.get("RescaleIntercept", 0)) == 0
+                 and "RealWorldValueMappingSequence" not in d and "ModalityLUTSequence" not in d,
+                 "Unsupported DICOM phase rescale")
+        value = _tag(d, 0x00651053)
+        _require(value is not None and np.shape(value) == (3,), "Missing UIH phase scale")
+        storage.append(tuple(map(float, value)))
+    scale, offset, digits = _single(storage, "Inconsistent UIH phase storage within an echo")
+    _require(math.isclose(scale, math.pi / 1800, rel_tol=1e-6) and offset == 0 and digits == 4,
+             "Unverified UIH phase scale")
+    _single(((tuple(d.ImageOrientationPatient), tuple(d.PixelSpacing)) for d in planes),
+            "Mixed UIH phase geometry")
+    signs, layers = _layout(planes[0], ni, [d.ImagePositionPatient for d in planes])
+    raw = np.empty(ni.shape, np.int16)
+    for d, layer in zip(planes, layers):
+        raw[:, :, layer] = d.pixel_array.T[::signs[0], ::signs[1]]
+    if raw.min() < -1800 or raw.max() > 1800:
+        raise ValueError("Phase pixels exceed the verified signed range")
+    # Compare scaled proxy values to both representations. A converter may
+    # already have applied the private slope via NIfTI scl_slope.
+    data = np.asanyarray(ni.dataobj)
+    rad = raw.astype(np.float32) * np.float32(scale)
+    unit = meta.get("Units", "arbitrary")
+    if unit not in ("arbitrary", "rad") or ("units" in meta and meta["units"] != unit):
+        raise ValueError("Conflicting phase units")
+    if np.array_equal(data, raw) and unit != "rad":
+        convert = True
+    elif np.allclose(data, rad, rtol=1e-6, atol=1e-7):
+        convert = False
+    else:
+        raise ValueError("Phase voxels or units differ from UIH DICOM")
+    fields = dict(Units="rad", UnitsConfirmed=True, VerifiedVoxelCount=int(raw.size),
+                  DICOMSliceCount=len(files), UnitSource="UIH DICOM (0065,1053)",
+                  UIHPhase=dict(Type=role, StoredToRad=scale, Intercept=offset, Digits=int(digits)))
+    if "units" in meta:
+        fields["units"] = "rad"
+    result = _merge(meta, fields, entry, replace=("Units", "units"))
+    entry.update(voxels_checked=int(raw.size), echo_s=meta["EchoTime"], units="rad",
+                 source=["0065,1053", "0018,0081", "0020,0032/0037"],
+                 stored_to_rad=scale, convert_on_write=convert)
+    if dest is not None and convert:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        out = nb.Nifti1Image(rad, ni.affine, ni.header.copy())
+        out.set_data_dtype(np.float32)
+        out.header.set_slope_inter(1., 0.)
+        out.header["cal_min"], out.header["cal_max"] = 0., 0.
+        nb.save(out, dest)
+    result["ImageSHA256"] = digest(dest if dest is not None and convert else image)
+    return result
+
 def _classify(kinds):
     if "QSM" in kinds:
         return "QSM"
@@ -80,12 +152,14 @@ def _classify(kinds):
         return "ASL"
     if "SUB" in kinds or "CBF" in kinds:
         return "perfusion-derived"
+    if len(kinds) >= 3 and kinds[2] in _PHASE_ROLES:
+        return kinds[2]
     return None
 
 
 def _header(path):
     try:
-        # Every index field belongs to groups 0008 and 0020. Skip the large
+        # Every index field belongs to groups 0008, 0018 or 0020. Skip the large
         # private payloads. A selected series is then read in full for validation.
         with path.open("rb") as stream:
             d = read_partial(stream, stop_when=lambda tag, vr, size: tag.group > 0x0020,
@@ -97,7 +171,7 @@ def _header(path):
     kind = _classify(_types(d.get("ImageType")))
     return (str(d.get("StudyInstanceUID", "")), int(d.get("SeriesNumber") or 0),
             str(d.get("SeriesInstanceUID", "")), str(d.get("SOPInstanceUID", "")),
-            int(d.get("InstanceNumber") or 0), kind, path)
+            int(d.get("InstanceNumber") or 0), kind, path, d.get("EchoTime"))
 
 
 def _index(folder, workers):
@@ -113,10 +187,10 @@ def _index(folder, workers):
     for record in scan():
         if record is None:
             continue
-        study, n, uid, sop, instance, kind, path = record
+        study, n, uid, sop, instance, kind, path, *timing = record
         count += 1
         studies.add(study)
-        grouped[n].append((instance, uid, sop, kind, path))
+        grouped[n].append((instance, uid, sop, kind, *timing, path))
     if len(studies) > 1 or "" in studies:
         raise ValueError("Use one UIH MR study with a valid StudyInstanceUID")
     for rows in grouped.values():
@@ -380,12 +454,12 @@ def _perfusion(grouped, selected, ni, image, entry, meta, cache):
                  pending=[k for k in ("ArterialSpinLabelingType", "BackgroundSuppression") if k not in meta])
     return _merge(meta, fields, entry, replace)
 
-def _patch(grouped, image, meta, report, flat, cache):
+def _patch(grouped, image, meta, report, flat, cache, dest=None):
     """Quarantine unsupported timing in flat, uncurated converter sidecars."""
     if not _vendor(meta.get("Manufacturer")):
         return meta
     previous = len(report)
-    out = _decode(grouped, image, meta, report, flat, cache)
+    out = _decode(grouped, image, meta, report, flat, cache, dest)
     sequence = str(meta.get("SequenceName", "")).lower()
     scanning = re.split(r"[/\\]", str(meta.get("ScanningSequence", "")).upper())
     if len(report) == previous:
@@ -397,7 +471,7 @@ def _patch(grouped, image, meta, report, flat, cache):
                            kind="ASL-other" if sequence.startswith("asl") else "EPI-other",
                            status="pending", reason="No supported VFrame readout evidence"))
     entry = report[-1]
-    if entry["kind"] == "QSM":
+    if entry["kind"] == "QSM" or entry["kind"] in _PHASE_ROLES:
         return out
     unresolved = set()
     if entry["kind"] != "EPI" or entry["status"] != "verified":
@@ -415,11 +489,15 @@ def _patch(grouped, image, meta, report, flat, cache):
     return out
 
 
-def _decode(grouped, image, meta, report, flat, cache):
+def _decode(grouped, image, meta, report, flat, cache, dest=None):
     if not _vendor(meta.get("Manufacturer")):
         return meta
     n = meta.get("SeriesNumber")
     wanted = _classify(_types(meta.get("ImageType")))
+    if wanted in _PHASE_ROLES:
+        from .dicom import _series as route
+        if route(meta) != _PHASE_ROLES[wanted]:
+            return meta
     combined = (not flat and n is None and image.name.endswith(("_asl.nii", "_asl.nii.gz")))
     if not wanted and not combined:
         return meta
@@ -431,7 +509,16 @@ def _decode(grouped, image, meta, report, flat, cache):
             entry["series"] = sorted(k for k, rows in grouped.items() if rows[0][3] == "ASL")
         else:
             _require(type(n) is int and n in grouped, "No matching series number")
-            uid, kind, files = _series(grouped[n])
+            rows = grouped[n]
+            if wanted in _PHASE_ROLES:
+                _single((row[1] for row in rows), "Ambiguous phase series")
+                _require(all(row[3] == wanted and row[4] is not None for row in rows),
+                         "Missing phase role or echo time")
+                te = float(meta["EchoTime"])
+                _require(np.isfinite(te) and 0 < te < 1, "Invalid phase echo time")
+                rows = [row for row in rows if abs(float(row[4]) / 1000 - te) <= 1.e-7]
+                _require(rows, "No matching phase echo")
+            uid, kind, files = _series(rows)
             _require(kind == wanted, "DICOM and sidecar ImageType differ")
             if "SeriesInstanceUID" in meta and str(meta["SeriesInstanceUID"]) != uid:
                 raise ValueError("SeriesInstanceUID mismatch")
@@ -444,6 +531,8 @@ def _decode(grouped, image, meta, report, flat, cache):
             result = _merge(meta, payload, entry)
             entry.update(voxels_checked=payload["VerifiedVoxelCount"], units=payload["Units"],
                          source=["0061,1112", "0065,1073", "0065,1053"])
+        elif wanted in _PHASE_ROLES:
+            result = _phase(files, ni, image, entry, meta, dest)
         elif wanted == "EPI":
             result = _epi(files, ni, image, entry, meta)
         elif wanted == "ASL" or combined:
@@ -483,7 +572,7 @@ def _visit(root, relative, grouped, report, stage, flat):
     paths = root.iterdir() if flat else root.rglob("*")
     files = sorted(f for f in paths if f.is_file() and
                    f.name.endswith((".nii", ".nii.gz", ".json", ".bval", ".bvec", ".tsv", ".tsv.gz")))
-    found, cache = 0, {}
+    found, cache, written = 0, {}, set()
     for f in files:
         dest = stage / relative / f.relative_to(root) if stage else None
         if f.suffix == ".json":
@@ -495,10 +584,13 @@ def _visit(root, relative, grouped, report, stage, flat):
                 raise ValueError("Image metadata must be a JSON object")
             if images:
                 found += 1
-                obj = _patch(grouped, images[0], obj, report, flat, cache)
+                target = dest.with_name(images[0].name) if dest else None
+                obj = _patch(grouped, images[0], obj, report, flat, cache, target)
+                if target and target.exists():
+                    written.add(images[0])
             if dest:
                 _dump(dest, _safe_json(obj))
-        elif dest:
+        elif dest and f not in written:
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, dest)
     return found

@@ -68,7 +68,7 @@ def percentile(v,q):
 
 def fit(a):
     p=sorted((a.session/'anat').glob('*_part-mag_MEGRE.nii.gz'))
-    if len(p)<4 or len(set(x.name.split('_echo-')[0] for x in p))!=1:raise ValueError('Expect one 4+ echo MEGRE series')
+    if len(p)<2 or len(set(x.name.split('_echo-')[0] for x in p))!=1:raise ValueError('Expect one 2+ echo MEGRE series')
     p.sort(key=lambda x:int(re.search(r'echo-(\d+)_',x.name)[1]))
     if [int(re.search(r'echo-(\d+)_',x.name)[1]) for x in p]!=list(range(1,len(p)+1)):raise ValueError('Echo order')
     md=[json.loads(x.with_suffix('').with_suffix('.json').read_text()) for x in p]
@@ -80,10 +80,18 @@ def fit(a):
     count=ok.sum(1).byte()
     e1=y[:,0]
     cutoff=float(percentile(e1[ok[:,0]].double(),.99))*.01
-    use=torch.where(ok[:,0]&(e1>=cutoff)&(count>=4))[0]
+    use=torch.where(ok[:,0]&(e1>=cutoff)&(count>=min(4,len(p))))[0]
     result=torch.zeros((y.shape[0],5),device='cuda')
     for ind in use.split(131072):
-        good,vals=estimate(y[ind],te)
+        if len(p)==2:
+            first,last=y[ind].double().unbind(1)
+            rate=torch.log(first/last)/(te[1]-te[0])
+            good=(rate>1)&(rate<1000)
+            amp=first*torch.exp(te[0]*rate)
+            good&=amp.isfinite()
+            vals=torch.stack([1000/rate,rate,amp,rate*0,torch.ones_like(rate)],1).float()
+        else:
+            good,vals=estimate(y[ind],te)
         result[ind[good]]=vals[good]
     mask=result[:,0]>0
     if not mask.any():raise RuntimeError('No fitted voxels')
@@ -103,6 +111,19 @@ def fit(a):
             im=image(files[0],ref)
             if suffix=='QSM':
                 data,conversion=source(files[0])
+                meta=json.loads(files[0].with_suffix('').with_suffix('.json').read_text())
+                conversion['UIHIntegerPPB']=bool(meta.get('UIHStorage') and conversion['SourceUnits']=='ppb')
+                if str(meta.get('reference','')).lower() in ('csf','lateral ventricular csf'):
+                    raise ValueError('Expected input before CSF referencing')
+                masks=list((a.supplemental/'scanner').glob('*_desc-QSMcoverage_mask.nii.gz'))
+                if masks:
+                    from qsm_units import digest
+                    if len(masks)!=1:raise ValueError('Ambiguous QSM mask')
+                    coverage=tensor(image(masks[0],ref))
+                    if not ((coverage==0)|(coverage==1)).all():raise ValueError('Nonbinary QSM mask')
+                    path=a.out/'QSM_input_mask.nii.gz'
+                    put(coverage.byte(),ref,path)
+                    conversion['MaskSHA256']=digest(path)
                 v=torch.as_tensor(np.ascontiguousarray(data,dtype=np.float32),device='cuda')
             else:
                 v=tensor(im)
@@ -114,7 +135,31 @@ def fit(a):
             vendor.append(name)
     if conversion is None and (a.out/'QSM_vendor.nii.gz').exists():
         raise ValueError('QSM is absent but the output contains an older map. Use a fresh batch.')
-    return dict(echo_times_s=te.tolist(),fitted_voxels=int(mask.sum()),candidate_voxels=len(use),
+    phases=[path.with_name(path.name.replace('_part-mag_', '_part-phase_')) for path in p]
+    if conversion is None and any(x.exists() for x in phases):
+        from fnit.head_qsm.reconstruct import check_vendor
+        check_vendor(md)
+        if not all(x.exists() for x in phases):raise ValueError('Missing phase echo')
+        from fnit.head_qsm.reconstruct import reconstruct_files
+        masks=list((a.supplemental/'scanner').glob('*_desc-QSMbrain_mask.nii.gz')) if a.supplemental else []
+        if len(masks)>1:raise ValueError('Ambiguous native GRE mask')
+        if masks:
+            brain=masks[0]
+        else:
+            from t1_affine import _robust_bet
+            neurological=np.linalg.det(ref.affine[:3,:3])>0
+            vol=tensor(ref)
+            if neurological:vol=vol.flip(0)
+            voxel=torch.tensor(ref.header.get_zooms(),device=vol.device,dtype=torch.float64)
+            brain_mask,_=_robust_bet(vol.contiguous(),voxel,.35)
+            if neurological:brain_mask=brain_mask.flip(0)
+            brain=a.out/'GRE_brain_mask.nii.gz'
+            put(brain_mask.byte(),ref,brain)
+        conversion=reconstruct_files(p,phases,brain,a.out)['QSMProvenance']
+    if conversion is None and (a.out/'QSM_recon.nii.gz').exists():
+        raise ValueError('Unexpected stale reconstructed susceptibility')
+    return dict(fit_method='two-echo log ratio' if len(p)==2 else 'mono-exponential least squares',
+                echo_times_s=te.tolist(),fitted_voxels=int(mask.sum()),candidate_voxels=len(use),
                 first_echo_cutoff=cutoff,fit_R2_median=float(percentile(result[mask,-1],.5)),
                 vendor=vendor,QSM_units='ppb' if conversion else None,QSMProvenance=conversion,files=[x.name for x in p])
 
