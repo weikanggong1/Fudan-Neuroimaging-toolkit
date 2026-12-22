@@ -25,8 +25,11 @@ def arguments(argv=None):
     p.add_argument("--supplemental", type=Path, default=root/"supplemental", help="Scanner products root")
     p.add_argument("--tools", type=Path, default=root/"tools", help="Installed reference resources")
     p.add_argument("--out", type=Path, default=root/"derivatives/head-reference", help="Independent archive root")
-    p.add_argument("--destination", type=Path, help="New output visit ending in sub-<label>-FNIT_Head_orig/ses-<visit>")
-    p.add_argument("--cpus", type=int, default=32, help="Reference scheduler CPU budget")
+    output = p.add_mutually_exclusive_group()
+    output.add_argument("--destination", type=Path, help="Output visit directory")
+    output.add_argument("--output-root", type=Path, help="Delivery root, separate from --out")
+    p.add_argument("--compact", action="store_true", help="Publish sub-<label>/ses-<visit> and reuse verified deliveries")
+    p.add_argument("--cpus", type=int, default=8, help="Reference scheduler CPU budget")
     p.add_argument("--t1-fnirt-mm", choices=("1","2"), default=os.getenv("HEAD_T1_FNIRT_MM","1"))
     p.add_argument("--gradient-frame", choices=("rotated","ukb"), default="rotated")
     p.add_argument("--rmse", type=Path, help="Optional matching AMICO residual and model maps directory")
@@ -51,13 +54,14 @@ def arguments(argv=None):
         if path is not None:
             setattr(a, arg, path.expanduser().resolve())
     a.source = a.out / a.subject / a.session
+    label = a.subject if a.compact else a.subject + "-FNIT_Head_orig"
     if not a.destination:
-        a.destination = a.out.parent / "head" / (a.subject + "-FNIT_Head_orig") / a.session
+        a.destination = (a.output_root or a.out.parent / "head") / label / a.session
     dest = a.destination.expanduser()
-    if dest.is_symlink() or (a.execute and dest.exists()):
+    if dest.is_symlink() or (a.execute and dest.exists() and not a.compact):
         p.error("--destination must be a new visit")
     a.destination = dest.resolve()
-    if a.destination.parts[-2:] != (a.subject + "-FNIT_Head_orig", a.session):
+    if a.destination.parts[-2:] != (label, a.session):
         p.error("--destination does not match the requested visit")
     private = os.getenv("HEAD_IDP_DIR")
     protected = [HERE, a.bids, a.tools, a.supplemental]
@@ -130,6 +134,21 @@ def tasks(a, stages):
         note("Skipping conditional ASL: no registered perfusion input or warp tool.")
 
 
+def reusable(a):
+    """Only resume the same archive and delivery. Never adopt a foreign visit."""
+    if not a.destination.exists():
+        return False
+    from fnit.head_orig._layout import sha, verify
+    if not a.compact or any(x is not None for x in (a.peer, a.mra, a.qc, a.rmse, a.blood_t1)):
+        raise ValueError("Use a new destination for comparison or supplemental options")
+    delivered = verify(a.destination)
+    if (not delivered.get("compact") or delivered["subject"] != a.subject
+            or delivered["session"] != a.session or delivered.get("custom_supplements")
+            or delivered["source_sha256"] != sha(a.source / "mni/finalized.json")):
+        raise ValueError("The existing delivery belongs to another source or mode")
+    return True
+
+
 def main(argv=None):
     os.umask(0o077)
     a = arguments(argv)
@@ -138,14 +157,20 @@ def main(argv=None):
                        "--bids", a.bids, "--supplemental", a.supplemental, "--tools", a.tools,
                        "--out", a.out, "--cpus", str(a.cpus), "--t1-fnirt-mm", a.t1_fnirt_mm,
                        "--gradient-frame", a.gradient_frame, "--steps", "all"]
-    subprocess.run(driver, check=True)
+    env = dict(os.environ, HEAD_COMPACT="1" if a.compact else "0")
+    subprocess.run(driver, check=True, env=env)
     if not a.execute:
         return
     from fnit.head_orig import FNIT_Head_orig
-    subprocess.run(driver + ["--execute"], check=True)
+    done = reusable(a)
+    # The reference driver checks selection, inputs, code and archived maps on resume.
+    subprocess.run(driver + ["--execute"], check=True, env=env)
     receipt = json.loads((a.source/"mni/finalized.json").read_text())
     if receipt["mni_outside"] or (receipt["idp"] is not None) != bool(os.getenv("HEAD_IDP_DIR")):
         raise RuntimeError("Archive layout or phenotype mode mismatch")
+    if done:
+        print("Verified existing output", a.destination, flush=True)
+        return
     with tempfile.TemporaryDirectory(dir=a.out, prefix=".extra-") as tmp:
         extra = Path(tmp) / a.subject / a.session
         used = []
@@ -158,7 +183,7 @@ def main(argv=None):
                 raise RuntimeError("Supplement did not complete: "+task)
             used.append(task)
         FNIT_Head_orig(a.source, a.destination, mra=a.mra, peer=a.peer, qc=a.qc,
-                       supplement=extra if used else None)
+                       supplement=extra if used else None, compact=a.compact)
     print("Output", a.destination, flush=True)
 
 

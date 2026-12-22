@@ -184,8 +184,8 @@ def _check_type(path, meta):
     tags = _entities(path)
     protocol = " ".join(str(value) for value in (
         tags.get("acq", ""), meta.get("ProtocolName", ""), meta.get("SeriesDescription", "")))
-    if re.search(r"(?i)(?<![a-z])msh(?![a-z])", protocol):
-        raise ValueError("排除常规 MSH")
+    if re.search(r"(?i)(?<![a-z])(?:msh|clinical|routine|tracew?)(?![a-z])|常规|临床", protocol):
+        raise ValueError("排除常规或临床 DWI")
     if "task" in tags or meta.get("TaskName"):
         raise ValueError("排除功能像")
 
@@ -269,6 +269,13 @@ def _validate_pair(image, header, main, reverse, meta, link):
     _reverse_b0(reverse, other, meta)
 
 
+def _check_signal(image):
+    data = image.get_fdata(dtype=np.float32, caching="unchanged")
+    for i, volume in enumerate(np.moveaxis(data.reshape(*data.shape[:3], -1), -1, 0)):
+        if not np.isfinite(volume).all() or volume.max() <= volume.min():
+            raise ValueError(f"空卷或非有限信号，卷序号 {i}")
+
+
 def _select(session, metadata, run):
     if not (session / "dwi").is_dir():
         return {"reason": "未找到 dwi 目录"}
@@ -308,10 +315,32 @@ def _select(session, metadata, run):
     if not primary:
         message = "无可用主 DWI" if run is None else f"指定 run={run} 无可用主 DWI"
         return {"reason": "，".join([message, *notices])}
-    if len(primary) > 1:
-        names = "、".join(p[0].name for p in primary)
-        return {"reason": f"主 DWI 有多个可用采集（{names}），请指定唯一 run 或文件名"}
-    image, header, bval, bvec, profile, main, total = primary[0]
+    if run is not None and len(primary) > 1:
+        return {"reason": "指定的 run 对应多份主 DWI，请指定完整文件名"}
+    # Rank *pairs*, never a primary alone. An unpaired multishell series
+    # must not hide a usable single-shell acquisition from the same visit.
+    failures, fallback = [], None
+    for candidate in sorted(primary, key=lambda x: (x[4] == "NODDI", x[1].shape[-1]), reverse=True):
+        image, header, bval, bvec, profile, main, total = candidate
+        if fallback and fallback["profile"] != profile:
+            break
+        try:
+            _check_signal(header)
+        except _INPUT_ERRORS as exc:
+            failures.append(f"{image.name}  {exc}")
+            continue
+        result = _pair(session, candidate, reverse_images, metadata)
+        if "image" in result:
+            return result
+        if fallback is None:
+            fallback = dict(image=image, reverse=None, bval=bval, bvec=bvec, profile=profile,
+                            reason=f"{profile}，无可用反相 b0，仅运行 EDDY。"+result["reason"])
+        failures.append(result["reason"])
+    return fallback or {"reason": "，".join(failures)}
+
+
+def _pair(session, candidate, reverse_images, metadata):
+    image, header, bval, bvec, profile, main, total = candidate
     linked, inferred, rejected = [], [], []
     declared_failure = False
     for reverse in reverse_images:
@@ -320,6 +349,7 @@ def _select(session, metadata, run):
             meta = _metadata(metadata, reverse)
             link = _link(image, main, meta)
             _validate_pair(image, header, main, reverse, meta, link)
+            _check_signal(_header(reverse))
             (linked if link else inferred).append((reverse, link))
         except _INPUT_ERRORS as error:
             if link:

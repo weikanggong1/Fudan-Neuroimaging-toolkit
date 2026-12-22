@@ -330,14 +330,18 @@ def report_visit(args,root):
         from nibabel.processing import resample_from_to
         brain=next((root/'mni/anat').glob('*_desc-T1w_T1w.nii.gz'))
         mni_t1=resample_from_to(nib.load(brain),(mni.shape[:3],mni.affine),order=1).get_fdata(dtype=np.float32)
-    shift=data3(run/"func2t1_fieldmaprads2epi_shift.nii.gz",native)
+    corrected=q.get("sdc")!="none"
+    if not corrected:
+        require(q.get("sdc_applied") is False and q.get("abs_shift_voxels_p95") is None,
+                "Inconsistent uncorrected BOLD metadata")
+    shift=data3(run/"func2t1_fieldmaprads2epi_shift.nii.gz",native) if corrected else None
     checkmask=projected&atlas
     registration=dict(sbref_bet_vs_t1=overlap(sbmask,native_t1,native.affine),
                       reconstructed_t1mask_vs_fsl=overlap(tmask,native_t1,native.affine),
                       transformed_mask_vs_mni=overlap(projected,atlas,mni.affine),
                       rotation_singular_values=np.linalg.svd(mat[:3,:3],compute_uv=False).tolist(),
-                      shift_voxels_p05_p50_p95=percentile(shift[mask]),
-                      absolute_shift_voxels_p95=float(np.percentile(abs(shift[mask]),95)),
+                      shift_voxels_p05_p50_p95=percentile(shift[mask]) if corrected else None,
+                      absolute_shift_voxels_p95=float(np.percentile(abs(shift[mask]),95)) if corrected else None,
                       mask_support_in_sbref=float(np.mean(sbmask[mask])))
     # The T1-derived mask and its projection are not independent registration tests.
     require(np.isclose(registration["transformed_mask_vs_mni"]["dice"],q["mni_mask_dice"])
@@ -366,7 +370,8 @@ def report_visit(args,root):
     require(np.allclose(conf[1:,7],records["clean_native"][0][1:],rtol=5e-5,atol=1.e-4),
             "Clean DVARS differs from confounds.tsv")
     partial=aroma_qc(run,samples["scaled"],samples["aroma"],q)
-    notes=["Inspect SDC direction and cortical boundaries visually.",
+    notes=["Inspect SDC direction and cortical boundaries visually." if corrected else
+           "No susceptibility distortion correction. Check residual distortion and cortical alignment.",
            "The MNI support mask includes a T1 prior and does not independently validate BOLD alignment.",
            "FD and DVARS ignore the first frame. No time point is censored.",
            "DVARS percent uses the median of temporal means on each analysis mask.",
@@ -386,7 +391,7 @@ def report_visit(args,root):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     spatial_plot(plt,qc,[
-        ("Unwarped BOLD reference   /   T1 white matter",sb,wm,native_t1,"gray"),
+        (("Unwarped BOLD reference" if corrected else "Native BOLD reference (no SDC)")+"   /   T1 white matter",sb,wm,native_t1,"gray"),
         ("Mean native BOLD   /   T1 white matter",native_mean,wm,native_t1,"gray"),
         ("Temporal SNR   /   BOLD reference mask",native_tsnr,sbmask,mask,"magma"),
         ("Mean MNI BOLD   /   template brain",standard_mean,atlas,checkmask,"gray"),

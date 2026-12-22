@@ -120,7 +120,7 @@ def extra_mni(session,work,tmp,assets):
         write(tmp/'mni/voxel_files.tsv',buf.getvalue())
     return len(extra)
 
-def build(work,session,staged,csvroot,comp,assets,volumes):
+def build(work,session,staged,csvroot,comp,assets,volumes,*,compact=False):
     os.umask(0o077)
     ensure(staged.parent.name==session.parent.name+'-FNIT' and staged.name==session.name,'Wrong subject')
     ensure(staged.is_relative_to(Path(os.environ['O']).resolve()) and staged!=work and work!=session,'Staging must be in the FNIT run area')
@@ -164,6 +164,9 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
         for f in sorted(folder.rglob('*')):
             if not f.is_file() or any(s.startswith('.') for s in f.relative_to(folder).parts):continue
             original=Path(group)/f.relative_to(folder)
+            if compact and original==Path('func/scaled.nii.gz'):
+                suppress.append(str(original))
+                continue
             if group=='func' and use_msmall:
                 key=f.relative_to(folder)
                 if (msm/key).is_file() and key.parts[0] in ('surface','networks'):continue
@@ -199,7 +202,10 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
     from qc_gallery import gallery
     gallery(staged)
     check=verify(staged,session)
-    write(staged/'validation/layout.json',dict(excluded_intermediate_images=suppress,extra_maps=n,
+    if compact:
+        from fnit.head_regress.compact import compact_surface
+        suppress.extend(compact_surface(staged))
+    write(staged/'validation/layout.json',dict(compact=compact,excluded_intermediate_images=suppress,extra_maps=n,
           note='Only FNIT products. Standardized images are grouped in mni/. Field coefficients are transforms, not anatomical intensity images.'))
     write(staged/'validation/delivery.json',check)
     files=[f for f in staged.rglob('*') if f.is_file() and f.name not in ('.staging','files.sha256')]
@@ -207,6 +213,23 @@ def build(work,session,staged,csvroot,comp,assets,volumes):
         hashes={str(f.relative_to(staged)):h for f,h in zip(files,ex.map(digest,files))}
     write(staged/'validation/files.sha256',''.join(h+'  '+f+'\n' for f,h in sorted(hashes.items())))
     print(json.dumps(check,ensure_ascii=False),flush=True)
+
+def verify_noddi(root,index):
+    """Multishell delivery requires three whole-brain and three projected maps."""
+    rows={(r['group'],r['label']):r for r in index}
+    def volume(group,label):
+        row=rows.get((group,label))
+        ensure(row and int(row['resolution_mm'])==2,'Missing 2 mm map '+label)
+        data=nb.load(root/row['file']).get_fdata(dtype=np.float32)
+        ensure(data.shape==(91,109,91) and np.isfinite(data).all() and
+               data.min()>=0 and 0<data.max()<=1,'Invalid '+label)
+        return data
+    support=volume('tbss','desc-skeleton_mask')>.5
+    ensure(support.any() and not support.all(),'Invalid skeleton')
+    for name in ('ICVF','ISOVF','OD'):
+        volume('dwi','model-NODDI_'+name+'map')
+        projection=volume('tbss','desc-skeleton_'+name+'map')
+        ensure(not projection[~support].any(),'Outside TBSS skeleton '+name)
 
 def verify(root,session):
     m=read(root/'idp/coverage.json')
@@ -272,6 +295,8 @@ def verify(root,session):
         r=str(f.relative_to(root));item=nb.load(f)
         if item.shape[:3]==(91,109,91):ensure(r.split('/')[1] in ['func','dwi','tbss','tracts','comparison'],r)
         if r.split('/')[1] not in ['transforms','comparison']:ensure(r in registered,r)
+    if any(session.glob('dwi/*_acq-NODDI_dwi.nii.gz')):
+        verify_noddi(root,index)
     cifti=root/'mni/func/surface/rest.91k.dtseries.nii'
     if cifti.exists():series['CIFTI']=list(nb.load(cifti).shape)
     from fnit.head_regress.delivery import verify_delivery
@@ -279,11 +304,11 @@ def verify(root,session):
     return dict(bold_regression=regression,subject=m['subject'],session=m['session'],schema=m['schema'],available=m['available'],scalar_available=m['scalar_available'],
                 network_available=m['network_available'],idp_sha256=m['sha256'],maps=counts,total_maps=len(index),series=series,verified=datetime.datetime.now().astimezone().isoformat())
 
-def publish(root,session,base,namespace=Path()):
+def publish(root,session,base,namespace=Path(),*,compact=False):
     ensure(root.parent.name==session.parent.name+'-FNIT' and root.name==session.name,'Unmatched session')
     ensure(root.is_relative_to(base) and (root/'.staging').is_file(),'Unmanaged staging directory')
-    target=ms.output_root()/namespace/root.parent.name/root.name
-    ensure(target.resolve()==target and re.fullmatch(r'sub-[a-zA-Z0-9]+-FNIT',target.parent.name) and re.fullmatch('ses-[a-zA-Z0-9]+',target.name),'Invalid destination')
+    target=ms.output_root()/namespace/(session.parent.name if compact else root.parent.name)/root.name
+    ensure(target.resolve()==target and re.fullmatch(r'sub-[a-zA-Z0-9]+',session.parent.name) and re.fullmatch('ses-[a-zA-Z0-9]+',target.name),'Invalid destination')
     ensure(target.parent.parent==ms.output_root()/namespace,'Wrong target')
     manifest=read(root/'validation/delivery.json')
     ensure(manifest['subject']==session.parent.name and manifest['session']==session.name,'Unverified staging session')
@@ -292,6 +317,7 @@ def publish(root,session,base,namespace=Path()):
     backup=base/'prior_fnit'/stamp/namespace/root.parent.name/root.name
     swap=False
     if target.exists():
+        if compact:ensure((target/'.fnit_release').is_file(),'Not an FNIT release. Use a separate output root.')
         old=read(target/'validation/delivery.json')
         ensure((old.get('subject')==session.parent.name and old.get('session')==session.name) or
                (old.get('folder')==str(target) and (target/'.pilot.json').is_file()),'Foreign destination')
@@ -312,6 +338,7 @@ if __name__=='__main__':
     for k in ('session','work','idp','assets','comparison','volumes'):
         p.add_argument('--'+k,type=Path,required=k in ('session','work','idp','assets'))
     p.add_argument('--publish',action='store_true')
+    p.add_argument('--compact',action='store_true')
     p.add_argument('--site')
     a=p.parse_args();os.umask(0o077)
     base=Path(os.environ['O']).resolve()
@@ -325,6 +352,6 @@ if __name__=='__main__':
         ensure(root.resolve()==root and archive.resolve().is_relative_to(base),'Staging paths')
         archive.parent.mkdir(exist_ok=True,parents=True)
         os.rename(root,archive)
-    build(a.work.resolve(),s,root,a.idp,a.comparison,a.assets,a.volumes)
-    if a.publish:publish(root,s,base,namespace)
+    build(a.work.resolve(),s,root,a.idp,a.comparison,a.assets,a.volumes,compact=a.compact)
+    if a.publish:publish(root,s,base,namespace,compact=a.compact)
 

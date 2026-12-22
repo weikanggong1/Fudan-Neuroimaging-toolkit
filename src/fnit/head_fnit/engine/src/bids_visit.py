@@ -61,7 +61,49 @@ def images(folder,kind,subject,session):
         if p.is_file() and p.name.endswith(('.nii','.nii.gz')) and t.get('sub')==subject[4:] and t.get('ses')==(session[4:] if session else None):
             yield p
 
-def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None,allow_no_sdc=False):
+def _anatomy(paths,meta):
+    valid=[]; errors=[]
+    for p in paths:
+        try:
+            im=geometry(p); metadata=meta(p)
+            zoom=nb.affines.voxel_sizes(im.affine)
+            span=min(zoom*np.array(im.shape))
+            if span<100 or min(im.shape)<16:raise ValueError('Limited coverage')
+            kind=str(metadata.get('ImageType','')).upper()
+            if re.search(r'(?i)\b(localizer|scout|survey|mip|minip|phase|adc|tensor|tracew)\b',
+                         (kind+' '+str(metadata.get('SeriesDescription',''))).replace('_',' ')):
+                raise ValueError('Scout, projection or non-magnitude acquisition')
+            score=(span>=140,entities(p).get('acq','').lower()=='wholebrain',
+                   metadata.get('MRAcquisitionType')=='3D','DERIVED' not in kind,
+                   min(160,span),-max(zoom),-np.prod(zoom))
+            valid.append((score,p,metadata))
+        except (OSError,ValueError,TypeError,nb.filebasedimages.ImageFileError) as exc:
+            errors.append(p.name+' '+str(exc))
+    if not valid:raise ValueError('No suitable whole-brain acquisition. '+' '.join(errors))
+    return max(valid,key=lambda v:v[0])[1:]
+
+
+def _gre_echoes(paths,meta):
+    groups={}
+    for p in paths:
+        key=tuple(sorted((k,v) for k,v in entities(p).items() if k!='echo'))
+        groups.setdefault(key,[]).append(p)
+    valid=[]
+    for group in groups.values():
+        try:
+            group.sort(key=lambda p:int(entities(p)['echo']))
+            if len(group)<2 or [int(entities(p)['echo']) for p in group]!=list(range(1,len(group)+1)):continue
+            tes=[float(meta(p)['EchoTime']) for p in group]
+            if not (0<tes[0]<tes[-1]<1 and np.all(np.diff(tes)>0)):continue
+            template=geometry(group[0])
+            if any(geometry(p).shape!=template.shape or not np.allclose(geometry(p).affine,template.affine,atol=.001) for p in group):continue
+            valid.append((group,template))
+        except (ValueError,TypeError,KeyError,OSError,nb.filebasedimages.ImageFileError):continue
+    if not valid:raise ValueError('No complete magnitude echo series')
+    return max(valid,key=lambda v:(len(v[0]),np.prod(v[1].shape)))
+
+
+def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None,allow_no_sdc=True):
     from bids_optional import select_bold,select_asl
     picks=picks or {}
     src,visit=visit_path(bids,subject,session)
@@ -77,35 +119,27 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
         items[name]=(path,j)
     def candidates(kind):
         all_items=list(images(src/'anat',kind,subject,ses))
-        if kind in picks:all_items=[p for p in all_items if p.name==picks[kind]]
+        if kind in picks:all_items=[p for p in all_items if picks[kind] in (p.name,entities(p).get('run'))]
         else:
             all_items=[p for p in all_items if entities(p).get('part','mag')=='mag' and not re.search(r'(?i)(hippo|localizer|scout|partial|sagittalsurvey|spine)',p.name)]
-            whole=[p for p in all_items if entities(p).get('acq','').lower()=='wholebrain']
-            if whole:all_items=whole
         return all_items
     for kind in ('T1w','T2w','FLAIR'):
         available=candidates(kind)
         try:
-            if len(available)!=1:raise ValueError('No unique whole-brain acquisition. Candidates: '+str([p.name for p in available]))
-            p=available[0];im=geometry(p)
-            fov=nb.affines.voxel_sizes(im.affine)*np.array(im.shape)
-            if min(fov)<100 or min(im.shape)<16:raise ValueError('Limited coverage, check imaging slab')
-            add('anat',('acq-wholebrain_' if kind=='T1w' else '')+kind+'.nii.gz',p,meta(p))
+            p,metadata=_anatomy(available,meta)
+            add('anat',('acq-wholebrain_' if kind=='T1w' else '')+kind+'.nii.gz',p,metadata)
         except (OSError,ValueError,nb.filebasedimages.ImageFileError) as exc:skipped[kind]=str(exc)
     t1='T1w' not in skipped
     try:
         mags=[p for p in images(src/'anat','MEGRE',subject,ses) if entities(p).get('part','mag')=='mag']
         if 'gre' in picks:mags=[p for p in mags if entities(p).get('run')==picks['gre']]
-        if len({tuple(sorted((k,v) for k,v in entities(p).items() if k!='echo')) for p in mags})!=1:raise ValueError('Missing or ambiguous MEGRE series')
-        mags.sort(key=lambda p:int(entities(p)['echo']))
-        if len(mags)<2 or [int(entities(p)['echo']) for p in mags]!=list(range(1,len(mags)+1)):raise ValueError('At least 2 consecutive magnitude echoes required')
-        tes=[float(meta(p)['EchoTime']) for p in mags]
-        template=geometry(mags[0])
-        if not(0<tes[0]<tes[-1]<1 and np.all(np.diff(tes)>0)):raise ValueError('EchoTime out of order')
-        if any(geometry(p).shape!=template.shape or not np.allclose(geometry(p).affine,template.affine,atol=.001) for p in mags):raise ValueError('MEGRE grids')
+        mags,template=_gre_echoes(mags,meta)
         for i,p in enumerate(mags,1):add('anat',f'echo-{i}_part-mag_MEGRE.nii.gz',p,meta(p))
         scanner_visit=ses if not flat or sup.name!=visit else visit
-        scanned=list(images(sup/'scanner','SWIcombined',subject,scanner_visit))
+        def matches_gre(path):
+            t=entities(path)
+            return all(k not in t or t[k]==entities(mags[0]).get(k) for k in ('acq','run'))
+        scanned=[p for p in images(sup/'scanner','SWIcombined',subject,scanner_visit) if matches_gre(p)]
         obj=geometry(scanned[0]) if len(scanned)==1 else None
         if obj is not None and obj.shape==template.shape and np.allclose(obj.affine,template.affine,atol=.001):
             add('supp/scanner','SWIcombined.nii.gz',scanned[0],meta(scanned[0]))
@@ -120,9 +154,7 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
     if 'gre' not in skipped:
         from qsm_units import source
         qsm = list(images(sup/'scanner','QSM',subject,scanner_visit))
-        def matches_gre(path):
-            t=entities(path)
-            return all(k not in t or t[k]==entities(mags[0]).get(k) for k in ('acq','run'))
+        if len(qsm)>1:qsm=[p for p in qsm if matches_gre(p)]
         if qsm and not all(matches_gre(path) for path in qsm):
             raise ValueError('QSM acquisition or run does not match magnitude echoes')
         if not qsm or any(entities(p).get('part')=='phase' for p in images(src/'anat','MEGRE',subject,ses)):
@@ -159,7 +191,7 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
             add('supp/scanner','QSM.nii.gz' if path.name.endswith('.gz') else 'QSM.nii',path,meta(path))
         for desc in ('QSMcoverage','QSMbrain'):
             options=[p for p in images(sup/'scanner','mask',subject,scanner_visit)
-                     if entities(p).get('desc')==desc]
+                     if entities(p).get('desc')==desc and matches_gre(p)]
             if not options:continue
             if len(options)!=1 or not matches_gre(options[0]):raise ValueError('Ambiguous or mismatched QSM mask')
             obj=geometry(options[0])
@@ -169,16 +201,18 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
     diffusion=choose_dwi(src,meta,picks.get('dwi'))
     if 'image' in diffusion:
         image=diffusion['image'];reverse=diffusion['reverse'];acq='acq-'+diffusion['profile']
-        a=meta(image);b=meta(reverse)
+        a=meta(image)
+        b=meta(reverse) if reverse else None
         for p,m in [(image,a),(reverse,b)]:
+            if p is None:continue
             m['TotalReadoutTime']=float(readout_seconds(p,m))
             m.pop('B0FieldSource',None);m.pop('B0FieldIdentifier',None)
-        b['IntendedFor']=[visit+'/dwi/'+prefix+'_'+acq+'_dwi.nii.gz']
-        direction='PA' if b['PhaseEncodingDirection']=='j-' else 'AP' if b['PhaseEncodingDirection']=='j' else 'LR' if b['PhaseEncodingDirection']=='i' else 'RL'
-        # dir is an index label. Actual PE is read exclusively from the NIfTI axis convention.
+        if reverse:
+            b['IntendedFor']=[visit+'/dwi/'+prefix+'_'+acq+'_dwi.nii.gz']
+            direction={'j-':'PA','j':'AP','i':'LR','i-':'RL'}[b['PhaseEncodingDirection']]
+            add('fmap',acq+'_dir-'+direction+'_epi.nii.gz',reverse,b)
         add('dwi',acq+'_dwi.nii.gz',image,a)
         for kind in ['bval','bvec']:add('dwi',acq+'_dwi.'+kind,diffusion[kind])
-        add('fmap',acq+'_dir-'+direction+'_epi.nii.gz',reverse,b)
         notes['dwi']=diffusion['reason']
     else:skipped['dwi']=diffusion['reason']
 
@@ -193,7 +227,8 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
         if target is not None:out['IntendedFor']=[target]
         return out
 
-    bold=select_bold(src,meta,run=picks.get('bold',picks.get('func')))
+    bold=select_bold(src,meta,run=picks.get('bold',picks.get('func')),
+                     allow_no_sdc=allow_no_sdc,has_topup=bool(diffusion.get('reverse')))
     if 'bold' not in bold:
         skipped['bold']=bold['reason']
     else:
@@ -211,10 +246,10 @@ def choose_scans(bids,subject,session,supplemental,*,picks=None,calibration=None
                 add('fmap','acq-bold_fieldmap.nii.gz',bold['hz'],fm)
                 add('fmap','acq-bold_magnitude.nii.gz',bold['mag'],mag)
                 notes['sdc']='GRE Hz'
-            elif 'image' in diffusion and all(bm.get(k) for k in ('PhaseEncodingDirection','EffectiveEchoSpacing','TotalReadoutTime')):
+            elif diffusion.get('reverse') and all(bm.get(k) for k in ('PhaseEncodingDirection','EffectiveEchoSpacing','TotalReadoutTime')):
                 notes['sdc']='TOPUP'
             elif allow_no_sdc:
-                notes['sdc']='uncorrected by explicit choice'
+                notes['sdc']='uncorrected: no usable field map or PE/readout'
             else:
                 skipped['sdc']='No matched GRE Hz field or usable opposite-PE DWI with BOLD readout and PE metadata'
             notes['bold']=bold['reason']

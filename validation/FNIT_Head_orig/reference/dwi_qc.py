@@ -58,9 +58,13 @@ class Audit:
         self.root, self.out = root, out
         self.d = root/'dwi'
         self.single=False
+        self.paired=self.tractography=True
         if (self.d/'inputs.json').is_file():
             from dwi_inputs import acquisition_from_output
             self.single=acquisition_from_output(root)=='DTI64'
+            inputs=json.loads((self.d/'inputs.json').read_text())
+            self.paired=inputs.get('topup',True)
+            self.tractography=inputs.get('fit_tractography',True)
         self.warnings = []
         self.report = {'warnings': self.warnings, 'stages': {},
                        'scope': 'Presence and numerical QC of available outputs. No clinical thresholds.'}
@@ -122,8 +126,11 @@ class Audit:
             ('noddi',r/'noddi',['ICVF','OD','ISOVF']),
             ('tbss',r/'tbss',['skeleton','support','FA_to_MNI_warp','MNI_to_FA_warp'] +
               [k+'_skeletonised' for k in ('FA','MD','AD','RD','L2','L3','ICVF','ISOVF','OD')])]:
+            if stage=='topup' and not self.paired:
+                self.report['stages'][stage]=dict(state='not_applicable',reason='No matched reverse b0. EDDY only.')
+                continue
             if self.single and stage=='noddi':
-                self.report['stages']['noddi']=dict(state='not_applicable',reason='Single-shell DTI64')
+                self.report['stages']['noddi']=dict(state='not_applicable',reason='Single-shell DTI')
                 continue
             if self.single and stage=='tbss':
                 names=[v for v in names if not v.startswith(('ICVF_','ISOVF_','OD_'))]
@@ -141,6 +148,9 @@ class Audit:
         self.note('autoptx', {k:anat/k/'tractsNorm.nii.gz' for k in
                   ('ptr_r ptr_l ifo_r ifo_l ar_r ar_l mcp str_r str_l fmi fma slf_r slf_l '
                    'cgc_r cgc_l ilf_r ilf_l cgh_r cgh_l atr_r atr_l cst_r cst_l unc_r unc_l ml_r ml_l').split()})
+        if not self.tractography:
+            for stage in ('bedpost','autoptx'):
+                self.report['stages'][stage]=dict(state='not_applicable',reason='Tractography disabled')
         b = self.numbers(d/'bvals')
         if b is not None:
             self.bvals = b.ravel()
@@ -190,6 +200,7 @@ class Audit:
                             slices(extra) if extra is not None else None))
 
     def topup(self):
+        if not self.paired:return
         d = self.d
         acqp = self.numbers(d/'acqparams.txt')
         report = self.report['topup'] = {}
@@ -300,6 +311,7 @@ class Audit:
         m=self.brain
         for folder,stem,keys in [('dwi','dti_',('FA','MD','AD','RD','L2','L3','sse')),
                                  ('noddi','',('ICVF','ISOVF','OD'))]:
+            if self.single and folder=='noddi':continue
             outcome = self.report['dti' if folder=='dwi' else folder] = {}
             for k in keys:
                 a = self.read(self.root/folder/(stem+k+'.nii.gz'),self.native)
@@ -359,6 +371,7 @@ class Audit:
             self.panel('FA + fixed skeleton',fa,support>0,ref,'gray',1.,skel)
 
     def tracts(self):
+        if not self.tractography:return
         base=self.root/'autoptx'
         if not base.is_dir():
             return

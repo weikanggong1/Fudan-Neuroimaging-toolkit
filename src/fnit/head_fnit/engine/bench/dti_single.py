@@ -46,7 +46,11 @@ def _selected_inputs(session):
     image=scans[0]
     primary=_metadata(root,image)
     options=[]
-    for candidate in candidates("fmap","epi"):
+    reverse_scans=candidates("fmap","epi")
+    if not reverse_scans:
+        return BIDSDWIInputs(root,image,_sidecar(root,image,"bval"),_sidecar(root,image,"bvec"),
+                             primary,None,None,None,None)
+    for candidate in reverse_scans:
         metadata=_metadata(root,candidate)
         if (primary["PhaseEncodingDirection"],metadata["PhaseEncodingDirection"]) in (
                 ("j","j-"),("j-","j")):
@@ -63,20 +67,23 @@ def _selected_inputs(session):
 
 def inputs(session):
     x = _selected_inputs(session)
-    a,b = nb.load(x.image),nb.load(x.reverse)
-    ensure(a.ndim==4 and b.ndim in (3,4) and b.shape[:3]==a.shape[:3] and
-           np.allclose(a.affine,b.affine,atol=.0005,rtol=0),"Reverse-PE grid mismatch")
+    a,b = nb.load(x.image),nb.load(x.reverse) if x.reverse else None
+    ensure(a.ndim==4,"Expected a 4D DWI")
     ap,pa = x.metadata,x.reverse_metadata
-    ensure((ap["PhaseEncodingDirection"],pa["PhaseEncodingDirection"]) in
-           (("j","j-"),("j-","j")),"Expected opposite phase encoding along j")
-    for meta in (ap,pa):
+    ensure(ap["PhaseEncodingDirection"] in ("j","j-"),"Expected phase encoding along j")
+    if b is not None:
+        ensure(b.ndim in (3,4) and b.shape[:3]==a.shape[:3] and
+               np.allclose(a.affine,b.affine,atol=.0005,rtol=0),"Reverse-PE grid mismatch")
+        ensure((ap["PhaseEncodingDirection"],pa["PhaseEncodingDirection"]) in
+               (("j","j-"),("j-","j")),"Expected opposite phase encoding along j")
+        ensure(np.isclose(ap["TotalReadoutTime"],pa["TotalReadoutTime"],rtol=.005),
+               "AP/PA readout times differ")
+    for meta in (ap,pa) if pa else (ap,):
         readout = float(meta["TotalReadoutTime"])
         ensure(0 < readout < 1,"Invalid readout time")
         if "EffectiveEchoSpacing" in meta:
             ensure(np.isclose(float(meta["EffectiveEchoSpacing"])*(a.shape[1]-1),readout,rtol=.005),
                    "Echo spacing and readout time differ")
-    ensure(np.isclose(ap["TotalReadoutTime"],pa["TotalReadoutTime"],rtol=.005),
-           "AP/PA readout times differ")
     bv = np.loadtxt(x.bval).reshape(-1)
     vec = np.loadtxt(x.bvec)
     b0 = bv<=50
@@ -84,10 +91,9 @@ def inputs(session):
            (~b0).sum()>=6 and np.all(np.abs(bv[~b0]-1000)<100),"Expected b0 and one b1000 shell")
     ensure(vec.shape==(3,len(bv)) and np.allclose(np.linalg.norm(vec,axis=0),~b0,atol=.01),
            "Invalid b-vectors")
-    u,v,w = torch.as_tensor(vec[:,~b0],device=D)
-    design = torch.stack((u*u,2*u*v,2*u*w,v*v,2*v*w,w*w),1)
-    ensure(int(torch.linalg.matrix_rank(design))==6,"Rank-deficient tensor design")
-    info = dict(shape=list(a.shape),reverse_shape=list(b.shape),b0_count=int(b0.sum()),
+    from bids_dwi_select import _check_rank
+    _check_rank(vec[:,~b0],"b1000")
+    info = dict(shape=list(a.shape),reverse_shape=list(b.shape) if b is not None else None,b0_count=int(b0.sum()),
                 gradients=int((~b0).sum()),readout_seconds=float(ap["TotalReadoutTime"]),
                 noddi="unavailable: single shell",bedpost_model=1)
     return x,info
@@ -275,7 +281,7 @@ def main():
     source=dict(profile='v11-bip8-raw3-oxford-roi',session=str(session),fnit_path=str(fnit.__file__),subject=session.parent.name,
                 gpu=torch.cuda.get_device_name(0),
                 acquisition=re.search(r"_acq-(DTI(?:64)?)_",x.image.name).group(1),**details,
-                source=[[str(f),f.stat().st_size,f.stat().st_mtime_ns] for f in [x.image,x.bval,x.bvec,x.reverse]],
+                source=[[str(f),f.stat().st_size,f.stat().st_mtime_ns] for f in [x.image,x.bval,x.bvec,x.reverse] if f],
                 source_json=[x.metadata,x.reverse_metadata],max_memory_bytes=18000000000)
     out.mkdir(exist_ok=True,parents=True)
     marker=out/"source.json"
@@ -310,8 +316,8 @@ def main():
     path=out/"idps.json"
     ids=json.loads(path.read_text()) if path.exists() else {}
     if args.stage=="core":
-        pair=step("topup",lambda:estimate_topup(raw,out))
-        ids.update(step("eddy",lambda:fit_eddy(raw,out,assets,pair["AP"]["selected"],single_shell=True))["motion"])
+        idx=step("topup",lambda:estimate_topup(raw,out))["AP"]["selected"] if x.reverse else None
+        ids.update(step("eddy",lambda:fit_eddy(raw,out,assets,idx,single_shell=True))["motion"])
         save(path,ids)
         step("dtifit",lambda:fit_native(raw,out,False))
         ids.update(step("tbss",lambda:register(out,assets))["idps"])

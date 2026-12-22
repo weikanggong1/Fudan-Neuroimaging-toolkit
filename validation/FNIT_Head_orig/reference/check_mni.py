@@ -22,6 +22,15 @@ def load_rows(out,stages):
         if not d.exists() and not p.exists():continue
         data=json.loads(p.read_text())
         if data['receipt']!=digest(d) or data['stage']!=stage:raise ValueError('Stale '+folder)
+        if stage=='tbss':
+            from dwi_inputs import acquisition_from_output, NODDI_PARAMS
+            multi=acquisition_from_output(out)=='NODDI'
+            if multi!=(logs/'noddi.done.json').is_file():
+                raise ValueError('NODDI fit and diffusion acquisition disagree')
+            expected={prefix+k for prefix in ('noddi','tbssSkeleton') for k in NODDI_PARAMS}
+            actual={r['label'] for r in data['files']} & expected
+            if actual!=(expected if multi else set()):
+                raise ValueError('Inconsistent NODDI whole-brain or skeleton maps')
         if stage=='mra':
             validate_mra_native(out,json.loads(d.read_text()))
             if len(data['files'])!=len(MRA_LABELS) or {r['label'] for r in data['files']}!=MRA_LABELS:
@@ -47,6 +56,8 @@ def verify(out,stages,archive=None):
     manifests={}
     contents=[]
     mra={}
+    skeleton=None
+    projected=[]
     for r in rows:
         p=root/r['relative_path']
         js=p.with_name(p.name[:-7]+'.json')
@@ -72,6 +83,14 @@ def verify(out,stages,archive=None):
         if r['kind'] in ('mask','label') and not np.issubdtype(a.dtype,np.integer):
             raise ValueError('Noninteger labels '+p.name)
         if r['kind']=='mask' and (a.min()<0 or a.max()>1):raise ValueError('Mask '+p.name)
+        if r['stage']=='tbss':
+            if r['label']=='tbssSkeleton':
+                skeleton=a>0.5
+            if r['label'].startswith(('noddi','tbssSkeleton')) and r['kind']=='fraction':
+                if a.min()<0 or not 0<a.max()<=1:
+                    raise ValueError('Invalid NODDI fraction '+p.name)
+                if r['label'].startswith('tbssSkeleton'):
+                    projected.append(a>0)
         if r['stage']=='mra':
             if a.ndim!=3 or not a.any():raise ValueError('Empty or non-3D MRA map '+p.name)
             if r['label'] in ('MRASupport','MRAVesselMask'):
@@ -88,6 +107,9 @@ def verify(out,stages,archive=None):
         contents.extend([p,js])
         manifests[p.parent.name]=p.parent/'manifest.json'
         del a
+    if projected and (skeleton is None or not skeleton.any() or skeleton.all()
+                      or any(np.any(mask & ~skeleton) for mask in projected)):
+        raise ValueError('Invalid NODDI skeleton support')
     if mra and np.any(mra['MRAVesselMask'] & ~mra['MRASupport']):
         raise ValueError('MRA vessel mask lies outside mapped coverage')
     print('Verified',len(rows),dict(counts),flush=True)

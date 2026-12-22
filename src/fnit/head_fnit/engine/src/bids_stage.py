@@ -37,7 +37,7 @@ def materialize(plan,items,dest):
             if digest(sidecar(target))!=record['SourceSidecarSHA256'] or digest(target)!=record['SourceSHA256']:
                 raise ValueError('QSM input changed during staging')
         elif metadata is not None:write(target.with_name(target.name[:-7]+'.json'),metadata)
-    if plan['ready'].get('sdc')=='uncorrected by explicit choice':
+    if plan['ready'].get('sdc','').startswith('uncorrected'):
         write(session/'func/omit_sdc.json',dict(reason=plan['ready']['sdc']))
     if plan.get('asl_audit'):
         from fnit.head_asl.bind import verify_audit

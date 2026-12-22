@@ -245,9 +245,11 @@ def _tbss(out,work,writer):
     for path in (dwi/'b0_corrected.nii.gz', dwi/'brain_mask.nii.gz', tb/'fa.nii.gz'):
         _grid(nb.load(path),native,path.name)
     qc,template,field=_registration(out,work,writer.grid,native)
+    inputs=json.loads((dwi/'inputs.json').read_text())
+    qc.update(topup=inputs.get('topup',True),tensor_indices0=inputs.get('tensor_indices0'))
     qc.update(acquisition=acq,not_applicable=[k for k in _PARAMS if k not in maps])
     p=writer.image('dwiMask',dwi/'brain_mask.nii.gz',warp=warp,interp='nn',kind='mask',
-                   unit='binary',note='Native TOPUP brain mask mapped by the FA registration.')
+                   unit='binary',note='Native diffusion brain mask mapped by the FA registration.')
     mask=_array(p,writer.grid)>.5
     if not mask.any():
         raise ValueError('Empty MNI diffusion mask')
@@ -281,7 +283,7 @@ def _tbss(out,work,writer):
             _grid(nb.load(src),native,src.name)
             kind='fraction' if noddi else 'continuous'
             note=('AMICO NODDI' if noddi else
-                  'DTI64 single-shell diffusion tensor' if acq=='DTI64' else 'Low-shell diffusion tensor')
+                  'Single-shell diffusion tensor' if acq=='DTI64' else 'Low-shell diffusion tensor')
             if key=='AD':
                 note+=' AD = L1'
             if key=='MO':
@@ -306,8 +308,12 @@ def _tbss(out,work,writer):
     for key in maps:
         src=tb/(key+'_skeletonised.nii.gz')
         if not src.is_file():
+            if key in _NODDI:
+                raise ValueError('Missing multi-shell skeleton map: '+key)
             qc['missing_skeleton_maps'].append(key)
             continue
+        if key in _NODDI:
+            _grid(nb.load(tb/(key+'_MNI.nii.gz')),atlas,key)
         _grid(nb.load(src),atlas,src.name)
         p=writer.image('tbssSkeleton'+key,src,interp='nn',unit=_units(key),
                        kind='fraction' if key in _NODDI else 'continuous',

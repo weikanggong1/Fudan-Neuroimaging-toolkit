@@ -226,10 +226,15 @@ def extract(out,resources,fields):
     receipt=dwi/'inputs.json'
     acq=acquisition_from_output(out) if receipt.is_file() else None
     maps=active_maps(PARAMS,acq) if acq else ()
+    inputs=json.loads(receipt.read_text()) if receipt.is_file() else {}
+    paired=inputs.get('topup',True)
+    tractography=inputs.get('fit_tractography',True)
     for idx in wanted:
         category,metric,_=mapping[idx]
-        if category in ('134','135') and metric not in maps:
-            results[idx]=(None,'DTI64 单壳未拟合 NODDI，'+metric+' 不适用' if acq=='DTI64'
+        if category == '135' and not tractography:
+            results[idx]=(None,'本次未运行 AutoPtx')
+        elif category in ('134','135') and metric not in maps:
+            results[idx]=(None,'单壳未拟合 NODDI，'+metric+' 不适用' if acq=='DTI64'
                           else '缺少 dwi/inputs.json，无法核对采集协议')
     # Only cache successfully computed numbers. Interrupted stages are retried automatically.
     cachefile=out/'idp/dwi_cache.json'
@@ -266,7 +271,9 @@ def extract(out,resources,fields):
             argv=[str(fsl/'bin'/cmd)]+[str(s) for s in args]
             return subprocess.run(argv,cwd=tmp,env=env,check=True,capture_output=True,
                                   text=True,timeout=480).stdout
-        if field_text('alignment_diffusion') in wanted:
+        if field_text('alignment_diffusion') in wanted and not paired:
+            results[field_text('alignment_diffusion')]=(None,'无反向 b0，缺少 TOPUP 校正的双向配准参考')
+        elif field_text('alignment_diffusion') in wanted:
             files=[dwi/'topup_corrected.nii.gz',dwi/'acqparams.txt',fsl/'etc/flirtsch/measurecost1.sch',
                    fsl/'bin/epi_reg',fsl/'bin/flirt']+[anat/(s+'.nii.gz') for s in ('T1','T1_brain','wmseg','T1_mask')]
             sig=stamp(files+[dwi/'b0_to_T1.nii.gz',dwi/'mask_source.txt'])
@@ -308,7 +315,7 @@ def extract(out,resources,fields):
                 if metric!=k:continue
                 if cat=='134':
                     if not restore(idx,skey):needs[idx]=int(region)
-                elif cat=='135':
+                elif cat=='135' and tractography:
                     density=aptx/region/'tractsNorm.nii.gz'
                     key=stamp(paths+[density,fsl/'bin/fslstats',fsl/'bin/fslmaths'])
                     if not restore(idx,key):

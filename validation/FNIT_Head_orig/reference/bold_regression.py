@@ -1,6 +1,7 @@
 """Native nuisance regression and source checks for the HEAD software reference."""
 from pathlib import Path
 import hashlib
+import os
 import json
 
 import nibabel as nb
@@ -34,6 +35,9 @@ def fit(folder, source):
     wm, csf = load("wm_pve"), load("csf_pve")
     clean, design, qc = regress(image.get_fdata(dtype=np.float32), mask, wm, csf, motion)
     qc["tissue_source"] = "T1 FAST PVE 2 and 0 mapped to unwarped native BOLD by trilinear interpolation"
+    if os.environ.get("BOLD_SDC") == "none":
+        qc["tissue_source"] = "T1 FAST PVE 2 and 0 mapped to native BOLD by trilinear interpolation without susceptibility distortion correction"
+        qc.update(sdc="none", sdc_applied=False)
     qc["input_stage"] = "Non-aggressive ICA-AROMA and high-pass filtering"
     qc["source_sha256"] = {name: digest(folder / name) for name in
                            ("motion.par", "func_mask.nii.gz", "wm_pve.nii.gz", "csf_pve.nii.gz", "t12func.mat")}
@@ -85,6 +89,8 @@ def surface_binding(folder):
 
 
 def verify_surface(folder, record, volume):
+    if volume.get("sdc") == "none" and (record.get("sdc") != "none" or record.get("sdc_applied") is not False):
+        raise ValueError("Surface BOLD lacks the uncorrected volume provenance")
     if (not volume.get("nuisance") or record.get("nuisance") != volume["nuisance"]
             or any(record.get(k) != v for k, v in surface_binding(folder).items())):
         raise ValueError("Surface BOLD does not match the current regressed volume")

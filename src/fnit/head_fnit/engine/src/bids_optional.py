@@ -270,7 +270,7 @@ def _readout(meta,image):
     meta.update(PhaseEncodingDirection=pe,TotalReadoutTime=t,EffectiveEchoSpacing=e)
 
 
-def _bold(session,metadata,run):
+def _bold(session,metadata,run,*,allow_no_sdc=False):
     candidates=[(p,t) for p,t in _images(session,'func','bold') if _rest(t.get('task','')) and _match_run(p,t,run)]
     _need(candidates,'没有匹配的静息态 BOLD 或指定 run')
     _need(len(candidates)==1,'静息态 BOLD 存在多个 run、echo 或其他候选，请明确指定完整影像名')
@@ -299,19 +299,31 @@ def _bold(session,metadata,run):
     meta['RepetitionTime']=tr
     if not str(meta.get('TaskName','')).lower().startswith('rest'):
         meta['TaskName']='rest'
-    aux=_matching_aux(session,'func','sbref',path,tags,metadata)
     sb=None
-    if aux is not None:
-        sb,sm=aux
-        _need(_same_grid(image,_header(sb,3)),'SBRef 与 BOLD 空间网格不一致')
-        _need(pe is None or sm.get('PhaseEncodingDirection',pe)==pe,
-              'SBRef 与 BOLD 的相位编码方向不一致')
-    else:
+    notes=[]
+    try:
+        aux=_matching_aux(session,'func','sbref',path,tags,metadata)
+        if aux is not None:
+            ref,sm=aux
+            _need(_same_grid(image,_header(ref,3)),'SBRef 与 BOLD 空间网格不一致')
+            _need(pe is None or sm.get('PhaseEncodingDirection',pe)==pe,
+                  'SBRef 与 BOLD 的相位编码方向不一致')
+            sb=ref
+    except (OSError,ValueError,nb.filebasedimages.ImageFileError) as exc:
+        if not allow_no_sdc:raise
+        notes.append('忽略不可用的 SBRef '+str(exc))
+    if sb is None:
         _need(image.shape[3]>=20,'缺少独立 SBRef，且 BOLD 少于当前运动参考所需的 20 帧')
-    hz,mag=_fieldmaps(session,path,tags,meta,metadata,image) if has_readout else (None,None)
+    try:
+        hz,mag=_fieldmaps(session,path,tags,meta,metadata,image) if has_readout else (None,None)
+    except (OSError,ValueError,nb.filebasedimages.ImageFileError) as exc:
+        if not allow_no_sdc:raise
+        hz=mag=None
+        notes.append('忽略不可用的场图 '+str(exc))
     reason='静息态 BOLD 已核对，'+('有独立 SBRef' if sb else '无独立 SBRef')
     reason+='，'+('已匹配 Hz 场图和幅度图' if hz else '未找到明确对应的直接 Hz 场图')
     if not has_readout:reason+='，缺少 PE 或读出时间，禁用畸变校正'
+    if notes:reason+='，'+'，'.join(notes)
     return dict(bold=path,sbref=sb,hz=hz,mag=mag,meta=meta,reason=reason)
 
 
@@ -359,8 +371,9 @@ def _calibrated(calibration,path,m0,meta):
     return c
 
 
-def _asl(session,metadata,calibration):
+def _asl(session,metadata,calibration,*,pick=None):
     choices=list(_images(session,'perf','asl'))
+    if pick is not None:choices=[pair for pair in choices if pair[0]==pick]
     _need(choices,'未发现正式 perf 目录中的 ASL')
     _need(len(choices)==1,'存在多份 ASL 采集或回波，无法唯一选择')
     path,tags=choices[0]
@@ -439,11 +452,34 @@ def _select(fn,session,metadata,option):
         return {'reason':'可选影像、侧车或标定文件读取失败，需复核格式与元数据继承（'+type(exc).__name__+'）'}
 
 
-def select_bold(session,metadata,run=None):
+def select_bold(session,metadata,run=None,*,allow_no_sdc=False,has_topup=False):
     """run 可为 2、'02'、'run-02' 或完整文件名。无明确 Hz 场图时不替调用方选择其他场图。"""
-    return _select(_bold,session,metadata,run)
+    from functools import partial
+    select=partial(_bold,allow_no_sdc=allow_no_sdc)
+    if run is not None:return _select(select,session,metadata,run)
+    def ranked(s,meta,_):
+        paths=[p for p,t in _images(s,'func','bold') if _rest(t.get('task',''))]
+        if len(paths)<2:return select(s,meta,None)
+        valid=[]
+        for path in paths:
+            result=_select(select,s,meta,path.name)
+            if 'bold' not in result:continue
+            with_field=result['hz'] is not None or (has_topup and 'TotalReadoutTime' in result['meta']
+                                                    and 'PhaseEncodingDirection' in result['meta'])
+            valid.append(((with_field,nb.load(path).shape[3]),result))
+        _need(valid,'无有效静息态 BOLD')
+        return max(valid,key=lambda item:item[0])[1]
+    return _select(ranked,session,metadata,None)
 
 
 def select_asl(session,metadata,calibration=None):
     """只读取正式 perf。calibration 为与 asl.py 一致的已验证 JSON 路径或字典。"""
-    return _select(_asl,session,metadata,calibration)
+    from functools import partial
+    def ranked(s,meta,cal):
+        choices=list(_images(s,'perf','asl'))
+        if len(choices)<2:return _asl(s,meta,cal)
+        valid=[_select(partial(_asl,pick=p),s,meta,cal) for p,_ in choices]
+        valid=[v for v in valid if 'asl' in v]
+        _need(valid,'没有与独立 M0、上下文及标定一致的 ASL')
+        return max(valid,key=lambda v:v['meta']['TotalAcquiredPairs'])
+    return _select(ranked,session,metadata,calibration)

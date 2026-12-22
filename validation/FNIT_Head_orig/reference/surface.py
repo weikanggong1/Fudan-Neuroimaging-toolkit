@@ -76,6 +76,8 @@ def main():
     bold_qc=json.loads((d/'qc.json').read_text(encoding='utf-8'))
     from bold_regression import verify, surface_binding
     verify(d,bold_qc)
+    if env.get('BOLD_SDC') and bold_qc.get('sdc'):
+        require(env['BOLD_SDC']==bold_qc['sdc'], 'Surface SDC mode differs from volume')
     run=d/bold_qc['work_dir']
     require(run.resolve().parent==d.resolve() and (run/'qc.json').samefile(d/'qc.json'),
             'BOLD run and published QC differ')
@@ -94,7 +96,7 @@ def main():
     require(nt==bold_qc['n_volumes'] and np.isclose(tr,bold_qc['tr_s']), 'BOLD QC mismatch')
     native_to_t1=np.loadtxt(d/'func2t1.mat')
     require(native_to_t1.shape==(4,4) and np.isfinite(native_to_t1).all() and np.linalg.det(native_to_t1[:3,:3])>0,'Invalid FLIRT matrix')
-    # FreeSurfer tkregister RAS -> anatomical scanner RAS -> undistorted BOLD scanner RAS.
+    # FreeSurfer tkregister RAS -> anatomical scanner RAS -> native BOLD scanner RAS.
     tk_to_t1=orig.affine @ np.linalg.inv(orig.header.get_vox2ras_tkr())
     t1_to_epi=n.affine @ np.linalg.inv(fslvoxel(n)) @ np.linalg.inv(native_to_t1) @ fslvoxel(t) @ np.linalg.inv(t.affine)
     for h in ('lh','rh'):
@@ -204,6 +206,8 @@ def main():
     varying=np.ptp(vals,axis=0)>0
     qc['temporal_coverage_by_structure']={name:float(varying[sl].mean()) for name,sl,_ in axis.iter_structures()}
     del vals, ci, axis
+    if bold_qc.get('sdc'):
+        qc.update(sdc=bold_qc['sdc'],sdc_applied=bold_qc['sdc']!='none')
     qc.update(nuisance=bold_qc['nuisance'],**surface_binding(work))
     (work/'qc.json').write_text(json.dumps(qc,indent=2,allow_nan=False)+'\n')
     shutil.rmtree(tmp)

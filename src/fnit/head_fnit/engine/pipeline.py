@@ -7,8 +7,22 @@ import measurement_schema as ms
 from export import export,read,write
 import run
 
+def verified_release(work,path,request,digest):
+    """The driver has checked its input/code bindings. Verify the sealed files as well."""
+    if not (work/'complete.json').is_file() or not (path/'.fnit_release').is_file():return
+    previous=read(work/'complete.json')
+    if previous.get('directory')!=str(path) or previous.get('route')!=request:return
+    manifest=path/'validation/files.sha256'
+    if not manifest.is_file() or digest(manifest)!=previous.get('manifest_sha256'):return
+    for line in manifest.read_text().splitlines():
+        checksum,relative=line.split('  ',1)
+        file=path/relative
+        if not file.is_file() or not file.resolve().is_relative_to(path) or digest(file)!=checksum:return
+    if read(path/'validation/delivery.json')==previous.get('receipt'):
+        return dict(previous,reused=True)
+
 def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,calibration=None,
-             check_only=False,stage_only=False,batch='head',picks=None,allow_no_sdc=False,site=None,dwi_mni='bip'):
+             check_only=False,stage_only=False,batch='head',picks=None,allow_no_sdc=True,site=None,dwi_mni='bip',compact=False):
     os.umask(0o077)
     head=Path(os.environ['HEAD']).resolve()
     root=Path(os.environ['O']).resolve()
@@ -23,7 +37,7 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
     ms.configure(assets)
     request,items=choose_scans(bids,subject,session,sup,picks=picks,calibration=calibration,allow_no_sdc=allow_no_sdc)
     from tof_select import select_tof
-    mra=select_tof(bids,subject,session,(picks or {}).get('mra'))
+    mra=select_tof(bids,subject,session,(picks or {}).get('mra'),auto=True)
     if mra['status']=='selected' and not request['t1']:
         mra.update(status='skipped',reason='MRA requires a matched whole-brain T1w')
     if mra['status']=='selected':
@@ -95,6 +109,11 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
         write(bind,frozen)
         write(work/'input_selection.json',request)
         run.run(bids,subject,session,out=work,assets=assets,supplemental=sup,dwi_mni=dwi_mni)
+        folder=subject if compact and not stage_only else subject+'-FNIT'
+        path=(root/'release_staging_v11' if stage_only else ms.output_root())/namespace/folder/session
+        if not stage_only:
+            prior=verified_release(work,path,request,digest)
+            if prior:return prior
         def execute(name,script,*args):
             log=work/'logs'/(name+'.log')
             print('start',name,flush=True)
@@ -146,11 +165,12 @@ def run_head(subject,session=None,*,bids=None,supplemental=None,assets=None,cali
             execute('WMH_QC','bench/check_wmh.py',work,comparison)
         execute('timing','bench/summarize.py','--native',work,'--out',comparison,'--idp',table)
         extra=[] if stage_only else ['--publish']
+        if compact:extra+=['--compact']
         if request['t1']:extra+=['--volumes',volumes]
         if site:extra+=['--site',site]
         execute('finalize','bench/finalize.py','--work',work,'--session',inp,'--idp',table,
               '--assets',assets,'--comparison',comparison,*extra)
-        path=(root/'release_staging_v11' if stage_only else ms.output_root())/namespace/(subject+'-FNIT')/session
+        result['manifest_sha256']=digest(path/'validation/files.sha256')
         result.update(directory=str(path),receipt=read(path/'validation/delivery.json'),seconds_this_invocation=time.monotonic()-wall)
         write(work/'complete.json',result)
         print(path,flush=True)
@@ -168,7 +188,7 @@ def run_one(**params):
     if not re.fullmatch('[A-Za-z0-9_-]+',batch) or (site and not re.fullmatch('[A-Za-z0-9_-]+',site)):
         raise ValueError("Invalid site or batch")
     root=Path(params["bids"])
-    selection=select_tof(root,subject,params["session"],params["picks"].get("mra"))
+    selection=select_tof(root,subject,params["session"],params["picks"].get("mra"),auto=True)
     visit=selection["session"]
     namespace=Path("site-"+site) if site else Path()
     parent=Path(os.environ["O"])/"angiography"/namespace/batch/(subject+"-FNIT")

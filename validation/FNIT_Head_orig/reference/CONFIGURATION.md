@@ -19,9 +19,9 @@ python -B "$REF/pipeline.py" --subject "$SUBJECT" --session "$SESSION" --steps a
 | `--supplemental` | `supplemental`，同名访视内的补充扫描图 |
 | `--tools` | `tools`，已获授权的本地软件和模板 |
 | `--out` | `derivatives/head-reference`，独立对照结果 |
-| `--cpus` | 32，多个阶段合用的 CPU 预算 |
+| `--cpus` | 8，多个阶段合用的 CPU 预算 |
 
-全脑 T1 以 `_acq-wholebrain_T1w.nii.gz` 结尾。可选 3D TOF 以 `_acq-TOF_angio.nii.gz` 结尾，附同名 JSON。仅使用原始体数据，跳过投影和定位图。其余匹配规则及依赖检查见 `pipeline.py` 和 `worker.py`。
+全脑 T1 使用 `acq-wholebrain` 和 `T1w`，静息态 BOLD 使用 `task-rest` 和 `bold`，均附同名 JSON。可选 3D TOF 使用 `angio` 原始体数据。多个 run 自动选片，记录保存在 `logs/selection.json`。
 
 ## QSM 单位
 

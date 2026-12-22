@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HEAD multi-modal BIDS workflow. Read-only preflight is the default."""
 from pathlib import Path
-import argparse,sys,os,json,subprocess as sp,atexit,datetime,hashlib,re,shutil
+import argparse,sys,os,json,subprocess as sp,fcntl,datetime,hashlib,re,shutil
 import nibabel as nb
 import numpy as np
 from dwi_inputs import load_inputs
@@ -9,9 +9,9 @@ from susceptibility import discover
 
 here=Path(__file__).resolve().parent
 base=Path(os.environ.get('HEAD_REFERENCE_ROOT',Path.cwd())).resolve()
-stages='fs_extra anat mra asl asl_reg bianca freesurfer dwi noddi tbss bedpost autoptx gre gre_reg bold surface'.split()
+stages='fs_extra anat mra asl asl_reg bianca freesurfer dwi noddi tbss gre gre_reg bold surface'.split()
 names={'anat':'anat','bianca':'bianca','freesurfer':'subjects','bold':'func'}
-deps={'asl_reg':['anat','asl'],'fs_extra':['freesurfer'],'gre_reg':['anat','gre'],'freesurfer':['anat'],'bianca':['anat'],'noddi':['dwi'],'bedpost':['dwi'],'tbss':['noddi'],'autoptx':['tbss','bedpost'],'bold':['anat'],'surface':['bold','freesurfer']}
+deps={'asl_reg':['anat','asl'],'fs_extra':['freesurfer'],'gre_reg':['anat','gre'],'freesurfer':['anat'],'bianca':['anat'],'noddi':['dwi'],'tbss':['noddi'],'bold':['anat'],'surface':['bold','freesurfer']}
 deps['mra']=['anat']
 def fail(msg):raise SystemExit(msg)
 def one(path,pattern):
@@ -26,6 +26,7 @@ def emit(k,v):os.environ[k]=str(v)
 def dt():return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--view',type=Path,help=argparse.SUPPRESS)
     p.add_argument('--bids',type=Path,default=base/'bids')
     p.add_argument('--out',type=Path,default=base/'derivatives/head-reference')
     p.add_argument('--supplemental',type=Path,default=base/'supplemental')
@@ -33,21 +34,21 @@ def main():
     p.add_argument('--subject',required=True);p.add_argument('--session',default='01')
     p.add_argument('--steps',default='all',help='comma-separated stages. Dependencies are included.')
     p.add_argument('--gradient-frame',choices=['rotated','ukb'],default='rotated')
-    p.add_argument('--engine',choices=['cpu','cuda'],default='cpu')
+    p.add_argument('--engine',choices=['cpu'],default='cpu')
     p.add_argument('--threads',type=int,default=2)
-    p.add_argument('--sdc',choices=['gre','topup'],default='gre')
+    p.add_argument('--sdc',choices=['gre','topup','none'],default='gre')
     p.add_argument('--t1-fnirt-mm',choices=('1','2'),default=os.getenv('HEAD_T1_FNIRT_MM','1'))
     p.add_argument('--anat-mm',choices=['1','0.8'],default='1')
     p.add_argument('--surface-reg',choices=['MSMSulc','FS'],default='MSMSulc')
     p.add_argument('--execute',action='store_true',help='actually run planned steps')
     a=p.parse_args()
     if not 1<=a.threads<=128:fail('Check --threads')
-    if a.engine=='cuda' and not os.getenv('CUDA_VISIBLE_DEVICES'):fail('Choose an available CUDA_VISIBLE_DEVICES explicitly')
     if a.sdc=='topup':deps['bold'].append('dwi')
     sub='sub-'+a.subject.removeprefix('sub-');ses='ses-'+a.session.removeprefix('ses-')
     for q in (sub,ses):
         if not re.fullmatch(r'(sub|ses)-[A-Za-z0-9]+',q):fail('Use alphanumeric BIDS labels')
-    session=a.bids.resolve()/sub/ses
+    bids=a.bids.resolve()
+    session=(a.view/'bids' if a.view else bids)/sub/ses
     single=not any(session.glob('dwi/*_acq-NODDI_dwi.nii.gz')) and any(session.glob('dwi/*_acq-DTI64_dwi.nii.gz'))
     label='DTI64' if single else 'NODDI'
     if any(session.glob('anat/*_acq-wholebrain_T1w.nii.gz')):deps['dwi']=['anat']
@@ -66,7 +67,9 @@ def main():
         for d in deps.get(k,[]):add(d)
     for step in requested:add(step)
     plan=[k for k in stages if k in want]
-    bids=a.bids.resolve(); data=bids/sub/ses; extras=a.supplemental.resolve()/sub/ses
+    data=session
+    extra_source=a.supplemental.resolve()/sub/ses
+    extras=a.view/'supplemental'/sub/ses if a.view else extra_source
     root=a.out.resolve(); out=root/sub/ses; tools=a.tools.resolve()
     if bids==root or bids in root.parents or root in bids.parents:fail('Use a separate derivatives root')
     if not data.is_dir():fail('Missing '+str(data))
@@ -158,10 +161,19 @@ def main():
             if image.shape!=ref.shape or not np.allclose(image.affine,ref.affine,rtol=0,atol=.001):
                 fail('QSM geometry mismatch')
     if 'dwi' in want:
-        emit('DWI',one(data/'dwi',f'*_acq-{label}_dwi.nii.gz'));emit('REV',one(data/'fmap',f'*_acq-{label}_dir-*_epi.nii.gz'))
+        dwi_files=list(data.glob(f'dwi/*_acq-{label}_dwi.nii.gz'))
+        rev_files=list(data.glob(f'fmap/*_acq-{label}_dir-*_epi.nii.gz'))
+        if len(dwi_files)!=1 or len(rev_files)>1:fail('Expected one selected DWI and zero or one reverse EPI')
+        emit('DWI',dwi_files[0])
+        os.environ.pop('REV',None)
+        if rev_files:emit('REV',rev_files[0])
         im,rev,b,v,shell,*_=load_inputs()
-        print(label+':',im.shape,'reverse b0',rev.shape,'shells',dict(zip(*np.unique(shell,return_counts=True))))
-        required(fsl/'etc/flirtsch'/('b02b0_1.cnf' if any(n%2 for n in im.shape[:3]) else 'b02b0.cnf'))
+        print(label+':',im.shape,'reverse b0',None if rev is None else rev.shape,
+              'shells',dict(zip(*np.unique(shell,return_counts=True))))
+        if rev is not None:
+            required(fsl/'etc/flirtsch'/('b02b0_1.cnf' if any(n%2 for n in im.shape[:3]) else 'b02b0.cnf'))
+        elif 'bold' in want and a.sdc=='topup':
+            fail('BOLD TOPUP requires a matched diffusion reverse-PE pair')
     if 'tbss' in want:
         from ukb_resources import verify as verify_tbss
         verify_tbss(tools/'ukb_oxford_1_9_2',group='tbss')
@@ -174,20 +186,14 @@ def main():
         if a.sdc=='gre':
             hz=one(data/'fmap','*_acq-bold_fieldmap.nii.gz')
             j=js(str(hz)[:-7]+'.json')
-            if j.get('Units')!='Hz' or not any(x.endswith('/'+bold.name) for x in j.get('IntendedFor',[])):fail('Verify GRE fieldmap units and IntendedFor')
+            from selection import _intended
+            if j.get('Units')!='Hz' or not _intended(j,bold):fail('Verify GRE fieldmap units and IntendedFor')
             emit('BOLD_FIELDMAP_HZ',hz);emit('BOLD_FIELDMAP_MAG',one(data/'fmap','*_acq-bold_magnitude.nii.gz'))
         for f in ['ICA_AROMA.py','ICA_AROMA_functions.py','mask_edge.nii.gz','mask_csf.nii.gz','mask_out.nii.gz']:required(env['AROMA_DIR']/f)
     if 'surface' in want:
         tr=env['HCPPIPEDIR']
         sp.run(['sha256sum','--quiet','-c','surface-full.sha256'],cwd=tr,check=True)
         print('HCP template manifest:',len((tr/'surface-full.sha256').read_text().splitlines()),'verified')
-    if 'autoptx' in want:
-        auto=tools/'ukb_diff/bb_autoPtx';protocols=(auto/'structureList').read_text().splitlines()
-        if len(protocols)!=27:fail('Check AutoPtx structureList')
-        for row in protocols:
-            for z in ('seed','target','exclude'):
-                f=auto/'protocols'/row.split()[0]/(z+'.nii.gz');required(f)
-                if nb.load(f).shape!=(182,218,182):fail('Check protocol '+str(f))
     if 'bianca' in want:
         if not os.environ.get('FLAIR_RAW'):fail('Missing FLAIR')
         for suf,dig in [('', '0888831fb6a4cae5a1bb1081d5b6d30f092cd669baf2bfb78c4bae905965e333'),('_labels','3cf39eb31b87135297e5773f6f8cf308f0a08b62de068600b7a89862ebd3b6a1')]:
@@ -203,9 +209,9 @@ def main():
     if 'bold' in want:
         sp.run([env['AROMA_PYTHON'],env['AROMA_DIR']/'ICA_AROMA.py','-h'],env=dict(os.environ,PYTHONPATH=str(tools/'aroma_py39')),stdout=sp.DEVNULL,check=True)
     programs={'asl':'bet flirt mcflirt oxford_asl basil fabber','asl_reg':'flirt convert_xfm applywarp fslmaths','anat':'bet robustfov fast first run_first_all pairreg fslstats flirt fnirt convertwarp invwarp applywarp','bianca':'bianca make_bianca_mask bianca_perivent_deep distancemap fslstats','freesurfer':'recon-all mri_info tcsh',
-        'dwi':'topup applytopup epi_reg convert_xfm flirt dtifit eddy_'+a.engine,'bedpost':'bedpostx_gpu xfibres_gpu' if a.engine=='cuda' else 'bedpostx xfibres',
-        'autoptx':'probtrackx2_gpu' if a.engine=='cuda' else 'probtrackx2','tbss':'tbss_skeleton fnirt invwarp',
-        'surface':'wb_command mris_convert mri_surf2surf','bold':'epi_reg fsl_regfilt melodic mcflirt fugue bc'}
+        'dwi':('topup applytopup ' if os.environ.get('REV') else '')+'epi_reg convert_xfm flirt dtifit eddy_'+a.engine,
+        'tbss':'tbss_skeleton fnirt invwarp',
+        'surface':'wb_command mris_convert mri_surf2surf','bold':'epi_reg fsl_regfilt melodic mcflirt bc'+(' fugue' if a.sdc!='none' else '')}
     programs['mra']='flirt convert_xfm applywarp'
     for step in plan:
         for command in programs.get(step,'').split():
@@ -220,24 +226,19 @@ def main():
     out.mkdir(parents=True,exist_ok=True);meta=out/'logs';meta.mkdir(exist_ok=True)
     for dependency in deps.get(stage,[]):
         required(meta/(dependency+'.done.json'))
-    lock=meta/('active-'+stage)
-    try:lock.mkdir()
-    except FileExistsError:fail('Check existing process before starting another run: '+str(lock))
-    owner=lock/'owner.json'
-    def release():
-        owner.unlink(missing_ok=True)
-        lock.rmdir()
-    atexit.register(release)
-    owner.write_text(json.dumps(dict(host=os.uname().nodename,pid=os.getpid(),time=dt())))
+    # A killed worker releases its descriptor. A leftover pathname cannot
+    # block a later array task, and no worker removes another writer's files.
+    lock=(meta/('.'+stage+'.lock')).open('a')
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     descr=root/'dataset_description.json'
     if not descr.exists():
         desc={'Name':'HEAD MRI processing','DatasetType':'derivative','BIDSVersion':'1.11.1','GeneratedBy':[{'Name':'headpipe','Version':'3.5'}]}
         try:
             with descr.open('x') as f:json.dump(desc,f,indent=2)
         except FileExistsError:pass
-    sig={'t1_fnirt_mm':a.t1_fnirt_mm,'gradient_frame':a.gradient_frame,'bids':str(bids),'session':str(data),'anat_mm':a.anat_mm,'sdc':a.sdc,'surface_reg':a.surface_reg,
+    sig={'t1_fnirt_mm':a.t1_fnirt_mm,'gradient_frame':a.gradient_frame,'bids':str(bids),'session':str(bids/sub/ses),'anat_mm':a.anat_mm,'sdc':a.sdc,'surface_reg':a.surface_reg,
          'FSL':str(fsl),'FreeSurfer':str(fs),'tools':str(tools),'code':{f.name:sha(f) for f in here.iterdir() if f.suffix in ('.py','.sh')},
-         'supplemental':str(extras),'inputs':{str(f.relative_to(data)):[f.stat().st_size,f.stat().st_mtime_ns] for f in data.rglob('*') if f.is_file()}}
+         'supplemental':str(extra_source),'inputs':{str(f.relative_to(data)):[f.stat().st_size,f.stat().st_mtime_ns] for f in data.rglob('*') if f.is_file()}}
     if 'asl' in want:
         sig['asl_protocol']=sha(protocol) if protocol.is_file() else None
         sig['asl_dicom']=sha(extras/'asl_dicom.json') if audit is not None else None
@@ -252,7 +253,6 @@ def main():
     if not spec.exists():spec.write_text(json.dumps(sig,indent=2)+'\n')
     checks={'asl':'asl/qc.json','asl_reg':'asl_reg/qc.json','fs_extra':'fs_extra/complete.json','anat':'anat/qc.json','bianca':'bianca/wmh_volume.tsv','freesurfer':f'subjects/{sub}_{ses}/scripts/recon-all.done',
             'dwi':'dwi/dti_FA.nii.gz','noddi':'noddi/OD.nii.gz','tbss':'tbss/FA_skeletonised.nii.gz',
-            'bedpost':'bedpost/input.bedpostX/merged_th3samples.nii.gz','autoptx':'autoptx/tracts.tsv',
             'gre_reg':'gre_reg/QC.txt','gre':'gre/provenance.json','bold':'func/qc.json','surface':'surface/qc.json'}
     checks['mra']='mra/qc.json'
     for step in plan:
@@ -268,7 +268,7 @@ def main():
             options['PYTHONPATH']=str(Path(bind.__file__).resolve().parents[2])
         if step in ['anat','bianca','freesurfer']:
             cmd=['bash',here/'anatomy.sh',step]
-        elif step in ['dwi','noddi','bedpost','tbss','autoptx']:
+        elif step in ['dwi','noddi','tbss']:
             if (out/step).exists():fail('Directory without completion receipt. Inspect or choose a new --out: '+str(out/step))
             cmd=['bash',here/'diffusion.sh',step]
         elif step=='asl':

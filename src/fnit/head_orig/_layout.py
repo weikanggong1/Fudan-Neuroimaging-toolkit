@@ -290,7 +290,12 @@ def voxel_maps(src, out, prefix, extra):
             side=dict(row=row, sha256=h, description=meta['Interpolation'],
                       affine=img.affine.tolist(), original=meta, original_file='mni/'+rel)
             if item['label']=='AROMA':
-                binding=read(root/'func/qc.json').get('nuisance')
+                volume_qc=read(root/'func/qc.json')
+                binding=volume_qc.get('nuisance')
+                if volume_qc.get('sdc')=='none':
+                    require(meta.get('sdc')=='none' and meta.get('sdc_applied') is False,
+                            'Missing no-SDC metadata in MNI BOLD')
+                    side.update(sdc='none',sdc_applied=False)
                 require(binding and meta.get('NuisanceRegression')==binding,
                         'Regenerate BOLD with WM, CSF and motion regression before packaging')
                 side.update(nuisance=binding,description=meta.get('Note','Regressed BOLD'))
@@ -619,7 +624,7 @@ def write_asl(src, out, delays):
             table(out/'perf/pairs.csv',csv.reader(fp,delimiter='\t'))
 
 
-def write_native(src, out, prefix, supplemental, qc, rows):
+def write_native(src, out, prefix, supplemental, qc, rows, compact=False):
     import nibabel as nb
     import numpy as np
     run_name=read(src/'func/qc.json').get('work_dir') if (src/'func/qc.json').exists() else None
@@ -737,11 +742,16 @@ def write_native(src, out, prefix, supplemental, qc, rows):
         for row in report:
             if row[1].startswith('func/networks/') and row[1].endswith('_metadata.json'):
                 row[2]=sha(out/row[1])
+    if compact:
+        from fnit.head_regress.compact import compact_surface
+        removed=set(compact_surface(out))
+        report=[row for row in report if row[1] not in removed]
     table(out/'validation/native_files.tsv',[['source','file','sha256'],*sorted(report)],'\t')
 
 
 def verify(root):
     """Verify the whole file set, including the column/visit and map bindings."""
+    root=Path(root).resolve(strict=True)
     files = root/'validation/files.sha256'
     entries=[s.split('  ',1) for s in files.read_text(encoding='utf-8').splitlines()]
     disk={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p!=files}
@@ -794,17 +804,17 @@ def layout_report(out, peer, rows, prefix, index):
     write(out/'validation/layout.json',info)
 
 
-def convert(source, destination=None, *, mra=None, peer=None, qc=None, supplement=None):
+def convert(source, destination=None, *, mra=None, peer=None, qc=None, supplement=None, compact=False):
     source=Path(source).resolve(strict=True)
     subject,session=source.parent.name,source.name
     prefix=subject+'_'+session
     require(re.fullmatch('sub-[A-Za-z0-9]+',subject) and re.fullmatch('ses-[A-Za-z0-9]+',session),
             'Expected source ending in sub-<ID>/ses-<visit>')
-    dest=(Path(destination) if destination else
-          source.parents[2]/'head'/(subject+'-FNIT_Head_orig')/session)
+    label=subject if compact else subject+'-FNIT_Head_orig'
+    dest=Path(destination) if destination else source.parents[2]/'head'/label/session
     require(not dest.exists() and not dest.is_symlink(),'The destination must be new')
     dest=dest.resolve()
-    require(dest.parent.name==subject+'-FNIT_Head_orig' and dest.name==session,'Destination visit mismatch')
+    require(dest.parent.name==label and dest.name==session,'Destination visit mismatch')
     peer=Path(peer).resolve(strict=True) if peer else None
     qc=Path(qc).resolve(strict=True) if qc else None
     extra=Path(mra).resolve(strict=True) if mra else source if (source/'mra/qc.json').exists() else None
@@ -838,7 +848,7 @@ def convert(source, destination=None, *, mra=None, peer=None, qc=None, supplemen
                       network_available=0,sha256=None)
             rows=[]
         index=voxel_maps(source,out,prefix,extra)
-        write_native(source,out,prefix,extra,qc,rows)
+        write_native(source,out,prefix,extra,qc,rows,compact)
         if supplement:add_supplements(source,out,supplement,index)
         index.sort(key=lambda r:(r['group'],r['label']))
         table(out/'mni/voxel_files.tsv', [VOXEL_HEADER,*([r[k] for k in VOXEL_HEADER] for r in index)], '\t')
@@ -879,8 +889,16 @@ def convert(source, destination=None, *, mra=None, peer=None, qc=None, supplemen
                        verified=datetime.datetime.now().astimezone().isoformat())
         if 'bold' in locked['stages'] or 'surface' in locked['stages'] or any((out/'mni/func').glob('*_bold.nii.gz')):
             from fnit.head_regress.delivery import verify_delivery
+            volume_qc=read(out/'func/volume_qc.json')
+            if volume_qc.get('sdc')=='none':
+                require(volume_qc.get('sdc_applied') is False, 'Missing no-SDC BOLD provenance')
+                receipt.update(bold_sdc='none',bold_sdc_applied=False)
             receipt['bold_regression']=verify_delivery(out)
             require(receipt['bold_regression'], 'No regressed BOLD series')
+        if compact:
+            receipt.update(compact=True,source_sha256=sha(source/'mni/finalized.json'))
+            if mra or peer or qc:
+                receipt['custom_supplements']=True
         write(out/'validation/delivery.json',receipt)
         data=[sha(p)+'  '+p.relative_to(out).as_posix()+'\n' for p in sorted(out.rglob('*')) if p.is_file()]
         (out/'validation/files.sha256').write_text(''.join(data),encoding='utf-8')
@@ -894,7 +912,8 @@ def main(argv=None):
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--source',type=Path,help='Archived original HEAD visit')
     mode.add_argument('--verify',type=Path,help='Verify an existing converted visit without writing')
-    parser.add_argument('--destination',type=Path,help='New sub-<ID>-FNIT_Head_orig/ses-<visit> directory')
+    parser.add_argument('--destination',type=Path,help='New destination visit directory')
+    parser.add_argument('--compact',action='store_true',help='Use sub-<ID>/ses-<visit> and retain fsLR series')
     parser.add_argument('--mra',type=Path,help='Optional matching 3D TOF supplement visit')
     parser.add_argument('--peer',type=Path,help='Optional corresponding FNIT visit for layout comparison only')
     parser.add_argument('--qc',type=Path,help='Optional original products directory containing final.json')
@@ -903,7 +922,8 @@ def main(argv=None):
     if args.verify:
         result=verify(args.verify)
     else:
-        result=convert(args.source,args.destination,mra=args.mra,peer=args.peer,qc=args.qc,supplement=args.supplement)
+        result=convert(args.source,args.destination,mra=args.mra,peer=args.peer,qc=args.qc,
+                       supplement=args.supplement,compact=args.compact)
     print(json.dumps(result,indent=2,ensure_ascii=False))
 
 

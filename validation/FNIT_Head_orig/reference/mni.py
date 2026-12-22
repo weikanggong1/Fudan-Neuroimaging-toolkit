@@ -206,7 +206,10 @@ def generate(out,tools,stage,w):
         b=w.image('AROMA',nii(f,'clean_mni'),kind='series',unit='scaled signal',
                   note='Non-aggressive ICA-AROMA, high-pass, WM/CSF and 12 motion regressors before mapping')
         meta=b.with_name(b.name[:-7]+'.json')
-        dump(meta,dict(json.loads(meta.read_text()),NuisanceRegression=info['nuisance']))
+        record=dict(json.loads(meta.read_text()),NuisanceRegression=info['nuisance'])
+        if q.get('sdc'):
+            record.update(sdc=q['sdc'],sdc_applied=q['sdc']!='none')
+        dump(meta,record)
         series=nb.load(b)
         if series.shape[-1]!=q['n_volumes'] or abs(series.header.get_zooms()[3]-q['tr_s'])>.0001:
             raise ValueError('TR or length changed')

@@ -126,12 +126,13 @@ def score_runs(out, run, fsl, temp, q):
         return fsl_call(fsl,tool,*args,cwd=temp)
     native = out/"func/clean_native.nii.gz"
     sigma = 50./float(q["tr_s"])
+    correction = "运动校正后，未作畸变校正" if q.get("sdc") == "none" else "运动和畸变校正后"
     # AROMA precedes the high-pass filter. Recreate the matching pre-clean
     # branch from the unsmoothed, motion-corrected, normalized time series.
     for cleaned in (True,False):
         im = native if cleaned else temp/"preclean.nii.gz"
         note = ("HEAD，ICA-AROMA 非激进回归、高通、WM 与 CSF 及 12 项运动参数联合回归" if cleaned else
-                "HEAD，运动和畸变校正后、AROMA 前，按 σ=50 s 重建高通序列")
+                f"HEAD，{correction}、AROMA 前，按 σ=50 s 重建高通序列")
         try:
             if not cleaned:
                 f("fslmaths",run/"scaled.nii.gz","-Tmean","mu","-odt","float")
@@ -155,7 +156,8 @@ def score_runs(out, run, fsl, temp, q):
               "-schedule",fsl/"etc/flirtsch/measurecost1.sch","-refweight",out/"anat/T1_mask.nii.gz")
         reference = {"bold_motion_corrected_mean":"BOLD 第 11 至 30 卷运动校正均值",
                      "acquired_sbref":"实采 SBRef"}.get(q.get("reference_source"),"BOLD 参考像")
-        put(row,field_number('alignment_rest'),[float(z.split()[0])],f"UKB FLIRT measurecost1，{reference} 去畸变后对齐 T1，在 T1 脑掩膜内评估")
+        geometry = "未去畸变" if q.get("sdc") == "none" else "去畸变后"
+        put(row,field_number('alignment_rest'),[float(z.split()[0])],f"UKB FLIRT measurecost1，{reference} {geometry}对齐 T1，在 T1 脑掩膜内评估")
     except Exception as exc:
         row[field_text('alignment_rest')] = (None,"缺少已对齐参考像或 FLIRT 代价计算失败 "+str(exc)[:160])
     return row

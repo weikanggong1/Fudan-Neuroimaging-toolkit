@@ -47,7 +47,13 @@ def diffusion_acquisition(inp):
     if not candidates:return None
     return re.search(r'_acq-(DTI(?:64)?)_',candidates[0].name).group(1)
 
-def stage_outputs(name,acquisition):
+def stage_outputs(name,acquisition,paired=True):
+    if name=='dwi.core' and acquisition=='NODDI':
+        required=('dwi/native/NODDI_{}.nii.gz','dwi/registration/skeleton/{}.nii.gz')
+        return STAGES[name]+('dwi/dtifit.done.json','dwi/registration/skeleton_mask.nii.gz')+tuple(
+            path.format(k) for path in required for k in ('ICVF','ISOVF','OD'))
+    if name=='dwi.core' and not paired:
+        return ('dwi/eddy.done.json','dwi/dtifit.done.json','dwi/tbss.done.json')
     if name=='dwi.core' and acquisition in ('DTI','DTI64'):
         return ('dwi/topup.done.json','dwi/topup/topup_ref.nii.gz',
                 'dwi/topup/fieldmap_fout.nii.gz','dwi/eddy.done.json',
@@ -85,6 +91,7 @@ def applicable(inp,targets,assets=None,dwi_mni='bip'):
     available=lambda s: any(inp.glob(s))
     t1=available('anat/*_acq-wholebrain_T1w.nii.gz')
     flair=available('anat/*_FLAIR.nii.gz')
+    paired=available('fmap/*_dir-*_epi.nii.gz')
     requirements={
         'anat':t1,'func':available('func/*_task-rest_bold.nii.gz'),
         'gre':available('anat/*_part-mag_MEGRE.nii.gz'),
@@ -94,11 +101,13 @@ def applicable(inp,targets,assets=None,dwi_mni='bip'):
         branch,stage=name.split('.')
         if branch=='mni':branch=MAPPING[stage]
         if not requirements[branch]:skipped[name]='Missing '+branch+' input'
+        elif name in ('dwi.extended','mni.tracts'):skipped[name]='Tractography disabled for HEAD'
+        elif name=='dwi.alignment' and not paired:skipped[name]='No paired TOPUP field'
         elif name in ('anat.extended','mni.wmh') and not flair:skipped[name]='Missing FLAIR'
         elif not t1 and name in {'func.volume','func.alignment','func.surface','gre.regions','dwi.alignment','mni.gre','mni.func'}:
             skipped[name]='Missing whole-brain T1'
     if not (available('fmap/*_acq-bold_fieldmap.nii.gz') or available('func/omit_sdc.json') or
-            requirements['dwi'] and _bold_readout(inp)):
+            requirements['dwi'] and paired and _bold_readout(inp)):
         for name in ('func.volume','func.surface','func.alignment','mni.func'):
             if name in targets and name not in skipped:skipped[name]='No matching field or missing PE/readout'
     if assets is not None:
@@ -225,8 +234,11 @@ def run(bids,subject,session,out=None,assets=None,steps='all',supplemental=None,
                 continue
             mod,stage=name.split('.')
             receipt=log/(name+'.json')
-            outputs=[out/x for x in stage_outputs(name,acquisition)]
+            outputs=[out/x for x in stage_outputs(name,acquisition,any(inp.glob('fmap/*_dir-*_epi.nii.gz')))]
             reusable=True
+            if name=='mni.dwi' and acquisition=='NODDI':
+                stem=subject+'_'+session+'_space-MNI152_res-2_model-NODDI_'
+                outputs.extend(out/'mni/dwi'/(stem+k+'map.nii.gz') for k in ('ICVF','ISOVF','OD'))
             if name=='mni.func':
                 stem=subject+'_'+session+'_space-MNI152_res-2_task-rest_desc-AROMA_bold'
                 outputs.extend(out/'mni/func'/(stem+ext) for ext in ('.nii.gz','.json'))

@@ -14,8 +14,11 @@ def main(argv=None):
     for name in ("site", "subject", "session"):
         parser.add_argument("--" + name)
     parser.add_argument("--batch", default="head")
-    for name in ("check-only", "stage-only", "allow-no-sdc", "all-visits", "mra-only"):
+    for name in ("check-only", "stage-only", "compact", "all-visits", "mra-only"):
         parser.add_argument("--" + name, action="store_true")
+    sdc = parser.add_mutually_exclusive_group()
+    sdc.add_argument("--allow-no-sdc", action="store_true", default=True)
+    sdc.add_argument("--require-sdc", dest="allow_no_sdc", action="store_false")
     parser.add_argument("--pick", action="append", default=[], metavar="MODALITY=RUN_OR_FILE")
     args = vars(parser.parse_args(argv))
     pairs = [p.partition("=") for p in args.pop("pick")]

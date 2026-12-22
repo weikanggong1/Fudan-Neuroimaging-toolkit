@@ -7,6 +7,9 @@ import amico
 from amico import lut
 p=Path.cwd()
 d=Path(os.environ['OUT'])/'dwi'
+inputs=json.loads((d/'inputs.json').read_text())
+if inputs.get('acquisition')!='NODDI' or not inputs.get('fit_noddi'):
+    raise ValueError('AMICO requires verified multi-shell data')
 threads=int(os.environ['NTHREADS'])
 amico.set_verbose(1)
 amico.util.fsl2scheme(str(d/'bvals'),str(d/'model.bvec'),str(p/'NODDI.scheme'),bStep=50)

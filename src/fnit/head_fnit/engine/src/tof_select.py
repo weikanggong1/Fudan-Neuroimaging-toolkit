@@ -5,11 +5,11 @@ import nibabel as nb
 import numpy as np
 
 
-def select_tof(root, subject, session, pick=None):
+def select_tof(root, subject, session, pick=None, *, auto=False):
     from bids_visit import entities, geometry, images, inherited, visit_path
     directory, visit = visit_path(root, subject, session)
     meta = inherited(root)
-    accepted, rejected = [], {}
+    accepted, rejected, quality = [], {}, {}
     for path in images(directory / "anat", "angio", subject,
                        None if directory.name == subject else visit):
         tags = entities(path)
@@ -43,12 +43,15 @@ def select_tof(root, subject, session, pick=None):
                                        (im.affine[:3, :3] / mm), np.eye(3), atol=1e-3)):
                 raise ValueError("Check extent, spatial units or non-orthogonal axes")
             accepted.append(path)
+            quality[path] = (min(im.shape * np.asarray(mm)), -np.prod(mm), np.prod(im.shape))
         except (OSError, ValueError, TypeError, nb.filebasedimages.ImageFileError) as exc:
             rejected[path.name] = str(exc)
     result = dict(session=visit, rejected=rejected, eligible=[p.name for p in accepted])
     if len(accepted) == 1:
         return dict(result, source=str(accepted[0]), status="selected")
     if len(accepted)>1:
+        if auto and not pick:
+            return dict(result, source=str(max(accepted, key=quality.get)), status="selected")
         raise ValueError("Multiple TOF series. Use --pick mra=FILE to resolve the ambiguity.")
     if pick:
         raise ValueError(f"MRA selection did not resolve to a unique source: {result}")

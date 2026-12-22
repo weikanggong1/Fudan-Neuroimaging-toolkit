@@ -1,4 +1,4 @@
-"""HEAD dMRI CUDA entry point. Only BIDS NODDI and the paired reverse b0 are read."""
+"""HEAD dMRI CUDA entry point with optional reverse b0."""
 import measurement_schema as ms
 from pathlib import Path
 import argparse,csv,json,hashlib,time,gc,os
@@ -43,11 +43,14 @@ def motion(folder):
 def prepare(session,out,assets):
     from fnit.dmri_pipeline.bids import locate_bids_dwi,stage_bids_dwi
     x=locate_bids_dwi(session.parents[1],subject=session.parent.name,session=session.name,acquisition='NODDI',select_t1=False)
-    ensure(x.reverse and x.reverse.name.endswith('_epi.nii.gz') and 'acq-NODDI_' in x.reverse.name,'No matching reverse-PE NODDI b0')
-    a,b=nb.load(x.image),nb.load(x.reverse)
-    ensure(a.ndim==4 and b.shape[:3]==a.shape[:3] and np.allclose(a.affine,b.affine,atol=.0005),'AP/PA geometry mismatch')
+    a=nb.load(x.image)
     readout=float(x.metadata['TotalReadoutTime'])
-    ensure(np.isclose(readout,x.reverse_metadata['TotalReadoutTime'],rtol=.005) and 0<readout<1,'readout mismatch')
+    ensure(a.ndim==4 and 0<readout<1,'Invalid DWI or readout')
+    if x.reverse:
+        ensure(x.reverse.name.endswith('_epi.nii.gz') and 'acq-NODDI_' in x.reverse.name,'No matching reverse-PE NODDI b0')
+        b=nb.load(x.reverse)
+        ensure(b.shape[:3]==a.shape[:3] and np.allclose(a.affine,b.affine,atol=.0005),'AP/PA geometry mismatch')
+        ensure(np.isclose(readout,x.reverse_metadata['TotalReadoutTime'],rtol=.005),'readout mismatch')
     bv=np.loadtxt(x.bval);vec=np.loadtxt(x.bvec)
     ensure(vec.shape==(3,a.shape[3]) and np.allclose(np.linalg.norm(vec,axis=0),bv>50,atol=.01),'bvec lengths')
     ensure(set(np.rint(bv/100))=={0,10,20},'unexpected shell design')
@@ -93,7 +96,13 @@ def fit_eddy(raw,out,assets,idx,single_shell=False):
     from fnit.eddy import EDDYConfig
     base=dict(niter=8,fwhm_mm=(10.,8.,4.,2.,0.,0.,0.,0.),second_level='linear',restore_retracted=True,fov_replacement=True)
     config=EDDYConfig(output_fov="fsl_cpu",outlier_jacobian="mirror_cubic",**base) if single_shell else EDDYConfig(**base)
-    if (out.parent/'anat/T1_mask.nii.gz').exists():
+    if not (raw/'PA.nii.gz').is_file():
+        from fnit.dmri_pipeline.pipeline import _prepare_ap_only
+        from fnit.eddy import TorchEDDY
+        inputs=_prepare_ap_only(raw,out/'eddy',overwrite=True,device=D,
+                                synthstrip_weights=assets/'synthstrip.1.pt')
+        result=TorchEDDY(device=D,config=config).run(**inputs,out=out/'eddy/data',overwrite=True,gp_seed=12345)
+    elif (out.parent/'anat/T1_mask.nii.gz').exists():
         # BIP projects the T1 brain support to the TOPUP mean with inverse BBR.
         from bip_dwi_mask import run as make_bip_mask
         from fnit.eddy import TorchEDDY
@@ -117,7 +126,7 @@ def fit_eddy(raw,out,assets,idx,single_shell=False):
     mean=tensor(corrected)[...,bv<=50].mean(-1)
     ensure(torch.isfinite(mean).all() and (mean>0).any(),'Invalid corrected b0')
     write(mean,corrected,out/'eddy/b0_corrected.nii.gz')
-    return dict(motion=motion(out/'eddy'),device=str(result.qc.get('device',D)),
+    return dict(motion=motion(out/'eddy'),device=str(result.qc.get('device',D)),topup=idx is not None,
                 niter=config.niter,fwhm_mm=config.fwhm_mm,slm=config.second_level,
                 output_fov=config.output_fov,outlier_jacobian=config.outlier_jacobian,
                 b0_volumes=int((bv<=50).sum()))
@@ -229,16 +238,25 @@ def main():
     bindings(assets);raw,x=prepare(session,out,assets)
     import fnit
     identity={'profile':'v11-bip8-raw3-oxford-roi','session':str(session),'fnit_path':str(fnit.__file__),'gpu':torch.cuda.get_device_name(0),'subject':session.parent.name,
-        'source':[[str(f),f.stat().st_size,f.stat().st_mtime_ns] for f in [x.image,x.bval,x.bvec,x.reverse]],
+        'source':[[str(f),f.stat().st_size,f.stat().st_mtime_ns] for f in [x.image,x.bval,x.bvec,x.reverse] if f],
         'source_json':[x.metadata,x.reverse_metadata],'subsampling':[1]*9 if any(n%2 for n in nb.load(x.image).shape[:3]) else [2]*5+[1]*4,
         'head_cuda_patches':['topup_odd','eddy_mean','amico_signal','tbss_masks'],'max_memory_bytes':18000000000}
     if (out/'source.json').exists():ensure(json.loads((out/'source.json').read_text())==identity,'input, device or code path changed')
     save(out/'source.json',identity)
     print('FNIT dMRI NODDI',session.name,'device',torch.cuda.get_device_name(0),'input',nb.load(x.image).shape,flush=True)
     if a.stage=='check':return
+    regenerated=set()
     def step(name,fn):
         marker=out/(name+'.done.json')
-        if marker.is_file():return json.loads(marker.read_text())['data']
+        required=[]
+        if name=='noddi':required=[out/'native'/f'NODDI_{k}.nii.gz' for k in PARAMS[6:]]
+        if name=='tbss':
+            required=[out/'registration/skeleton_mask.nii.gz']
+            required.extend(out/'registration/skeleton'/f'{k}.nii.gz' for k in PARAMS[6:])
+        if (marker.is_file() and all(p.is_file() and p.stat().st_size for p in required)
+                and not (name=='tbss' and regenerated.intersection(('noddi','dtifit')))):
+            return json.loads(marker.read_text())['data']
+        regenerated.add(name)
         gc.collect();torch.cuda.empty_cache();torch.cuda.reset_peak_memory_stats()
         start=time.monotonic();print('BEGIN',name,flush=True)
         value=fn()
@@ -248,8 +266,8 @@ def main():
         return value
     ids=json.loads((out/'idps.json').read_text()) if (out/'idps.json').exists() else {}
     if a.stage=='core':
-        paired=step('topup',lambda:estimate_topup(raw,out))
-        ids.update(step('eddy',lambda:fit_eddy(raw,out,assets,paired['AP']['selected']))['motion'])
+        idx=step('topup',lambda:estimate_topup(raw,out))['AP']['selected'] if x.reverse else None
+        ids.update(step('eddy',lambda:fit_eddy(raw,out,assets,idx))['motion'])
         save(out/'idps.json',ids)
         for name in ('dtifit','noddi'):step(name,lambda:fit_native(raw,out,name=='noddi'))
         ids.update(step('tbss',lambda:register(out,assets))['idps'])

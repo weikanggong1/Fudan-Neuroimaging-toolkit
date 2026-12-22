@@ -12,7 +12,7 @@ __all__ = ["FNIT_Head_fnit"]
 def FNIT_Head_fnit(bids, subject, session=None, *, assets, work_root, output_root=None,
                    supplemental=None, schema=None, calibration=None, site=None,
                    batch="head", picks=None, check_only=False, stage_only=False,
-                   allow_no_sdc=False, mra_only=False, anatomy=None):
+                   allow_no_sdc=True, mra_only=False, anatomy=None, compact=False):
     """Run one BIDS visit on the visible CUDA device and return its report.
 
     Paths refer to the BIDS root, resources, scratch space and optional
@@ -25,7 +25,7 @@ def FNIT_Head_fnit(bids, subject, session=None, *, assets, work_root, output_roo
     output = Path(output_root).resolve() if output_root else root.parent / "derivatives/head"
     if root == work or output == root or root in work.parents or root in output.parents:
         raise ValueError("Keep work and published derivatives outside the raw BIDS tree")
-    if mra_only and (stage_only or calibration or allow_no_sdc or supplemental or schema):
+    if mra_only and (stage_only or calibration or supplemental or schema or compact):
         raise ValueError("MRA-only mode takes BIDS, assets, optional anatomy and the working directory")
     if anatomy and not mra_only:
         raise ValueError("Use anatomy only with mra_only=True")
@@ -38,7 +38,7 @@ def FNIT_Head_fnit(bids, subject, session=None, *, assets, work_root, output_roo
     params = {k: str(Path(v).resolve()) if v else None for k, v in paths.items()}
     params.update(subject=subject, session=session, site=site, batch=batch, picks=picks,
                   check_only=check_only, stage_only=stage_only, allow_no_sdc=allow_no_sdc,
-                  mra_only=mra_only)
+                  mra_only=mra_only, compact=compact)
     env = dict(os.environ, HEAD=str(root.parent), O=str(work), FNIT_HEAD_OUTPUT=str(output),
                PYTHONDONTWRITEBYTECODE="1")
     if schema:
